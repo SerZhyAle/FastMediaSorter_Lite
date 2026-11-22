@@ -13,6 +13,9 @@
   declaration of the viewer's verbs. `docs/cli-commands.json`, `docs/CLI.md` and the output of
   `commands --json` are rendered from it (`tools/Build-CliDocs.ps1`, `-Check` to compare); `AppCommandsTests`
   fails when either document disagrees with it. Never edit the two documents by hand.
+- **Remote manifest metadata.** Both command tables mark the verbs offered to other devices in their
+  `remote` object. [REMOTE-CONTROL](REMOTE-CONTROL.md) rule 7 defines the member and the remote answer
+  to `commands`. The local command manifest documents the full local verb set.
 - **The strict parser is shared by both ends (rules 1, 3, 7).** `CommandLineParser.Parse` refuses an unknown
   verb, option or value and anything over 64 KiB per request or 32 KiB per argument with exit 10 and runs
   nothing; the first instance re-parses the forwarded arguments with the same parser.

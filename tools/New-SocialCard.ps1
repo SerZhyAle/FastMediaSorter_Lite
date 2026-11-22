@@ -1,172 +1,106 @@
 <#
 .SYNOPSIS
-    Renders the one social-card artwork at both of its sizes from one source: 1200x630 (Open Graph - the og:image of every
-    page) and 1280x640 (the repository's social preview, a PNG under 1 MB).
-
+    Renders the site's Open Graph card and the repository social preview.
 .DESCRIPTION
-    Ticket 207 T-4 (canon PROMOTION section 4 item 2). The words on the card are not typed here: the tagline, the three
-    lines and the language count are read from the `discoverability` block of tools/site-facts.json (the machine form of
-    docs/guides/POSITIONING.md), so the card and the pages say the same thing and a changed tagline is one edit and one
-    run of this script. The program icon is assets/icons/store-icon-256.png.
-
-    Writes assets/social-card-1200x630.png, assets/social-preview-1280x640.png and the stamp assets/social-card.json,
-    which records the SHA-256 of everything the artwork was made from (this script, the words, the icon). The stamp is
-    what -Check compares: a PNG cannot be compared pixel for pixel across machines (fonts, GDI+ versions), but "made
-    from other inputs than the current ones" is exact.
-
-    The repository preview is uploaded to GitHub in the owner's browser (GraphQL `usesCustomOpenGraphImage` reads it
-    back); nothing here talks to the network.
-
+    Composes the dark family mark and the Manrope ExtraBold outlines using the family background
+    (PRODUCT-IDENTITY rules 6, 24, 27 and 28). The rendition sizes come from tools/site-facts.json.
+    The repository preview is uploaded in the owner's browser as part of the release.
 .PARAMETER Check
-    Write nothing. Exit 0 when both PNGs exist with the declared size, the 1280x640 one is under its byte limit and the
-    stamp matches the current inputs; exit 1 and name the reason otherwise. Build-SitePages.ps1 -Check calls it.
+    Writes nothing. Exit 0 when the images have the declared sizes and match the input stamp, 1 otherwise.
 #>
 [CmdletBinding()]
 param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-
-$Root     = Split-Path $PSScriptRoot -Parent
-$Facts    = Join-Path $PSScriptRoot 'site-facts.json'
-$IconFile = Join-Path $Root 'assets\icons\store-icon-256.png'
-$StampRel = 'assets/social-card.json'
-$Stamp    = Join-Path $Root ($StampRel -replace '/', '\')
-
-if (-not (Test-Path -LiteralPath $Facts))    { throw "missing input: $Facts" }
-if (-not (Test-Path -LiteralPath $IconFile)) { throw "missing input: $IconFile" }
-$decl = [IO.File]::ReadAllText($Facts, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
-$d    = $decl.discoverability
-if (-not $d -or -not $d.socialCard) { throw 'tools/site-facts.json has no discoverability.socialCard' }
-$languages = [int]$decl.facts.languages.count
-$tagline   = [string]$d.tagline
-$lines     = @($d.socialCard.lines | ForEach-Object { ([string]$_).Replace('{languages}', "$languages") })
-$sizes     = @($d.socialCard.sizes)
-
-function Get-Sha256Hex([byte[]]$bytes) {
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
-}
-
-# What the artwork is made from. The script text is part of it, so a layout change makes every older card stale.
-$scriptText = ([IO.File]::ReadAllText($PSCommandPath, [Text.UTF8Encoding]::new($false))) -replace "`r`n", "`n"
-$inputs = (@('script', $scriptText, 'tagline', $tagline, 'lines', ($lines -join "`n"), 'languages', "$languages",
-        'icon', (Get-Sha256Hex ([IO.File]::ReadAllBytes($IconFile)))) -join "`u{1F}")
-$inputsHash = Get-Sha256Hex ([Text.Encoding]::UTF8.GetBytes($inputs))
+$Art = Join-Path $PSScriptRoot 'lib/ProductIdentityArt.ps1'
+. $Art
+$Root = Split-Path $PSScriptRoot -Parent
+$Icon = Join-Path $Root 'assets/identity/master/mark-dark.svg'
+$Wordmark = Join-Path $Root 'assets/identity/master/wordmark.svg'
+$Palette = Join-Path $Root 'assets/identity/family/fastmediasorter/tokens.json'
+$Stamp = Join-Path $Root 'assets/social-card.json'
+$Sizes = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'site-facts.json') | ConvertFrom-Json).discoverability.socialCard.sizes
+$Tokens = (Get-Content -Raw -LiteralPath $Palette | ConvertFrom-Json -AsHashtable).tokens
+$inputs = @($PSCommandPath, $Art | ForEach-Object { [IO.File]::ReadAllText($_).Replace("`r`n", "`n") })
+$inputs += @($Icon, $Wordmark, $Palette | ForEach-Object {
+    (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash
+}) + ($Sizes | ConvertTo-Json -Compress)
+$InputsHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inputs -join "`n"))).ToLowerInvariant()
 
 if ($Check) {
-    $bad = [Collections.Generic.List[string]]::new()
-    foreach ($s in $sizes) {
-        $p = Join-Path $Root ([string]$s.file -replace '/', '\')
-        if (-not (Test-Path -LiteralPath $p)) { $bad.Add("$($s.file) does not exist (run tools\New-SocialCard.ps1)"); continue }
-        $bmp = [Drawing.Bitmap]::new($p)
-        try {
-            if ($bmp.Width -ne [int]$s.width -or $bmp.Height -ne [int]$s.height) {
-                $bad.Add("$($s.file) is $($bmp.Width)x$($bmp.Height), not the declared $($s.width)x$($s.height)")
-            }
-        } finally { $bmp.Dispose() }
-        if ($s.PSObject.Properties['maxBytes'] -and (Get-Item -LiteralPath $p).Length -ge [int64]$s.maxBytes) {
-            $bad.Add("$($s.file) is $((Get-Item -LiteralPath $p).Length) bytes, not under $($s.maxBytes)")
+    if (-not [IO.File]::Exists($Stamp) -or
+        (Get-Content -Raw -LiteralPath $Stamp | ConvertFrom-Json).inputsSha256 -ne $InputsHash) {
+        Write-Host 'New-SocialCard: FAIL (stale input stamp)'
+        exit 1
+    }
+    foreach ($size in $Sizes) {
+        $path = Join-Path $Root $size.file
+        if (-not [IO.File]::Exists($path)) {
+            Write-Host "New-SocialCard: FAIL (missing $($size.file))"
+            exit 1
         }
+        $image = [Drawing.Image]::FromFile($path)
+        try {
+            if ($image.Width -ne $size.width -or $image.Height -ne $size.height -or
+                ($size.maxBytes -and (Get-Item -LiteralPath $path).Length -ge $size.maxBytes)) {
+                Write-Host "New-SocialCard: FAIL (dimension or byte limit of $($size.file))"
+                exit 1
+            }
+        } finally { $image.Dispose() }
     }
-    if (-not (Test-Path -LiteralPath $Stamp)) { $bad.Add("$StampRel does not exist (run tools\New-SocialCard.ps1)") }
-    else {
-        $st = [IO.File]::ReadAllText($Stamp, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
-        if ($st.inputsSha256 -ne $inputsHash) { $bad.Add('the social card was rendered from other inputs than the current tagline, lines, icon and generator - run tools\New-SocialCard.ps1') }
-    }
-    if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "  - $_" }; exit 1 }
-    Write-Host "New-SocialCard: the card matches its inputs ($($sizes.Count) renderings)"
+    Write-Host "New-SocialCard: the card matches its inputs ($($Sizes.Count) renderings)"
     exit 0
 }
 
-# --- the artwork, laid out on a 1200x630 design grid and scaled uniformly to each size -----------------------------
-function Get-Font([string]$name, [float]$px, [Drawing.FontStyle]$style) {
-    $family = try { [Drawing.FontFamily]::new($name) } catch { [Drawing.FontFamily]::GenericSansSerif }
-    [Drawing.Font]::new($family, $px, $style, [Drawing.GraphicsUnit]::Pixel)
-}
+$iconShapes = Import-IdentityShape $Icon
+$nameShapes = Import-IdentityShape $Wordmark -AllowCurves
+$nameBounds = $nameShapes[0].Geometry.GetBounds()
+$iconOffset = 216 - (120 / 0.94)
+$iconSpan = 240 / 0.94
 
-# The widest a line may be on the 1200-wide design grid: from the text column to the right margin. A longer line shrinks
-# its font until it fits - a tagline changed in the data file must never run off the card.
-$TextLeft = 450
-$TextWidth = 1200 - 80 - $TextLeft
-
-function Get-FittedFont([Drawing.Graphics]$g, [string]$text, [string]$name, [float]$px, [double]$scale, [Drawing.StringFormat]$fmt) {
-    $size = $px
-    while ($true) {
-        $font = Get-Font $name ($size * $scale) ([Drawing.FontStyle]::Regular)
-        $w = $g.MeasureString($text, $font, [int]::MaxValue, $fmt).Width
-        if ($w -le $TextWidth * $scale -or $size -le 12) { return $font }
-        $font.Dispose()
-        $size -= 1
-    }
-}
-
-function Render-Card([int]$W, [int]$H, [string]$outFile) {
-    $bmp = [Drawing.Bitmap]::new($W, $H, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
-    $g = [Drawing.Graphics]::FromImage($bmp)
-    try {
-        $g.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
-        $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $g.TextRenderingHint = [Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-
-        $s  = [Math]::Min($W / 1200.0, $H / 630.0)
-        $ox = ($W - 1200 * $s) / 2.0
-        $oy = ($H - 630 * $s) / 2.0
-        function X([double]$v) { [float]($ox + $v * $s) }
-        function Y([double]$v) { [float]($oy + $v * $s) }
-
-        $rect = [Drawing.Rectangle]::new(0, 0, $W, $H)
-        $bg = [Drawing.Drawing2D.LinearGradientBrush]::new($rect, [Drawing.Color]::FromArgb(14, 19, 30), [Drawing.Color]::FromArgb(40, 58, 92), 25.0)
-        $g.FillRectangle($bg, $rect); $bg.Dispose()
-
-        $icon = [Drawing.Image]::FromFile($IconFile)
-        try { $g.DrawImage($icon, (X 96), (Y 150), [float](300 * $s), [float](300 * $s)) } finally { $icon.Dispose() }
-
-        $white  = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(246, 248, 252))
-        $accent = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(120, 172, 255))
-        $muted  = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(170, 182, 204))
-        $fmt    = [Drawing.StringFormat]::new([Drawing.StringFormat]::GenericTypographic)
-        $fonts  = [Collections.Generic.List[Drawing.Font]]::new()
+try {
+    foreach ($size in $Sizes) {
+        $image = [Drawing.Bitmap]::new($size.width, $size.height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+        $graphics = [Drawing.Graphics]::FromImage($image)
         try {
-            $nameFont = Get-FittedFont $g 'Fast Media Sorter' 'Segoe UI Semilight' 74 $s $fmt; $fonts.Add($nameFont)
-            $subFont  = Get-FittedFont $g '& Sharing for Windows' 'Segoe UI' 40 $s $fmt; $fonts.Add($subFont)
-            $jobFont  = Get-FittedFont $g $tagline 'Segoe UI Semibold' 33 $s $fmt; $fonts.Add($jobFont)
-            $g.DrawString('Fast Media Sorter', $nameFont, $white, (X $TextLeft), (Y 118), $fmt)
-            $g.DrawString('& Sharing for Windows', $subFont, $accent, (X ($TextLeft + 4)), (Y 214), $fmt)
-            $g.DrawString($tagline, $jobFont, $white, (X $TextLeft), (Y 308), $fmt)
-            $y = 372
-            foreach ($line in $lines) {
-                $f = Get-FittedFont $g $line 'Segoe UI' 23 $s $fmt; $fonts.Add($f)
-                $g.DrawString($line, $f, $muted, (X $TextLeft), (Y $y), $fmt)
-                $y += 42
-            }
-            $bar = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(77, 155, 255))
-            $g.FillRectangle($bar, (X 80), (Y 552), [float](1040 * $s), [float](6 * $s)); $bar.Dispose()
-        } finally {
-            $fmt.Dispose(); foreach ($f in $fonts) { $f.Dispose() }
-            $white.Dispose(); $accent.Dispose(); $muted.Dispose()
-        }
-    } finally { $g.Dispose() }
-    try { $bmp.Save($outFile, [Drawing.Imaging.ImageFormat]::Png) } finally { $bmp.Dispose() }
-}
+            $graphics.SmoothingMode = [Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $graphics.Clear([Drawing.ColorTranslator]::FromHtml($Tokens['family.background'].dark))
+            $scale = [Math]::Min($size.width / 1200.0, $size.height / 630.0)
+            $x = ($size.width - 1200 * $scale) / 2
+            $y = ($size.height - 630 * $scale) / 2
+            $iconScale = 272 * $scale / $iconSpan
+            $nameScale = 680 * $scale / $nameBounds.Width
+            $iconTransform = [Drawing.Drawing2D.Matrix]::new($iconScale, 0, 0, $iconScale,
+                $x + 64 * $scale - $iconOffset * $iconScale, $y + 179 * $scale - $iconOffset * $iconScale)
+            $nameTransform = [Drawing.Drawing2D.Matrix]::new($nameScale, 0, 0, $nameScale,
+                $x + 440 * $scale - $nameBounds.Left * $nameScale,
+                $y + 315 * $scale - ($nameBounds.Top + $nameBounds.Height / 2) * $nameScale)
+            try {
+                $graphics.Transform = $iconTransform
+                foreach ($shape in $iconShapes) {
+                    $brush = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($shape.Fill))
+                    try { $graphics.FillPath($brush, $shape.Geometry) } finally { $brush.Dispose() }
+                }
+                $graphics.Transform = $nameTransform
+                $textBrush = [Drawing.SolidBrush]::new([Drawing.ColorTranslator]::FromHtml($Tokens['family.mono.light'].light))
+                try { $graphics.FillPath($textBrush, $nameShapes[0].Geometry) } finally { $textBrush.Dispose() }
+            } finally { $nameTransform.Dispose(); $iconTransform.Dispose() }
 
-foreach ($s in $sizes) {
-    $p = Join-Path $Root ([string]$s.file -replace '/', '\')
-    New-Item -ItemType Directory -Path (Split-Path $p -Parent) -Force | Out-Null
-    Render-Card ([int]$s.width) ([int]$s.height) $p
-    $len = (Get-Item -LiteralPath $p).Length
-    if ($s.PSObject.Properties['maxBytes'] -and $len -ge [int64]$s.maxBytes) {
-        throw "$($s.file) is $len bytes; the limit is $($s.maxBytes) - simplify the artwork"
+            $bytes = Convert-IdentityPng $image
+            if ($size.maxBytes -and $bytes.Length -ge $size.maxBytes) { throw "$($size.file) exceeds its byte limit." }
+            [IO.File]::WriteAllBytes((Join-Path $Root $size.file), $bytes)
+            Write-Host "  $($size.file) $($size.width)x$($size.height), $($bytes.Length) bytes"
+        } finally { $graphics.Dispose(); $image.Dispose() }
     }
-    Write-Host ("  {0}  {1}x{2}  {3:N0} bytes" -f $s.file, $s.width, $s.height, $len)
+} finally {
+    foreach ($shape in ($iconShapes + $nameShapes)) { $shape.Geometry.Dispose() }
 }
 
 $stampDoc = [ordered]@{
-    '_comment'    = 'Written by tools/New-SocialCard.ps1; compared by its -Check (Build-SitePages -Check runs it). Never edit by hand.'
-    'generator'   = 'tools/New-SocialCard.ps1'
-    'inputsSha256' = $inputsHash
-    'renderings'  = @($sizes | ForEach-Object { [ordered]@{ file = [string]$_.file; width = [int]$_.width; height = [int]$_.height } })
+    '_comment' = 'Written by tools/New-SocialCard.ps1. Never edit by hand.'
+    generator = 'tools/New-SocialCard.ps1'
+    inputsSha256 = $InputsHash
+    renderings = @($Sizes | ForEach-Object { [ordered]@{ file = $_.file; width = $_.width; height = $_.height } })
 }
-[IO.File]::WriteAllText($Stamp, (($stampDoc | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
-Write-Host "  $StampRel"
+[IO.File]::WriteAllText($Stamp, (($stampDoc | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n")

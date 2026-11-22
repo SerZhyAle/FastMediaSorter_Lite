@@ -424,6 +424,7 @@ Friend NotInheritable Class ExchangeConsumerPortsFactory
         Return New ExchangeConsumerPorts With {
             .Entries = ExchangeEntryStore.CreateDefault(), .ProductVersion = version,
             .DeviceNameSuffix = Localization.T("(просмотрщик)"),
+            .CommandSwitch = ExchangeCommandSwitches.Viewer, .CommandDeclared = New ExchangeCommandDeclaredStore(ExchangeCommandProgram.Viewer),
             .Log = Sub(line) AppFileLogger.WriteLine(line)}
     End Function
 End Class

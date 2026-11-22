@@ -250,6 +250,59 @@ Public Class BroadcastConfigBuilderTests
         If Not expectedPath Then Assert.DoesNotContain("203.0.113.10", res.ClipboardLink)
     End Sub
 
+    ''' <summary>BROADCAST-RESOURCE 1.1 item A: a closed port-forward that was the only path leaves nothing, so no document,
+    ''' QR or link is made and the result says why; an unchecked one in the same place is still written.</summary>
+    <Theory>
+    <InlineData(True, True)>
+    <InlineData(False, False)>
+    Public Sub A_closed_portforward_that_was_the_only_path_makes_no_document(checkedClosed As Boolean, expectedNoAddress As Boolean)
+        Dim reach As New WorkerReachability With {
+            .LanAddress = "",
+            .ExternalHost = "203.0.113.10",
+            .ExternalPort = 55272,
+            .ExternalPortChecked = checkedClosed,
+            .ExternalPortOpen = False
+        }
+        Dim res = BroadcastConfigBuilder.Build(SampleBroadcast(token:="wan_tok"), SampleStatus(reach, bcastPort:=55272), True, Nothing,
+                                               Function() "")
+        Assert.NotNull(res)
+        Assert.Equal(expectedNoAddress, res.NoAddress)
+        If expectedNoAddress Then
+            Assert.True(String.IsNullOrEmpty(res.ConfigJson))
+            Assert.True(String.IsNullOrEmpty(res.ClipboardLink))
+            Assert.Null(res.QrPng)
+        Else
+            Assert.Contains("""portforward""", res.ConfigJson)
+            Assert.Equal("SPCH1 http://203.0.113.10:55272/b/wan_tok", res.ClipboardLink)
+        End If
+    End Sub
+
+    ''' <summary>BROADCAST-RESOURCE 1.0 and 1.1 item A: the quick link carries the port-forward address when it is exported,
+    ''' otherwise the LAN address - not the IPv6 one, even with the internet path on; IPv6 only when it is the one address.</summary>
+    <Theory>
+    <InlineData(True, False, "192.168.1.100", "SPCH1 http://192.168.1.100:55272/b/wan_tok")>
+    <InlineData(False, True, "192.168.1.100", "SPCH1 http://192.168.1.100:55272/b/wan_tok")>
+    <InlineData(True, False, "", "SPCH1 http://[2001:db8::abcd]:55272/b/wan_tok")>
+    Public Sub The_quick_link_is_the_LAN_address_when_no_portforward_is_exported(
+            checkedClosed As Boolean, cgnat As Boolean, lan As String, expectedLink As String)
+        Dim reach As New WorkerReachability With {
+            .LanAddress = lan,
+            .Ipv6Address = "2001:db8::abcd",
+            .ExternalHost = "203.0.113.10",
+            .ExternalPort = 55272,
+            .ExternalPortChecked = checkedClosed,
+            .ExternalPortOpen = False,
+            .IsCgnat = cgnat
+        }
+        Dim res = BroadcastConfigBuilder.Build(SampleBroadcast(token:="wan_tok"), SampleStatus(reach, bcastPort:=55272), True, Nothing,
+                                               Function() "")
+        Assert.NotNull(res)
+        Assert.False(res.NoAddress)
+        Assert.False(res.HasExternal)
+        Assert.True(res.HasIpv6)
+        Assert.Equal(expectedLink, res.ClipboardLink)
+    End Sub
+
     <Theory>
     <InlineData("C:\Music\song.mp3", "file", "audio")>
     <InlineData("C:\Music\song.flac", "file", "audio")>

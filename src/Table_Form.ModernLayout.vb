@@ -73,6 +73,13 @@ Partial Public Class Table_Form
     ' what the user changed so the main form can react after ShowDialog (13.4).
     Private modernResourcesPage As TabPage
     Private resourcesPanel As Resource_List_Panel
+    ' The grip under that table: the user pulls the table taller or shorter; the height is stored as the table's own area in
+    ' logical px (0 = the table stands at the height of its rows). While the grip is held the pointer's figure replaces it.
+    Private resourcesGrip As ListHeightGrip
+    Private resourcesDragBodyPx As Integer
+    Private resourcesDragStartBodyPx As Integer
+    Private resourcesListLogical As Integer = -1
+    Private Const ResourcesListHeightSetting As String = "SettingsResourcesListHeight"
     Private resourcesTouchedInSettings As Boolean
     Private ReadOnly settingsRemovedResourceIdList As New List(Of String)()
     Private ReadOnly modernSettingsRows As New List(Of ModernSettingRow)()
@@ -1298,8 +1305,7 @@ Partial Public Class Table_Form
                         ApplySettingsCommandGlyph(button, row.Key)
                     End If
                 Case "sftp_manager"
-                    Dim button As Button = TryCast(row.Editor, Button)
-                    If button IsNot Nothing Then button.Text = Localization.T("Управление SFTP")
+                    LocalizeShareLauncherButton()
                 Case "support_send_logs"
                     Dim button As Button = TryCast(row.Editor, Button)
                     If button IsNot Nothing Then button.Text = Localization.T("Собрать и отправить")
@@ -1509,7 +1515,7 @@ Partial Public Class Table_Form
             Case "thumb_cache_limit" : Return Localization.T("Кэш миниатюр панели, МБ")
             Case "sftp_intro" : Return Localization.T("Доступ к медиатеке с телефона")
             Case "resources_intro" : Return Localization.T("Серверы и сетевые папки")
-            Case "sftp_manager" : Return Localization.T("Публикация папок по SFTP")
+            Case "sftp_manager" : Return Localization.T("Обзор общего доступа")
             Case "sftp_guide" : Return Localization.T("Инструкция по подключению")
             Case "android_app" : Return Localization.T("Приложение для Android")
             Case "exchange_portal" : Return Localization.T("Доступ из дома и из других сетей")
@@ -1668,7 +1674,7 @@ Partial Public Class Table_Form
             Case "thumb_cache_limit" : Return Localization.T("Ускоряет повторное открытие панели F3. 0 отключает кэш.")
             Case "sftp_intro" : Return Localization.T("Опубликуйте выбранные папки встроенным SFTP-сервером и открывайте их в приложении Android.")
             Case "resources_intro" : Return Localization.T("Сохранённые серверы SFTP и сетевые папки с паролем: открываются как обычные папки.")
-            Case "sftp_manager" : Return Localization.T("Открывает отдельное приложение управления SFTP-доступом и опубликованными папками.")
+            Case "sftp_manager" : Return Localization.T("Открыть обзор общего доступа, расписания и обмена.")
             Case "sftp_guide" : Return Localization.T("Пошаговая настройка сервера, сети и подключения клиента Android.")
             Case "android_app" : Return Localization.T("Страница приложения для Android.")
             Case "exchange_portal" : Return Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, проброс порта, постоянный сервер.")
@@ -2347,6 +2353,7 @@ Partial Public Class Table_Form
             Dim hostWidth As Integer = host.ClientSize.Width
             Dim valueColumn As Integer = Sp(SettingsRowGridRules.FitValueColumn(
                 ToLogicalPx(hostWidth), ToLogicalPx(PageValueColumnWidth(row.PageFlow))))
+            If row.Key = "sftp_manager" Then valueColumn = FitShareLauncherColumn(row, hostWidth, valueColumn)
             Dim twoColumn As Boolean = row.Editor IsNot Nothing
 
             ' The shared label column: everything left of the page's value column.
@@ -2562,6 +2569,7 @@ Partial Public Class Table_Form
         Dim host As New Panel With {.BackColor = SettingsSurface, .Padding = New Padding(12, 0, 12, 0),
                                     .Margin = New Padding(0, 0, 6, 6), .Tag = "modern:full"}
         host.Controls.Add(resourcesPanel)
+        AddResourcesHeightGrip(host)
         flow.Controls.Add(host)
         host.BringToFront()
         ' The column strip's height is an estimate until the list has its handle; the
@@ -2580,7 +2588,74 @@ Partial Public Class Table_Form
     ''' language switch.</summary>
     Private Sub SizeResourcesListHost(host As Panel)
         resourcesPanel.SetDeviceScale(settingsScale)
-        host.Height = resourcesPanel.PreferredHeight()
+        Dim automatic As Integer = resourcesPanel.PreferredHeight()
+        Dim gripHeight As Integer = If(resourcesGrip Is Nothing, 0, ListHeightGrip.HeightFor(Me))
+        If resourcesGrip IsNot Nothing AndAlso resourcesGrip.Height <> gripHeight Then resourcesGrip.Height = gripHeight
+        host.Height = ResolveResourcesListHeight(automatic) + gripHeight
+    End Sub
+
+    ''' <summary>The panel's height for the table: the rows' own height unless the user pulled the grip - then the pulled
+    ''' table area plus the panel's fixed parts, kept between three rows and the window's own height. The stored wish is
+    ''' never rewritten by a layout pass.</summary>
+    Private Function ResolveResourcesListHeight(automatic As Integer) As Integer
+        Dim bodyPx As Integer = resourcesDragBodyPx
+        If bodyPx <= 0 Then bodyPx = ListHeightMath.ToDevice(StoredResourcesListHeight(), resourcesPanel.DeviceFactor())
+        If bodyPx <= 0 Then Return automatic
+        Dim chrome As Integer = resourcesPanel.ChromeHeight()
+        Dim minimum As Integer = chrome + resourcesPanel.MinimumBodyHeight()
+        Return ListHeightMath.Resolve(chrome + bodyPx, automatic, minimum, Math.Max(minimum, ClientSize.Height))
+    End Function
+
+    ''' <summary>The stored table height, logical px; 0 = automatic. Read from the profile once.</summary>
+    Private Function StoredResourcesListHeight() As Integer
+        If resourcesListLogical < 0 Then
+            Dim parsed As Integer
+            If Not Integer.TryParse(GetSetting(App_name, Second_App_Name, ResourcesListHeightSetting, "0"), parsed) Then parsed = 0
+            resourcesListLogical = ListHeightMath.ClampStored(parsed)
+        End If
+        Return resourcesListLogical
+    End Function
+
+    Private Sub StoreResourcesListHeight(logical As Integer)
+        resourcesListLogical = ListHeightMath.ClampStored(logical)
+        Try
+            SaveSetting(App_name, Second_App_Name, ResourcesListHeightSetting, resourcesListLogical.ToString())
+        Catch
+            ' A profile that cannot be written keeps the height until the window closes.
+        End Try
+        ResizeResourcesListHost()
+    End Sub
+
+    ''' <summary>The grip under the Resources table (WINDOWS-UI: the table is the one element the user may size). Added AFTER
+    ''' the Fill panel, so it docks first - the bottom edge of the host.</summary>
+    Private Sub AddResourcesHeightGrip(host As Panel)
+        resourcesGrip = New ListHeightGrip With {.Name = "res_HeightGrip", .Dock = DockStyle.Bottom}
+        Dim help As String = Localization.T("Потяните, чтобы изменить высоту таблицы. Двойной щелчок - автоматическая высота.")
+        resourcesGrip.AccessibleName = help
+        If toolTip IsNot Nothing Then toolTip.SetToolTip(resourcesGrip, help)
+        AddHandler resourcesGrip.DragStarted,
+            Sub()
+                resourcesDragStartBodyPx = Math.Max(1, resourcesPanel.BodyHeightNow())
+                resourcesDragBodyPx = resourcesDragStartBodyPx
+            End Sub
+        AddHandler resourcesGrip.DragMoved,
+            Sub(sender As Object, e As ListHeightGripEventArgs)
+                resourcesDragBodyPx = Math.Max(1, resourcesDragStartBodyPx + e.Delta)
+                ResizeResourcesListHost()
+            End Sub
+        AddHandler resourcesGrip.DragFinished,
+            Sub()
+                ' What the layout gave, not what the pointer asked: a pull past the window's height stays at the window's height.
+                Dim landed As Integer = Math.Max(1, resourcesPanel.BodyHeightNow())
+                resourcesDragBodyPx = 0
+                StoreResourcesListHeight(ListHeightMath.ToLogical(landed, resourcesPanel.DeviceFactor()))
+            End Sub
+        AddHandler resourcesGrip.ResetRequested,
+            Sub()
+                resourcesDragBodyPx = 0
+                StoreResourcesListHeight(ListHeightMath.Automatic)
+            End Sub
+        host.Controls.Add(resourcesGrip)
     End Sub
 
     ''' <summary>The same measure through the panel's own host, for the places that hold

@@ -218,7 +218,9 @@ Public Module ShareConfigBuilder
         ' (old parsers ignore it, so it never bumps schemaVersion). FMSCFG 2.3: written in
         ' this PC's UI language and, when that is not English, followed by the same note in
         ' English (amendment B, a SHOULD) - the phone's user may not read the PC's language.
-        Dim note As String = ShareText.AccessNoteForExport(reach, port, includeExternal)
+        ' The note carries the PC's own firewall verdict while it is fresh (ticket FMSWIN-0372):
+        ' an export built while the port is blocked never claims a working path.
+        Dim note As String = ShareText.AccessNoteForExport(reach, port, includeExternal, SharePortCheck.VerdictFor(port))
 
         ' Field order mirrors CONFIG_FORMAT.md "Canonical test vector" and the Android
         ' fixture built from the same bytes (FMSCFG rule 5); accessNote is the optional

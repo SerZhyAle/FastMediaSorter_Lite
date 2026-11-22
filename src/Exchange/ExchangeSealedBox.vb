@@ -45,6 +45,16 @@ Friend NotInheritable Class ExchangeSealedContext
         Return Build("schedule-result:", requestId)
     End Function
 
+    ''' <summary>Context of a command request box (DEVICE-EXCHANGE 1.18 item GC, REMOTE-CONTROL rule 3).</summary>
+    Public Shared Function Command(requestId As String) As String
+        Return Build("command:", requestId)
+    End Function
+
+    ''' <summary>Context of a command result box (DEVICE-EXCHANGE 1.18 item GC, REMOTE-CONTROL rule 3).</summary>
+    Public Shared Function CommandResult(requestId As String) As String
+        Return Build("command-result:", requestId)
+    End Function
+
     Private Shared Function Build(prefix As String, id As String) As String
         If String.IsNullOrEmpty(id) Then Throw New ArgumentException("id", NameOf(id))
         Return prefix & id

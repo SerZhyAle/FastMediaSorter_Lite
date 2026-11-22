@@ -336,8 +336,10 @@ Friend NotInheritable Class Scheduled_Operation_Form
         SetBackupRowsVisible(False, False, False)
 
         ' --- conditions (collapsed by default, as in FMS_A) ---
-        btnConditions = New Button With {.Text = Localization.T("Условия отбора файлов"), .AutoSize = True, .Name = "btnSchedConditions",
-            .Margin = New Padding(0, 10, 0, 2), .Padding = New Padding(10, 4, 10, 4)}
+        ' Content-sized both ways, like the pick commands (see PairRow): a grow-only button keeps the size it was measured at
+        ' before the window multiplied every size by its composed scale.
+        btnConditions = New Button With {.Text = Localization.T("Условия отбора файлов"), .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            .Name = "btnSchedConditions", .Margin = New Padding(0, 10, 0, 2), .Padding = New Padding(10, 4, 10, 4)}
         ButtonGlyphs.Apply(btnConditions, "action.filter")
         AddHandler btnConditions.Click, Sub() SetConditionsOpen(Not conditionsOpen)
         spacerConditionsButton = New Label With {.AutoSize = True, .Margin = New Padding(0)}
@@ -606,6 +608,12 @@ Friend NotInheritable Class Scheduled_Operation_Form
         table.Controls.Add(right, 1, r)
     End Sub
 
+    ''' <summary>A path field with its pick commands beside it. The buttons are content-sized in BOTH directions
+    ''' (<c>GrowAndShrink</c>): they are measured when they are built, at the screen's own scale, and the window then multiplies
+    ''' every size by its composed factor once more; a grow-only button keeps that inflated size, so at 175 % display or any
+    ''' interface scale the three commands came out two to three times the height of the field and left it no width
+    ''' (measured 2026-11-19 with a bare WinForms probe: 72 px tall at M = 1, 123 px at M = 1.5, the field 1 px wide).
+    ''' The field stands vertically centred against them, and takes every pixel the commands leave.</summary>
     Private Shared Function PairRow(box As TextBox, pick As Button, resource As Button, drive As Button) As Control
         Dim table As New TableLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .ColumnCount = 4, .Dock = DockStyle.Top,
             .Margin = New Padding(0)}
@@ -613,6 +621,14 @@ Friend NotInheritable Class Scheduled_Operation_Form
         table.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         table.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         table.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        box.Dock = DockStyle.None
+        box.Anchor = AnchorStyles.Left Or AnchorStyles.Right
+        box.Margin = New Padding(0, 2, 6, 0)
+        For Each command As Button In {pick, resource, drive}
+            command.AutoSize = True
+            command.AutoSizeMode = AutoSizeMode.GrowAndShrink
+            command.Anchor = AnchorStyles.Left
+        Next
         table.Controls.Add(box)
         table.Controls.Add(pick)
         table.Controls.Add(resource)

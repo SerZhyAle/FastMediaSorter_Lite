@@ -1721,10 +1721,41 @@ function Revoke-Roots {
 
 # --- firewall -----------------------------------------------------------------
 
+# Rules aimed at a copy of the worker whose file is gone (an uninstalled or moved
+# installation). Judged only for an absolute local path on a drive this elevated process can
+# see: an elevated process does not see the user's mapped or substituted drives, and a rule for
+# a path it cannot see is left alone, never deleted on a guess. A UNC path is never probed.
+# Best effort: a failed read changes nothing. Ticket FMSWIN-0372.
+function Remove-StaleWorkerRules {
+    try {
+        $filters = @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object {
+            $_.Program -and ([System.IO.Path]::GetFileName($_.Program) -ieq 'fms-share-worker.exe') })
+    } catch {
+        Write-Log "stale firewall rules not checked ($($_.Exception.Message))"
+        return
+    }
+    $seen = @{}
+    foreach ($f in $filters) {
+        $program = [string]$f.Program
+        $key = $program.ToLowerInvariant()
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        if ($program.Contains('%') -or $program.StartsWith('\\')) { continue }
+        if (-not [System.IO.Path]::IsPathRooted($program)) { continue }
+        $root = [System.IO.Path]::GetPathRoot($program)
+        if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        if (Test-Path -LiteralPath $program) { continue }
+        & netsh.exe advfirewall firewall delete rule name=all program="$program" | Out-Null
+        Write-Log "stale firewall rule removed for a worker that no longer exists: $program"
+    }
+}
+
 function Set-FirewallRule([bool]$enable) {
-    # Idempotent: drop any rule of this name first ("No rules match" exits non-zero
-    # when there was none, which is fine).
-    & netsh.exe advfirewall firewall delete rule name="$FirewallRule" | Out-Null
+    # NEVER a delete by the rule NAME: the name is shared by the rule of the per-user
+    # worker (the Share Manager's opt-in) and the rule of the service's staged copy, so a
+    # delete by name took the other one away - the service kept listening behind a closed
+    # port while the Share Manager said sharing works (ticket FMSWIN-0372). Every delete
+    # here is scoped to a program path.
     if (-not $enable) {
         # By NAME alone this leaves rules behind for good. Ours is named, but the
         # worker also collects rules Windows itself writes: the first time it listens,
@@ -1746,10 +1777,15 @@ function Set-FirewallRule([bool]$enable) {
     # usually classified Public. The program is whichever copy will actually listen -
     # the staged one once the service is registered against it, since a rule naming the
     # application folder's copy would not cover the process the service starts.
+    # Idempotent: every rule aimed at this program goes first, whatever its name (a
+    # Windows-prompt rule for it, possibly a Block one, would outrank the allow); "No rules
+    # match" exits non-zero when there was none, which is fine.
+    & netsh.exe advfirewall firewall delete rule name=all program="$script:ServiceExePath" | Out-Null
     & netsh.exe advfirewall firewall add rule name="$FirewallRule" dir=in action=allow `
         program="$script:ServiceExePath" protocol=TCP profile=domain,private,public enable=yes | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "could not add the firewall rule (netsh exit $LASTEXITCODE)" 8 }
-    Write-Log 'firewall rule in place'
+    Write-Log "firewall rule in place for $script:ServiceExePath"
+    Remove-StaleWorkerRules
 }
 
 # --- the state lock ------------------------------------------------------------

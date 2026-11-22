@@ -9,14 +9,20 @@
 
 ## What this repository must do to stay conformant
 
-- **Vendored vectors, dated exception (2026-11-19, release 26.11.19.1500).** `tests/Lite.Tests/TestData/exchange-vectors`
-  holds the corpus this repository generated on 2026-11-19, not the one the catalog adopted: it differs in the `cast`
-  transcript (item DY, the stream `ended-broadcast-tunnel`, the `relay` feature) and in `admin-native` /
-  `admin-websocket` (the notes limits of items FY and FZ in the administration replies). The pin is
-  `ExchangeTranscriptFile.PinnedSha256` in `tests/Lite.Tests/ExchangeWireTestKit.vb`. The corpus is filed in the
-  catalog as `PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel.md` and recorded as a dated exception in the
-  registry; the pin and the vendored pair move to the adopted bytes in one edit the day the owner adopts it. Until then
-  the replay tests prove this repository's server against its own generator (rung 1), nothing more.
+- **Vendored vectors (aligned 2026-11-20, `DEVICE-EXCHANGE` 1.18 item GG).** `tests/Lite.Tests/TestData/exchange-vectors`
+  and `exchange-server/testdata/vectors` hold the corpus this repository generated on 2026-11-19 (`frames-v2.json` SHA-256
+  `598621694a5dbd2995cf71b9b92b94295f028584e8ca2688eaaf4d3a54388a51`, 526358 bytes), which the catalog adopted byte for
+  byte as `vectors/fmsw-dy/` on 2026-11-20 (`PROPOSAL-2026-11-19-fmsw-corpus-ended-broadcast-tunnel.md`, closing the
+  2026-11-19 dated exception). The pin is `ExchangeTranscriptFile.PinnedSha256` in `tests/Lite.Tests/ExchangeWireTestKit.vb`.
+  All eight adopted catalog corpora (`fmsw-224`, `fmsw-229`, `fmsw-234`, `fmsw-245`, `fmsw-245-completion`, `fmsw-dy`,
+  `server-frames-v2`, `server-records-v1`) are vendored byte for byte in `exchange-server/testdata/catalog/` with SHA-256
+  provenance in `PROVENANCE.txt`. The replay tests prove this repository's server and client codecs against the adopted
+  corpora (rung 1).
+- **Viewer entry capacity (1.19 section 43, item GH, FMSWIN-0252).** The viewer allows 16 saved exchange account
+  entries. Typed addresses and imported connection strings use the same limit. At capacity, the viewer explains the
+  refusal before creating a device key or sending an enrollment or registration request for a new entry. A valid store
+  within the existing size bound retains all held entries even when its count exceeds the limit. The focused
+  `ExchangeStoresTests` run provides the release evidence for this clause.
 - **Wire (section 7.1, item D).** `schemaVersion` 2 only; a plain stream is answered only `tls-required` or
   `version-unsupported`. Every deployment serves TLS and a client never falls back to plain. A client validates the
   leaf as item D says: the platform chain first, otherwise the entry's pin, a new leaf only after the person has
@@ -50,6 +56,13 @@
   LRU ring per requester device for idempotent replay, enforces local consent (`Share_RemoteScheduleConsent` registry:
   `Never`, `Ask`, `Always`), and handles the 6 verbs (`places`, `list`, `save`, `delete`, `run`, `history`) with strict
   Item FS member rejection and the canonical refusal reasons of item FV.
+- **Remote command (1.18, items GC to GF; local specification FMSWIN-0373, pointer [REMOTE-CONTROL](REMOTE-CONTROL.md)).**
+  The same carrier as the remote schedule with `schedule` read as `command`: the server lists `command` only together
+  with `sealed`, forwards the sealed `command-request` to a device that declared `command-v1` and is online, forwards
+  the `command-result` back with `fromDeviceId`, answers only `not-permitted`, `unavailable` or `unsupported` in
+  clear and never opens a box. A target declares `command-v1` only while its listening switch is on (`discovery: opt-in`).
+  Written in `exchange-server/` (wire types, engine handlers, directory lookup, tests,
+  transcript generator `-command`), not compiled or run until the release.
 - **No account, no Drive, no change (section 9 rule 7).** With neither configured, nothing in the product changes.
 - **Connection string (5.5, items BO, CK, CZ, DP; the 1.3 amendment).** A higher `FMSEXCH` prefix or descriptor schema is refused cleanly, never
   imported in part, with the catalog's canonical text, code `format-unsupported` (kind local, step `-`), and no

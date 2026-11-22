@@ -1,0 +1,162 @@
+{
+  "$comment": "CONTEXT-HELP 0.6 section 11 item R, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): the ICON-SET glyph an element entry of a help page shows before its name. One row per entry (the section id of tools/settings-help-copy.json) that names a control carrying a glyph: the glyphs of the controls it names, in the order the title names them. A plain id is a glyph the window's own code assigns (a literal in the source of `window`); `iconmap:<control>` is a row of src/Icons/IconMap.vb, whose glyph is taken from there. An entry that names no glyph-carrying control has no row and shows none (never a stand-in). tools/Build-ContextHelp.ps1 renders it; tools/Test-ContextHelp.ps1 refuses a glyph the window does not draw, an unknown section or a missing glyph file.",
+  "schemaVersion": 1,
+  "topics": {
+    "batch-report": {
+      "window": "fmsl.Batch_Report_Form",
+      "entries": { "copy-show": ["content.folder", "action.copy", "nav.close"] }
+    },
+    "connection-diagnosis": {
+      "window": "fmsl.Connection_Diagnosis_Dialog",
+      "entries": { "next-step": ["nav.forward"], "details-copy": ["nav.expand", "action.copy"] }
+    },
+    "exchange-account-limits": {
+      "window": "FastMediaSorterCompanion.Exchange_Account_Limits_Form",
+      "entries": { "save": ["action.confirm", "nav.close"] }
+    },
+    "exchange-connection-string": {
+      "window": "FastMediaSorterCompanion.Exchange_Connection_String_Form",
+      "entries": { "copy-and-save": ["action.copy", "action.export"], "qr-and-link": ["action.show-code", "action.copy"] }
+    },
+    "exchange-invitation-create": {
+      "window": "FastMediaSorterCompanion.Exchange_Invitation_Create_Form",
+      "entries": { "create": ["action.confirm"], "cancel": ["nav.close"] }
+    },
+    "exchange-invitation-created": {
+      "window": "FastMediaSorterCompanion.Exchange_Invitation_Created_Form",
+      "entries": { "qr-code": ["action.show-code"], "close": ["nav.close"] }
+    },
+    "exchange-link": {
+      "window": "FastMediaSorterCompanion.Exchange_Link_Form",
+      "entries": { "qr-code": ["action.show-code"], "copy-text": ["action.copy"], "save-file": ["action.export"], "close": ["nav.close"] }
+    },
+    "exchange-password": {
+      "window": "FastMediaSorterCompanion.Exchange_Password_Form",
+      "entries": { "own-password": ["action.change-password"] }
+    },
+    "exchange-shared-invitation": {
+      "window": "FastMediaSorterCompanion.Exchange_Shared_Invitation_Form",
+      "entries": { "set": ["action.confirm"], "cancel": ["nav.close"] }
+    },
+    "share-exchange-password-change": {
+      "window": "FastMediaSorterCompanion.Exchange_Password_Change_Form",
+      "entries": { "cancel": ["nav.close"] }
+    },
+    "file-details": {
+      "window": "fmsl.File_Details_Form",
+      "entries": { "copy-close": ["action.copy", "nav.close"] }
+    },
+    "hotkeys": {
+      "window": "fmsl.Hotkeys_Form",
+      "entries": { "reset-remove": ["action.reset", "action.remove"], "save-cancel": ["action.confirm", "action.cancel"] }
+    },
+    "image-editor": {
+      "window": "fmsl.Image_Editor_Form",
+      "entries": { "undo-redo": ["action.undo", "action.redo"], "save": ["action.save"], "save-as": ["action.save"] }
+    },
+    "internet-access": {
+      "window": "FastMediaSorterCompanion.InternetAccessForm",
+      "entries": { "test": ["action.test-connection"] }
+    },
+    "manager-welcome": {
+      "window": "FastMediaSorterCompanion.Manager_Welcome_Form",
+      "entries": { "enable-step": ["action.run"] }
+    },
+    "package-wizard": {
+      "window": "FastMediaSorterCompanion.PackageWizardForm",
+      "entries": { "file-and-mail": ["action.export", "action.email", "action.copy"] }
+    },
+    "phone-code-intake": {
+      "window": "FastMediaSorterCompanion.Phone_Code_Intake_Form",
+      "entries": { "hand-over": ["action.confirm"] }
+    },
+    "resource-edit": {
+      "window": "fmsl.Resource_Edit_Form",
+      "entries": { "save-errors": ["action.save"] }
+    },
+    "resource-export": {
+      "window": "fmsl.Resource_Export_Form",
+      "entries": { "save-copy": ["action.export", "action.copy"] }
+    },
+    "resource-manager": {
+      "window": "fmsl.Resource_Manager_Form",
+      "entries": { "open": ["action.confirm"] }
+    },
+    "resource-phone-code": {
+      "window": "fmsl.Resource_Phone_Code_Form",
+      "entries": { "address": ["action.copy"], "paste": ["action.paste"], "close": ["action.cancel"] }
+    },
+    "scheduled-history": {
+      "window": "FastMediaSorterCompanion.Scheduled_History_Form",
+      "entries": { "clear": ["action.clear-all"] }
+    },
+    "scheduled-operation": {
+      "window": "FastMediaSorterCompanion.Scheduled_Operation_Form",
+      "entries": { "conditions": ["action.filter"], "preview": ["action.search", "action.confirm"] }
+    },
+    "share-broadcast-create": {
+      "window": "FastMediaSorterCompanion.Broadcast_Create_Form",
+      "entries": { "answer": ["media.cast", "action.cancel"] }
+    },
+    "share-broadcasts": {
+      "window": "FastMediaSorterCompanion.Share_Broadcasts_Form",
+      "entries": { "create": ["action.add"], "share-link": ["action.copy", "action.export", "action.show-code"], "refresh-revoke": ["action.refresh", "action.remove"] }
+    },
+    "share-disks": {
+      "window": "FastMediaSorterCompanion.Share_Disks_Form",
+      "entries": { "connect": ["action.mount-disk"], "mounted-drive": ["content.disk-container"], "disk-actions": ["nav.open-external", "action.unmount-disk", "action.remove"], "autostart": ["action.auto-mount"] }
+    },
+    "share-enable": {
+      "window": "FastMediaSorterCompanion.Share_Enable_Form",
+      "entries": { "install-button": ["action.install"] }
+    },
+    "share-main": {
+      "window": "FastMediaSorterCompanion.MainWindow",
+      "entries": { "add-menu": ["action.add"], "list-buttons": ["action.edit", "action.remove", "device.phone", "action.send-clipboard"] }
+    },
+    "share-resource-add": {
+      "window": "FastMediaSorterCompanion.Resource_Add_Form",
+      "entries": { "choose-folder": ["content.folder"] }
+    },
+    "share-status": {
+      "window": "FastMediaSorterCompanion.Share_Status_Form",
+      "entries": { "reset-refresh": ["action.refresh", "action.reset"] }
+    },
+    "settings": {
+      "window": "fmsl.Table_Form",
+      "entries": {
+        "general": ["iconmap:settingsNavGeneral"],
+        "destinations": ["iconmap:settingsNavRecipients"],
+        "images": ["iconmap:settingsNavViewing"],
+        "video": ["iconmap:settingsNavVideo"],
+        "audio": ["iconmap:settingsNavAudio"],
+        "documents": ["iconmap:settingsNavDocuments"],
+        "files": ["iconmap:settingsNavFiles"],
+        "filemanager": ["iconmap:settingsNavFileManager"],
+        "server": ["iconmap:settingsNavResources"],
+        "ocr": ["iconmap:settingsNavOcr"],
+        "translation": ["iconmap:settingsNavTranslation"],
+        "storage": ["iconmap:settingsNavStorage"],
+        "about": ["iconmap:settingsNavAbout"]
+      }
+    },
+    "share-settings": {
+      "window": "FastMediaSorterCompanion.Share_Settings_Form",
+      "entries": {
+        "startup": ["iconmap:managerSettingsNav_startup"],
+        "exchange-account": ["iconmap:managerSettingsNav_exchange-account"],
+        "drive": ["iconmap:managerSettingsNav_drive"],
+        "scheduled": ["iconmap:managerSettingsNav_scheduled"],
+        "help": ["iconmap:managerSettingsNav_help"]
+      }
+    },
+    "sftp-settings": {
+      "window": "FastMediaSorterCompanion.Share_Settings_Form",
+      "entries": { "network": ["iconmap:managerSettingsNav_network"], "hosting": ["iconmap:managerSettingsNav_hosting"] }
+    },
+    "exchange-server-settings": {
+      "window": "FastMediaSorterCompanion.Share_Settings_Form",
+      "entries": { "exchange": ["iconmap:managerSettingsNav_exchange"] }
+    }
+  }
+}

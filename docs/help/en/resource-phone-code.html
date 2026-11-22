@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Phone connection - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">Phone connection</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Phone connection</h1>
   <section id="purpose">
     <h2>What this is for</h2>
     <p>Shows a QR code that a phone scans to send a folder&#39;s settings to this computer. It opens from &#171;Show code for phone..&#187; in the &#171;More&#187; menu of the resources list.</p>
@@ -25,10 +26,10 @@
   <section id="elements">
     <h2>The elements</h2>
 <details id="qr"><summary>The QR code</summary><p>The code stands for a one-time address on your local network with a single-use token. The window listens at that address only while it is open and stops when it closes; only that one address is listened on, not every network adapter. If the listener cannot start, the status line says &#171;Failed to start local listener&#187;.</p></details>
-<details id="address"><summary>The address box and Copy</summary><p>The read-only box under the code shows the same address as text. &#171;Copy&#187; puts it on the clipboard with the privacy markers (no clipboard history, no cloud sync), because the token in it lets whoever holds it hand a code to this window. Someone who opens the address in a browser sees only a short page saying that it is a one-time address.</p></details>
-<details id="paste"><summary>Paste from clipboard</summary><p>&#171;Paste from clipboard..&#187; reads text, or a screenshot of the phone&#39;s QR code, from the clipboard and checks it with the same reader as typed text. If it is not a code, the status line says why and the window stays open for the phone.</p></details>
+<details id="address"><summary><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg>The address box and Copy</summary><p>The read-only box under the code shows the same address as text. &#171;Copy&#187; puts it on the clipboard with the privacy markers (no clipboard history, no cloud sync), because the token in it lets whoever holds it hand a code to this window. Someone who opens the address in a browser sees only a short page saying that it is a one-time address.</p></details>
+<details id="paste"><summary><svg class="element-glyph" data-glyph="action.paste" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="translate(1 1) scale(0.9166666667)"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z" fill="currentColor"/></g></svg>Paste from clipboard</summary><p>&#171;Paste from clipboard..&#187; reads text, or a screenshot of the phone&#39;s QR code, from the clipboard and checks it with the same reader as typed text. If it is not a code, the status line says why and the window stays open for the phone.</p></details>
 <details id="result"><summary>What happens with the code</summary><p>The first code that arrives, from the phone or from the clipboard, takes the window; a second one is dropped. The window closes and the same import as &#171;Import from file..&#187; runs: a summary to confirm, a password question if the code needs one, then &#171;Resources added or updated&#187; with a count in the status line.</p></details>
-<details id="close"><summary>Waiting and Close</summary><p>While it waits, the status line reads &#171;Waiting for phone connection..&#187;. &#171;Close&#187; only ends the waiting; Enter and Esc both choose it, so a key never takes the phone&#39;s code.</p></details>
+<details id="close"><summary><svg class="element-glyph" data-glyph="action.cancel" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12,2C6.47,2 2,6.47 2,12s4.47,10 10,10 10,-4.47 10,-10S17.53,2 12,2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12 17,15.59z" fill="currentColor"/></svg>Waiting and Close</summary><p>While it waits, the status line reads &#171;Waiting for phone connection..&#187;. &#171;Close&#187; only ends the waiting; Enter and Esc both choose it, so a key never takes the phone&#39;s code.</p></details>
     <p><a href="settings.html">Settings</a></p>
   </section>
   <nav id="related">

@@ -105,10 +105,11 @@ Public Module ShareText
     ''' producer is pinned against stay byte-identical. "" when there is nothing to say.
     ''' </summary>
     Public Function AccessNoteForExport(reach As WorkerReachability, port As Integer,
-                                        Optional includeExternal As Boolean = True) As String
-        Dim own As String = AccessNoteCore(reach, port, includeExternal, english:=False)
+                                        Optional includeExternal As Boolean = True,
+                                        Optional portVerdict As PortVerdict = PortVerdict.NotChecked) As String
+        Dim own As String = AccessNoteCore(reach, port, includeExternal, english:=False, portVerdict:=portVerdict)
         If own.Length = 0 OrElse String.Equals(Localization.CurrentCode, "en", StringComparison.OrdinalIgnoreCase) Then Return own
-        Dim en As String = AccessNoteCore(reach, port, includeExternal, english:=True)
+        Dim en As String = AccessNoteCore(reach, port, includeExternal, english:=True, portVerdict:=portVerdict)
         ' A key the table has no English for would repeat the Russian source - never a "duplicate".
         If en.Length = 0 OrElse String.Equals(en, own, StringComparison.Ordinal) Then Return own
         Return own & AccessNoteLanguageSeparator & en
@@ -116,8 +117,15 @@ Public Module ShareText
 
     ''' <summary>The one ladder behind both: the same branches, in the UI language or in English.</summary>
     Private Function AccessNoteCore(reach As WorkerReachability, port As Integer,
-                                    includeExternal As Boolean, english As Boolean) As String
+                                    includeExternal As Boolean, english As Boolean,
+                                    Optional portVerdict As PortVerdict = PortVerdict.NotChecked) As String
         If reach Is Nothing Then Return ""
+        ' The PC's own firewall drops the port (ticket FMSWIN-0372): no path in the code works,
+        ' whatever the router or an earlier external test said, so no rung below may be claimed.
+        ' Without a check result the ladder is unchanged (the canonical vectors stay byte-identical).
+        If portVerdict = PortVerdict.Blocked Then
+            Return SayF(english, "Сейчас не подключиться: брандмауэр Windows на ПК закрывает порт {0}. На ПК нажмите на строку состояния в окне раздачи, чтобы открыть порт.", port)
+        End If
         Dim lan As String = If(reach.LanAddress, "")
         Dim ext As String = If(reach.ExternalHost, "")
         Dim ipv6 As String = If(reach.Ipv6Address, "")
@@ -186,8 +194,15 @@ Public Module ShareText
     ''' phrased for the sharer sitting at the PC, not for the phone.
     ''' <paramref name="port"/> is the port the outside world would use (the mapped external
     ''' port when there is one, else the listen port). "" when there is nothing to say yet.</summary>
-    Public Function AccessStateLine(reach As WorkerReachability, port As Integer) As String
+    Public Function AccessStateLine(reach As WorkerReachability, port As Integer,
+                                    Optional portVerdict As PortVerdict = PortVerdict.NotChecked,
+                                    Optional listenPort As Integer = 0) As String
         If reach Is Nothing Then Return Localization.T("Проверяем, что доступно с телефона..")
+        ' Ticket FMSWIN-0372: the PC's own firewall outranks every network fact below.
+        If portVerdict = PortVerdict.Blocked Then
+            Return Localization.TF("Сейчас не работает ни в сети Wi-Fi, ни через интернет: брандмауэр Windows на этом ПК закрывает порт {0}.",
+                                   If(listenPort > 0, listenPort, port))
+        End If
         Dim lan As String = If(reach.LanAddress, "")
         Dim ext As String = If(reach.ExternalHost, "")
         Dim ipv6 As String = If(reach.Ipv6Address, "")
@@ -221,8 +236,12 @@ Public Module ShareText
     ''' user can have at this point lead to two different controls, and the window shows both
     ''' at once - so name each with the goal it serves instead of leaving the choice implicit.
     ''' "" while reachability is still being determined: there is no honest advice yet.</summary>
-    Public Function AccessNextStepLine(reach As WorkerReachability) As String
+    Public Function AccessNextStepLine(reach As WorkerReachability,
+                                       Optional portVerdict As PortVerdict = PortVerdict.NotChecked) As String
         If reach Is Nothing Then Return ""
+        If portVerdict = PortVerdict.Blocked Then
+            Return Localization.T("Дальше: нажмите на красную строку состояния вверху - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).")
+        End If
         If reach.ExternalPortChecked AndAlso reach.ExternalPortOpen Then
             Return Localization.T("Дальше: нажмите «Поделиться» вверху - получите QR-код, который телефон прочитает и дома, и в дороге.")
         End If

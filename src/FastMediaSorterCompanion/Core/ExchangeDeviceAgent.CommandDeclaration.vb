@@ -1,0 +1,140 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Threading
+Imports System.Threading.Tasks
+
+' FMSWIN-0373 P5. The Share Manager's half of the declaration of `command-v1` (REMOTE-CONTROL 0.6 rule 1, discovery opt-in). The decisions are
+' ExchangeCommandDeclaration's (WANTED = the program's switch is on AND the device holds its key; DECLARED = what the last successful `enroll` of
+' this device id carried; DUE = they differ), the same as the viewer's per-entry session makes them. What is here is how THIS host acts on them.
+'
+' The person turns the switch on or off in the Share Manager's own window. That applies at once (the target reads the switch itself, rule 8);
+' what the server holds changes only at the next `enroll`, so the device presents its new declaration by an `enroll` under the SAME device id
+' with a pairing code asked from its own live stream - the road a first key takes (PresentDeviceKeyAsync with refresh:=True). The key is kept,
+' the token rotates, nothing is asked of the person and no password is held. A refresh that cannot run (offline, a server without pairing, a
+' broadcast or a cast on the stream, the pause of the gate) or fails leaves the switch as the person set it and is asked again at the next
+' session start or change of the directory; ExchangeKeyUpgradeGate keeps it from becoming a retry storm.
+'
+' Nothing here is a second writer of the switch: the agent only READS it (ExchangeRegistryCommandSwitch.SetByPerson belongs to the settings window).
+
+Partial Friend NotInheritable Class ExchangeDeviceAgent
+
+    ''' <summary>Paces the refresh of the declaration on its own, apart from the first-key upgrade (<see cref="_keyUpgradeGate"/>).</summary>
+    Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
+    ''' <summary>The switch this agent listens to, so the handler is taken off again. Guarded by <c>_gate</c>.</summary>
+    Private _hookedSwitch As IExchangeCommandSwitch
+
+    ''' <summary>What a description built now should ask for: True while the switch is on. The frame itself carries `command-v1` only beside a key
+    ''' (<see cref="ExchangeDeviceDescription.CarriesCommandCapability"/>), so a fresh enrollment with the switch off omits it (case R1a).</summary>
+    Private Function CommandDeclarationWish() As Boolean
+        Return ExchangeCommandDeclaration.Wanted(_ports.CommandSwitch, True)
+    End Function
+
+    ''' <summary>After an `enroll` or `register` that succeeded: what it declared is what the server holds for the id.</summary>
+    Private Sub RecordCommandDeclared(deviceId As String, declared As Boolean)
+        Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
+        If store IsNot Nothing Then store.Record(deviceId, declared)
+    End Sub
+
+    ''' <summary>The account was left: nothing about its device id is kept.</summary>
+    Private Sub ForgetCommandDeclared(deviceId As String)
+        Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
+        If store IsNot Nothing Then store.Forget(deviceId)
+    End Sub
+
+    ''' <summary>True when what this device declared at its last `enroll` differs from what its switch and key say it should: a refresh is owed.
+    ''' Local only - no connection and no frame; with the switch off and nothing declared it reads no key.</summary>
+    Friend Function IsCommandDeclarationDue() As Boolean
+        Dim account As ExchangeAccount = _ports.Accounts.Load()
+        If account Is Nothing Then Return False
+        Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
+        Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
+        Dim declared As Boolean = store IsNot Nothing AndAlso store.IsDeclared(account.DeviceId)
+        Dim switchOn As Boolean = commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn
+        If Not switchOn AndAlso Not declared Then Return False
+        Dim hasKey As Boolean = switchOn AndAlso KeyStore().Exists(account.DeviceId)
+        Return ExchangeCommandDeclaration.IsDue(ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey), declared)
+    End Function
+
+    ''' <summary>The refresh starts by itself when it is owed and the live stream can carry it. Not while a live broadcast or a cast runs on the
+    ''' stream (the swap would cut it) and never faster than the gate allows. Called wherever the agent considers the first-key upgrade.</summary>
+    Private Sub ConsiderCommandDeclaration(session As ExchangeControlSession)
+        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue() Then Return
+        SyncLock _gate
+            If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return
+            If Not _declarationGate.TryBegin(Environment.TickCount64) Then Return
+        End SyncLock
+        Dim t As Task = Task.Run(Function() DeclareCommandAsync(session))
+    End Sub
+
+    ''' <summary>One refresh try. The caller took <c>_declarationGate.TryBegin</c> and this call ends it. True when nothing is owed afterwards.</summary>
+    Private Async Function DeclareCommandAsync(session As ExchangeControlSession) As Task(Of Boolean)
+        Dim done As Boolean = False
+        Try
+            Await PresentDeviceKeyAsync(session, refresh:=True).ConfigureAwait(False)
+            done = Not IsCommandDeclarationDue()
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+            _ports.Log.Invoke("Exchange agent: presenting the declaration did not finish: " & ex.GetType().Name)
+        Finally
+            If done Then _declarationGate.FinishSucceeded() Else _declarationGate.Finish(Environment.TickCount64)
+        End Try
+        Return done
+    End Function
+
+    ''' <summary>Asks for the refresh now, as the settings window does after the person changed the switch. True when nothing is owed afterwards;
+    ''' False when it could not be done now (no session, not online, a stream that carries a broadcast or a cast, the pause of the gate): the switch
+    ''' stays as set and the next session start asks again.</summary>
+    Friend Async Function RefreshDeclarationAsync() As Task(Of Boolean)
+        If Not IsCommandDeclarationDue() Then Return True
+        Dim session As ExchangeControlSession
+        SyncLock _gate
+            session = _session
+        End SyncLock
+        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) Then Return False
+        SyncLock _gate
+            If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return False
+            If Not _declarationGate.TryBegin(Environment.TickCount64) Then Return False
+        End SyncLock
+        Return Await DeclareCommandAsync(session).ConfigureAwait(False)
+    End Function
+
+    ' ---- the person's change of the switch ----------------------------------------------------------------
+
+    ''' <summary>Starts to listen to the program's switch: a change by the person asks for the refresh. Called by the constructor; calling it again
+    ''' changes nothing. <see cref="Dispose"/> lets go of it.</summary>
+    Friend Sub ListenToCommandSwitch()
+        Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
+        If commandSwitch Is Nothing Then Return
+        SyncLock _gate
+            If _disposed OrElse _hookedSwitch IsNot Nothing Then Return
+            _hookedSwitch = commandSwitch
+        End SyncLock
+        AddHandler commandSwitch.Changed, AddressOf OnCommandSwitchChanged
+    End Sub
+
+    Private Sub StopListeningToCommandSwitch()
+        Dim hooked As IExchangeCommandSwitch
+        SyncLock _gate
+            hooked = _hookedSwitch
+            _hookedSwitch = Nothing
+        End SyncLock
+        If hooked IsNot Nothing Then RemoveHandler hooked.Changed, AddressOf OnCommandSwitchChanged
+    End Sub
+
+    Private Sub OnCommandSwitchChanged(sender As Object, e As EventArgs)
+        Dim t As Task = Task.Run(Function() RefreshOnSwitchAsync())
+    End Sub
+
+    Private Async Function RefreshOnSwitchAsync() As Task
+        Try
+            Await RefreshDeclarationAsync().ConfigureAwait(False)
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+            _ports.Log.Invoke("Exchange agent: refreshing the declaration did not finish: " & ex.GetType().Name)
+        End Try
+    End Function
+
+End Class
+#End If

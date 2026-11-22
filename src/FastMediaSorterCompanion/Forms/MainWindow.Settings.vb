@@ -13,6 +13,16 @@ Partial Public NotInheritable Class MainWindow
     Private _settingsRefreshRunning As Boolean
     Private _settingsRefreshPending As Boolean
 
+    Friend Property OpenOverviewWindow As Action
+
+    Friend Sub HideOwnedViewsForOverview()
+        For Each window In OwnedForms
+            If window.Visible AndAlso (TypeOf window Is Share_Settings_Form OrElse TypeOf window Is Scheduled_Manager_Form) Then
+                window.Hide()
+            End If
+        Next
+    End Sub
+
     Friend Sub OpenSettings(destination As SettingsDestination, Optional page As String = "", Optional folder As String = "")
         If IsDisposed OrElse Disposing Then Return
         ' The opt-in FMS_UI_TIMING=1 line (L0326, WINDOWS-UI sections 5 and 9): from the request to the first idle moment
@@ -35,6 +45,7 @@ Partial Public NotInheritable Class MainWindow
             _settingsWindows(destination) = window
             If destination = SettingsDestination.Manager Then _settingsWindow = window
             AddHandler window.NavigateRequested, Sub(target) OpenSettings(target)
+            AddHandler window.OverviewRequested, Sub() OpenOverviewWindow?.Invoke()
             AddHandler window.SettingsChanged, AddressOf OnSettingsStateChanged
             AddHandler window.FormClosed, AddressOf OnSettingsClosed
             ' A hidden main window must remain alive while its independent settings are open.

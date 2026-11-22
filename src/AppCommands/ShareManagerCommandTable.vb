@@ -17,7 +17,10 @@ Namespace AppCommands
     Friend Module ShareManagerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorterCompanion.exe"
-        Friend Const CliVersion As String = "1.3"
+        Friend Const CliVersion As String = "1.4"
+        ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
+        ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
+        Friend Const RemoteSince As String = "1.4"
         ''' <summary>The folder under %TEMP% that holds this program's reply files (CommandFiles.ReplyDirectory):
         ''' its own, so a reply path of the viewer is never a valid reply path here.</summary>
         Friend Const ReplyFolder As String = "FastMediaSorter-share-manager-commands"
@@ -107,7 +110,7 @@ Namespace AppCommands
             Dim commands As New CommandSpec With {
                 .Name = "commands", .Summary = "List the commands this program accepts.",
                 .Synopsis = "commands [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             commands.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                    .Description = "print the manifest (docs/cli-commands.share-manager.json) instead of the readable list"})
             commands.ExitCodes.Add(Ex(0, "printed"))
@@ -120,7 +123,7 @@ Namespace AppCommands
             Dim version As New CommandSpec With {
                 .Name = "version", .Summary = "Print the version of this program.",
                 .Synopsis = "version [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             version.Args.Add(JsonArg())
             version.Returns.Add(Ret("version", "string", "the program version"))
             version.Returns.Add(Ret("cliVersion", "string", "the version of the command set this manifest describes"))
@@ -132,7 +135,7 @@ Namespace AppCommands
             Dim status As New CommandSpec With {
                 .Name = "status", .Summary = "Report whether the Share Manager is running and ready for commands.",
                 .Synopsis = "status [--json] [--result <path>]", .ColdStart = "refuse", .TimeoutMs = 2000,
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             status.Args.Add(JsonArg())
             status.Args.Add(ResultArg("write the returned data to this file, whole"))
             status.Returns.Add(Ret("version", "string", "the running program's version"))
@@ -142,6 +145,7 @@ Namespace AppCommands
             status.Returns.Add(Ret("acceptsRestrictedCommands", "bool", "whether the setting admits commands of a class other than safe"))
             status.Returns.Add(Ret("workerAvailable", "bool", "whether the sharing worker payload is installed"))
             status.Returns.Add(Ret("sharing", "bool", "whether sharing is switched on now"))
+            status.Returns.Add(Ret("listening", "bool", "whether this program listens to commands from the person's other devices (REMOTE-CONTROL rule 8)"))
             status.ExitCodes.Add(Ex(0, "running and ready"))
             status.ExitCodes.Add(Ex(11, "not running, or busy"))
             status.Examples.Add(Sample("powershell",
@@ -151,7 +155,8 @@ Namespace AppCommands
 
             Dim show As New CommandSpec With {
                 .Name = "show", .Summary = "Bring the Share Manager window forward, starting the program when it is not running.",
-                .Synopsis = "show", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "show", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(RemoteSince)}
             show.Aliases.Add("--show")
             show.Aliases.Add("/show")
             show.AddAlias("::fms-show-window::", New CommandAliasInfo With {.Answers = False})
@@ -163,7 +168,8 @@ Namespace AppCommands
 
             Dim quit As New CommandSpec With {
                 .Name = "quit", .Summary = "Close the running Share Manager, as the tray menu Exit does.",
-                .Synopsis = "quit", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "quit", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(RemoteSince)}
             quit.ExitCodes.Add(Ex(0, "closed, or was not running"))
             quit.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
             quit.Examples.Add(Sample("cmd", "start /wait " & ExeName & " quit", "exit 0 and no Share Manager process is left"))
@@ -232,7 +238,8 @@ Namespace AppCommands
 
             Dim broadcastOpen As New CommandSpec With {
                 .Name = "broadcast open", .Summary = "Open the live broadcast window with a path preselected.",
-                .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(RemoteSince)}
             broadcastOpen.AddAlias("::fms-broadcast::<path>", New CommandAliasInfo With {.Answers = False})
             broadcastOpen.Args.Add(New CommandArg With {.Name = "path", .Kind = "path", .Required = False,
                                                         .Description = "a drive or UNC path the window preselects"})
@@ -453,6 +460,12 @@ Namespace AppCommands
                 "Start-Process .\" & ExeName & " -ArgumentList 'schedule history --last 20 --result C:\temp\hist.json' -Wait; Get-Content C:\temp\hist.json -Raw | ConvertFrom-Json",
                 "an object with an entries array"))
             m.Commands.Add(scheduleHistory)
+
+#If REMOTE_CONFORMANCE_BUILD Then
+            ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
+            ' no shipping project, script or workflow, and no setting, switch, file, argument or variable turns it on.
+            RemoteConformanceVerbs.AddTo(m, RemoteSince)
+#End If
 
             Return m
         End Function

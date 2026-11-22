@@ -10,7 +10,9 @@
       5. Offline help corpus: all 13 locales contain index.html and all topic pages.
       6. Rule 8 anatomy: purpose, capture, order, elements, related sections present.
       7. Rule 9 privacy & offline: no scripts, no-referrer meta, no external requests, no external CSS imports;
-       every page noindex (rule 12; DOC-EXTERNAL-QUALITY section 8 item O).
+       every page noindex (rule 12; DOC-EXTERNAL-QUALITY section 8 item O); the product picture heads every
+       page (item Q, PRODUCT-IDENTITY rule 8); an element entry shows the ICON-SET glyphs tools/help-element-glyphs.json
+       declares for it, each one the window's code draws (item R, tools/lib/HelpElementGlyphs.ps1).
       8. Every topic is accounted for (spec 267): real-window captures with hash evidence, settings-test captures,
          or declared not capturable with a reason and a visible note; no generic text, placeholder or stray picture.
     Ends in CHECK-VERDICT (tools/lib/Verdict.ps1).
@@ -188,6 +190,12 @@ if ($discoveredTypes.Count -gt 0) {
     }
 }
 
+# Item R (CONTEXT-HELP 0.6) / PRODUCT-IDENTITY rule 8: the declaration of the element glyphs holds to the code - each glyph is
+# one the named window draws, never a stand-in - and every page below shows exactly the declared glyphs.
+. (Join-Path $PSScriptRoot 'lib/HelpElementGlyphs.ps1')
+$elementGlyphs = Resolve-HelpElementGlyphs $Root
+foreach ($p in (Test-HelpElementGlyphDeclaration $Root $map $elementGlyphs)) { Problem $p }
+
 # 3. Help Corpus & Rules Verification
 $helpRoot = Join-Path $Root $map.helpRoot
 if (-not (Test-Path -LiteralPath $helpRoot)) {
@@ -279,6 +287,27 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
                 Problem "Privacy violation or script in docs/help/$locale/$topic.html"
             }
             if ($html -notmatch '<meta name="robots" content="noindex">') { Problem "docs/help/$locale/$topic.html is not marked noindex" }
+
+            # Item Q (CONTEXT-HELP 0.6) / PRODUCT-IDENTITY rule 8: the help.head rendition opens the title, with an
+            # empty alt (the name stands in the title and the footer); the favicon is the web.favicon-ico rendition.
+            $heading = [regex]::Match($html, '<h1\b[^>]*>(.*?)</h1>', 'Singleline')
+            $heads = @([regex]::Matches($html, '<img\b[^>]*class="product-head"[^>]*>'))
+            if ($heads.Count -ne 1 -or -not $heading.Success -or $heading.Groups[1].Value -notmatch '^\s*<img\b[^>]*class="product-head"' -or
+                $heads[0].Value -notmatch 'src="\.\./product-icon\.svg"' -or $heads[0].Value -notmatch 'alt=""' -or
+                $html -notmatch '<link rel="icon" href="\.\./favicon\.ico" sizes="any">') {
+                Problem "Product picture (item Q) is missing, misplaced or has the wrong alt or favicon in docs/help/$locale/$topic.html"
+            }
+
+            # Item R: each entry shows exactly the glyphs declared for it, before its name, hidden from assistive technology.
+            $pageGlyphs = Read-PageElementGlyphs $html
+            foreach ($m in $pageGlyphs.Misplaced) { Problem "Element glyph (item R) in docs/help/$locale/$topic.html - $m" }
+            foreach ($entryId in $pageGlyphs.PerEntry.Keys) {
+                $expected = @($elementGlyphs.Entries["$topic/$entryId"] | Where-Object { $_ })
+                $actual = @($pageGlyphs.PerEntry[$entryId])
+                if (($expected -join ' ') -cne ($actual -join ' ')) {
+                    Problem "Element glyph (item R) of entry '$entryId' in docs/help/$locale/$topic.html is '$($actual -join ' ')', the declaration says '$($expected -join ' ')'"
+                }
+            }
 
             # Rule 8 anatomy
             if ($topic -ne 'index') {

@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Link for a folder - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   <span class="exchange-picture"><img class="exchange-head" src="../exchange-mark/full-256.png" width="128" height="128" alt="Media Exchange Server"></span>
-  <h1 id="title">Link for a folder</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Link for a folder</h1>
   <section id="purpose">
     <h2>What this is for</h2>
     <p>Hands one published folder over to a person with no account on the exchange server: as a QR code, as link text and as a .fmscfg file. It opens after &#39;Create a link..&#39; or &#39;New link..&#39; in the group &#39;My shares in the exchange account&#39;, and from &#39;Show QR / Code..&#39; in the &#39;Give access outside..&#39; window of a folder. In the current program both commands are disabled, because access for people outside the account is not offered; this page describes what the window shows once a link exists.</p>
@@ -29,11 +30,11 @@
     <h2>The elements</h2>
 <details id="availability"><summary>When the window is available</summary><p>The window exists only for a link that was just made or already exists. While access for people outside the account is not offered, &#39;Create a link..&#39; and &#39;New link..&#39; are disabled, a note under them gives the reason and the window does not open; &#39;Show QR / Code..&#39; is disabled too. &#39;Remove the link&#39; stays available.</p></details>
 <details id="note"><summary>The note at the top</summary><p>&#39;Give the person the code or the file. They carry access to the folder: do not publish them.&#39; Whoever holds the QR code, the link text or the file can open that folder. The link text is never shown on screen.</p></details>
-<details id="qr-code"><summary>Show the QR code</summary><p>Opens the QR picture in a zoom window. The button is present only when a QR code could be made; a link text too large for a QR code is answered with &#39;The code is too large for a QR code - use the file.&#39;.</p></details>
-<details id="copy-text"><summary>Copy the link text</summary><p>Puts the link text (it begins with FMSSFTP2:) on the clipboard through a protected route that keeps it out of the Windows clipboard history and the cloud clipboard, and answers &#39;The link text was copied.&#39;. Present only when the link has a text.</p></details>
-<details id="save-file"><summary>Save a .fmscfg file..</summary><p>Saves a settings file for this one folder, readable by its owner only. The window reports &#39;File saved:&#39; with the path, or &#39;The file could not be saved.&#39;. Present only when the file could be built.</p></details>
+<details id="qr-code"><summary><svg class="element-glyph" data-glyph="action.show-code" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 11h8V3H3v8zm2-6h4v4H5V5zM3 21h8v-8H3v8zm2-6h4v4H5v-4zm8-12v8h8V3h-8zm6 6h-4V5h4v4zm0 10h2v2h-2zM13 13h2v2h-2zm2 2h2v2h-2zm-2 2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zm0-4h2v2h-2zm2 2h2v2h-2z" fill="currentColor"/></svg>Show the QR code</summary><p>Opens the QR picture in a zoom window. The button is present only when a QR code could be made; a link text too large for a QR code is answered with &#39;The code is too large for a QR code - use the file.&#39;.</p></details>
+<details id="copy-text"><summary><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg>Copy the link text</summary><p>Puts the link text (it begins with FMSSFTP2:) on the clipboard through a protected route that keeps it out of the Windows clipboard history and the cloud clipboard, and answers &#39;The link text was copied.&#39;. Present only when the link has a text.</p></details>
+<details id="save-file"><summary><svg class="element-glyph" data-glyph="action.export" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9,16h6v-6h4l-7,-7 -7,7h4zM5,18h14v2H5z" fill="currentColor"/></svg>Save a .fmscfg file..</summary><p>Saves a settings file for this one folder, readable by its owner only. The window reports &#39;File saved:&#39; with the path, or &#39;The file could not be saved.&#39;. Present only when the file could be built.</p></details>
 <details id="renew-or-remove"><summary>New link and Remove the link</summary><p>Both belong to the group, not to this window, and both ask first with No as the default answer: &#39;New link..&#39; warns that every earlier QR code and file will stop working, &#39;Remove the link&#39; that every QR code and file handed out with it will stop working.</p></details>
-<details id="close"><summary>Close</summary><p>Closes the window and drops the link text, the file contents and the QR picture from it.</p></details>
+<details id="close"><summary><svg class="element-glyph" data-glyph="nav.close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" fill="currentColor"/></svg>Close</summary><p>Closes the window and drops the link text, the file contents and the QR picture from it.</p></details>
     <p><a href="share-settings.html">Manager settings</a> · <a href="sftp-settings.html">SFTP sharing settings</a> · <a href="exchange-server-settings.html">Exchange server settings</a></p>
   </section>
   <nav id="related">

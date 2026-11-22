@@ -205,7 +205,6 @@ Friend NotInheritable Class ExchangeEntryStore
                 If doc.RootElement.ValueKind <> JsonValueKind.Array Then Return result
                 Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
                 For Each item As JsonElement In doc.RootElement.EnumerateArray()
-                    If result.Count >= MaxEntries Then Exit For
                     Dim e As ExchangeEntry = ReadEntry(item)
                     If e Is Nothing Then Continue For
                     If Not seen.Add(e.Id) OrElse Not seen.Add(e.DeviceId) Then Continue For
@@ -220,6 +219,11 @@ Friend NotInheritable Class ExchangeEntryStore
 
     Public Function Count() As Integer
         Return Load().Count
+    End Function
+
+    Public Function HasRoomFor(entryId As String) As Boolean
+        Dim entries As List(Of ExchangeEntry) = Load()
+        Return entries.Count < MaxEntries OrElse entries.Exists(Function(e) String.Equals(e.Id, entryId, StringComparison.Ordinal))
     End Function
 
     Public Function Find(id As String) As ExchangeEntry

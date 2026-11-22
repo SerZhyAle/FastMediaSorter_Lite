@@ -17,8 +17,8 @@ Partial Friend NotInheritable Class TrayContext
 
     Private ReadOnly _notifyIcon As NotifyIcon
     Private ReadOnly _messageWindow As MessageWindow
-    Private ReadOnly _trayIcon As Icon
-    Private _trayHIcon As IntPtr
+    Private _trayIcon As Icon
+    Private _lightTaskbar As Boolean
     Private _mainWindow As MainWindow
     Private _disposed As Boolean
     Private _pendingStartupProposals As Boolean
@@ -56,7 +56,8 @@ Partial Friend NotInheritable Class TrayContext
         Dim fresh As Boolean = ManagerWelcomeStore.CaptureFreshProfile()
         Dim welcomeDue As Boolean = ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), fresh,
             silentLaunch, Not String.IsNullOrEmpty(initialFolder))
-        _trayIcon = ShareIcons.CreateIcon(_trayHIcon)
+        _lightTaskbar = ShareIcons.IsLightTaskbar()
+        _trayIcon = ShareIcons.CreateTrayIcon(_lightTaskbar)
 
         _notifyIcon = New NotifyIcon() With {
             .Icon = _trayIcon,
@@ -73,6 +74,7 @@ Partial Friend NotInheritable Class TrayContext
         _messageWindow.StageFolder = AddressOf StageFolder
         AddHandler _messageWindow.CommandAccepted, AddressOf OnPayloadReceived
         AddHandler _messageWindow.AppCommandReceived, AddressOf RunAppCommand
+        AddHandler _messageWindow.TaskbarThemeChanged, AddressOf RefreshTaskbarInk
         AddHandler Application.Idle, AddressOf OnFirstIdle
 
         _statsTimer = New Timer With {.Interval = 30000}
@@ -88,6 +90,7 @@ Partial Friend NotInheritable Class TrayContext
         ' The device agent of the exchange (ticket 180). Dormant unless the client gate is open AND an account is configured or a Google
         ' Drive sign-in is stored (ticket 269 P2: then the agent only serves the Drive listing, with no connection): with none of
         ' these, no agent is even constructed - no connection, no pipe, no registry value, no file.
+        RegisterRemoteCommandHost()     ' FMSWIN-0373 P5: the host of remote commands, registered BEFORE the agent can receive one (TrayContext.RemoteCommand.vb)
         ExchangeDeviceHost.StartIfConfigured()
         ' The Google Drive channel (spec 203 section 5.10). Same dormant rule: with the gate shut, or with no stored sign-in, nothing is
         ' constructed and nothing is asked of Google; with a stored sign-in the poller starts and tells the page if Google lost it.
@@ -103,6 +106,8 @@ Partial Friend NotInheritable Class TrayContext
         Scheduled_Manager_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
         ' L0332: the live broadcast window's link to its standing preferences ("Live broadcast" page of the Manager settings).
         Live_Broadcast_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
+        Live_Broadcast_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
+        Scheduled_Manager_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
         ScheduledHost.Start()
 
         ' Who gets a window. An EXPLICIT gesture always does: a folder argument ("share
@@ -139,6 +144,25 @@ Partial Friend NotInheritable Class TrayContext
         ElseIf Not silentLaunch Then
             ShowTrayHint()
         End If
+    End Sub
+
+    Private Sub RefreshTaskbarInk()
+        If _disposed Then Return
+        Dim lightTaskbar As Boolean = ShareIcons.IsLightTaskbar()
+        If lightTaskbar = _lightTaskbar Then Return
+
+        Dim nextIcon As Icon = ShareIcons.CreateTrayIcon(lightTaskbar)
+        If nextIcon Is Nothing Then Return
+        Dim previousIcon As Icon = _trayIcon
+        Try
+            _notifyIcon.Icon = nextIcon
+        Catch
+            nextIcon.Dispose()
+            Throw
+        End Try
+        _trayIcon = nextIcon
+        _lightTaskbar = lightTaskbar
+        previousIcon?.Dispose()
     End Sub
 
     ''' <summary>The option that decides whether a plain start shows its window. Read fresh
@@ -182,8 +206,9 @@ Partial Friend NotInheritable Class TrayContext
                 Catch
                 End Try
             End Sub
-        AddHandler miOpen.Click, Sub() ShowMainWindow(Nothing)
+        AddHandler miOpen.Click, Sub() ShowOverviewWindow()
         menu.Items.Add(miOpen)
+        menu.Items.Add(New ToolStripSeparator())
 
         ' "Share..": open the package wizard so the user first picks WHAT to share and
         ' with WHICH settings, then gets the QR - instead of dumping one fixed QR.
@@ -211,7 +236,7 @@ Partial Friend NotInheritable Class TrayContext
         ' running names what it captures, so the tray alone says "on air" before the window is opened.
         AddHandler menu.Opening, Sub()
                                       miLive.Visible = LiveBroadcastHost.Offered()
-                                      If Not miLive.Visible Then Return
+                                      If Not miLive.Available Then Return
                                       Dim state As LiveProducerState = LiveBroadcastHost.Controller().State
                                       If state.Running Then
                                           miLive.Text = Localization.TF("Идёт живая трансляция - {0}.", state.SourceName)
@@ -220,30 +245,25 @@ Partial Friend NotInheritable Class TrayContext
                                       End If
                                   End Sub
 
-        ' Current state + local usage counters (last connection, totals, files served).
-        Dim miStatus As New ToolStripMenuItem(Localization.T("Текущее состояние.."))
-        AddHandler miStatus.Click, Sub() TrayStatus()
-        menu.Items.Add(miStatus)
+        BuildClipboardMenuItems(menu)
+        menu.Items.Add(New ToolStripSeparator())
+        BuildScheduledMenuItems(menu)
 
-        ' One entry for the Share Manager's own settings; the SFTP sharing pages are groups of that window (specification 253).
-        Dim settingsItem As New ToolStripMenuItem(Localization.T("Настройки менеджера"))
-        AddHandler settingsItem.Click, Sub() ShowSettingsWindow(SettingsDestination.Manager)
-        menu.Items.Add(settingsItem)
-
-        ' The exchange server (ticket 142 T-6): one item right after Status - the name, then what it is
-        ' doing. Present only while the component is installed: its visibility is decided on Opening, like
-        ' the viewer item below, and its text is refreshed there off the UI thread (two cheap reads: the
-        ' process list and the service state). Nothing is started by showing it; a click opens the window.
-        ' Until the first read lands the item is the bare name: a state is claimed only once it was read.
-        ' The tray menu is one sibling set with no glyph on any item (ICON-RENDER 0.25 section 25, ticket L0325 A-7):
-        ' the exchange mark stays on titles and the tray icon.
+        Dim exchangeSeparator As New ToolStripSeparator With {.Available = False}
+        menu.Items.Add(exchangeSeparator)
+        ' The asynchronous state refresh updates the label without starting the local server.
         Dim miExchange As New ToolStripMenuItem(ExchangeText.TrayItem(ExchangeRunKind.Unreadable)) With {.Visible = False}
         AddHandler miExchange.Click, Sub() ShowSettingsWindow(SettingsDestination.ExchangeServer, "exchange")
         menu.Items.Add(miExchange)
-        AddHandler menu.Opening, Sub() RefreshExchangeTrayItem(miExchange)
+        AddHandler menu.Opening, Sub()
+                                     RefreshExchangeTrayItem(miExchange)
+                                     exchangeSeparator.Available = miExchange.Available
+                                 End Sub
 
-        BuildScheduledMenuItems(menu)
-        BuildClipboardMenuItems(menu)
+        menu.Items.Add(New ToolStripSeparator())
+        Dim settingsItem As New ToolStripMenuItem(Localization.T("Настройки менеджера"))
+        AddHandler settingsItem.Click, Sub() ShowSettingsWindow(SettingsDestination.Manager)
+        menu.Items.Add(settingsItem)
 
         ' Online "publish your folders for Android" guide.
         Dim miDesc As New ToolStripMenuItem(Localization.T("Описание.."))
@@ -306,7 +326,7 @@ Partial Friend NotInheritable Class TrayContext
     Private Sub RefreshExchangeTrayItem(item As ToolStripMenuItem)
         Try
             item.Visible = ExchangeProcess.IsAvailable()
-            If Not item.Visible Then Return
+            If Not item.Available Then Return
             Dim t As Task = RefreshExchangeTrayTextAsync(item)
         Catch ex As Exception
             AppFileLogger.LogException("Tray: exchange item", ex)
@@ -386,20 +406,8 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>Tray "Текущее состояние..": open the status window with the local usage
-    ''' counters (last connection, totals, files served). Fetches a fresh status first.</summary>
-    Private Async Sub TrayStatus()
-        Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
-        Try
-            Using dlg As New Share_Status_Form(st)
-                If _mainWindow IsNot Nothing AndAlso _mainWindow.Visible AndAlso Not _mainWindow.IsDisposed Then
-                    dlg.ShowDialog(_mainWindow)
-                Else
-                    dlg.ShowDialog()
-                End If
-            End Using
-        Catch
-        End Try
+    Private Sub ShowOverviewWindow()
+        ShowMainWindow(Nothing, overviewRequested:=True)
     End Sub
 
     ''' <summary>Set while a stats fetch is out. Without it a worker that stopped answering
@@ -492,15 +500,17 @@ Partial Friend NotInheritable Class TrayContext
     ''' non-empty <paramref name="initialFolder"/> requests the "share this folder"
     ''' flow - handed to the constructor for a fresh window, routed into the live one
     ''' when a window is already up.</summary>
-    Private Sub ShowMainWindow(initialFolder As String, Optional requestWelcome As Boolean = False, Optional allowWelcome As Boolean = False)
+    Private Sub ShowMainWindow(initialFolder As String, Optional requestWelcome As Boolean = False, Optional allowWelcome As Boolean = False,
+                               Optional overviewRequested As Boolean = False)
         Try
             Dim reused As Boolean = _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed
             If Not reused Then
-                _mainWindow = New MainWindow(initialFolder)
-                _mainWindow.ViewerExePathForPhoneRelay = AddressOf ViewerExePath
-                AddHandler _mainWindow.ServerStateChanged, AddressOf RefreshTrayState
-                AddHandler _mainWindow.WelcomeDeclined, Sub() ShowTrayHint()
+                _mainWindow = CreateMainWindow(initialFolder)
+            ElseIf overviewRequested OrElse (Not _mainWindow.Visible AndAlso String.IsNullOrEmpty(initialFolder)) Then
+                ' A plain open always lands on the overview; the view shown last is not remembered (FMSWIN-0376).
+                _mainWindow.ShowOverview()
             End If
+            If overviewRequested AndAlso _mainWindow.Enabled Then _mainWindow.HideOwnedViewsForOverview()
             If allowWelcome OrElse requestWelcome Then _mainWindow.RequestManagerWelcome(requestWelcome)
             If Not _mainWindow.Visible Then _mainWindow.Show()
             If _mainWindow.WindowState = FormWindowState.Minimized Then _mainWindow.WindowState = FormWindowState.Normal
@@ -528,13 +538,23 @@ Partial Friend NotInheritable Class TrayContext
     Private Sub ShowSettingsWindow(destination As SettingsDestination, Optional page As String = "", Optional folder As String = "")
         If _disposed Then Return
         If _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then
-            _mainWindow = New MainWindow(Nothing)
-            _mainWindow.ViewerExePathForPhoneRelay = AddressOf ViewerExePath
-            AddHandler _mainWindow.ServerStateChanged, AddressOf RefreshTrayState
-            AddHandler _mainWindow.WelcomeDeclined, Sub() ShowTrayHint()
+            _mainWindow = CreateMainWindow(Nothing)
         End If
         _mainWindow.OpenSettings(destination, page, folder)
     End Sub
+
+    ''' <summary>The one place a main window is made, with the tray's hooks - including the two windows the tray owns
+    ''' that the overview's cards open (FMSWIN-0376).</summary>
+    Private Function CreateMainWindow(initialFolder As String) As MainWindow
+        Dim window As New MainWindow(initialFolder)
+        window.ViewerExePathForPhoneRelay = AddressOf ViewerExePath
+        window.OpenOverviewWindow = AddressOf ShowOverviewWindow
+        window.OpenLiveBroadcastWindow = AddressOf ShowLiveBroadcastWindow
+        window.OpenStreamsBroadcastsWindow = Sub() ShowBroadcastsWindow("")
+        AddHandler window.ServerStateChanged, AddressOf RefreshTrayState
+        AddHandler window.WelcomeDeclined, Sub() ShowTrayHint()
+        Return window
+    End Function
 
     <DllImport("user32.dll")>
     Private Shared Function SetForegroundWindow(hWnd As IntPtr) As Boolean
@@ -669,7 +689,8 @@ Partial Friend NotInheritable Class TrayContext
     Private Sub OnPayloadReceived(command As CompanionCommand)
         Select Case command.Kind
             Case CompanionCommandKind.ShowWindow
-                ShowMainWindow(Nothing, ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False), True)
+                ShowMainWindow(Nothing, ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False),
+                               True, overviewRequested:=True)
             Case CompanionCommandKind.PlainStart
                 ' The exe was run again with nothing attached - same rule as a first plain
                 ' start, and the running instance is the only one that can show the hint.
@@ -839,13 +860,15 @@ Partial Friend NotInheritable Class TrayContext
                 End If
                 Return
             End If
+            Dim result As DialogResult
             Using dlg As New Share_Broadcasts_Form(targetPath)
                 If _mainWindow IsNot Nothing AndAlso _mainWindow.Visible AndAlso Not _mainWindow.IsDisposed Then
-                    dlg.ShowDialog(_mainWindow)
+                    result = dlg.ShowDialog(_mainWindow)
                 Else
-                    dlg.ShowDialog()
+                    result = dlg.ShowDialog()
                 End If
             End Using
+            If result = Share_Broadcasts_Form.OverviewResult Then ShowOverviewWindow()
         Catch ex As Exception
             AppFileLogger.LogException("ShowBroadcastsWindow", ex)
         End Try
@@ -1019,6 +1042,10 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary>Run all now, Pause all / Resume all, and the page. The last failure rides as the item's hint.
     ''' What is offered is decided on Opening, from the engine - nothing is started by showing the menu.</summary>
     Private Sub BuildScheduledMenuItems(menu As ContextMenuStrip)
+        Dim miOpen As New ToolStripMenuItem(Localization.T("Файловые операции по расписанию.."))
+        AddHandler miOpen.Click, Sub() ShowScheduledOperations("")
+        menu.Items.Add(miOpen)
+
         Dim miRunAll As New ToolStripMenuItem(Localization.T("Запустить все операции сейчас")) With {.Visible = False}
         AddHandler miRunAll.Click, Sub()
                                        Select Case ScheduledHost.Engine.RunAllNow()
@@ -1036,10 +1063,6 @@ Partial Friend NotInheritable Class TrayContext
                                       engine.Paused = Not engine.Paused
                                   End Sub
         menu.Items.Add(miPause)
-
-        Dim miOpen As New ToolStripMenuItem(Localization.T("Файловые операции по расписанию.."))
-        AddHandler miOpen.Click, Sub() ShowScheduledOperations("")
-        menu.Items.Add(miOpen)
 
         AddHandler menu.Opening,
             Sub()
@@ -1103,6 +1126,9 @@ Partial Friend NotInheritable Class TrayContext
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing AndAlso Not _disposed Then
             _disposed = True
+            UnregisterRemoteCommandHost()
+            Live_Broadcast_Form.OpenOverviewWindow = Nothing
+            Scheduled_Manager_Form.OpenOverviewWindow = Nothing
             Try
                 _diskLetterTimer.Stop()
                 _diskLetterTimer.Dispose()
@@ -1168,12 +1194,11 @@ Partial Friend NotInheritable Class TrayContext
             Catch
             End Try
             Try
+                RemoveHandler _messageWindow.TaskbarThemeChanged, AddressOf RefreshTaskbarInk
                 _messageWindow.DestroyHandle()
             Catch
             End Try
-            ' Icon.FromHandle does not own the HICON - dispose the Icon AND free the
-            ' handle (ShareIcons.FreeIcon does both).
-            ShareIcons.FreeIcon(_trayIcon, _trayHIcon)
+            _trayIcon?.Dispose()
         End If
         MyBase.Dispose(disposing)
     End Sub
@@ -1188,6 +1213,7 @@ Partial Friend NotInheritable Class TrayContext
 
         ''' <summary>A request that passed every check and was acknowledged.</summary>
         Public Event CommandAccepted(command As CompanionCommand)
+        Public Event TaskbarThemeChanged()
 
         ''' <summary>Ticket L0316: a command request of the profile (tag "FMSC") that was decoded, parsed and whose reply path
         ''' lies in this program's reply folder. Raised from a posted message, never from inside the sender's
@@ -1255,6 +1281,15 @@ Partial Friend NotInheritable Class TrayContext
         End Function
 
         Protected Overrides Sub WndProc(ByRef m As Message)
+            Const wmSettingChange As Integer = &H1A
+            Const wmThemeChanged As Integer = &H31A
+            If m.Msg = wmThemeChanged OrElse m.Msg = wmSettingChange Then
+                Try
+                    RaiseEvent TaskbarThemeChanged()
+                Catch ex As Exception
+                    AppFileLogger.LogException("Share Manager tray icon refresh", ex)
+                End Try
+            End If
             If m.Msg = WM_APP_COMMAND Then
                 Dim request As AppCommandsLib.CommandRequest = Nothing
                 While _taken.TryDequeue(request)

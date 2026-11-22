@@ -2,13 +2,13 @@
 // which the running server and the offline command line share, and the local channel by which a
 // second program reaches a running server (ticket 162 section 4, Q162-1).
 //
-// Ops works on the accounts store and the directory only. Live, the engine has wired the directory's
-// hooks, so a revoke closes the device's streams and releases its ports; offline, there are no
-// streams and the same calls just edit the two stores, and the command flushes the directory after.
+// Live, the engine wires the directory's hooks so a revoke closes streams and releases ports.
+// The offline command uses the same operations against the persisted stores.
 package admin
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -60,6 +60,8 @@ type Ops struct {
 	Audit    *AuditTracker
 	AuditLog *logx.Audit
 	auditMu  sync.Mutex
+	// An exclusive removal drains account operations before their state is erased.
+	accountUse sync.RWMutex
 	// Sealed is true when the running server advertises `sealed` (DEVICE-EXCHANGE 27 item DP, ticket 234): a
 	// surface that shows the operator statement then shows the honest text (internal/statement) instead of
 	// the points of a server that cannot seal. A flag, never a key or a box.
@@ -204,40 +206,72 @@ func (o *Ops) eraseNotes(l string, keepCounter bool) error {
 	return nil
 }
 
-// RemoveAccount deletes an account: every device is revoked in one go, its records and streams go, and
-// every guest that was given something of it is told. A person's own deletion ends in the same place (19
-// item AU), so the two can never erase different sets.
+// LockAccountUse lets a request finish using account state before removal can erase it.
+func (o *Ops) LockAccountUse() func() {
+	o.accountUse.RLock()
+	return o.accountUse.RUnlock
+}
+
+// RemoveAccount uses the same erasure as the holder's request (DEVICE-EXCHANGE item AU).
 func (o *Ops) RemoveAccount(login string) error {
+	o.accountUse.Lock()
+	defer o.accountUse.Unlock()
+	return o.removeAccount(login, nil)
+}
+
+// RemoveAccountForHolder verifies the caller under the removal lock and leaves its control stream
+// open for the final response.
+func (o *Ops) RemoveAccountForHolder(login string, reply directory.Sink, verify func() wire.Reason) (wire.Reason, error) {
+	o.accountUse.Lock()
+	defer o.accountUse.Unlock()
+	if reason := verify(); reason != "" {
+		return reason, nil
+	}
+	return "", o.removeAccount(login, reply)
+}
+
+// ResumeAccountRemovals completes interrupted deletions before opening listeners or offline access.
+func (o *Ops) ResumeAccountRemovals() error {
+	o.accountUse.Lock()
+	defer o.accountUse.Unlock()
+	for _, login := range o.Accounts.PendingRemovals() {
+		if err := o.removeAccount(login, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (o *Ops) removeAccount(login string, reply directory.Sink) error {
 	l, ok := accounts.NormalizeLogin(login)
 	if !ok {
 		return accounts.ErrNoAccount
 	}
-	if !o.Accounts.Exists(l) {
-		return accounts.ErrNoAccount
+	if err := o.Accounts.BeginAccountRemoval(l); err != nil {
+		return err
 	}
 	received := o.Accounts.GrantsForGuest(l)
 	o.Dir.OwnerGone(l)
-	_, err := o.Accounts.RemoveAccount(l)
-	if errors.Is(err, accounts.ErrNoAccount) {
-		return err
-	}
-	// even when the store could not be written the account is gone from memory: take it out of the directory too
-	o.Dir.RemoveAccount(l)
-	// the clipboard is erased with the account, the same code path for the holder's deletion and
-	// the operator's removal (22 item BU, ticket 229 rule 8)
+	o.Dir.RemoveAccountKeeping(l, reply)
 	if o.Clipboard != nil {
 		o.Clipboard.Erase(l)
 	}
-	// the settings standards go with the account too (DEVICE-EXCHANGE 1.12 item EN, item AU)
+	var errs []error
+	if err := o.Dir.Flush(); err != nil {
+		errs = append(errs, fmt.Errorf("erase account directory: %w", err))
+	}
 	if o.Settings != nil {
-		if _, serr := o.Settings.Erase(l); serr != nil && err == nil {
-			err = serr
+		if _, err := o.Settings.Erase(l); err != nil {
+			errs = append(errs, fmt.Errorf("erase account settings: %w", err))
 		}
 	}
-	// and the notes (item AU): holder's deletion and operator's removal both end here
-	if nerr := o.eraseNotes(l, false); nerr != nil && err == nil {
-		err = nerr
+	if err := o.eraseNotes(l, false); err != nil {
+		errs = append(errs, fmt.Errorf("erase account notes: %w", err))
 	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	_, err := o.Accounts.RemoveAccount(l)
 	for _, g := range received {
 		o.Dir.GrantRemoved(DirectoryGrant(g), true)
 	}

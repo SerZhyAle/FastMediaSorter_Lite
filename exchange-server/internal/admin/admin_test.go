@@ -2,6 +2,7 @@ package admin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -866,12 +867,15 @@ func TestAFailingNotesStoreIsReportedAndKeepsTheNotes(t *testing.T) {
 		t.Fatalf("a failed write left %d records in memory, want the 1 it held", n)
 	}
 
-	// RemoveAccount: the account is gone, the failure is returned, the notes stay for the operator to see
+	// Failed removal keeps the notes and reserves the suspended account for a retry.
 	if err := o.RemoveAccount("bobby"); err == nil {
 		t.Fatal("RemoveAccount with a store that cannot be written reported no error")
 	}
 	if o.Accounts.Exists("bobby") {
-		t.Fatal("the account is still there")
+		t.Fatal("the account is still active")
+	}
+	if _, err := o.AddAccount("bobby", pw1); !errors.Is(err, accounts.ErrExists) {
+		t.Fatalf("pending login was not reserved: %v", err)
 	}
 	if n, _ := notesOf(ns, "bobby"); n != 1 {
 		t.Fatalf("a failed write left %d records in memory, want the 1 it held", n)
@@ -882,6 +886,18 @@ func TestAFailingNotesStoreIsReportedAndKeepsTheNotes(t *testing.T) {
 	}
 	if got := linesWith(log, "notes-erased"); len(got) != 0 {
 		t.Fatalf("a notes-erased line for an erasure that failed: %q", got)
+	}
+	if err := os.Remove(filepath.Join(dir, notes.File+".tmp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.RemoveAccount("bobby"); err != nil {
+		t.Fatalf("retry removal: %v", err)
+	}
+	if n, revision := notesOf(ns, "bobby"); n != 0 || revision != 0 {
+		t.Fatalf("retry kept %d notes at revision %d", n, revision)
+	}
+	if _, err := o.AddAccount("bobby", pw1); err != nil {
+		t.Fatalf("finished login could not be reused: %v", err)
 	}
 	log.AssertNone(t, "BOXSECRET", noteX, "alice", "bobby")
 }

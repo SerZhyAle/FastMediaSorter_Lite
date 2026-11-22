@@ -424,6 +424,21 @@ Partial Public NotInheritable Class Localization
             ".spres फ़ाइल सहेजने में विफल।", ".spres ফাইল সংরক্ষণ করতে ব্যর্থ হয়েছে।",
             "‎.spres فائل محفوظ کرنے میں ناکام۔", "无法保存 .spres 文件。")
 
+        ' BROADCAST-RESOURCE 1.1 item A: no access path left, so no document, link or QR (Share_Broadcasts_Form.SayNoAddress).
+        Add("У трансляции нет адреса, по которому её можно открыть, поэтому файл, ссылка и QR-код не созданы. Проверьте подключение компьютера к сети.",
+            "The broadcast has no address it can be opened at, so no file, link or QR code was made. Check the computer's network connection.",
+            "Трансляція не має адреси, за якою її можна відкрити, тому файл, посилання та QR-код не створено. Перевірте підключення комп'ютера до мережі.",
+            "Die Übertragung hat keine Adresse, unter der sie geöffnet werden kann, daher wurden keine Datei, kein Link und kein QR-Code erstellt. Prüfen Sie die Netzwerkverbindung des Computers.",
+            "La trasmissione non ha un indirizzo a cui aprirla, quindi non sono stati creati file, link o codice QR. Controlla la connessione di rete del computer.",
+            "La transmisión no tiene ninguna dirección en la que abrirla, así que no se ha creado ningún archivo, enlace ni código QR. Comprueba la conexión de red del equipo.",
+            "La diffusion n'a aucune adresse à laquelle l'ouvrir, donc aucun fichier, lien ni code QR n'a été créé. Vérifiez la connexion réseau de l'ordinateur.",
+            "A transmissão não tem nenhum endereço em que possa ser aberta, por isso nenhum arquivo, link ou código QR foi criado. Verifique a conexão de rede do computador.",
+            "لا يوجد للبث عنوان يمكن فتحه عليه، لذلك لم يُنشأ ملف أو رابط أو رمز QR. تحقق من اتصال الكمبيوتر بالشبكة.",
+            "प्रसारण का ऐसा कोई पता नहीं है जिस पर उसे खोला जा सके, इसलिए कोई फ़ाइल, लिंक या QR कोड नहीं बनाया गया। कंप्यूटर का नेटवर्क कनेक्शन जाँचें।",
+            "সম্প্রচারের এমন কোনো ঠিকানা নেই যেখানে এটি খোলা যায়, তাই কোনো ফাইল, লিঙ্ক বা QR কোড তৈরি হয়নি। কম্পিউটারের নেটওয়ার্ক সংযোগ পরীক্ষা করুন।",
+            "نشریے کا کوئی ایسا پتہ نہیں جس پر اسے کھولا جا سکے، اس لیے کوئی فائل، لنک یا QR کوڈ نہیں بنایا گیا۔ کمپیوٹر کا نیٹ ورک کنکشن چیک کریں۔",
+            "该广播没有可以打开它的地址，因此未创建文件、链接或二维码。请检查计算机的网络连接。")
+
     End Sub
 
 End Class

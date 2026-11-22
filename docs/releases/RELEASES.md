@@ -19,12 +19,12 @@ What each package was built as last, what each channel carries, and every public
 
 | Package | Flavor | Kind | Version | Built | Artifact |
 | --- | --- | --- | --- | --- | --- |
-| exchange-server | win-x64 | test | 26.11.19.1450 | 2026-11-19 14:36:28+01:00 | fms-exchange-server.exe |
+| exchange-server | win-x64 | test | 26.11.20.0205 | 2026-11-20 02:06:13+01:00 | bin/ExchangePublish/fms-exchange-server.exe |
 | server | setup | release | 26.11.19.1500 | 2026-11-19 17:14:55+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64-server-setup.exe |
-| server | setup | test | 26.11.19.1500 | 2026-11-19 17:14:43+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64-server-setup.exe |
-| user | local | test | 26.11.19.1423 | 2026-11-19 14:25:19+01:00 | bin/Release/FastMediaSorter_LITE.exe |
+| server | setup | test | 26.11.20.0205 | 2026-11-20 02:07:14+01:00 | dist/FastMediaSorter-26.11.20.0205-windows-x64-server-setup.exe |
+| user | local | test | 26.11.20.0205 | 2026-11-20 02:07:15+01:00 | bin/Release/FastMediaSorter_LITE.exe |
 | user | setup | release | 26.11.19.1500 | 2026-11-19 17:14:52+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64-setup.exe |
-| user | setup | test | 26.11.19.1500 | 2026-11-19 17:14:41+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64-setup.exe |
+| user | setup | test | 26.11.20.0205 | 2026-11-20 02:06:52+01:00 | dist/FastMediaSorter-26.11.20.0205-windows-x64-setup.exe |
 | user | zip | release | 26.11.19.1500 | 2026-11-19 17:14:53+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64.zip |
 | user | zip | test | 26.11.19.1500 | 2026-11-19 17:14:42+01:00 | dist/FastMediaSorter-26.11.19.1500-windows-x64.zip |
 | user-msix | msix | release | 26.1119.1500.0 | 2026-11-19 17:41:29+01:00 | publishing/msix/dist/FastMediaSorter_LITE-26.1119.1500.0-x64.msix |

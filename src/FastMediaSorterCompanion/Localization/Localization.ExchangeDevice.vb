@@ -15,6 +15,49 @@ Option Strict On
 ' </summary>
 Partial Public NotInheritable Class Localization
     Private Shared Sub AddExchangeDeviceStrings()
+        Add("Удалить учётную запись", "Delete account", "Видалити обліковий запис", "Konto löschen", "Elimina account", "Eliminar cuenta", "Supprimer le compte", "Excluir conta", "حذف الحساب", "खाता मिटाएँ", "অ্যাকাউন্ট মুছুন", "اکاؤنٹ حذف کریں", "删除账户")
+        Add("Введите пароль, чтобы навсегда удалить учётную запись «{0}» и отключить все её устройства. Файлы на устройствах сохранятся.",
+            "Enter your password to permanently delete the account «{0}» and disconnect all its devices. Files on the devices are kept.",
+            "Введіть пароль, щоб назавжди видалити обліковий запис «{0}» і від’єднати всі його пристрої. Файли на пристроях залишаться.",
+            "Geben Sie Ihr Passwort ein, um das Konto «{0}» endgültig zu löschen und alle zugehörigen Geräte zu trennen. Dateien auf den Geräten bleiben erhalten.",
+            "Inserisci la password per eliminare definitivamente l'account «{0}» e scollegarne tutti i dispositivi. I file sui dispositivi vengono conservati.",
+            "Introduce tu contraseña para eliminar definitivamente la cuenta «{0}» y desconectar todos sus dispositivos. Los archivos de los dispositivos se conservan.",
+            "Saisissez votre mot de passe pour supprimer définitivement le compte « {0} » et déconnecter tous ses appareils. Les fichiers présents sur les appareils sont conservés.",
+            "Digite sua senha para excluir permanentemente a conta «{0}» e desconectar todos os dispositivos dela. Os arquivos nos dispositivos são mantidos.",
+            "أدخل كلمة المرور لحذف الحساب «{0}» نهائيًا وفصل جميع أجهزته. تبقى الملفات على الأجهزة.",
+            "«{0}» खाते को हमेशा के लिए मिटाने और उसके सभी डिवाइस डिस्कनेक्ट करने के लिए अपना पासवर्ड डालें। डिवाइस पर मौजूद फ़ाइलें बनी रहेंगी।",
+            "«{0}» অ্যাকাউন্টটি স্থায়ীভাবে মুছতে এবং এর সব ডিভাইস বিচ্ছিন্ন করতে আপনার পাসওয়ার্ড লিখুন। ডিভাইসে থাকা ফাইলগুলো থাকবে।",
+            "اکاؤنٹ «{0}» کو مستقل طور پر حذف کرنے اور اس کے تمام آلات کا رابطہ ختم کرنے کے لیے اپنا پاس ورڈ درج کریں۔ آلات پر موجود فائلیں برقرار رہیں گی۔",
+            "输入密码以永久删除账户「{0}」并断开其所有设备。设备上的文件将保留。")
+        Add("Учётная запись удалена.", "Account deleted.", "Обліковий запис видалено.", "Konto gelöscht.", "Account eliminato.", "Cuenta eliminada.", "Compte supprimé.", "Conta excluída.", "تم حذف الحساب.", "खाता मिटा दिया गया।", "অ্যাকাউন্ট মুছে ফেলা হয়েছে।", "اکاؤنٹ حذف ہو گیا۔", "账户已删除。")
+        Add("Сервер удалил учётную запись, но не удалось удалить все данные на этом ПК. Обратитесь в поддержку.",
+            "The server deleted the account, but some data could not be cleared from this PC. Contact support.",
+            "Сервер видалив обліковий запис, але не вдалося видалити всі дані з цього ПК. Зверніться до служби підтримки.",
+            "Der Server hat das Konto gelöscht, aber einige Daten konnten auf diesem PC nicht gelöscht werden. Wenden Sie sich an den Support.",
+            "Il server ha eliminato l'account, ma non è stato possibile cancellare alcuni dati da questo PC. Contatta l'assistenza.",
+            "El servidor eliminó la cuenta, pero no se pudieron borrar algunos datos de este PC. Ponte en contacto con soporte.",
+            "Le serveur a supprimé le compte, mais certaines données n'ont pas pu être effacées de ce PC. Contactez l'assistance.",
+            "O servidor excluiu a conta, mas não foi possível apagar alguns dados deste PC. Entre em contato com o suporte.",
+            "حذف الخادم الحساب، لكن تعذّر مسح بعض البيانات من هذا الكمبيوتر. تواصل مع الدعم.",
+            "सर्वर ने खाता मिटा दिया, लेकिन इस पीसी से कुछ डेटा नहीं मिट सका। सहायता टीम से संपर्क करें।",
+            "সার্ভার অ্যাকাউন্টটি মুছে ফেলেছে, তবে এই পিসি থেকে কিছু ডেটা মোছা যায়নি। সহায়তা দলের সঙ্গে যোগাযোগ করুন।",
+            "سرور نے اکاؤنٹ حذف کر دیا، لیکن اس پی سی سے کچھ ڈیٹا مٹایا نہیں جا سکا۔ معاونت سے رابطہ کریں۔",
+            "服务器已删除账户，但无法清除这台电脑上的部分数据。请联系支持人员。")
+        Add("Пароль учётной записи не подошёл.", "The account password is incorrect.", "Пароль облікового запису неправильний.", "Das Kontopasswort ist falsch.", "La password dell'account è errata.", "La contraseña de la cuenta no es correcta.", "Le mot de passe du compte est incorrect.", "A senha da conta está incorreta.", "كلمة مرور الحساب غير صحيحة.", "खाते का पासवर्ड गलत है।", "অ্যাকাউন্টের পাসওয়ার্ডটি ভুল।", "اکاؤنٹ کا پاس ورڈ غلط ہے۔", "账户密码不正确。")
+        Add("Удаление не подтверждено. Проверьте подключение или обратитесь к оператору сервера.",
+            "Deletion was not confirmed. Check the connection or contact the server operator.",
+            "Видалення не підтверджено. Перевірте підключення або зверніться до оператора сервера.",
+            "Die Löschung wurde nicht bestätigt. Prüfen Sie die Verbindung oder wenden Sie sich an den Serverbetreiber.",
+            "L'eliminazione non è stata confermata. Controlla la connessione o contatta il gestore del server.",
+            "No se confirmó la eliminación. Comprueba la conexión o contacta con el operador del servidor.",
+            "La suppression n'a pas été confirmée. Vérifiez la connexion ou contactez l'exploitant du serveur.",
+            "A exclusão não foi confirmada. Verifique a conexão ou entre em contato com o operador do servidor.",
+            "لم يُؤكَّد الحذف. تحقّق من الاتصال أو تواصل مع مشغّل الخادم.",
+            "खाता मिटने की पुष्टि नहीं हुई। कनेक्शन जाँचें या सर्वर ऑपरेटर से संपर्क करें।",
+            "মুছে ফেলার নিশ্চিতকরণ পাওয়া যায়নি। সংযোগ পরীক্ষা করুন বা সার্ভার পরিচালকের সঙ্গে যোগাযোগ করুন।",
+            "حذف کی تصدیق نہیں ہوئی۔ کنکشن چیک کریں یا سرور کے منتظم سے رابطہ کریں۔",
+            "删除未获确认。请检查连接或联系服务器运营者。")
+
         ' --- the group and its state lines ---
         Add("Учётная запись обмена", "Exchange account", "Обліковий запис обміну", "Austauschkonto", "Account di scambio", "Cuenta de intercambio", "Compte d'échange", "Conta de troca", "حساب التبادل", "एक्सचेंज खाता", "এক্সচেঞ্জ অ্যাকাউন্ট", "ایکسچینج اکاؤنٹ", "交换账户")
         Add("Не подключено к серверу обмена.", "Not connected to an exchange server.", "Не підключено до сервера обміну.", "Nicht mit einem Austauschserver verbunden.", "Non connesso a un server di scambio.", "No conectado a un servidor de intercambio.", "Non connecté à un serveur d'échange.", "Não conectado a um servidor de troca.", "غير متصل بخادم تبادل.", "किसी एक्सचेंज सर्वर से कनेक्ट नहीं है।", "কোনো এক্সচেঞ্জ সার্ভারের সাথে সংযুক্ত নয়।", "کسی ایکسچینج سرور سے منسلک نہیں۔", "未连接到交换服务器。")

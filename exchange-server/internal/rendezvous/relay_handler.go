@@ -202,13 +202,16 @@ func (r *Relay) Upload(st *Stream, sess *Session, m *wire.Upload) {
 	t0 := st.T0()
 	// The broadcast must exist and be this device's: started by `broadcast-start` on its control
 	// stream. Every other case is the same refusal after the same minimum delay.
+	unlock := e.ops.LockAccountUse()
 	t, ok := r.cfg.Dir.ResolveBroadcast(m.BroadcastID)
-	if !ok || t.DeviceID != sess.DeviceID || t.Account != sess.Account {
+	if st.aborted.Load() || !ok || t.DeviceID != sess.DeviceID || t.Account != sess.Account {
+		unlock()
 		r.cfg.Log.Info("upload-refused", logx.Device(sess.DeviceID), logx.Addr(st.Addr()))
 		e.unavailable(st, t0)
 		return
 	}
 	b, gen, replaced := r.attach(m.BroadcastID, st, m.ContentType)
+	unlock()
 	if b == nil {
 		return // the server is closing
 	}
@@ -233,9 +236,13 @@ func (r *Relay) Upload(st *Stream, sess *Session, m *wire.Upload) {
 		case err == wire.ErrChunkEnd:
 			// a zero length ends the broadcast cleanly: the record leaves the directory, the hook of
 			// the directory tears the relay and the tunnels down
-			r.cfg.Log.State("upload-ended", logx.Broadcast(m.BroadcastID), logx.Device(sess.DeviceID), logx.Text("why", "zero-chunk"))
-			r.cfg.Dir.BroadcastEndWhy(sess.Account, sess.DeviceID, m.BroadcastID, directory.EndUploadEnd)
-			r.End(m.BroadcastID)
+			unlock := e.ops.LockAccountUse()
+			if !st.aborted.Load() {
+				r.cfg.Log.State("upload-ended", logx.Broadcast(m.BroadcastID), logx.Device(sess.DeviceID), logx.Text("why", "zero-chunk"))
+				r.cfg.Dir.BroadcastEndWhy(sess.Account, sess.DeviceID, m.BroadcastID, directory.EndUploadEnd)
+				r.End(m.BroadcastID)
+			}
+			unlock()
 			return
 		case err != nil:
 			// a dropped stream, an idle one, a chunk over the bound or with a bad flag: the upload is

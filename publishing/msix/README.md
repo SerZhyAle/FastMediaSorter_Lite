@@ -19,7 +19,7 @@ Store-distributed build is also the most effective answer to antivirus heuristic
 | File | Purpose |
 | --- | --- |
 | [AppxManifest.xml](AppxManifest.xml) | Package manifest: two full-trust `<Application>` nodes - the viewer (`FastMediaSorter_LITE.exe`) and the Share Manager (`FastMediaSorterCompanion.exe`) - plus `runFullTrust`, image file associations, a Companion `uap5:StartupTask` and the worker's firewall rule. Has `__PLACEHOLDERS__`. |
-| [build-msix.ps1](build-msix.ps1) | Builds Release, **publishes the .NET 10 mainline viewer**, stages the offline payload, generates logos, fills the manifest, packs the `.msix`. |
+| [build-msix.ps1](build-msix.ps1) | Builds Release, **publishes the .NET 10 mainline viewer**, stages the offline payload and the hashed viewer and Share Manager logo renditions, fills the manifest and packs the `.msix`. |
 
 The `stage/` and `dist/` folders are produced by the script and are git-ignored.
 
@@ -113,7 +113,7 @@ a quick build that downloads packs on first use.
 
 Then in Partner Center: create a submission, upload the `.msix`, fill the listing (reuse the copy in
 [STORE_PUBLISHING.md](../../docs/guides/STORE_PUBLISHING.md)), add a privacy-policy URL
-([docs/privacy.html](../../docs/privacy.html) on GitHub Pages), add a screenshot (`publishing/store/make-screenshot.ps1`),
+([docs/privacy.html](../../docs/privacy.html) on GitHub Pages), add the screenshots (`publishing/store/screenshots/`, from `publishing/store/make-store-screenshots.ps1`),
 set the age rating, and submit. Certification typically takes a few business days.
 
 The submission is a manual step in Partner Center; this repository's release flow starts none. The Store Developer

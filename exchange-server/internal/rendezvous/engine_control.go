@@ -24,10 +24,13 @@ func (e *Engine) Control(cs *ControlStream, first wire.Envelope) {
 	auditSession(&ev, sess)
 	e.audit(ev)
 	defer func() { ev.Op = "device.disconnect"; e.audit(ev) }()
-	if !e.cfg.Dir.Online(sess.Account, sess.DeviceID, cs) {
+	unlock := e.ops.LockAccountUse()
+	if cs.st.aborted.Load() || !e.cfg.Accounts.Exists(sess.Account) || !e.cfg.Dir.Online(sess.Account, sess.DeviceID, cs) {
+		unlock()
 		return // the device was revoked between its hello and now
 	}
 	e.registerCtl(cs, sess.Keepalive)
+	unlock()
 	e.cfg.Accounts.Touch(sess.DeviceID)
 	e.cfg.Log.State("online", logx.Device(sess.DeviceID), logx.Addr(cs.Addr()))
 	defer func() {
@@ -64,6 +67,14 @@ func (e *Engine) refuseOrClose(cs *ControlStream, err error) bool {
 
 // handle runs one envelope of a control stream and reports whether the stream goes on.
 func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) bool {
+	if m, ok := env.(*wire.AccountDelete); ok {
+		return e.handleAccountDelete(cs, sess, m)
+	}
+	unlock := e.ops.LockAccountUse()
+	defer unlock()
+	if cs.st.aborted.Load() || !e.cfg.Accounts.Exists(sess.Account) {
+		return false
+	}
 	acct, dev := sess.Account, sess.DeviceID
 	var op, target string
 	status := logx.AuditRefusal("not-permitted")
@@ -200,8 +211,6 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 		return true
 	case *wire.PasswordChange:
 		return e.handlePasswordChange(cs, sess, m)
-	case *wire.AccountDelete:
-		return e.handleAccountDelete(cs, sess, m)
 	case *wire.Cast:
 		return e.handleCast(cs, sess, m)
 	case *wire.CastAnswer:
@@ -254,6 +263,16 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			return true
 		}
 		return e.handleScheduleResult(sess, m)
+	case *wire.CommandRequest:
+		if !e.commandListed() {
+			return true // `command` is not in features: ignored like an unknown type (item GC, 7.1)
+		}
+		return e.handleCommandRequest(cs, sess, m)
+	case *wire.CommandResult:
+		if !e.commandListed() {
+			return true
+		}
+		return e.handleCommandResult(sess, m)
 	}
 	return false // a known envelope that is invalid on a control stream closes it
 }
@@ -309,10 +328,8 @@ func (e *Engine) handlePasswordChange(cs *ControlStream, sess *Session, m *wire.
 	return cs.Send(&wire.PasswordChanged{DeviceToken: token}) == nil
 }
 
-// handleAccountDelete is `account-delete` (19 item AU): a person ends their own account. The password is
-// a password check like any other (paced, bounded). The answer is written and flushed BEFORE the removal,
-// because the removal closes every stream of the account, this one included; then the account goes
-// through the one path of the operator's removal, so the two erase the same set.
+// The holder uses the operator's erasure. Its control stream survives just long enough to report
+// the result over the existing DEVICE-EXCHANGE control protocol.
 func (e *Engine) handleAccountDelete(cs *ControlStream, sess *Session, m *wire.AccountDelete) bool {
 	acct, dev := sess.Account, sess.DeviceID
 	status := logx.AuditRefusal("incomplete")
@@ -329,20 +346,37 @@ func (e *Engine) handleAccountDelete(cs *ControlStream, sess *Session, m *wire.A
 	if !e.cfg.Accounts.Pacer().Wait(acct, cs.Addr()) {
 		return refuse(wire.ReasonRateLimited)
 	}
-	verified, err := e.cfg.Verifier.Run(func() bool { return e.cfg.Accounts.VerifyPassword(acct, m.Password) })
-	switch {
-	case err != nil:
-		return refuse(wire.ReasonCapacity)
-	case !verified:
-		return refuse(wire.ReasonBadCredentials)
+	reason, err := e.ops.RemoveAccountForHolder(acct, cs, func() wire.Reason {
+		if cs.st.aborted.Load() {
+			return wire.ReasonBadCredentials
+		}
+		verified, err := e.cfg.Verifier.Run(func() bool { return e.cfg.Accounts.VerifyPassword(acct, m.Password) })
+		switch {
+		case err != nil:
+			return wire.ReasonCapacity
+		case !verified:
+			return wire.ReasonBadCredentials
+		}
+		cs.finalReply.Store(true)
+		e.dropCtl(cs)
+		return ""
+	})
+	if reason != "" {
+		return refuse(reason)
 	}
-	_ = cs.SendSync(&wire.AccountDeleted{})
-	if err := e.ops.RemoveAccount(acct); err != nil {
+	var response wire.Envelope = &wire.AccountDeleted{}
+	if err != nil {
+		status = logx.AuditRefusal(string(wire.ReasonUnavailable))
 		e.cfg.Log.Error("account-delete-failed", logx.Device(dev), logx.Login(acct), logx.Text("error", err.Error()))
-	} else {
-		status = logx.AuditStatusOK
+		response = wire.Refuse(wire.ReasonUnavailable)
 	}
-	e.cfg.Log.State("account-deleted", logx.Device(dev), logx.Login(acct))
+	if sendErr := cs.SendSync(response); sendErr != nil {
+		status = logx.AuditRefusal("response-write-failed")
+		e.cfg.Log.Warn("account-delete-response-failed", logx.Device(dev), logx.Login(acct))
+	} else if err == nil {
+		status = logx.AuditStatusOK
+		e.cfg.Log.State("account-deleted", logx.Device(dev), logx.Login(acct))
+	}
 	return false
 }
 

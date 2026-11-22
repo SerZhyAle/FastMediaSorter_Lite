@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Telefonverbindung - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">Telefonverbindung</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Telefonverbindung</h1>
   <section id="purpose">
     <h2>Verwendungszweck</h2>
     <p>Zeigt einen QR-Code, den ein Telefon scannt, um die Einstellungen eines Ordners an diesen Computer zu senden. Das Fenster &#246;ffnet sich &#252;ber &#171;Code f&#252;r Telefon anzeigen..&#187; im Men&#252; &#171;Mehr&#187; der Ressourcenliste.</p>
@@ -25,10 +26,10 @@
   <section id="elements">
     <h2>Die Elemente</h2>
 <details id="qr"><summary>Der QR-Code</summary><p>Der Code steht f&#252;r eine einmalige Adresse in Ihrem lokalen Netzwerk mit einem Token f&#252;r den einmaligen Gebrauch. Das Fenster lauscht an dieser Adresse nur, solange es offen ist, und h&#246;rt beim Schlie&#223;en auf; gelauscht wird nur an dieser einen Adresse, nicht an jedem Netzwerkadapter. Kann der Empfang nicht starten, steht in der Statuszeile &#171;Lokaler Empfang konnte nicht gestartet werden&#187;.</p></details>
-<details id="address"><summary>Das Adressfeld und Kopieren</summary><p>Das schreibgesch&#252;tzte Feld unter dem Code zeigt dieselbe Adresse als Text. &#171;Kopieren&#187; legt sie mit den Datenschutzmarkierungen in die Zwischenablage (kein Zwischenablageverlauf, keine Cloud-Synchronisierung), denn das darin enthaltene Token erlaubt jedem, der es besitzt, diesem Fenster einen Code zu &#252;bergeben. Wer die Adresse in einem Browser &#246;ffnet, sieht nur eine kurze Seite, die sagt, dass es sich um eine einmalige Adresse handelt.</p></details>
-<details id="paste"><summary>Aus Zwischenablage einf&#252;gen</summary><p>&#171;Aus Zwischenablage einf&#252;gen..&#187; liest Text oder einen Screenshot des QR-Codes des Telefons aus der Zwischenablage und pr&#252;ft ihn mit demselben Leser wie getippten Text. Ist es kein Code, nennt die Statuszeile den Grund, und das Fenster bleibt f&#252;r das Telefon offen.</p></details>
+<details id="address"><summary><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg>Das Adressfeld und Kopieren</summary><p>Das schreibgesch&#252;tzte Feld unter dem Code zeigt dieselbe Adresse als Text. &#171;Kopieren&#187; legt sie mit den Datenschutzmarkierungen in die Zwischenablage (kein Zwischenablageverlauf, keine Cloud-Synchronisierung), denn das darin enthaltene Token erlaubt jedem, der es besitzt, diesem Fenster einen Code zu &#252;bergeben. Wer die Adresse in einem Browser &#246;ffnet, sieht nur eine kurze Seite, die sagt, dass es sich um eine einmalige Adresse handelt.</p></details>
+<details id="paste"><summary><svg class="element-glyph" data-glyph="action.paste" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g transform="translate(1 1) scale(0.9166666667)"><path d="M19 2h-4.18C14.4.84 13.3 0 12 0c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm7 18H5V4h2v3h10V4h2v16z" fill="currentColor"/></g></svg>Aus Zwischenablage einf&#252;gen</summary><p>&#171;Aus Zwischenablage einf&#252;gen..&#187; liest Text oder einen Screenshot des QR-Codes des Telefons aus der Zwischenablage und pr&#252;ft ihn mit demselben Leser wie getippten Text. Ist es kein Code, nennt die Statuszeile den Grund, und das Fenster bleibt f&#252;r das Telefon offen.</p></details>
 <details id="result"><summary>Was mit dem Code geschieht</summary><p>Der erste Code, der eintrifft, vom Telefon oder aus der Zwischenablage, belegt das Fenster; ein zweiter wird verworfen. Das Fenster schlie&#223;t sich, und derselbe Import wie bei &#171;Aus Datei importieren..&#187; l&#228;uft: eine Zusammenfassung zur Best&#228;tigung, bei Bedarf eine Frage nach dem Kennwort, dann &#171;Hinzugef&#252;gte oder aktualisierte Ressourcen&#187; mit einer Zahl in der Statuszeile.</p></details>
-<details id="close"><summary>Warten und Schlie&#223;en</summary><p>W&#228;hrend des Wartens steht in der Statuszeile &#171;Warten auf Telefonverbindung..&#187;. &#171;Schlie&#223;en&#187; beendet nur das Warten; Eingabetaste und Esc w&#228;hlen beide diese Schaltfl&#228;che, sodass ein Tastendruck den Code des Telefons nie &#252;bernimmt.</p></details>
+<details id="close"><summary><svg class="element-glyph" data-glyph="action.cancel" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12,2C6.47,2 2,6.47 2,12s4.47,10 10,10 10,-4.47 10,-10S17.53,2 12,2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12 17,15.59z" fill="currentColor"/></svg>Warten und Schlie&#223;en</summary><p>W&#228;hrend des Wartens steht in der Statuszeile &#171;Warten auf Telefonverbindung..&#187;. &#171;Schlie&#223;en&#187; beendet nur das Warten; Eingabetaste und Esc w&#228;hlen beide diese Schaltfl&#228;che, sodass ein Tastendruck den Code des Telefons nie &#252;bernimmt.</p></details>
     <p><a href="settings.html">Einstellungen</a></p>
   </section>
   <nav id="related">

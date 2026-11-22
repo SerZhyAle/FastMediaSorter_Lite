@@ -1,7 +1,7 @@
 {
-  "_comment": "Written by tools/New-SocialCard.ps1; compared by its -Check (Build-SitePages -Check runs it). Never edit by hand.",
+  "_comment": "Written by tools/New-SocialCard.ps1. Never edit by hand.",
   "generator": "tools/New-SocialCard.ps1",
-  "inputsSha256": "be42b98410428b5a47a4fef3b0ac8a6e933cd01e670f8aa1d23b29411e7b294d",
+  "inputsSha256": "85fc357aef359ee62b5df26fa30e15f2802b5287bc9b041153bd19ecc07523e2",
   "renderings": [
     {
       "file": "assets/social-card-1200x630.png",

@@ -186,6 +186,14 @@ func failFrom(err error) Response {
 
 // Handle runs one request. It never returns a secret.
 func (o *Ops) Handle(req Request) Response {
+	if req.Op == OpAccountRemove {
+		if err := o.RemoveAccount(req.Login); err != nil {
+			return failFrom(err)
+		}
+		return okData(nil)
+	}
+	unlock := o.LockAccountUse()
+	defer unlock()
 	switch req.Op {
 	case OpHostSettings:
 		if req.KeepAwake == nil || req.LogRetentionDays == nil || *req.LogRetentionDays < 1 || *req.LogRetentionDays > 36500 {
@@ -217,11 +225,6 @@ func (o *Ops) Handle(req Request) Response {
 			return failFrom(err)
 		}
 		return okData(map[string]bool{"changed": changed})
-	case OpAccountRemove:
-		if err := o.RemoveAccount(req.Login); err != nil {
-			return failFrom(err)
-		}
-		return okData(nil)
 	case OpAccountList:
 		return okData(o.ListAccounts())
 	case OpDeviceList:

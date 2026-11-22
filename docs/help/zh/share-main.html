@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Share Manager - Fast Media Sorter &amp; Sharing - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">Share Manager - Fast Media Sorter &amp; Sharing</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Share Manager - Fast Media Sorter &amp; Sharing</h1>
   <section id="purpose">
     <h2>用途说明</h2>
     <p>Share Manager 的主窗口，即本地共享服务，同时也运行计划文件操作。它列出这台电脑通过 SFTP 与手机共享的文件夹，启动和停止共享，提供访问码，并显示手机如何才能连到这台电脑。计划文件操作无需文件夹共享即可运行，它有自己的窗口，可从托盘菜单或查看器文件夹菜单打开；它和交换账户的页面也在管理器设置中。它可从查看器或托盘图标打开；关闭窗口后应用仍留在托盘中。</p>
@@ -27,9 +28,10 @@
   </section>
   <section id="elements">
     <h2>界面元素</h2>
+<details id="overview"><summary>概览</summary><p>窗口打开时显示概览:每个已安装的部分一张卡片 - 手机文件夹 (SFTP)、交换帐户、直播、StreamsPlayer 的广播、计划操作和交换服务器。卡片显示其状态(关闭、运行中、注意、问题)、一行说明和最多三个按钮;警告只指出一个故障以及修复它的唯一操作。卡片上方的一行说明后台部分如何运行以及是否随 Windows 启动。打开概览绝不会启动共享服务。手机文件夹卡片上的文件夹按钮打开下面描述的文件夹列表;列表上方的「← 概览」返回。</p></details>
 <details id="top-row"><summary>顶部一行</summary><p>「设置」打开管理器设置。服务器运行时，「开始共享」会变成「停止共享」。「共享」打开访问码向导，只在共享开启时可用；否则提示会要求先启动服务器。「全部展开」和「全部折叠」用于展开或折叠下面的各个组。</p></details>
-<details id="add-menu"><summary>「添加..」菜单</summary><p>「文件夹..」通过常用的选择框添加文件夹；「+ 当前」（带文件夹名）只在管理器是从查看器的某个文件夹打开时出现，并添加该文件夹。「.fdd 磁盘..」打开 FileDO 磁盘列表，「添加资源向导..」则带您一步步添加新资源。</p></details>
-<details id="list-buttons"><summary>编辑、移除、手机验证码和剪贴板</summary><p>「编辑」打开所选文件夹的选项。「移除」在询问后删除所选行：该文件夹自己的设置（PIN、过滤条件、目标）会一同消失，且无法找回。「手机验证码..」打开接收手机连接码的窗口。「剪贴板」菜单（「将剪贴板发送到服务器」「从服务器获取剪贴板」）只在剪贴板交换可用时显示。 登录 Google Drive 后，即使没有服务器也会显示该菜单，其项目为「通过 Google Drive 发送剪贴板」和「通过 Google Drive 获取剪贴板」。Google Drive 为每个 Google 账户保存一个剪贴板值，每次发送都会替换它。同时有服务器和 Google Drive 时，发送会到达两者，获取则取最新的值。</p></details>
+<details id="add-menu"><summary><svg class="element-glyph" data-glyph="action.add" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor"/></svg>「添加..」菜单</summary><p>「文件夹..」通过常用的选择框添加文件夹；「+ 当前」（带文件夹名）只在管理器是从查看器的某个文件夹打开时出现，并添加该文件夹。「.fdd 磁盘..」打开 FileDO 磁盘列表，「添加资源向导..」则带您一步步添加新资源。</p></details>
+<details id="list-buttons"><summary><svg class="element-glyph" data-glyph="action.edit" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="action.remove" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,11v2h10v-2H7zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="device.phone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17,1H7c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-2 -2,-2zM17,19H7V5h10v14z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="action.send-clipboard" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 4h-4.18C14.4 2.84 13.3 2 12 2c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM12 4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zM12 9l5 5h-3.8v5h-2.4v-5H7z" fill="currentColor" fill-rule="evenodd"/></svg>编辑、移除、手机验证码和剪贴板</summary><p>「编辑」打开所选文件夹的选项。「移除」在询问后删除所选行：该文件夹自己的设置（PIN、过滤条件、目标）会一同消失，且无法找回。「手机验证码..」打开接收手机连接码的窗口。「剪贴板」菜单（「将剪贴板发送到服务器」「从服务器获取剪贴板」）只在剪贴板交换可用时显示。 登录 Google Drive 后，即使没有服务器也会显示该菜单，其项目为「通过 Google Drive 发送剪贴板」和「通过 Google Drive 获取剪贴板」。Google Drive 为每个 Google 账户保存一个剪贴板值，每次发送都会替换它。同时有服务器和 Google Drive 时，发送会到达两者，获取则取最新的值。</p></details>
 <details id="folder-list"><summary>共享的资源</summary><p>每个资源一行，带有复选框，以及「名称」「类型」「文件夹」三列。勾选的行会提供给手机；列表为空时显示「添加第一个资源..」。取消勾选最后一个已勾选的文件夹时，窗口会询问是否停止共享，因为已连接的手机会被断开。在没有任何勾选的情况下开始共享，只会显示提示「请先添加文件夹并勾选它。」。</p></details>
 <details id="phone-access"><summary>手机访问</summary><p>手机或任何 SFTP 客户端所需的连接数据：互联网上和家中（Wi-Fi）的地址、IPv6、主机密钥、登录名和密码。「显示密码」会显示密码，「隐藏密码」再次将其遮住。该组下方的文字说明手机只能在家中还是也能从外部连到这台电脑。</p></details>
 <details id="internet-access"><summary>互联网访问</summary><p>「测试互联网访问」打开互联网访问测试窗口。「如何设置互联网访问」打开路由器指南。「路由器：..」链接打开路由器自己的页面；没有找到路由器时显示「路由器：未知」。该组带有一条警告：任何得知地址、登录名和密码的人都能访问每个共享文件夹，所以不要公开二维码或 .fmscfg 文件，用完后请关闭共享。</p></details>

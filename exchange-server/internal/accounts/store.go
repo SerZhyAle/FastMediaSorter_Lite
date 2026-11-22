@@ -6,7 +6,7 @@
 // confused with the wire's schemaVersion, and a reader refuses a higher number):
 //
 //	accounts.json     login, the password's Argon2id record, createdAt, the kind (member or guest),
-//	                  the account's own limits
+//	                  the account's own limits and any pending removals
 //	devices.json      per device: account, id, name, product, version, platform, roles, receiver, the
 //	                  SHA-256 of its token, enrolledAt, lastSeen, signedOutAt - and the tombstones
 //	invitations.json  per one-time invitation: the SHA-256 of its code, kind, created, used - and the
@@ -42,8 +42,10 @@ import (
 const (
 	AccountsFile = "accounts.json"
 	DevicesFile  = "devices.json"
-	// StoreVersion is the storeVersion both files carry. A reader refuses a higher number.
+	// StoreVersion is the normal store format. A reader refuses a higher number.
 	StoreVersion = 1
+	// Older servers must refuse to open accounts.json while a removal is pending.
+	removalStoreVersion = 2
 )
 
 // Errors the store reports. The wire's reason for each is the engine's choice, not the store's.
@@ -165,8 +167,9 @@ type Tombstone struct {
 func (t Tombstone) String() string { return "accounts.Tombstone" }
 
 type accountsFile struct {
-	StoreVersion int       `json:"storeVersion"`
-	Accounts     []Account `json:"accounts"`
+	StoreVersion    int       `json:"storeVersion"`
+	Accounts        []Account `json:"accounts"`
+	PendingRemovals []string  `json:"pendingRemovals,omitempty"`
 }
 
 type devicesFile struct {
@@ -212,6 +215,7 @@ type Store struct {
 
 	mu         sync.RWMutex
 	accounts   map[string]*Account // by login
+	removing   map[string]bool     // persisted in accounts.json until all erasure is committed
 	devices    map[string]*Device  // by deviceId
 	tombstones map[string]*Tombstone
 	dirtyLast  bool      // lastSeen changed in memory since the last write
@@ -259,6 +263,7 @@ func Open(opt Options) (*Store, error) {
 	s := &Store{
 		opt: opt, now: opt.Now,
 		accounts:    map[string]*Account{},
+		removing:    map[string]bool{},
 		devices:     map[string]*Device{},
 		tombstones:  map[string]*Tombstone{},
 		invitations: map[string]*Invitation{},
@@ -286,7 +291,7 @@ func Open(opt Options) (*Store, error) {
 	if err := readJSON(filepath.Join(opt.Dir, AccountsFile), &af); err != nil {
 		return nil, err
 	}
-	if af.StoreVersion > StoreVersion {
+	if af.StoreVersion > removalStoreVersion {
 		return nil, fmt.Errorf("%s: %w", AccountsFile, ErrNewerStore)
 	}
 	for i := range af.Accounts {
@@ -297,6 +302,13 @@ func Open(opt Options) (*Store, error) {
 			a.Kind = KindMember
 		}
 		s.accounts[a.Login] = &a
+	}
+	for _, login := range af.PendingRemovals {
+		normalized, ok := NormalizeLogin(login)
+		if af.StoreVersion != removalStoreVersion || !ok || normalized != login || s.accounts[login] == nil {
+			return nil, fmt.Errorf("%s: invalid pending account removal", AccountsFile)
+		}
+		s.removing[login] = true
 	}
 	var df devicesFile
 	if err := readJSON(filepath.Join(opt.Dir, DevicesFile), &df); err != nil {
@@ -415,6 +427,13 @@ func (s *Store) saveAccountsLocked() error {
 	for _, a := range s.accounts {
 		f.Accounts = append(f.Accounts, *a)
 	}
+	if len(s.removing) > 0 {
+		f.StoreVersion = removalStoreVersion
+		for login := range s.removing {
+			f.PendingRemovals = append(f.PendingRemovals, login)
+		}
+		sort.Strings(f.PendingRemovals)
+	}
 	sort.Slice(f.Accounts, func(i, j int) bool { return f.Accounts[i].Login < f.Accounts[j].Login })
 	return s.writeAtomic(AccountsFile, f)
 }
@@ -434,9 +453,12 @@ func (s *Store) saveDevicesLocked() error {
 		return f.Devices[i].ID < f.Devices[j].ID
 	})
 	sort.Slice(f.Tombstones, func(i, j int) bool { return f.Tombstones[i].DeviceID < f.Tombstones[j].DeviceID })
+	if err := s.writeAtomic(DevicesFile, f); err != nil {
+		return err
+	}
 	s.dirtyLast = false
 	s.lastWrite = s.now()
-	return s.writeAtomic(DevicesFile, f)
+	return nil
 }
 
 // --- accounts (5.1) ---
@@ -480,7 +502,7 @@ func (s *Store) Accounts() []AccountInfo {
 	return out
 }
 
-// Exists reports whether the (normalised) login is an account.
+// Exists reports whether the (normalised) login is an active account.
 func (s *Store) Exists(login string) bool {
 	login, ok := NormalizeLogin(login)
 	if !ok {
@@ -488,7 +510,7 @@ func (s *Store) Exists(login string) bool {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.accounts[login] != nil
+	return s.accounts[login] != nil && !s.removing[login]
 }
 
 // Account returns a copy of an account by login.
@@ -731,56 +753,6 @@ func (s *Store) ChangePassword(login, newRecord, callerDeviceID string) (newToke
 	return token, ids, nil
 }
 
-// RemoveAccount erases an account and everything of it the store holds: its devices, the tombstones of
-// its revoked and signed-out tokens, its pairing codes, every grant it made or was given, and the
-// invitation records that name it (19 item AU). The operator's removal and a person's deletion both end
-// here, so the two can never erase different sets. It returns the devices that were enrolled.
-func (s *Store) RemoveAccount(login string) ([]Device, error) {
-	login, ok := NormalizeLogin(login)
-	if !ok {
-		return nil, ErrNoAccount
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.accounts[login] == nil {
-		return nil, ErrNoAccount
-	}
-	var gone []Device
-	for id, d := range s.devices {
-		if d.Account == login {
-			gone = append(gone, *d)
-			delete(s.devices, id)
-		}
-	}
-	for id, t := range s.tombstones {
-		if t.Account == login {
-			delete(s.tombstones, id)
-		}
-	}
-	sort.Slice(gone, func(i, j int) bool { return gone[i].ID < gone[j].ID })
-	delete(s.accounts, login)
-	s.codes.forget(login)
-	grants := s.removeGrantsLocked(login)
-	invs := s.forgetInvitationsOfLocked(login)
-
-	// every file is written even when one fails: memory is already clean, and the first error is reported
-	var first error
-	keep := func(err error) {
-		if err != nil && first == nil {
-			first = err
-		}
-	}
-	keep(s.saveAccountsLocked())
-	keep(s.saveDevicesLocked())
-	if grants {
-		keep(s.saveGrantsLocked())
-	}
-	if invs {
-		keep(s.saveInvitationsLocked())
-	}
-	return gone, first
-}
-
 // VerifyPassword checks a password against an account's record, or - for a login that is no
 // account - against the dummy record, so the work and the time are the same and the answer does not
 // tell a login from a password (ticket 162 rule 2). It is the function run inside the bound on
@@ -790,7 +762,7 @@ func (s *Store) VerifyPassword(login, pw string) bool {
 	known := false
 	if l, ok := NormalizeLogin(login); ok {
 		s.mu.RLock()
-		if a := s.accounts[l]; a != nil {
+		if a := s.accounts[l]; a != nil && !s.removing[l] {
 			rec, known = a.PasswordHash, true
 		}
 		s.mu.RUnlock()
@@ -831,7 +803,7 @@ func hashToken(token string) string {
 // device limit and the dead token of a device that was signed out. Nothing is written; the caller saves
 // and, on failure, hands the three returned values to undoDeviceLocked.
 func (s *Store) addDeviceLocked(spec EnrollSpec, token string) (d, old *Device, prevTomb *Tombstone, err error) {
-	if s.accounts[spec.Account] == nil {
+	if s.accounts[spec.Account] == nil || s.removing[spec.Account] {
 		return nil, nil, nil, ErrNoAccount
 	}
 	old = s.devices[spec.DeviceID]
@@ -932,6 +904,9 @@ func (s *Store) Hello(deviceID, token string) (Device, HelloStatus) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	d := s.devices[deviceID]
+	if d != nil && s.removing[d.Account] {
+		d = nil
+	}
 	want := dummyHash
 	if d != nil {
 		want = d.TokenHash
@@ -943,7 +918,7 @@ func (s *Store) Hello(deviceID, token string) (Device, HelloStatus) {
 		}
 		return *d, HelloOK
 	}
-	if t := s.tombstones[deviceID]; t != nil && subtle.ConstantTimeCompare([]byte(got), []byte(t.TokenHash)) == 1 {
+	if t := s.tombstones[deviceID]; t != nil && !s.removing[t.Account] && subtle.ConstantTimeCompare([]byte(got), []byte(t.TokenHash)) == 1 {
 		return Device{ID: deviceID, Account: t.Account}, HelloRevoked
 	}
 	if d != nil {

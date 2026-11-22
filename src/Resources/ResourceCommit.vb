@@ -277,6 +277,28 @@ Friend Module ResourceCommit
         Return True
     End Function
 
+    Friend Function ForgetEntryPins(entryId As String, resources As IReadOnlyList(Of ResourceDescriptor), secrets As IResourceSecretStore) As Boolean
+        If Not ExchangeEntryStore.IsValidEntryId(entryId) Then Return False
+        ResourcePinMemory.ForgetEntry(entryId)
+        Dim owned = resources.Where(Function(r) ResourceOrigin.IsExchange(r) AndAlso r.ExchangeEntryId = entryId).ToArray()
+        Dim other = resources.Except(owned).ToArray()
+        Dim cleared As Boolean = True
+        For Each handle As String In owned.Select(Function(r) r.PinSecretHandle).Distinct(StringComparer.Ordinal)
+            If String.IsNullOrEmpty(handle) OrElse Not handle.StartsWith("pin:", StringComparison.Ordinal) Then Continue For
+            If IsReferenced(other, handle) OrElse owned.Any(Function(r) r.SecretHandle = handle OrElse r.TunnelSecretHandle = handle) Then
+                cleared = False
+                Continue For
+            End If
+            Try
+                secrets.DeleteBlob(handle)
+            Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is Security.SecurityException
+                AppFileLogger.WriteLine("Resource: could not delete a cached PIN (" & ex.GetType().Name & ")")
+                cleared = False
+            End Try
+        Next
+        Return cleared
+    End Function
+
     ''' <summary>Marks a resource's stored PIN as changed after authentication failure (spec 228 rule 8).</summary>
     Friend Sub MarkPinChanged(descriptor As ResourceDescriptor, readValue As Func(Of String, String), writeValue As Action(Of String, String))
         If descriptor Is Nothing Then Return

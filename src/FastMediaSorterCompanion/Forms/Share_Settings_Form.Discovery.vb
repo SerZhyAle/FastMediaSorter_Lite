@@ -9,13 +9,15 @@ Imports System.Windows.Forms
 
 Partial Public NotInheritable Class Share_Settings_Form
     Private ReadOnly _headerCommands As New List(Of Button)()
+    Private _overviewLink As LinkLabel
+    Friend Event OverviewRequested As EventHandler
 
     Private Sub BuildSettingsHeader()
-        ' The fold buttons went with the fold (210 section 6): the groups they managed live
-        ' in the left menu now, so the header keeps the search only.
         Dim tools As New FlowLayoutPanel With {.Dock = DockStyle.Top, .Height = 52,
             .FlowDirection = FlowDirection.LeftToRight, .WrapContents = False, .Padding = New Padding(4, 0, 4, 4)}
         AddSettingsHeaderCommand(tools, "managerSettingsSearch", AddressOf SearchManagerSettings)
+        _overviewLink = LocationHeader.OverviewLink(Sub() RaiseEvent OverviewRequested(Me, EventArgs.Empty))
+        tools.Controls.Add(_overviewLink)
         tools.Dock = DockStyle.Fill
         _settingsHeader = New TableLayoutPanel With {.Dock = DockStyle.Top, .Height = 52, .ColumnCount = 2, .RowCount = 1}
         _settingsHeader.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
@@ -64,7 +66,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Friend Hint As String
         Friend PageTitle As String
         Public Overrides Function ToString() As String
-            Return PageTitle & " / " & Group.Caption & " / " & Title
+            Return LocationLine.ForPage(PageId, Group.Caption) & " / " & Title
         End Function
     End Class
 
@@ -124,7 +126,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                     Try
                         results.Items.Clear()
                         For Each entry In entries
-                            If (entry.Title & " " & entry.Hint & " " & entry.PageTitle).IndexOf(query.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) >= 0 Then
+                            If (entry.ToString() & " " & entry.Hint & " " & entry.PageTitle).IndexOf(query.Text.Trim(), StringComparison.CurrentCultureIgnoreCase) >= 0 Then
                                 results.Items.Add(entry)
                             End If
                         Next

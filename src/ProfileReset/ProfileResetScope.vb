@@ -83,6 +83,7 @@ Public NotInheritable Class ProfileResetScope
         "SettingsWindowWidth",
         "SettingsWindowHeight",
         "SettingsWindowDpi",
+        "SettingsResourcesListHeight",
         "ModernSettingsContext",
         "NameCollisionPolicy",
         "AfterFileOperation",
@@ -218,7 +219,8 @@ Public NotInheritable Class ProfileResetScope
         "FileManagerShowResourcePlaces",
         "FileManagerShowDevicePlaces",
         "FileManagerRememberSort",
-        "FileManagerPlaceSorts"
+        "FileManagerPlaceSorts",
+        "Exchange_CommandSwitchViewer"
     })
 
     ''' <summary>4.2: Explicitly kept names (never reset, never backed up).</summary>

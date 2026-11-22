@@ -86,6 +86,22 @@ Public Class ClipboardReadDecisionTests
         Assert.NotNull(text)
     End Sub
 
+    ''' <summary>Case 4 (item S evidence, "then unconvertible"): a picture that is read but does not convert to PNG fails the
+    ''' send with the picture's reason; the text beside it is never read, so it cannot travel in its place.</summary>
+    <Fact>
+    Public Sub An_unconvertible_picture_fails_the_send_and_the_text_beside_it_is_not_sent()
+        Dim fake As New FakeFormats()
+        fake.Offer(ClipboardWin32.CF_DIB, New Byte() {9, 9, 9, 9}).Offer(ClipboardWin32.CF_UNICODETEXT, TextBytes)
+        Dim png As Byte() = Nothing, dib As Byte() = Nothing, text As Byte() = Nothing
+        Dim early = ClipboardWin32.ReadImageOrText(fake, PngFormat, png, dib, text)
+        Assert.Null(early)
+        Assert.NotNull(dib)
+        Assert.Null(text)
+        Assert.DoesNotContain(ClipboardWin32.CF_UNICODETEXT, fake.Reads)
+        Dim snapshot = ClipboardWin32.Build(png, dib, text)
+        Assert.Equal(ClipboardReadKind.Failed, snapshot.Kind)
+    End Sub
+
     ''' <summary>The picture kind keeps its own order inside: bytes that are not a PNG fall to the DIB behind them.</summary>
     <Fact>
     Public Sub Bytes_that_are_not_a_png_fall_to_the_dib_of_the_same_picture()

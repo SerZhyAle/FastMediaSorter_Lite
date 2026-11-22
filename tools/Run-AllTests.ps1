@@ -32,6 +32,8 @@
     6e. Help corpus drift           -> tools/Build-ContextHelp.ps1 -Check (docs/help equals a fresh generation, byte for byte), with its
                                        fixtures tests/Integration/ContextHelpDriftFixtures.ps1
     6f. Store listing builder       -> tests/Integration/ListingBuilderFixtures.ps1 (21-word search-term cap, BOM export dialect)
+    6g. Product picture renditions  -> tools/Build-ProductIdentity.ps1 -Check (every rendition and the identity manifest equal a
+                                       fresh generation from the master, byte for byte; PRODUCT-IDENTITY 0.1)
 
     These are UNIT/logic suites - fast, no network, no phone. Five live suites are opt-in:
     -Integration sends GetStatus to a RUNNING worker and validates the answer (read-only - it
@@ -376,6 +378,7 @@ Invoke-ScriptSuite 'site-positioning' 'Positioning source and typed facts of the
 Invoke-ScriptSuite 'context-help' 'In-app context help (F1, ?)' (Join-Path $root 'tools\Test-ContextHelp.ps1')
 Invoke-ScriptSuite 'context-help-drift' 'Help corpus equals a fresh generation (DOC-INTERNAL 0.12 W, L0331)' (Join-Path $root 'tools\Build-ContextHelp.ps1') @('-Check')
 Invoke-ScriptSuite 'context-help-drift-fixtures' 'Help drift check fixtures (L0331)' (Join-Path $root 'tests\Integration\ContextHelpDriftFixtures.ps1')
+Invoke-ScriptSuite 'product-identity' 'Windows picture renditions and their family catalog hash (PRODUCT-IDENTITY section 3.3)' (Join-Path $root 'tools\Build-ProductIdentity.ps1') @('-Check')
 
 # --- optional live suites -----------------------------------------------------
 if ($Integration) {

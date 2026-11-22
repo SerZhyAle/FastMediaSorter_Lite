@@ -8,6 +8,22 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ## [Unreleased]
 
+### Added
+
+- **Delete an exchange account from Share Manager (FMSWIN-0381).** Open the exchange account page and confirm deletion with the account password. Use the portal instructions or contact the server operator if you cannot sign in.
+- **Commands from my other devices (FMSWIN-0373).** In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.
+
+### Changed
+
+- **FastMediaSorter family mark (FMSWIN-0380).** The new four-arrow mark identifies the Windows viewer, Share Manager and Server edition. The Share Manager's tray icon follows the taskbar's light or dark theme.
+
+- **Find sharing, schedules and exchange from the Share Manager overview (FMSWIN-0377).** Open it from the viewer's **Sharing, scheduling and exchange..** settings button or the first item in the tray menu. The tray groups commands by task, and the settings, schedule and broadcast windows show your location and link back to the overview.
+
+### Fixed
+
+- **Cyrillic text on the website (FMSWIN-0252).** The Russian and Ukrainian landings and guides load web fonts with Cyrillic headings and body text.
+- **Exchange account deletion (FMSWIN-0383).** The Media Exchange Server confirms deletion after it erases the account's stored data. It reports storage errors and resumes interrupted deletions at startup before accepting connections.
+
 ## [26.11.19.1500] - 2026-11-19
 
 ### Added

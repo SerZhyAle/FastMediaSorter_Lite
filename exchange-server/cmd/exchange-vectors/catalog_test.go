@@ -33,7 +33,7 @@ const catalogDir = "../../testdata/catalog"
 // the catalog corpora, as they are named under testdata/catalog/
 var (
 	catalogFramesFiles = []string{"server-frames-v2.json", "fmsw-224/frames-v2.json", "fmsw-229/frames-v2.json",
-		"fmsw-234/frames-v2.json", "fmsw-245/frames-v2.json"}
+		"fmsw-234/frames-v2.json", "fmsw-245/frames-v2.json", "fmsw-245-completion/frames-v2.json", "fmsw-dy/frames-v2.json"}
 	catalogConnFile    = "fmsw-224/connection-string-v1.json"
 	catalogRecordsFile = "server-records-v1.json"
 )

@@ -86,6 +86,23 @@ Friend NotInheritable Class ExchangePairingResult
 End Class
 
 ''' <summary>The outcome of a `password-change` (ticket 224 rule 9).</summary>
+Friend Enum ExchangeAccountDeleteOutcome
+    Deleted
+    Refused
+    Unconfirmed
+    CleanupIncomplete
+End Enum
+
+Friend NotInheritable Class ExchangeAccountDeleteResult
+    Public ReadOnly Outcome As ExchangeAccountDeleteOutcome
+    Public ReadOnly Refusal As ExchangeRefusal
+
+    Public Sub New(outcome As ExchangeAccountDeleteOutcome, Optional refusal As ExchangeRefusal = ExchangeRefusal.Unknown)
+        Me.Outcome = outcome
+        Me.Refusal = refusal
+    End Sub
+End Class
+
 Friend Enum ExchangePasswordChangeOutcome
     ''' <summary>The server answered `password-changed`: <see cref="ExchangePasswordChangeResult.FreshToken"/> is this device's new key.</summary>
     Changed = 0
@@ -179,6 +196,7 @@ Friend NotInheritable Class ExchangeControlSession
     Private _writer As ExchangeFrameWriter
     Private _pending As TaskCompletionSource(Of ExchangeEnvelope)
     Private _pendingTypes As String()
+    Private _accountDeleted As Boolean
     Private _lastEcho As Long
     Private _publicEndpoint As String = ""
     ' True between a `welcome` and the end of that connection: the features are then the server's own word.
@@ -300,7 +318,7 @@ Friend NotInheritable Class ExchangeControlSession
                     Case ExchangeOpenOutcome.Connected
                         attempt = 0
                         Await RunConnectedAsync(open, ct).ConfigureAwait(False)
-                        If ct.IsCancellationRequested Then Exit While
+                        If ct.IsCancellationRequested OrElse Volatile.Read(_accountDeleted) Then Exit While
                         waitFor = _options.Backoff.Invoke(attempt)
                         attempt += 1
                         SetState(ExchangeAgentState.Reconnecting, "lost")
@@ -448,7 +466,13 @@ Friend NotInheritable Class ExchangeControlSession
         Dim types As String() = _pendingTypes
         If pending IsNot Nothing AndAlso types IsNot Nothing Then
             If env.Is(ExchangeEnvelopeTypes.Refused) OrElse Array.IndexOf(types, env.Type) >= 0 Then
-                If pending.TrySetResult(env) Then Return
+                If env.Is(ExchangeEnvelopeTypes.AccountDeleted) Then
+                    Volatile.Write(_accountDeleted, True)
+                    If pending.TrySetResult(env) Then Return
+                    Volatile.Write(_accountDeleted, False)
+                ElseIf pending.TrySetResult(env) Then
+                    Return
+                End If
             End If
         End If
         If _hooks IsNot Nothing Then _hooks.OnMessage(Me, env)
@@ -552,6 +576,26 @@ Friend NotInheritable Class ExchangeControlSession
         Return New ExchangePasswordChangeResult(ExchangePasswordChangeOutcome.Changed, ExchangeRefusal.Unknown, token)
     End Function
 
+    Public Async Function DeleteAccountAsync(password As String, ct As CancellationToken) As Task(Of ExchangeAccountDeleteResult)
+        Dim request As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.AccountDelete).SetText("password", password)
+        Dim reply As ExchangeEnvelope = Nothing
+        Try
+            Using deadline As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                deadline.CancelAfter(15000)
+                reply = Await RequestAsync(request, {ExchangeEnvelopeTypes.AccountDeleted}, 15000, deadline.Token).ConfigureAwait(False)
+            End Using
+        Catch ex As OperationCanceledException
+            Return New ExchangeAccountDeleteResult(ExchangeAccountDeleteOutcome.Unconfirmed)
+        Finally
+            request.SetText("password", "")
+        End Try
+        If reply IsNot Nothing AndAlso reply.Is(ExchangeEnvelopeTypes.Refused) Then
+            Return New ExchangeAccountDeleteResult(ExchangeAccountDeleteOutcome.Refused, reply.Refusal())
+        End If
+        Return New ExchangeAccountDeleteResult(If(reply IsNot Nothing AndAlso reply.Is(ExchangeEnvelopeTypes.AccountDeleted),
+                                                   ExchangeAccountDeleteOutcome.Deleted, ExchangeAccountDeleteOutcome.Unconfirmed))
+    End Function
+
     ''' <summary>True when the `welcome` of the live connection lists `settings` (item EO): only then are the settings actions shown
     ''' and the frames sent.</summary>
     Public Function OffersSettings() As Boolean
@@ -600,6 +644,7 @@ Friend NotInheritable Class ExchangeControlSession
 
     ''' <summary>`bye`: going offline on purpose, no answer. Best effort, bounded.</summary>
     Public Async Function SayByeAsync() As Task
+        If Volatile.Read(_accountDeleted) Then Return
         Using cts As New CancellationTokenSource(1500)
             Try
                 Await SendAsync(ExchangeMessages.Simple(ExchangeEnvelopeTypes.Bye), cts.Token).ConfigureAwait(False)

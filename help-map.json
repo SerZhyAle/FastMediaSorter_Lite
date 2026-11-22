@@ -25,6 +25,9 @@
       "name": "Settings",
       "form": "page",
       "help": "settings",
+      "elements": [
+        { "control": "settingsRemoteControl", "anchor": "remote-control" }
+      ],
       "pages": [
         {
           "id": "settings.general",
@@ -240,6 +243,14 @@
       "reason": "Subordinate confirmation of 'Save as STANDARD..' and 'Read STANDARD..' on the Server and resources page; the Settings help of that page explains the groups, what stays on this computer and that the server operator can read a standard."
     },
     {
+      "id": "viewer-remote-control-settings",
+      "type": "fmsl.RemoteControlSettingsForm",
+      "name": "Commands from my other devices",
+      "form": "inherit",
+      "parent": "settings",
+      "reason": "Opened from the viewer's Server and resources page, which explains listening, permissions and recent commands."
+    },
+    {
       "id": "connection-diagnosis",
       "exchangeMark": "full",
       "type": "fmsl.Connection_Diagnosis_Dialog",
@@ -368,6 +379,9 @@
       "name": "Share Manager Settings",
       "form": "page",
       "help": "share-settings",
+      "elements": [
+        { "control": "settingsRemoteControl", "anchor": "remote-control" }
+      ],
       "pages": [
         {
           "id": "share-settings.startup",
@@ -395,6 +409,14 @@
           "anchor": "help"
         }
       ]
+    },
+    {
+      "id": "manager-remote-control-settings",
+      "type": "FastMediaSorterCompanion.RemoteControlSettingsForm",
+      "name": "Commands from my other devices",
+      "form": "inherit",
+      "parent": "share-settings",
+      "reason": "Opened from the Share Manager's Exchange account page, which explains listening, permissions and recent commands."
     },
     {
       "id": "server-welcome",

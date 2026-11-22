@@ -28,13 +28,13 @@
 - Every send is bounded (6 s total, 3 s per attempt) and actually bound - since ticket 040 the wake of the
   Share Manager declares its entry point explicitly, so a delivery is counted only on the receiver's
   answer.
-- **Rule 5's mechanism is a design variant (owner, 2026-10-30, ticket 252; registry row and the proposal
-  `app-activation/PROPOSAL-2026-10-30-rule-5-without-attach-thread-input.md` for CyrFlip).** The sender allows the receiver to
+- **Rule 5 is met by way 2 of 0.14 section 10 item A, declared in the registry row (2026-11-20, ticket 252; the
+  owner's reading of 2026-10-30, accepted from `app-activation/PROPOSAL-2026-10-30-rule-5-without-attach-thread-input.md`).** The sender allows the receiver to
   take the foreground (`AllowSetForegroundWindow`, `Application_Events.vb` and `Main_Form.ShareLauncher.vb`);
   the contract's `AttachThreadInput` bracket and the `WM_NULL` responsiveness probe before it are not used
   anywhere in the source - the hang the probe guards against cannot arise without the attach, and every
-  send already carries `SMTO_ABORTIFHUNG`. The owner reads that as this product's rule 5; the proposal was accepted
-  on 2026-11-12 and 0.14 section 10 item A makes this way a supported variant, so no exception is open for it.
+  send already carries `SMTO_ABORTIFHUNG`. The proposal was accepted on 2026-11-12, 0.14 section 10 item A makes
+  this way the contract's way 2, and the design-variant exception was closed on 2026-11-20.
 
 - **0.13 profile declaration.** Both receivers here are **forwarding profiles**: a second start hands its path
   or sentinel to the running window, so the payload rules above bind them. Neither is a payload-less focus-only

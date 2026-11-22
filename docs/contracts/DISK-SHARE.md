@@ -16,6 +16,9 @@
 - **Unknown is never authority (section 16, rule 61; `WORKER-IPC` item D).** A state, mode or holder the host does not know,
   or an absent record, is unknown, never `none`: it never authorizes a mount, dropping a holder or an automatic
   remount. A holder is shown from the worker's live answer.
+- **Empty disk lists (section 20, rule 65).** `WorkerIpc.ParseResponse` and `DiskSharing.DisksOf` apply the
+  rule's empty-list convention to successful schema-2 `disk-list` answers. Single-record replies retain the
+  missing-record handling of sections 16 and 17.
 - **Owners stay apart (rule 39, section 16).** The host's own folder updates never touch or erase a `filedo` root,
   and the host reconciles its snapshot from successful worker responses only.
 - **Registration (1.5 amendment).** Registering the FileDO Disk Manager is an explicit action. The installation is

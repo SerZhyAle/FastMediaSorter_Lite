@@ -1,9 +1,9 @@
 /* ============================================================
-   SZA WEB KIT  —  sza-kit.css   (revision 2026-11-17, PAGE-STYLE 3.12)
+   SZA WEB KIT  —  sza-kit.css   (revision 2026-11-17, PAGE-STYLE 3.13)
    One design system for all SZA web properties (present & future).
    Palette: "Pine + Gold" (dark-green primary, gold secondary accent).
    Drop-in: <link rel="stylesheet" href="sza-kit.css"> OR paste into <style>.
-   Fonts:  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+   Fonts:  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
    Controls implement BUTTONS 2.0, UI-SIZING 1.1, COLLAPSIBLE-GROUP 1.1 and BOOLEAN-OPTION 2.0 directly;
    reference/showcase.html is the rendered example of every component below.
    ============================================================ */
@@ -49,8 +49,8 @@
   --glow:0 0 26px rgba(63,185,80,.28);
   --blob-1:#3fb950; --blob-2:#e3b341; --blob-3:#1f7a33;
   /* type */
-  --font-heading:'Outfit',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --font-body:'Plus Jakarta Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-heading:'Manrope',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-body:'Golos Text',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --font-mono:ui-monospace,"Cascadia Code","SFMono-Regular",Consolas,Menlo,monospace;
   /* metrics */
   --wide:100%; --gutter:clamp(16px,2.5vw,40px); --radius:16px; --radius-sm:10px; --radius-pill:30px;

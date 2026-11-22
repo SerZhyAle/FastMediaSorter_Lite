@@ -12,14 +12,19 @@ The modern Share Manager has two settings windows: Manager settings, which also 
 | Manage scheduled file operations | The Scheduled operations window - from the tray menu, from the viewer's folder items and command, or through its link on the Manager settings page "Scheduled file operations" | The signed-in manager, independent of either local server; the queue and its settings are managed in the one window, every other place only opens it |
 | Allow viewers on the local network for a live broadcast, show the cursor in it | Manager settings, Live broadcast (the live broadcast window links to it) | The signed-in manager; a running broadcast takes the viewers choice at once, the cursor from the next broadcast |
 | Sign in to a remote server, publish resources, manage this PC's account or clipboard | Manager settings, Exchange account | The selected remote account, without installing a local exchange server |
+| Allow another device of your exchange account to send commands | Manager settings, Exchange account, Commands from my other devices | This Share Manager, with a separate choice for each device |
 | Change local exchange listener, public endpoint, certificate, accounts, devices or invitations | Exchange server settings | The exchange server installed on this PC |
 | Inspect exchange service, keep-awake, log retention, remote administration or audit | Exchange server settings, relevant group | The local exchange server, with existing permissions and confirmations |
 
 ## Open and switch
 
-The tray and the manager toolbar open Manager settings; its existing exchange-server entry opens local server settings. Server setup handover opens local exchange settings. Account publishing requests open the client page; a folder schedule request opens its editor in the manager.
+Open the Share Manager overview from the first item in its notification-area menu, **Open Share Manager**. In the 64-bit viewer, open **Settings**, choose **Server and resources**, and select **Sharing, scheduling and exchange..**. The viewer's **Share this folder with Android..** and **Schedule an operation for this folder..** commands open their own task with the selected folder.
 
-In Manager settings the SFTP pages sit in a group headed "SFTP sharing", between General and Scheduled file operations. The group appears only while the SFTP sharing payload is installed, and each page title and search result repeats the scope ("SFTP sharing: Network"), so the pages cannot be taken for the client account or for the exchange server. A request for a Network or Hosting page while the payload is missing is refused with the usual "component unavailable" message.
+Below **Open Share Manager**, the tray groups folder sharing, broadcasts and clipboard commands, then scheduled file operations, then the installed local exchange server. Manager settings, help and app commands follow.
+
+The tray and the manager toolbar open Manager settings. The exchange-server item and server setup open local exchange settings. Account publishing requests open the client page. From settings, Scheduled file operations, Live broadcast or Broadcasts for StreamsPlayer, choose **Overview** in the header to return to Share Manager. When you reopen a modeless settings window, it retains its page and pending edits.
+
+The line under the title shows the current part, page and group, for example **Local sharing › Phone folders (SFTP) › Network**. Settings search results use the same path. In Manager settings the SFTP pages sit in the **SFTP sharing** group, between **General** and **Scheduled file operations**. The group appears when the SFTP sharing component is installed. A request for a Network or Hosting page while the component is missing displays the component-unavailable message.
 
 A page with groups shows one group card at a time (owner decision 2026-10-26). Choosing a group's item in the left menu shows that card alone, opened and scrolled to its top, and hides the page's other cards. Choosing the page row returns to the page's selected item; on the first visit that is the group of the saved viewport anchor, else the page's first group. The menu marks exactly one row as selected: the chosen item, or the page row while its items are folded.
 
@@ -40,6 +45,8 @@ Hosting shows the interactive or service mode and its current status. Existing m
 The exchange window controls the local installation. Its listener/public endpoint, third-party port range, certificate controls, accounts, invitations, devices, host settings, remote-administration readiness and audit retain their existing validation and explicit apply/actions. A local service and a console process remain different hosting states. A stopped service is still installed and can be inspected.
 
 Client sign-in and publishing remain in Manager settings, Exchange account. That page can use a server on another machine. Its existing authorized remote-administration dialogs retain their target; opening a local-server window does not change that target to localhost. Never substitute the SFTP port for the exchange port during diagnosis.
+
+In the 64-bit viewer, open **Settings**, **Server and resources**, **My devices**, and **Commands from my other devices**. In Share Manager, find the same dialog under **Manager settings**, **Exchange account**. Sign in to the same exchange account on both devices and turn on **Listen to commands from my other devices**. Select a device, allow control and choose which kinds of commands it can run and which ones you want to confirm locally. Listening starts off. The dialog also shows recent commands and their outcomes on this PC.
 
 ## Shared preferences, help and troubleshooting
 

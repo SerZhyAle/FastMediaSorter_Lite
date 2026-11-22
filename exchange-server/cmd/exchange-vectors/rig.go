@@ -157,7 +157,10 @@ type rigOpts struct {
 	notes bool
 	// schedule turns the remote schedule forwarder on (DEVICE-EXCHANGE 1.15, ticket L0338); with sealed it lists `schedule`
 	// in features. Only the schedule scenario turns it on, so every older transcript keeps its bytes.
-	schedule   bool
+	schedule bool
+	// command turns the remote command forwarder on (DEVICE-EXCHANGE 1.18, ticket FMSWIN-0373); with sealed it lists `command`
+	// in features. Only the command scenario turns it on, so every older transcript keeps its bytes.
+	command    bool
 	admin      *config.Admin
 	webDir     string
 	verifyConc int
@@ -236,7 +239,7 @@ func newRig(seed string, o rigOpts) *rig {
 	opt := testkit.Options{
 		Now: r.clock.Now, Params: &params, Logins: o.logins, PublicEndpoint: publicEndpoint,
 		WithRelay: o.relay, Cast: o.cast, ServerVersion: "vectors",
-		AccountsRand: newSeeded(seed + "/accounts"), EngineRand: newSeeded(seed + "/tunnels"), Sealed: o.sealed, Settings: o.settings, Notes: o.notes, Schedule: o.schedule,
+		AccountsRand: newSeeded(seed + "/accounts"), EngineRand: newSeeded(seed + "/tunnels"), Sealed: o.sealed, Settings: o.settings, Notes: o.notes, Schedule: o.schedule, Command: o.command,
 		WebDir: o.webDir, VerifyConc: o.verifyConc, VerifyWait: o.verifyWait,
 		TLSIdentity: getVectorTLSIdentity(),
 	}

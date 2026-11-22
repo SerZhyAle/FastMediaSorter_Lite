@@ -258,6 +258,9 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     ' ticket L0338 / DEVICE-EXCHANGE 1.15 items FQ-FV: remote schedule
     Public Const ScheduleRequest As String = "schedule-request"
     Public Const ScheduleResult As String = "schedule-result"
+    ' ticket FMSWIN-0373 / DEVICE-EXCHANGE 1.18 items GC-GF: remote commands
+    Public Const CommandRequest As String = "command-request"
+    Public Const CommandResult As String = "command-result"
 
 End Class
 
@@ -289,7 +292,8 @@ Friend NotInheritable Class ExchangeMessages
     End Function
 
     ''' <summary>`capabilities` (item AG) and `e2eKey` (item DF) of an `enroll` or `register`: `pin-v1` for a resource consumer,
-    ''' and, for a device that has a key, `e2e-v1` with `e2eKey {v, kem}`. A device without the key sends neither of the two.</summary>
+    ''' and, for a device that has a key, `e2e-v1` with `e2eKey {v, kem}`. A device without the key sends neither of the two, and
+    ''' `command-v1` follows only a key AND the program's switch being on (<see cref="ExchangeDeviceDescription.CarriesCommandCapability"/>).</summary>
     Private Shared Sub DeclareCapabilities(env As ExchangeEnvelope, description As ExchangeDeviceDescription)
         Dim capabilities As New List(Of String)
         If description.Roles.Contains(ExchangeWire.RoleResourceConsumer) Then capabilities.Add("pin-v1")
@@ -297,6 +301,8 @@ Friend NotInheritable Class ExchangeMessages
         If ExchangeDeviceKey.TryParseKem(description.E2eKem, point) Then
             capabilities.Add(ExchangeSealedNames.CapabilityE2e)
             capabilities.Add("schedule-v1")
+            ' FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1: opt-in - only while the program's switch was on, and only beside the key
+            If description.CarriesCommandCapability() Then capabilities.Add(ExchangeCommandDeclaration.Capability)
             env.SetRecord("e2eKey", "{""v"":" & ExchangeDeviceKey.E2eKeyVersion.ToString(Globalization.CultureInfo.InvariantCulture) &
                                     ",""kem"":""" & description.E2eKem & """}")
         End If

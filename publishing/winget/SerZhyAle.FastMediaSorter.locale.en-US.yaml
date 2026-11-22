@@ -56,7 +56,10 @@ Description: |-
   more), and static and animated WEBP images open on their own, without the Windows "WebP Image
   Extensions" codec that some editions of Windows lack.
 
-  A 32-bit build with the same feature set ships alongside it for Windows 7/8.1 and 32-bit machines.
+  In the 64-bit viewer and Share Manager, Commands from my other devices lets you choose which
+  devices in your exchange account may control the program. Listening stays off until you enable it.
+
+  A 32-bit fallback ships alongside the 64-bit build for Windows 7/8.1 and 32-bit machines.
   The installer picks the right one for your PC automatically and points the shortcut and file
   associations at it, so there is nothing to choose. The 64-bit main program requires Windows 10
   version 1607 or newer, Windows 11, or Windows Server 2016 or newer.
@@ -95,5 +98,10 @@ ReleaseNotesUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/
 Documentations:
 - DocumentLabel: Windows warning (SmartScreen)
   DocumentUrl: https://serzhyale.github.io/FastMediaSorter_Lite/trust.html
+Icons:
+- IconUrl: https://serzhyale.github.io/FastMediaSorter_Lite/assets/icons/store-icon-256.png
+  IconFileType: png
+  IconResolution: 256x256
+  IconSha256: 68D364FAE16A086F9476051284903DA0BF62A7502FCABD6A7AD32287594003DF
 ManifestType: defaultLocale
 ManifestVersion: 1.12.0

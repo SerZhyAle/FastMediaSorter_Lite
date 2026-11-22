@@ -46,10 +46,14 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _accPairNote As Label
     Private _accDevicesTitle As Label
     Private _accDevices As ListView
+    ''' <summary>The drag strip under the devices table; a pulled height is kept in logical px (<c>Share_DevicesListHeight</c>).</summary>
+    Private _accGrip As ListHeightGrip
+    Private _accDragStartPx As Integer
     Private _btnAccRevoke As Button
     ''' <summary>226 rule 4: change the account's password from this device's own control stream.</summary>
     Private _btnAccChangePassword As Button
     Private _btnAccDisconnect As Button
+    Private _btnAccDelete As Button
     Private _btnAccRemoteAdmin As Button
     ''' <summary>226 rule 7: link to the portal page 'how to delete an account' (FMS_A S4243).</summary>
     Private _lnkAccDelete As LinkLabel
@@ -62,6 +66,9 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _accCodeExpires As DateTimeOffset
 
     Private Const AccountContentWidth As Integer = 500
+
+    ''' <summary>The devices table's own height, 96-dpi design units: what it has until the user pulls the grip.</summary>
+    Private Const AccountDevicesLogicalHeight As Integer = 130
 
     ''' <summary>The window's sections in order: the existing ones, with this group before Help (and after the server-administration one).</summary>
     Private Function AllSettingsSections() As CollapsibleSection()
@@ -166,17 +173,21 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' The control's own size is in 96-dpi design units (DpiLayout.ApplyAutoScale scales it as the last line of the builder); the COLUMN widths are
         ' not scaled by that, so they are device units (LogicalToDeviceUnits) - the Companion DPI recipe.
         _accDevices = New ListView With {.View = View.Details, .FullRowSelect = True, .HideSelection = False, .MultiSelect = False,
-            .Width = AccountContentWidth, .Height = 130, .Margin = New Padding(0, 2, 0, 2)}
+            .Width = AccountContentWidth, .Height = AccountDevicesLogicalHeight, .Margin = New Padding(0, 2, 0, 0)}
         _accDevices.Columns.Add(Localization.T("Устройство"), Me.LogicalToDeviceUnits(210))
         _accDevices.Columns.Add(Localization.T("Состояние"), Me.LogicalToDeviceUnits(90))
         _accDevices.Columns.Add(Localization.T("Последний раз в сети"), Me.LogicalToDeviceUnits(170))
         ListColumnScale.Track(_accDevices, DeviceDpi)
         AddHandler _accDevices.SelectedIndexChanged, Sub() UpdateAccountRevokeVisibility()
         sec.AddBodyRow(_accDevices)
-        _btnAccRevoke = AccButton(Localization.T("Отозвать"), AddressOf OnAccountRevoke, "action.remove")
+        BuildAccountDevicesGrip(sec)
+        _btnAccRevoke =AccButton(Localization.T("Отозвать"), AddressOf OnAccountRevoke, "action.remove")
         Dim revokeRow As FlowLayoutPanel = AccFlow()
         revokeRow.Controls.Add(_btnAccRevoke)
         sec.AddBodyRow(revokeRow)
+        Dim remoteCommands As Button = AccButton(Localization.T("Команды с других устройств") & "..", AddressOf OpenRemoteCommandSettings, "app.settings")
+        remoteCommands.Name = "settingsRemoteControl"
+        sec.AddBodyRow(remoteCommands)
 
         _btnAccChangePassword = AccButton(Localization.T("Сменить пароль.."), AddressOf OnAccountChangePassword, "action.edit")
         Dim changePasswordRow As FlowLayoutPanel = AccFlow()
@@ -185,14 +196,16 @@ Partial Public NotInheritable Class Share_Settings_Form
 
         ' the owner's М10 word (226 rule 5): the sign-out of THIS device - the entry and the key are forgotten here, the device record stays on the server
         _btnAccDisconnect = AccButton(Localization.T("Выйти на этом устройстве"), AddressOf OnAccountDisconnect, "system.network-off")
+        _btnAccDelete = AccButton(Localization.T("Удалить учётную запись") & "..", AddressOf OnAccountDelete, "action.remove")
+        Dim disconnectRow As FlowLayoutPanel = AccFlow()
+        disconnectRow.Controls.Add(_btnAccDisconnect)
+        disconnectRow.Controls.Add(_btnAccDelete)
+        sec.AddBodyRow(disconnectRow)
         _lnkAccDelete = New LinkLabel With {.AutoSize = True, .Margin = New Padding(0, 4, 0, 2),
             .LinkColor = ThemeService.Palette.Link, .ActiveLinkColor = ThemeService.Palette.Link, .VisitedLinkColor = ThemeService.Palette.Link,
             .Text = Localization.T("Как удалить учётную запись (портал)")}
         AddHandler _lnkAccDelete.LinkClicked, AddressOf OnAccountDeleteLinkClicked
-        Dim disconnectRow As FlowLayoutPanel = AccFlow()
-        disconnectRow.Controls.Add(_btnAccDisconnect)
-        disconnectRow.Controls.Add(_lnkAccDelete)
-        sec.AddBodyRow(disconnectRow)
+        sec.AddBodyRow(_lnkAccDelete)
         If ExchangeRemoteAdminFeatures.IsEnabled() Then
             _btnAccRemoteAdmin = AccButton(Localization.T("Администрирование сервера обмена.."), Sub() RaiseEvent NavigateRequested(SettingsDestination.RemoteExchange), "app.settings")
             Dim remoteAdminRow As FlowLayoutPanel = AccFlow()
@@ -212,6 +225,113 @@ Partial Public NotInheritable Class Share_Settings_Form
         AddHandler _accTimer.Tick, AddressOf OnAccountTimerTick
 
         ApplyAccountState()
+    End Sub
+
+    Private Sub OpenRemoteCommandSettings()
+        Using dialog As New RemoteControlSettingsForm(ExchangeCommandSwitches.ShareManager, AddressOf ReadRemoteCommandAccount, AddressOf ReadRemoteCommandLog)
+            dialog.ShowDialog(Me)
+        End Using
+    End Sub
+
+    Private Shared Function ReadRemoteCommandAccount() As IReadOnlyList(Of RemoteControlSettingsAccount)
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then Return Array.Empty(Of RemoteControlSettingsAccount)()
+        Dim status As ExchangeDeviceStatus = agent.GetStatus()
+        If Not status.Configured Then Return Array.Empty(Of RemoteControlSettingsAccount)()
+        Return {New RemoteControlSettingsAccount(ExchangeDeviceAgent.CommandEntryId, status.Server,
+            Function() agent.CommandControllerCandidates().Select(
+                Function(device) RemoteControlGrant.NewController(device.DeviceId, device.KeyId,
+                    If(String.IsNullOrWhiteSpace(device.DeviceName), device.DeviceId, device.DeviceName))).ToArray(),
+            AddressOf agent.CommandSnapshot,
+            Function(edit) agent.UpdateCommandSettings(edit))}
+    End Function
+
+    Private Shared Function ReadRemoteCommandLog(count As Integer) As IReadOnlyList(Of String)
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then Return agent.CommandLogLines(count)
+        Return New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath).Tail(count)
+    End Function
+
+    ''' <summary>The drag strip under "My devices": the user pulls the table taller or shorter, a double click gives the
+    ''' starting height back. It is a body row of its own, built in 96-dpi design units like the table above it, so the
+    ''' window scales both together. The pulled height is a WISH in logical px (<c>Share_DevicesListHeight</c>): it is
+    ''' bounded on every use (three rows up to the window's height) and a layout never writes it back.</summary>
+    Private Sub BuildAccountDevicesGrip(sec As CollapsibleSection)
+        _accGrip = New ListHeightGrip With {.Name = "accountDevicesGrip", .Width = AccountContentWidth, .Margin = New Padding(0, 0, 0, 2)}
+        Dim help As String = Localization.T("Потяните, чтобы изменить высоту таблицы. Двойной щелчок - автоматическая высота.")
+        _accGrip.AccessibleName = help
+        toolTip.SetToolTip(_accGrip, help)
+        AddHandler _accGrip.DragStarted, Sub() _accDragStartPx = Math.Max(1, _accDevices.Height)
+        AddHandler _accGrip.DragMoved, Sub(s, e) ApplyAccountDevicesHeight(Math.Max(1, _accDragStartPx + e.Delta))
+        AddHandler _accGrip.DragFinished,
+            Sub()
+                ' What the layout gave, not what the pointer asked: a pull past the window's height is kept at the window's height.
+                WriteAccountDevicesHeight(ListHeightMath.ToLogical(Math.Max(1, _accDevices.Height), AccountListScale()))
+            End Sub
+        AddHandler _accGrip.ResetRequested,
+            Sub()
+                WriteAccountDevicesHeight(ListHeightMath.Automatic)
+                ApplyAccountDevicesHeight(0)
+            End Sub
+        sec.AddBodyRow(_accGrip)
+    End Sub
+
+    ''' <summary>Logical (96-dpi) px to device px for this window: the monitor's scale times the window's own M.</summary>
+    Private Function AccountListScale() As Single
+        Return DeviceDpi / 96.0F * DpiLayout.ComposedFactorOf(Me)
+    End Function
+
+    ''' <summary>The floor of a pulled table: the column header and three rows, as the control really draws them (a details
+    ''' list sizes its rows by its font, which grows with the interface scale and the Windows Text size).</summary>
+    Private Function MinimumAccountDevicesHeight() As Integer
+        Dim textHeight As Integer = _accDevices.Font.Height
+        Dim headerHeight As Integer = Math.Max(DpiLayout.Device(Me, 26), textHeight + DpiLayout.Device(Me, 5))
+        Dim rowHeight As Integer = Math.Max(DpiLayout.Device(Me, 22), textHeight + DpiLayout.Device(Me, 3))
+        If _accDevices.IsHandleCreated AndAlso _accDevices.Items.Count > 0 Then
+            Try
+                Dim first As Rectangle = _accDevices.GetItemRect(0)
+                If first.Height > 0 Then rowHeight = Math.Max(rowHeight, first.Height)
+                If first.Top > 0 AndAlso first.Top < DpiLayout.Device(Me, 200) Then headerHeight = Math.Max(headerHeight, first.Top)
+            Catch
+                ' The estimate above is enough when the control cannot answer.
+            End Try
+        End If
+        Return headerHeight + (3 * rowHeight)
+    End Function
+
+    ''' <summary>Sets the table's height from a wish in device px: 0 = the starting height; anything else is kept between
+    ''' the floor and the window's height, and the page lays out again.</summary>
+    Private Sub ApplyAccountDevicesHeight(wishPx As Integer)
+        If _accDevices Is Nothing Then Return
+        Dim automatic As Integer = DpiLayout.Device(Me, AccountDevicesLogicalHeight)
+        Dim minimum As Integer = MinimumAccountDevicesHeight()
+        Dim height As Integer = If(wishPx > 0, ListHeightMath.Resolve(wishPx, automatic, minimum, Math.Max(minimum, ClientSize.Height)), automatic)
+        If _accDevices.Height = height Then Return
+        _accDevices.Height = height
+        If _built AndAlso _pageHost IsNot Nothing Then _pageHost.PerformLayout()
+    End Sub
+
+    ''' <summary>Writes the pulled height (0 = automatic) the moment the user lets go: this window can be closed from
+    ''' the tray without any later save.</summary>
+    Private Sub WriteAccountDevicesHeight(logical As Integer)
+        Try
+            ShareSettings.WriteDevicesListHeight(logical)
+        Catch
+            ' A hive that cannot be written keeps the height for this window only.
+        End Try
+    End Sub
+
+    ''' <summary>Called once the window has its scale (OnLoad): puts a remembered height back. Nothing stored leaves the
+    ''' table exactly as the builder made it.</summary>
+    Private Sub RestoreAccountDevicesHeight()
+        If _accDevices Is Nothing Then Return
+        Dim logical As Integer = 0
+        Try
+            logical = ShareSettings.ReadDevicesListHeight()
+        Catch
+            logical = 0
+        End Try
+        If logical > 0 Then ApplyAccountDevicesHeight(ListHeightMath.ToDevice(logical, AccountListScale()))
     End Sub
 
     ''' <summary>Called when the window closes: the timer, the subscription, the font, and the code.</summary>
@@ -291,11 +411,14 @@ Partial Public NotInheritable Class Share_Settings_Form
         If Not model.ShowAddDevice Then ClearPairingCode()
         _accDevicesTitle.Visible = model.ShowDevices
         _accDevices.Visible = model.ShowDevices
+        If _accGrip IsNot Nothing Then _accGrip.Visible = model.ShowDevices
         _btnAccRevoke.Parent.Visible = model.ShowRevoke
         _btnAccChangePassword.Parent.Visible = model.ShowChangePassword
         _btnAccChangePassword.Visible = model.ShowChangePassword
         _btnAccDisconnect.Parent.Visible = model.ShowDisconnect
         _btnAccDisconnect.Visible = model.ShowDisconnect
+        _btnAccDelete.Visible = model.ShowChangePassword
+        _btnAccDelete.Enabled = Not _accBusy
 
         If model.ShowDevices AndAlso agent IsNot Nothing Then FillAccountDevices(agent, status)
         UpdateAccountRevokeVisibility()
@@ -368,6 +491,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     ' --- actions ---
 
     Private Sub OnAccountSignIn()
+        If _accBusy Then Return
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
         If agent Is Nothing Then Return
         Dim status As ExchangeDeviceStatus = agent.GetStatus()
@@ -381,6 +505,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>"Publish through an exchange server..": the sign-in dialog with the connection-string input and its "publish my shared folders now"
     ''' box ticked. Publishing stays an explicit choice either way (170 rule 1).</summary>
     Private Sub OnAccountPublish()
+        If _accBusy Then Return
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
         If agent Is Nothing Then Return
         Using dlg As New Exchange_Account_Form(agent, "", "", publishNow:=True)
@@ -579,7 +704,53 @@ Partial Public NotInheritable Class Share_Settings_Form
         If Not IsDisposed Then ApplyAccountState()
     End Sub
 
-    ''' <summary>226 rule 7: opens the media exchange portal page 'how to delete an account' (FMS_A S4243).</summary>
+    Private Async Sub OnAccountDelete()
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing OrElse _accBusy Then Return
+        Dim status As ExchangeDeviceStatus = agent.GetStatus()
+        If Not status.Configured OrElse status.State <> ExchangeAgentState.Online Then Return
+
+        Dim password As String
+        Using dialog As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.ConfirmDeletion, login:=status.Login & " @ " & status.Server)
+            If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
+            password = dialog.EnteredPassword
+        End Using
+
+        _accBusy = True
+        _btnAccDelete.Enabled = False
+        ShowAccountResult("")
+        Try
+            Dim pending As Task(Of ExchangeAccountDeleteResult) = agent.DeleteAccountAsync(status, password, Threading.CancellationToken.None)
+            password = ""
+            Dim result As ExchangeAccountDeleteResult = Await pending
+            If IsDisposed Then Return
+            If result.Outcome = ExchangeAccountDeleteOutcome.Deleted Then ClearPairingCode()
+            ShowAccountResult(AccountDeletionMessage(result))
+            _accResult.ForeColor = If(result.Outcome = ExchangeAccountDeleteOutcome.Deleted,
+                                      ThemeService.Palette.TextMuted, CollapsibleSection.AttentionColor)
+        Finally
+            password = ""
+            _accBusy = False
+            If Not IsDisposed Then ApplyAccountState()
+        End Try
+    End Sub
+
+    Private Shared Function AccountDeletionMessage(result As ExchangeAccountDeleteResult) As String
+        Select Case result.Outcome
+            Case ExchangeAccountDeleteOutcome.Deleted
+                Return Localization.T("Учётная запись удалена.")
+            Case ExchangeAccountDeleteOutcome.CleanupIncomplete
+                Return Localization.T("Сервер удалил учётную запись, но не удалось удалить все данные на этом ПК. Обратитесь в поддержку.")
+            Case ExchangeAccountDeleteOutcome.Refused
+                Select Case result.Refusal
+                    Case ExchangeRefusal.BadCredentials : Return Localization.T("Пароль учётной записи не подошёл.")
+                    Case ExchangeRefusal.RateLimited : Return ExchangePasswordChangeText.Failure(result.Refusal)
+                End Select
+        End Select
+        Return Localization.T("Удаление не подтверждено. Проверьте подключение или обратитесь к оператору сервера.")
+    End Function
+
+    ''' <summary>Opens the portal instructions for a person who cannot sign in.</summary>
     Private Sub OnAccountDeleteLinkClicked(sender As Object, e As LinkLabelLinkClickedEventArgs)
         Try
             Dim url As String = SitePages.ExchangePortalUrl("account-deletion", Localization.CurrentCode)

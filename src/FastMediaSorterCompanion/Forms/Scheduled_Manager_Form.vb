@@ -28,6 +28,7 @@ Friend NotInheritable Class Scheduled_Manager_Form
     ''' installed: the link then does nothing (the tray process installs it before it can open this
     ''' window).</summary>
     Friend Shared OpenManagerSettingsPage As Action(Of String)
+    Friend Shared OpenOverviewWindow As Action
 
     Private ReadOnly _panel As Scheduled_Manager_Panel
     Private _iconHandle As IntPtr
@@ -37,7 +38,7 @@ Friend NotInheritable Class Scheduled_Manager_Form
         ' Script font + text direction for the active language, before any control exists -
         ' children inherit both (the settings window's own rule).
         UiLanguage.ApplyTo(Me)
-        Text = Share_Settings_Form.ScheduledPageCaption()
+        Text = ProductNames.ShareManager
         Icon = ShareIcons.CreateIcon(_iconHandle)
         StartPosition = FormStartPosition.CenterScreen
         MinimumSize = New Size(560, 380)
@@ -46,6 +47,12 @@ Friend NotInheritable Class Scheduled_Manager_Form
         _panel = New Scheduled_Manager_Panel() With {.Dock = DockStyle.Fill, .AutoScroll = True}
         AddHandler _panel.AutostartLinkRequested, Sub() RaiseAutostartLink()
         Controls.Add(_panel)
+        Controls.Add(LocationHeader.Create("scheduled",
+            Sub()
+                If OpenOverviewWindow Is Nothing Then Return
+                Hide()
+                OpenOverviewWindow()
+            End Sub))
 
         AddHandler FormClosed, Sub(sender As Object, e As FormClosedEventArgs)
                                    SaveBounds()

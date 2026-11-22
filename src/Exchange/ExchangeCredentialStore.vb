@@ -146,11 +146,19 @@ Friend NotInheritable Class ExchangeCredentialStore
 
     ''' <summary>Removes the token file ("forget"). Nothing else is touched.</summary>
     Public Sub Delete()
-        Try
-            If File.Exists(FilePath) Then File.Delete(FilePath)
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-        End Try
+        TryDelete()
     End Sub
+
+    Public Function TryDelete() As Boolean
+        Try
+            File.Delete(FilePath)
+            Return True
+        Catch ex As DirectoryNotFoundException
+            Return True
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Return False
+        End Try
+    End Function
 
 End Class
 #End If

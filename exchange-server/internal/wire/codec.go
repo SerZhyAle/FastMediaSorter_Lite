@@ -94,6 +94,9 @@ var registry = map[string]func() Envelope{
 
 	TypeScheduleRequest: func() Envelope { return new(ScheduleRequest) },
 	TypeScheduleResult:  func() Envelope { return new(ScheduleResult) },
+
+	TypeCommandRequest: func() Envelope { return new(CommandRequest) },
+	TypeCommandResult:  func() Envelope { return new(CommandResult) },
 }
 
 // Types lists every type this wire defines, sorted as the table of ticket 161 section 4.
@@ -110,7 +113,8 @@ func Types() []string {
 		TypeAdminAuth, TypeAdminAuthOK, TypeAdminRequest, TypeAdminReply,
 		TypeSettingsSaveStandard, TypeSettingsSaved, TypeSettingsGetStandard, TypeSettingsStandardPayload,
 		TypeNotesList, TypeNotesChanges, TypeNotesPut, TypeNotesStored, TypeNotesChanged,
-		TypeScheduleRequest, TypeScheduleResult}
+		TypeScheduleRequest, TypeScheduleResult,
+		TypeCommandRequest, TypeCommandResult}
 }
 
 // New returns a zero typed envelope of the given type, or nil for a type this wire does not define.

@@ -35,6 +35,16 @@ Friend NotInheritable Class ExchangeConsumerPorts
     Public Property Log As Action(Of String) = Sub(line) Return
     ''' <summary>The suffix of the viewer's device name, in the user's language; the machine name comes before it.</summary>
     Public Property DeviceNameSuffix As String = "(viewer)"
+    ''' <summary>The viewer's switch "Listen to commands from my other devices" (FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1). Read when an `enroll` or
+    ''' `register` is built: on = the description asks to declare `command-v1` (the frame carries it only beside a key). Off unless the program
+    ''' wires its own switch; the production factory wires <see cref="ExchangeCommandSwitches.Viewer"/>.</summary>
+    Public Property CommandSwitch As IExchangeCommandSwitch = ExchangeCommandSwitches.Off
+    ''' <summary>What the last successful `enroll` of each of this program's devices declared: written after a success, read by the refresh.</summary>
+    Public Property CommandDeclared As IExchangeCommandDeclaredStore = New ExchangeNoCommandDeclaredStore()
+    ''' <summary>The hooks of the control session an entry's <see cref="ExchangeEntrySession"/> opens (FMSWIN-0373 P4, the one seam for the
+    ''' viewer's remote-control host): called once per session start with that entry, Nothing result or Nothing factory = no hooks, as before.
+    ''' The factory must be cheap and must not throw; the session is its caller's, the hooks only route frames the session already reads.</summary>
+    Public Property SessionHooks As Func(Of ExchangeEntry, IExchangeSessionHooks) = Nothing
 
 End Class
 
@@ -170,13 +180,26 @@ Friend NotInheritable Class ExchangeConsumer
     Friend Shared Function DescriptionOf(entry As ExchangeEntry, ports As ExchangeConsumerPorts, deviceName As String, kem As String) As ExchangeDeviceDescription
         Return New ExchangeDeviceDescription(entry.DeviceId, deviceName, ExchangeWire.ProductWindows,
             ExchangeDeviceDescription.Clip(ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
-            New List(Of String) From {ExchangeWire.RoleResourceConsumer}, "", kem)
+            New List(Of String) From {ExchangeWire.RoleResourceConsumer}, "", kem, ExchangeCommandDeclaration.Wanted(ports.CommandSwitch, True))
+    End Function
+
+    ''' <summary>After a successful `enroll` or `register`: what the frame declared is recorded for the device id, so a later change of the
+    ''' switch is seen as a difference (<see cref="ExchangeCommandDeclaration.IsDue"/>). A result that is not `Enrolled` records nothing.</summary>
+    Private Shared Function RecordDeclared(result As ExchangeConsumerEnrollResult, ports As ExchangeConsumerPorts, entry As ExchangeEntry,
+                                           description As ExchangeDeviceDescription) As ExchangeConsumerEnrollResult
+        If result IsNot Nothing AndAlso result.Outcome = ExchangeConsumerEnrollOutcome.Enrolled AndAlso ports.CommandDeclared IsNot Nothing Then
+            ports.CommandDeclared.Record(entry.DeviceId, description.CarriesCommandCapability())
+        End If
+        Return result
     End Function
 
     ''' <summary>One attempt under the entry's key: the kept one, or a new one kept first. No key that can be kept, nothing sent. A key made for
     ''' this attempt goes again unless the attempt enrolled; a key that was there before is the device's and stays.</summary>
     Private Shared Async Function WithDeviceKeyAsync(ports As ExchangeConsumerPorts, entry As ExchangeEntry,
                                                      attempt As Func(Of String, Task(Of ExchangeConsumerEnrollResult))) As Task(Of ExchangeConsumerEnrollResult)
+        If Not ports.Entries.HasRoomFor(entry.Id) Then
+            Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.TooMany, ExchangeRefusal.Unknown, "", Nothing)
+        End If
         Dim store As IExchangeDeviceKeyStore = ports.Entries.DeviceKeysFor(entry.Id)
         Dim created As Boolean = Not store.Exists(entry.DeviceId)
         Dim kem As String
@@ -256,7 +279,7 @@ Friend NotInheritable Class ExchangeConsumer
             Case ExchangeOpenOutcome.Connected
                 ' the completion path is a sign-in's own: a registered entry is stored in the same shape (226 rule 1)
                 Dim shim As New ExchangeConsumerEnrollRequest With {.PlatformValid = platformValid, .TrustedFingerprint = pin}
-                Return Await CompleteAsync(opened, ports, address, shim, pin, entry).ConfigureAwait(False)
+                Return RecordDeclared(Await CompleteAsync(opened, ports, address, shim, pin, entry).ConfigureAwait(False), ports, entry, description)
             Case Else
                 Return OpenFailure(opened)
         End Select
@@ -335,7 +358,7 @@ Friend NotInheritable Class ExchangeConsumer
 
         Select Case opened.Outcome
             Case ExchangeOpenOutcome.Connected
-                Return Await CompleteAsync(opened, ports, address, request, pin, entry).ConfigureAwait(False)
+                Return RecordDeclared(Await CompleteAsync(opened, ports, address, request, pin, entry).ConfigureAwait(False), ports, entry, description)
             Case ExchangeOpenOutcome.Refused
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.Refused, opened.Refusal, opened.Fingerprint, Nothing)
             Case ExchangeOpenOutcome.PinMismatch
@@ -366,8 +389,7 @@ Friend NotInheritable Class ExchangeConsumer
             Dim stored As New ExchangeEntry(entry.Id, entry.Server, entry.Login, pin, kind, entry.DeviceId, entry.DeviceName,
                                             entry.Name, entry.AutoAttach, entry.Seen, If(request.PlatformValid, "", opened.KeyPin))
             ' the token first, the entry last: a stored entry without its token is a worse state than a token without an entry
-            Dim existing As ExchangeEntry = ports.Entries.Find(entry.Id)
-            If existing Is Nothing AndAlso ports.Entries.Count() >= ExchangeEntryStore.MaxEntries Then
+            If Not ports.Entries.HasRoomFor(entry.Id) Then
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.TooMany, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)
             End If
             If Not ports.Entries.TokenStoreFor(entry.Id).Save(entry.DeviceId, token) Then

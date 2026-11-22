@@ -30,7 +30,8 @@
          designer-serialized, so the diagnostic is noise here. -->
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
 
-    <ApplicationIcon>..\..\assets\icons\Fast_Media_Sorter.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' != 'Debug'">..\..\assets\icons\Fast_Media_Sorter.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' == 'Debug'">..\..\assets\identity\out\debug.ico</ApplicationIcon>
     <!-- DPI awareness is selected by ApplyApplicationDefaults (PerMonitorV2 after
          the modern chrome migration). No manifest override: the x86 executable
          retains its shipped DPI-unaware behavior independently. -->

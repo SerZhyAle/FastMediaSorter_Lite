@@ -16,15 +16,48 @@ param(
 
 $ErrorActionPreference = "Stop"
 $rule = "FastMediaSorter Companion SFTP"
+$WorkerExeName = 'fms-share-worker.exe'
+
+# Rules aimed at a copy of the worker whose file is gone (an uninstalled or moved
+# installation). Judged only for an absolute local path on a drive this elevated process
+# can see: an elevated process does not see the user's mapped or substituted drives, and a
+# rule for a path it cannot see is left alone, never deleted on a guess. A UNC path is never
+# probed (an unreachable server would stall the prompt). Best effort: a failed read changes
+# nothing. Ticket FMSWIN-0372.
+function Remove-StaleWorkerRules {
+    try {
+        $filters = @(Get-NetFirewallApplicationFilter -ErrorAction Stop | Where-Object {
+            $_.Program -and ([System.IO.Path]::GetFileName($_.Program) -ieq $WorkerExeName) })
+    } catch { return }
+    $seen = @{}
+    foreach ($f in $filters) {
+        $program = [string]$f.Program
+        $key = $program.ToLowerInvariant()
+        if ($seen.ContainsKey($key)) { continue }
+        $seen[$key] = $true
+        if ($program.Contains('%') -or $program.StartsWith('\\')) { continue }
+        if (-not [System.IO.Path]::IsPathRooted($program)) { continue }
+        $root = [System.IO.Path]::GetPathRoot($program)
+        if (-not $root -or -not (Test-Path -LiteralPath $root)) { continue }
+        if (Test-Path -LiteralPath $program) { continue }
+        netsh advfirewall firewall delete rule name=all program="$program" | Out-Null
+    }
+}
 
 try {
     if (-not $Disable) {
-        # Idempotent: drop any existing rule of this name first (ignore its exit code -
-        # "No rules match" returns non-zero when nothing was there, which is fine).
-        netsh advfirewall firewall delete rule name="$rule" | Out-Null
+        # Idempotent, and scoped to THIS program: every rule aimed at this exe goes first,
+        # whatever its name (a Windows-prompt rule, possibly a Block one, would otherwise
+        # outrank the allow), then the named allow is added. NEVER a delete by name alone:
+        # the name is shared with the rule of the Windows service's staged copy (Server
+        # hosting), and deleting by name took that one away - the service kept listening
+        # behind a closed port while the status said sharing works (ticket FMSWIN-0372).
+        # "No rules match" exits non-zero when nothing was there, which is fine.
+        netsh advfirewall firewall delete rule name=all program="$ExePath" | Out-Null
         netsh advfirewall firewall add rule name="$rule" dir=in action=allow `
             program="$ExePath" protocol=TCP profile=domain,private,public enable=yes | Out-Null
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Remove-StaleWorkerRules
     } else {
         # By PROGRAM only, never by name. By name alone the withdrawal left rules behind:
         # the first time the worker listens, Windows' own firewall prompt can add a rule

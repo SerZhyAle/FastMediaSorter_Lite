@@ -94,8 +94,8 @@ type Hooks struct {
 	ResourceGone func(account, resourceID, deviceID string)
 	// BroadcastGone: a broadcast ended. Tear down its relay and its tunnels.
 	BroadcastGone func(account, broadcastID, deviceID string)
-	// CloseDevice: close every stream of a device (revoke, a rotated token, account removal).
-	CloseDevice func(deviceID string)
+	// CloseDevice ends the streams of a device. Account removal can leave its reply sink open.
+	CloseDevice func(deviceID string, reply Sink)
 	// GrantTargetGone: a resource was withdrawn or a broadcast ended. The grants of that target end with
 	// it (20 item BD); the host takes them back. Not called when a producer merely goes offline.
 	GrantTargetGone func(account, target string, broadcast bool)
@@ -625,6 +625,8 @@ func (d *Dir) snapshotLocked() storeFile {
 // Persist writes directory.json when something changed: at once for a resource record, and a
 // revision alone at most once a second (the revision is persisted lazily, and always on Flush).
 func (d *Dir) Persist(now time.Time) error {
+	d.persistMu.Lock()
+	defer d.persistMu.Unlock()
 	d.mu.Lock()
 	if !d.resDirty && !(d.revDirty && now.Sub(d.lastWrite) >= time.Second) {
 		d.mu.Unlock()
@@ -635,20 +637,19 @@ func (d *Dir) Persist(now time.Time) error {
 
 // Flush writes whatever is dirty (a clean stop).
 func (d *Dir) Flush() error {
+	d.persistMu.Lock()
+	defer d.persistMu.Unlock()
 	d.mu.Lock()
 	if !d.resDirty && !d.revDirty {
 		d.mu.Unlock()
-		// A write that took its snapshot before this call may still be on its way (its temporary file
-		// not yet renamed): a clean stop returns only after it has landed.
-		d.persistMu.Lock()
-		d.persistMu.Unlock() //nolint:staticcheck // an empty critical section: waiting is the point
 		return nil
 	}
 	return d.writeLocked(d.now())
 }
 
-// writeLocked snapshots under the lock, releases it and writes. The caller holds d.mu.
-func (d *Dir) writeLocked(now time.Time) error {
+// Take the snapshot in writer order so an older snapshot cannot follow an erasure to disk.
+// The caller holds both locks; release d.mu before the I/O.
+func (d *Dir) writeLocked(now time.Time) (err error) {
 	if d.opt.Dir == "" {
 		d.resDirty, d.revDirty = false, false
 		d.mu.Unlock()
@@ -659,8 +660,13 @@ func (d *Dir) writeLocked(now time.Time) error {
 	d.lastWrite = now
 	d.mu.Unlock()
 
-	d.persistMu.Lock()
-	defer d.persistMu.Unlock()
+	defer func() {
+		if err != nil {
+			d.mu.Lock()
+			d.resDirty, d.revDirty = true, true
+			d.mu.Unlock()
+		}
+	}()
 	data, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -672,9 +678,6 @@ func (d *Dir) writeLocked(now time.Time) error {
 	path := filepath.Join(d.opt.Dir, File)
 	tmp := path + ".tmp"
 	if err := d.opt.WriteTemp(tmp, data, 0o600); err != nil {
-		d.mu.Lock()
-		d.resDirty, d.revDirty = true, true // try again on the next tick
-		d.mu.Unlock()
 		return err
 	}
 	if err := os.Rename(tmp, path); err != nil {

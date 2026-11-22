@@ -39,6 +39,13 @@ Public Class Main_Form
         InitializeComponent()
 #If Not NETFRAMEWORK Then
         Web_Browser.Visible = False
+#If DEBUG Then
+        Dim debugIcon As Icon = Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+        If debugIcon IsNot Nothing Then
+            Me.Icon = debugIcon
+            AddHandler Disposed, Sub() debugIcon.Dispose()
+        End If
+#End If
 #End If
     End Sub
 

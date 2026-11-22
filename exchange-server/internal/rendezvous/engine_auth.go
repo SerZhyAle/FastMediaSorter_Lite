@@ -99,6 +99,8 @@ func productWord(product, version string) string {
 // and no lockout) and runs inside the bound on memory-hard work, an unknown login against a dummy record;
 // a pairing code keeps the failed-attempt buckets of item J.
 func (e *Engine) Enroll(st *Stream, m *wire.Enroll) Result {
+	unlock := e.ops.LockAccountUse()
+	defer unlock()
 	addr := st.Addr()
 	login, loginOK := accounts.NormalizeLogin(m.Login)
 	dev := accounts.Device{ID: m.DeviceID, Name: m.DeviceName, Product: m.Product, ProductVersion: m.ProductVersion}
@@ -168,6 +170,8 @@ func (e *Engine) Enroll(st *Stream, m *wire.Enroll) Result {
 // stored and nothing consumed: the rate, the invitation, the cap on accounts, the login, the password
 // policy. The account, its first device and the use of the invitation are applied together or not at all.
 func (e *Engine) Register(st *Stream, m *wire.Register) Result {
+	unlock := e.ops.LockAccountUse()
+	defer unlock()
 	addr := st.Addr()
 	login, loginOK := accounts.NormalizeLogin(m.Login)
 	regDev := accounts.Device{ID: m.DeviceID, Name: m.DeviceName, Product: m.Product, ProductVersion: m.ProductVersion}
@@ -298,6 +302,8 @@ func knownRoles(in []string) []string {
 // ever existed. A hello is not a password check: it keeps its failed-attempt buckets, charged to the
 // address and, once the account is known, to the account.
 func (e *Engine) Hello(st *Stream, m *wire.Hello) (result Result) {
+	unlock := e.ops.LockAccountUse()
+	defer unlock()
 	defer func() {
 		ev := logx.AuditEvent{Op: "device.hello", Remote: st.raw.RemoteAddr().String(), Transport: st.Transport(), Status: logx.AuditRefusal(string(result.Refuse))}
 		if result.Session != nil {

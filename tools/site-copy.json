@@ -612,7 +612,8 @@
       ["Music gets a screen", "An MP3, WAV, M4A, WMA or OGG shows its album cover - or a wave-and-particle animation when it has none - with the title, artist, album and format along the bottom. Its own settings decide what happens at the end of a track, and a sleep timer stops playback after up to three hours."],
       ["Open a server like a folder", "An SFTP server or a network share with a login opens as an ordinary folder: pictures, video and documents are fetched as you page, the server's key is pinned, and the password stays encrypted for your Windows account."],
       ["JPEG XL images","Open still and animated JXL images in the 64-bit viewer without an extra Windows codec. Save edits as PNG, JPEG or WEBP; JXL output is not offered."],
-      ["Live broadcast","Share a screen, one window, camera, microphone or system audio from Share Manager. Open a live broadcast in the 64-bit viewer using its link, code or .fmsbcast file. Capture starts only when you press Start."]
+      ["Live broadcast","Share a screen, one window, camera, microphone or system audio from Share Manager. Open a live broadcast in the 64-bit viewer using its link, code or .fmsbcast file. Capture starts only when you press Start."],
+      ["Commands from my other devices", "In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC."]
     ],
     "knowTitle": "Worth knowing",
     "know": [
@@ -670,7 +671,8 @@
       ["У музыки появился экран", "MP3, WAV, M4A, WMA или OGG показывает обложку альбома - или анимацию из волн и частиц, если обложки нет - с названием, исполнителем, альбомом и форматом внизу. Свои настройки решают, что делать в конце дорожки, а таймер сна останавливает воспроизведение не позже чем через три часа."],
       ["Сервер как папка", "SFTP-сервер или сетевая папка с паролем открывается как обычная папка: картинки, видео и документы подгружаются по мере листания, ключ сервера запоминается, а пароль хранится в зашифрованном виде для вашей учётной записи Windows."],
       ["Изображения JPEG XL","Открывайте обычные и анимированные JXL в 64-битном просмотрщике без дополнительного кодека Windows. Результат редактирования сохраняется в PNG, JPEG или WEBP; сохранения в JXL нет."],
-      ["Прямой эфир","Передавайте экран, одно окно, камеру, микрофон или системный звук из Share Manager. Открывайте прямой эфир в 64-битном просмотрщике по ссылке, коду или файлу .fmsbcast. Захват начинается только по нажатию «Начать»."]
+      ["Прямой эфир","Передавайте экран, одно окно, камеру, микрофон или системный звук из Share Manager. Открывайте прямой эфир в 64-битном просмотрщике по ссылке, коду или файлу .fmsbcast. Захват начинается только по нажатию «Начать»."],
+      ["Команды с других устройств", "В 64-битном просмотрщике и Менеджере общего доступа включите приём команд в настройках обмена, выберите устройства, которым разрешено управление, и просматривайте последние команды на этом ПК."]
     ],
     "knowTitle": "Что стоит знать",
     "know": [
@@ -728,7 +730,8 @@
       ["У музики з'явився екран", "MP3, WAV, M4A, WMA чи OGG показує обкладинку альбому - або анімацію з хвиль і частинок, якщо обкладинки немає - із назвою, виконавцем, альбомом і форматом унизу. Власні налаштування вирішують, що робити наприкінці доріжки, а таймер сну зупиняє відтворення не пізніше ніж за три години."],
       ["Сервер як тека", "SFTP-сервер або мережева тека з паролем відкривається як звичайна тека: зображення, відео та документи підвантажуються під час гортання, ключ сервера запам'ятовується, а пароль зберігається в зашифрованому вигляді для вашого облікового запису Windows."],
       ["Зображення JPEG XL","Відкривайте звичайні й анімовані JXL у 64-бітному переглядачі без додаткового кодека Windows. Результат редагування зберігається в PNG, JPEG або WEBP; збереження в JXL немає."],
-      ["Прямий ефір","Передавайте екран, одне вікно, камеру, мікрофон або системний звук із Share Manager. Відкривайте прямий ефір у 64-бітному переглядачі за посиланням, кодом або файлом .fmsbcast. Захоплення починається лише після натискання «Почати»."]
+      ["Прямий ефір","Передавайте екран, одне вікно, камеру, мікрофон або системний звук із Share Manager. Відкривайте прямий ефір у 64-бітному переглядачі за посиланням, кодом або файлом .fmsbcast. Захоплення починається лише після натискання «Почати»."],
+      ["Команди з інших пристроїв", "У 64-бітному переглядачі й Менеджері спільного доступу ввімкніть приймання команд у налаштуваннях обміну, виберіть пристрої, яким дозволено керування, і переглядайте останні команди на цьому ПК."]
     ],
     "knowTitle": "Що варто знати",
     "know": [
@@ -786,7 +789,8 @@
       ["Musik bekommt einen Bildschirm", "Eine MP3, WAV, M4A, WMA oder OGG zeigt ihr Albumcover - oder eine Wellen- und Partikelanimation, wenn keines vorhanden ist - mit Titel, Interpret, Album und Format am unteren Rand. Eigene Einstellungen bestimmen, was am Ende eines Titels geschieht, und ein Sleeptimer beendet die Wiedergabe nach höchstens drei Stunden."],
       ["Server wie ein Ordner", "Ein SFTP-Server oder eine Netzwerkfreigabe mit Anmeldung öffnet sich wie ein gewöhnlicher Ordner: Bilder, Videos und Dokumente werden beim Blättern nachgeladen, der Schlüssel des Servers wird gemerkt, und das Kennwort bleibt für Ihr Windows-Konto verschlüsselt."],
       ["JPEG-XL-Bilder","Statische und animierte JXL-Bilder im 64-Bit-Betrachter ohne zusätzlichen Windows-Codec öffnen. Änderungen als PNG, JPEG oder WEBP speichern; JXL-Ausgabe wird nicht angeboten."],
-      ["Liveübertragung","Bildschirm, einzelnes Fenster, Kamera, Mikrofon oder Systemton aus Share Manager übertragen. Liveübertragungen im 64-Bit-Betrachter über Link, Code oder .fmsbcast-Datei öffnen. Die Aufnahme beginnt erst mit Start."]
+      ["Liveübertragung","Bildschirm, einzelnes Fenster, Kamera, Mikrofon oder Systemton aus Share Manager übertragen. Liveübertragungen im 64-Bit-Betrachter über Link, Code oder .fmsbcast-Datei öffnen. Die Aufnahme beginnt erst mit Start."],
+      ["Befehle von meinen anderen Geräten", "Aktivieren Sie im 64-Bit-Viewer und im Share Manager den Befehlsempfang in den Austauscheinstellungen, wählen Sie die Geräte für die Steuerung und sehen Sie die letzten Befehle auf diesem PC."]
     ],
     "knowTitle": "Gut zu wissen",
     "know": [
@@ -844,7 +848,8 @@
       ["La musica ha il suo schermo", "Un MP3, WAV, M4A, WMA o OGG mostra la copertina dell'album - o un'animazione di onde e particelle quando non ce n'è - con titolo, artista, album e formato in basso. Impostazioni dedicate decidono cosa succede alla fine di un brano, e un timer di spegnimento ferma la riproduzione entro tre ore."],
       ["Un server come una cartella", "Un server SFTP o una condivisione di rete con accesso si apre come una cartella normale: immagini, video e documenti vengono scaricati mentre sfogli, la chiave del server viene memorizzata e la password resta cifrata per il tuo account Windows."],
       ["Immagini JPEG XL","Apri immagini JXL statiche e animate nel visualizzatore a 64 bit senza codec Windows aggiuntivi. Salva le modifiche in PNG, JPEG o WEBP; il salvataggio JXL non è disponibile."],
-      ["Trasmissione in diretta","Condividi schermo, singola finestra, fotocamera, microfono o audio di sistema da Share Manager. Apri una diretta nel visualizzatore a 64 bit tramite link, codice o file .fmsbcast. La cattura inizia solo premendo Avvia."]
+      ["Trasmissione in diretta","Condividi schermo, singola finestra, fotocamera, microfono o audio di sistema da Share Manager. Apri una diretta nel visualizzatore a 64 bit tramite link, codice o file .fmsbcast. La cattura inizia solo premendo Avvia."],
+      ["Comandi dagli altri miei dispositivi", "Nel visualizzatore a 64 bit e in Share Manager, attiva la ricezione nelle impostazioni di scambio, scegli i dispositivi che possono controllare il programma e consulta i comandi recenti su questo PC."]
     ],
     "knowTitle": "Da sapere",
     "know": [
@@ -902,7 +907,8 @@
       ["La música tiene su propia pantalla", "Un MP3, WAV, M4A, WMA u OGG muestra la portada del álbum - o una animación de ondas y partículas cuando no la hay - con el título, el artista, el álbum y el formato abajo. Sus propios ajustes deciden qué pasa al terminar la pista, y un temporizador de apagado detiene la reproducción como mucho a las tres horas."],
       ["Un servidor como una carpeta", "Un servidor SFTP o un recurso de red con inicio de sesión se abre como una carpeta normal: las imágenes, los vídeos y los documentos se descargan mientras pasa de uno a otro, se recuerda la clave del servidor y la contraseña queda cifrada para su cuenta de Windows."],
       ["Imágenes JPEG XL","Abre imágenes JXL estáticas y animadas en el visor de 64 bits sin un códec adicional de Windows. Guarda los cambios en PNG, JPEG o WEBP; no se ofrece salida JXL."],
-      ["Emisión en directo","Comparte pantalla, una ventana, cámara, micrófono o audio del sistema desde Share Manager. Abre una emisión en el visor de 64 bits mediante enlace, código o archivo .fmsbcast. La captura empieza solo al pulsar Iniciar."]
+      ["Emisión en directo","Comparte pantalla, una ventana, cámara, micrófono o audio del sistema desde Share Manager. Abre una emisión en el visor de 64 bits mediante enlace, código o archivo .fmsbcast. La captura empieza solo al pulsar Iniciar."],
+      ["Comandos de mis otros dispositivos", "En el visor de 64 bits y en Share Manager, activa la recepción en la configuración de intercambio, elige qué dispositivos pueden controlar el programa y consulta los comandos recientes en este equipo."]
     ],
     "knowTitle": "Conviene saber",
     "know": [
@@ -960,7 +966,8 @@
       ["La musique a son propre écran", "Un MP3, WAV, M4A, WMA ou OGG affiche la pochette de l'album - ou une animation d'ondes et de particules à défaut - avec le titre, l'artiste, l'album et le format en bas. Des réglages dédiés décident de ce qui se passe à la fin d'une piste, et une minuterie de veille arrête la lecture au bout de trois heures au plus."],
       ["Un serveur comme un dossier", "Un serveur SFTP ou un partage réseau avec identifiant s'ouvre comme un dossier ordinaire : images, vidéos et documents sont récupérés au fil du feuilletage, la clé du serveur est mémorisée et le mot de passe reste chiffré pour votre compte Windows."],
       ["Images JPEG XL","Ouvrez des images JXL fixes et animées dans la visionneuse 64 bits sans codec Windows supplémentaire. Enregistrez les retouches en PNG, JPEG ou WEBP ; la sortie JXL est indisponible."],
-      ["Diffusion en direct","Partagez écran, fenêtre unique, caméra, microphone ou son système depuis Share Manager. Ouvrez un direct dans la visionneuse 64 bits via un lien, un code ou un fichier .fmsbcast. La capture commence uniquement avec Démarrer."]
+      ["Diffusion en direct","Partagez écran, fenêtre unique, caméra, microphone ou son système depuis Share Manager. Ouvrez un direct dans la visionneuse 64 bits via un lien, un code ou un fichier .fmsbcast. La capture commence uniquement avec Démarrer."],
+      ["Commandes de mes autres appareils", "Dans la visionneuse 64 bits et Share Manager, activez la réception dans les paramètres d’échange, choisissez les appareils autorisés à contrôler le programme et consultez les commandes récentes sur cet ordinateur."]
     ],
     "knowTitle": "Bon à savoir",
     "know": [
@@ -1018,7 +1025,8 @@
       ["A música ganha uma tela", "Um MP3, WAV, M4A, WMA ou OGG mostra a capa do álbum - ou uma animação de ondas e partículas quando não há capa - com título, artista, álbum e formato embaixo. Ajustes próprios decidem o que acontece no fim da faixa, e um temporizador de sono para a reprodução em até três horas."],
       ["Um servidor como uma pasta", "Um servidor SFTP ou um compartilhamento de rede com login abre como uma pasta comum: imagens, vídeos e documentos são baixados conforme você navega, a chave do servidor é memorizada e a senha fica criptografada para a sua conta do Windows."],
       ["Imagens JPEG XL","Abra imagens JXL estáticas e animadas no visualizador de 64 bits sem codec adicional do Windows. Salve as edições em PNG, JPEG ou WEBP; a saída JXL não está disponível."],
-      ["Transmissão ao vivo","Compartilhe tela, uma janela, câmera, microfone ou áudio do sistema pelo Share Manager. Abra uma transmissão no visualizador de 64 bits por link, código ou arquivo .fmsbcast. A captura começa apenas ao pressionar Iniciar."]
+      ["Transmissão ao vivo","Compartilhe tela, uma janela, câmera, microfone ou áudio do sistema pelo Share Manager. Abra uma transmissão no visualizador de 64 bits por link, código ou arquivo .fmsbcast. A captura começa apenas ao pressionar Iniciar."],
+      ["Comandos dos meus outros dispositivos", "No visualizador de 64 bits e no Share Manager, ative o recebimento nas configurações de troca, escolha quais dispositivos podem controlar o programa e confira os comandos recentes neste computador."]
     ],
     "knowTitle": "Vale saber",
     "know": [
@@ -1076,7 +1084,8 @@
       ["للموسيقى شاشة خاصة بها", "يعرض ملف MP3 أو WAV أو M4A أو WMA أو OGG غلاف الألبوم - أو رسمًا متحركًا من الموجات والجسيمات عند غيابه - مع العنوان والفنان والألبوم والصيغة في الأسفل. إعدادات خاصة تقرر ما يحدث عند انتهاء المقطع، ومؤقّت النوم يوقف التشغيل خلال ثلاث ساعات على الأكثر."],
       ["خادم كأنه مجلد", "يُفتح خادم SFTP أو مجلد شبكة يتطلب تسجيل الدخول كمجلد عادي: تُجلب الصور ومقاطع الفيديو والمستندات أثناء التصفح، ويُحفظ مفتاح الخادم، وتبقى كلمة المرور مشفّرة لحساب Windows الخاص بك."],
       ["صور JPEG XL","افتح صور JXL الثابتة والمتحركة في العارض 64 بت دون برنامج ترميز إضافي في Windows. احفظ التعديلات بصيغة PNG أو JPEG أو WEBP؛ لا يتوفر الحفظ بصيغة JXL."],
-      ["البث المباشر","شارك الشاشة أو نافذة واحدة أو الكاميرا أو الميكروفون أو صوت النظام من Share Manager. افتح بثًا في العارض 64 بت برابط أو رمز أو ملف .fmsbcast. لا يبدأ الالتقاط إلا عند الضغط على بدء."]
+      ["البث المباشر","شارك الشاشة أو نافذة واحدة أو الكاميرا أو الميكروفون أو صوت النظام من Share Manager. افتح بثًا في العارض 64 بت برابط أو رمز أو ملف .fmsbcast. لا يبدأ الالتقاط إلا عند الضغط على بدء."],
+      ["أوامر من أجهزتي الأخرى", "في العارض 64 بت وShare Manager، فعّل استقبال الأوامر في إعدادات التبادل واختر الأجهزة التي يمكنها التحكم في البرنامج وراجع الأوامر الأخيرة على هذا الكمبيوتر."]
     ],
     "knowTitle": "جدير بالمعرفة",
     "know": [
@@ -1134,7 +1143,8 @@
       ["संगीत को अपनी स्क्रीन मिली", "MP3, WAV, M4A, WMA या OGG अपना एल्बम कवर दिखाता है - और कवर न हो तो लहरों और कणों का एनिमेशन - नीचे शीर्षक, कलाकार, एल्बम और प्रारूप के साथ। अपनी सेटिंग्स तय करती हैं कि ट्रैक खत्म होने पर क्या हो, और स्लीप टाइमर अधिकतम तीन घंटे में प्लेबैक रोक देता है।"],
       ["सर्वर, फ़ोल्डर की तरह", "लॉगिन वाला SFTP सर्वर या नेटवर्क शेयर आम फ़ोल्डर की तरह खुलता है: पन्ने पलटते समय तस्वीरें, वीडियो और दस्तावेज़ लाए जाते हैं, सर्वर की कुंजी याद रखी जाती है, और पासवर्ड आपके Windows खाते के लिए एन्क्रिप्टेड रहता है।"],
       ["JPEG XL चित्र","64-बिट व्यूअर में अतिरिक्त Windows कोडेक के बिना स्थिर और एनिमेटेड JXL चित्र खोलें। बदलाव PNG, JPEG या WEBP में सहेजें; JXL आउटपुट उपलब्ध नहीं है।"],
-      ["लाइव प्रसारण","Share Manager से स्क्रीन, एक विंडो, कैमरा, माइक्रोफ़ोन या सिस्टम ऑडियो साझा करें। 64-बिट व्यूअर में लिंक, कोड या .fmsbcast फ़ाइल से लाइव प्रसारण खोलें। कैप्चर केवल शुरू करें दबाने पर शुरू होता है।"]
+      ["लाइव प्रसारण","Share Manager से स्क्रीन, एक विंडो, कैमरा, माइक्रोफ़ोन या सिस्टम ऑडियो साझा करें। 64-बिट व्यूअर में लिंक, कोड या .fmsbcast फ़ाइल से लाइव प्रसारण खोलें। कैप्चर केवल शुरू करें दबाने पर शुरू होता है।"],
+      ["मेरे अन्य डिवाइसों से कमांड", "64-बिट व्यूअर और Share Manager में एक्सचेंज सेटिंग से कमांड प्राप्त करना चालू करें, नियंत्रण की अनुमति वाले डिवाइस चुनें और इस कंप्यूटर पर हाल की कमांड देखें।"]
     ],
     "knowTitle": "जानने योग्य",
     "know": [
@@ -1192,7 +1202,8 @@
       ["গানের নিজস্ব পর্দা", "MP3, WAV, M4A, WMA বা OGG তার অ্যালবাম কভার দেখায় - কভার না থাকলে ঢেউ ও কণার অ্যানিমেশন - নিচে শিরোনাম, শিল্পী, অ্যালবাম ও ফরম্যাট সহ। নিজস্ব সেটিংস ঠিক করে ট্র্যাক শেষ হলে কী হবে, আর স্লিপ টাইমার সর্বোচ্চ তিন ঘণ্টার মধ্যে বাজানো থামিয়ে দেয়।"],
       ["সার্ভার, ফোল্ডারের মতো", "লগইনসহ SFTP সার্ভার বা নেটওয়ার্ক শেয়ার সাধারণ ফোল্ডারের মতো খোলে: পাতা ওল্টানোর সময় ছবি, ভিডিও ও নথি আনা হয়, সার্ভারের কী মনে রাখা হয়, আর পাসওয়ার্ড আপনার Windows অ্যাকাউন্টের জন্য এনক্রিপ্টেড থাকে।"],
       ["JPEG XL ছবি","অতিরিক্ত Windows কোডেক ছাড়াই ৬৪-বিট ভিউয়ারে স্থির ও অ্যানিমেটেড JXL ছবি খুলুন। সম্পাদনা PNG, JPEG বা WEBP-তে সংরক্ষণ করুন; JXL আউটপুট নেই।"],
-      ["লাইভ সম্প্রচার","Share Manager থেকে স্ক্রিন, একটি উইন্ডো, ক্যামেরা, মাইক্রোফোন বা সিস্টেম অডিও ভাগ করুন। ৬৪-বিট ভিউয়ারে লিংক, কোড বা .fmsbcast ফাইল দিয়ে লাইভ সম্প্রচার খুলুন। শুরু করুন চাপলেই কেবল ক্যাপচার শুরু হয়।"]
+      ["লাইভ সম্প্রচার","Share Manager থেকে স্ক্রিন, একটি উইন্ডো, ক্যামেরা, মাইক্রোফোন বা সিস্টেম অডিও ভাগ করুন। ৬৪-বিট ভিউয়ারে লিংক, কোড বা .fmsbcast ফাইল দিয়ে লাইভ সম্প্রচার খুলুন। শুরু করুন চাপলেই কেবল ক্যাপচার শুরু হয়।"],
+      ["আমার অন্য ডিভাইস থেকে কমান্ড", "৬৪-বিট ভিউয়ার ও Share Manager-এ এক্সচেঞ্জ সেটিংস থেকে কমান্ড গ্রহণ চালু করুন, নিয়ন্ত্রণের অনুমতি পাবে এমন ডিভাইস বেছে নিন এবং এই কম্পিউটারে সাম্প্রতিক কমান্ড দেখুন।"]
     ],
     "knowTitle": "জেনে রাখা ভালো",
     "know": [
@@ -1250,7 +1261,8 @@
       ["موسیقی کی اپنی سکرین", "MP3، WAV، M4A، WMA یا OGG اپنا البم کور دکھاتا ہے - اور کور نہ ہو تو لہروں اور ذرات کی حرکت پذیری - نیچے عنوان، فنکار، البم اور فارمیٹ کے ساتھ۔ اپنی ترتیبات طے کرتی ہیں کہ ٹریک ختم ہونے پر کیا ہو، اور سلیپ ٹائمر زیادہ سے زیادہ تین گھنٹے میں چلنا روک دیتا ہے۔"],
       ["سرور، فولڈر کی طرح", "لاگ اِن والا SFTP سرور یا نیٹ ورک شیئر عام فولڈر کی طرح کھلتا ہے: ورق پلٹتے وقت تصاویر، ویڈیوز اور دستاویزات لائی جاتی ہیں، سرور کی کلید یاد رکھی جاتی ہے، اور پاس ورڈ آپ کے Windows اکاؤنٹ کے لیے خفیہ رہتا ہے۔"],
       ["JPEG XL تصاویر","اضافی Windows کوڈیک کے بغیر 64 بٹ ویوئر میں ساکن اور متحرک JXL تصاویر کھولیں۔ تبدیلیاں PNG، JPEG یا WEBP میں محفوظ کریں؛ JXL آؤٹ پٹ دستیاب نہیں۔"],
-      ["براہ راست نشریات","Share Manager سے اسکرین، ایک ونڈو، کیمرا، مائیکروفون یا سسٹم آڈیو شیئر کریں۔ 64 بٹ ویوئر میں لنک، کوڈ یا .fmsbcast فائل سے نشریات کھولیں۔ کیپچر صرف شروع کریں دبانے پر شروع ہوتا ہے۔"]
+      ["براہ راست نشریات","Share Manager سے اسکرین، ایک ونڈو، کیمرا، مائیکروفون یا سسٹم آڈیو شیئر کریں۔ 64 بٹ ویوئر میں لنک، کوڈ یا .fmsbcast فائل سے نشریات کھولیں۔ کیپچر صرف شروع کریں دبانے پر شروع ہوتا ہے۔"],
+      ["میرے دوسرے آلات سے کمانڈز", "64 بٹ ویوئر اور Share Manager کی ایکسچینج ترتیبات میں کمانڈز وصول کرنا آن کریں، پروگرام کو کنٹرول کرنے والے آلات منتخب کریں اور اس کمپیوٹر پر حالیہ کمانڈز دیکھیں۔"]
     ],
     "knowTitle": "جاننے کے قابل",
     "know": [
@@ -1308,7 +1320,8 @@
       ["音乐也有了自己的画面", "MP3、WAV、M4A、WMA 或 OGG 会显示专辑封面 - 没有封面时则显示波纹与粒子动画 - 底部列出标题、艺术家、专辑和格式。专属设置决定曲目结束时的行为，睡眠定时器最多三小时后停止播放。"],
       ["把服务器当作文件夹", "需要登录的 SFTP 服务器或网络共享可像普通文件夹一样打开：翻页时按需取回图片、视频和文档，服务器密钥会被记住，密码则以加密形式仅供您的 Windows 账户使用。"],
       ["JPEG XL 图像","在 64 位查看器中打开静态和动态 JXL 图像，无需额外的 Windows 编解码器。编辑结果可保存为 PNG、JPEG 或 WEBP；不提供 JXL 输出。"],
-      ["直播","通过 Share Manager 分享屏幕、单个窗口、摄像头、麦克风或系统音频。在 64 位查看器中通过链接、代码或 .fmsbcast 文件打开直播。只有点击开始才会开始采集。"]
+      ["直播","通过 Share Manager 分享屏幕、单个窗口、摄像头、麦克风或系统音频。在 64 位查看器中通过链接、代码或 .fmsbcast 文件打开直播。只有点击开始才会开始采集。"],
+      ["来自我其他设备的命令", "在 64 位查看器和 Share Manager 的交换设置中启用命令接收，选择可以控制程序的设备，并在这台电脑上查看最近的命令。"]
     ],
     "knowTitle": "值得一提",
     "know": [

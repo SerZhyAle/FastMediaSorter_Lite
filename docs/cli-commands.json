@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.1",
+  "cliVersion": "1.2",
   "commands": [
     {
       "name": "commands",
@@ -43,7 +43,11 @@
           "expect": "exit 0 and the file equals docs/cli-commands.json"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.2"
+      }
     },
     {
       "name": "version",
@@ -95,7 +99,11 @@
           "expect": "exit 0 and the version on the console"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.2"
+      }
     },
     {
       "name": "status",
@@ -142,6 +150,11 @@
           "name": "acceptsRestrictedCommands",
           "kind": "bool",
           "description": "whether the setting admits commands of a class other than safe"
+        },
+        {
+          "name": "listening",
+          "kind": "bool",
+          "description": "whether this program listens to commands from the person's other devices (the switch of REMOTE-CONTROL rule 8)"
         }
       ],
       "risk": "safe",
@@ -167,7 +180,11 @@
           "expect": "0 while the program runs, 11 otherwise"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.2"
+      }
     },
     {
       "name": "show",
@@ -210,7 +227,11 @@
           "expect": "exit 0 and the window in front"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.2"
+      }
     },
     {
       "name": "quit",
@@ -254,7 +275,11 @@
           "expect": "0, and no viewer process is left"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.2"
+      }
     },
     {
       "name": "open",

@@ -1,0 +1,216 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+Imports Xunit
+
+''' <summary>FMSWIN-0373 P3: the log line of REMOTE-CONTROL 0.6 rule 11 (names of options, a count of values, never a value) and the
+''' stored settings of rules 8 to 10 (the switch is off by default, a damaged store reads as off).</summary>
+Public Class RemoteControlLogTests
+
+    Private Const SecretOne As String = "SECRETVALUE-1"
+    Private Const SecretTwo As String = "TOPSECRET\\share\\payroll.xlsx"
+
+    Private Shared Function LineFor(args As String, Optional verb As String = "go") As String
+        Dim parsed As RemoteControlParseOutcome = RemoteControlRequestParser.Parse(RemoteControlTestKit.Json(verb, args))
+        Assert.True(parsed.IsOk)
+        Dim info As RemoteControlVerbInfo = RemoteControlTestKit.Catalogue().TryGet(verb)
+        Dim answer As RemoteControlAnswer = RemoteControlAnswer.Done()
+        Dim entry As RemoteControlLogEntry = RemoteControlLogWriter.ForRequest(RemoteControlTestKit.Now0, RemoteControlTestKit.ControllerName, RemoteControlTestKit.ControllerId, parsed.Request, info, answer)
+        Return RemoteControlLogWriter.Describe(entry)
+    End Function
+
+    <Fact>
+    Public Sub TheLine_NamesTheOptionsAndCountsTheValues_NeverPrintingAValue()
+        Dim line As String = LineFor("{""target"":""" & SecretOne & """,""mode"":""" & SecretTwo & """,""path"":""C:\\private\\diary.txt""}")
+        Assert.DoesNotContain("SECRETVALUE", line)
+        Assert.DoesNotContain("TOPSECRET", line)
+        Assert.DoesNotContain("payroll", line)
+        Assert.DoesNotContain("diary", line)
+        Assert.DoesNotContain("private", line)
+        Assert.Contains("args=target,mode", line)
+        Assert.Contains("unknownArgs=1", line)
+        Assert.Contains("values=3 redacted", line)
+        Assert.Contains("verb=go", line)
+        Assert.Contains("class=safe", line)
+        Assert.Contains("outcome=done", line)
+        Assert.Contains("exit=0", line)
+        Assert.Equal("2026-11-20T12:00:00Z | controller=Phone of the person (dev-ctl-1) | verb=go | class=safe | outcome=done | exit=0 | args=target,mode | unknownArgs=1 | values=3 redacted", line)
+    End Sub
+
+    <Fact>
+    Public Sub AnOptionNameTheVerbDoesNotHave_IsCountedAndNeverPrinted_BecauseTheControllerChoseThatText()
+        Dim line As String = LineFor("{""FORGED-NAME-WITH-A-SECRET"":1}")
+        Assert.DoesNotContain("FORGED", line)
+        Assert.Contains("args=-", line)
+        Assert.Contains("unknownArgs=1", line)
+        Assert.Contains("values=1 redacted", line)
+    End Sub
+
+    <Fact>
+    Public Sub ARequestWithoutOptions_LogsAnEmptyNameListAndZeroValues()
+        Dim line As String = LineFor("{}", "status")
+        Assert.Contains("args=- | unknownArgs=0 | values=0 redacted", line)
+    End Sub
+
+    <Fact>
+    Public Sub ARefusedRequest_LogsTheStatusReasonAndExit()
+        Dim parsed As RemoteControlParseOutcome = RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("conformance read"))
+        Dim answer As RemoteControlAnswer = RemoteControlAnswer.FromRefusal(RemoteControlRefusal.NotPermitted)
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.ForRequest(RemoteControlTestKit.Now0, RemoteControlTestKit.ControllerName, RemoteControlTestKit.ControllerId,
+            parsed.Request, RemoteControlTestKit.Catalogue().TryGet("conformance read"), answer))
+        Assert.Contains("class=reads-user-data", line)
+        Assert.Contains("outcome=refused/not-permitted", line)
+        Assert.Contains("exit=12", line)
+    End Sub
+
+    <Fact>
+    Public Sub AVerbThatIsNotARemoteVerb_LogsNoClass_AndTheVerbTextIsCleaned()
+        ' the parser already refuses a verb with a control character; the writer must hold on its own all the same
+        Assert.Same(RemoteControlRefusal.BadArgument, RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("evil\r\nstatus")).Refusal)
+        Dim hostile As New RemoteControlRequest("evil" & vbCrLf & "2026-11-20T12:00:00Z | controller=trusted | verb=status", RemoteControlTestKit.Now0, 120, Nothing)
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.ForRequest(RemoteControlTestKit.Now0, RemoteControlTestKit.ControllerName, RemoteControlTestKit.ControllerId,
+            hostile, Nothing, RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)))
+        Assert.DoesNotContain(vbCr, line)
+        Assert.DoesNotContain(vbLf, line)
+        Assert.Contains("class=-", line)
+        Assert.Contains("outcome=refused/unknown-verb", line)
+        Assert.Equal(8, line.Split(New String() {" | "}, StringSplitOptions.None).Length - 1)
+    End Sub
+
+    <Fact>
+    Public Sub ADeviceNameWithLineBreaksAndSeparators_CannotForgeALine()
+        Dim parsed As RemoteControlParseOutcome = RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("status"))
+        Dim hostile As String = "Phone" & vbCrLf & "2026-11-20T12:00:00Z | controller=Admin (x) | verb=status | outcome=done"
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.ForRequest(RemoteControlTestKit.Now0, hostile, "dev|1" & vbLf & "x",
+            parsed.Request, RemoteControlTestKit.Catalogue().TryGet("status"), RemoteControlAnswer.Done()))
+        Assert.DoesNotContain(vbCr, line)
+        Assert.DoesNotContain(vbLf, line)
+        Assert.Equal(8, line.Split(New String() {" | "}, StringSplitOptions.None).Length - 1)
+        Assert.Contains("controller=Phone", line)
+    End Sub
+
+    <Fact>
+    Public Sub EveryFieldIsCutToSixtyFourCharacters()
+        Dim parsed As RemoteControlParseOutcome = RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("status"))
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.ForRequest(RemoteControlTestKit.Now0, New String("N"c, 500), New String("D"c, 500),
+            parsed.Request, RemoteControlTestKit.Catalogue().TryGet("status"), RemoteControlAnswer.Done()))
+        Assert.True(line.Length < 400)
+        Assert.Contains(New String("N"c, 64) & " (" & New String("D"c, 64) & ")", line)
+        Assert.DoesNotContain(New String("N"c, 65), line)
+    End Sub
+
+    <Fact>
+    Public Sub ABoxThatDidNotOpen_IsLoggedAsSealedFailed_WithTheClearSenderMarkedUnverified()
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0, "dev-from-the-frame"))
+        Assert.Contains("controller=unverified (dev-from-the-frame)", line)
+        Assert.Contains("outcome=sealed-failed", line)
+        Assert.Contains("exit=-", line)
+        Assert.Contains("verb=-", line)
+    End Sub
+
+    <Fact>
+    Public Sub TheSinkIsBounded_AndDropsTheOldestLines()
+        Dim sink As New MemoryRemoteControlLogSink(3)
+        For index As Integer = 1 To 5
+            RemoteControlLogWriter.Write(sink, RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0.AddSeconds(index), "dev-" & index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        Next
+        Assert.Equal(3, sink.Count)
+        Dim tail As IReadOnlyList(Of String) = sink.Tail(10)
+        Assert.Equal(3, tail.Count)
+        Assert.Contains("dev-3", tail(0))
+        Assert.Contains("dev-5", tail(2))
+        Assert.Equal(1, sink.Tail(1).Count)
+        Assert.Contains("dev-5", sink.Tail(1)(0))
+        Assert.Equal(0, sink.Tail(0).Count)
+        RemoteControlLogWriter.Write(Nothing, RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0, "dev-x"))
+    End Sub
+
+    ' ---- the stored settings (rules 8 to 10) ----
+
+    <Fact>
+    Public Sub TheSwitchIsOffByDefault_WithNoController()
+        Dim off As RemoteControlSettings = RemoteControlSettings.Off
+        Assert.False(off.ListeningOn)
+        Assert.Empty(off.EntryIds)
+        Assert.False(New MemoryRemoteControlStore().Load().ListeningOn)
+        Assert.False(RemoteControlSettingsJson.Parse(Nothing).ListeningOn)
+        Assert.False(RemoteControlSettingsJson.Parse(String.Empty).ListeningOn)
+    End Sub
+
+    <Fact>
+    Public Sub ANewlyTickedController_HasOnlySafeWithConsentAlways()
+        Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Dim grant As RemoteControlGrant = settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId)
+        Assert.NotNull(grant)
+        Assert.True(grant.IsGranted(RemoteControlRisk.Safe))
+        Assert.Equal(RemoteControlConsent.Always, grant.ConsentFor(RemoteControlRisk.Safe))
+        Assert.False(grant.IsGranted(RemoteControlRisk.ReadsUserData))
+        Assert.False(grant.IsGranted(RemoteControlRisk.WritesUserData))
+        Assert.False(grant.IsGranted(RemoteControlRisk.LeavesMachine))
+        Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.ReadsUserData))
+        Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.LeavesMachine))
+    End Sub
+
+    <Fact>
+    Public Sub TheSettingsRoundTripThroughTheStore_WithEveryClassAndConsent()
+        Dim store As New MemoryRemoteControlStore()
+        Dim grant As RemoteControlGrant = RemoteControlGrant.NewController("dev-2", "key-2", "Laptop") _
+            .WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Ask) _
+            .WithClass(RemoteControlRisk.WritesUserData, RemoteControlConsent.Always)
+        store.Save(RemoteControlTestKit.Ticked().WithController("entry-2", grant))
+        Assert.Equal(1, store.SaveCount)
+
+        Dim loaded As RemoteControlSettings = store.Load()
+        Assert.True(loaded.ListeningOn)
+        Assert.Equal(2, loaded.EntryIds.Count)
+        Dim again As RemoteControlGrant = loaded.Controller("entry-2", "dev-2")
+        Assert.Equal("key-2", again.KeyId)
+        Assert.Equal("Laptop", again.DeviceName)
+        Assert.Equal(RemoteControlConsent.Ask, again.ConsentFor(RemoteControlRisk.ReadsUserData))
+        Assert.Equal(RemoteControlConsent.Always, again.ConsentFor(RemoteControlRisk.WritesUserData))
+        Assert.False(again.IsGranted(RemoteControlRisk.LeavesMachine))
+        Assert.NotNull(loaded.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId))
+        Assert.Equal(store.StoredText, RemoteControlSettingsJson.Serialize(loaded))
+    End Sub
+
+    <Theory>
+    <InlineData("not json")>
+    <InlineData("[]")>
+    <InlineData("{}")>
+    <InlineData("{""v"":2,""listening"":true,""entries"":[]}")>
+    <InlineData("{""v"":""1"",""listening"":true,""entries"":[]}")>
+    <InlineData("{""v"":1,""listening"":""true"",""entries"":[]}")>
+    <InlineData("{""v"":1,""listening"":1,""entries"":[]}")>
+    <InlineData("{""v"":1,""listening"":tru")>
+    Public Sub ADamagedStore_ReadsAsTheSwitchOff_WithNoControllers(text As String)
+        Dim settings As RemoteControlSettings = RemoteControlSettingsJson.Parse(text)
+        Assert.False(settings.ListeningOn)
+        Assert.Empty(settings.EntryIds)
+    End Sub
+
+    <Fact>
+    Public Sub AnUnknownClassTokenInTheStore_IsDropped_AndAnUnknownConsentReadsAsAsk()
+        Dim text As String = "{""v"":1,""listening"":true,""entries"":[{""entry"":""e"",""controllers"":[{""deviceId"":""d"",""keyId"":""k"",""name"":""n"",""classes"":{""safe"":""always"",""root"":""always"",""reads-user-data"":""sometimes"",""leaves-machine"":true}}]}]}"
+        Dim grant As RemoteControlGrant = RemoteControlSettingsJson.Parse(text).Controller("e", "d")
+        Assert.NotNull(grant)
+        Assert.Equal(RemoteControlConsent.Always, grant.ConsentFor(RemoteControlRisk.Safe))
+        Assert.True(grant.IsGranted(RemoteControlRisk.ReadsUserData))
+        Assert.Equal(RemoteControlConsent.Ask, grant.ConsentFor(RemoteControlRisk.ReadsUserData))
+        Assert.Equal(RemoteControlConsent.Ask, grant.ConsentFor(RemoteControlRisk.LeavesMachine))
+        Assert.False(grant.IsGranted(RemoteControlRisk.WritesUserData))
+    End Sub
+
+    <Fact>
+    Public Sub AControllerWithoutADeviceIdOrKey_IsNotLoaded()
+        Dim text As String = "{""v"":1,""listening"":true,""entries"":[{""entry"":""e"",""controllers"":[{""deviceId"":"""",""keyId"":""k""},{""deviceId"":""d""},{""keyId"":""k""}]}]}"
+        Dim settings As RemoteControlSettings = RemoteControlSettingsJson.Parse(text)
+        Assert.True(settings.ListeningOn)
+        Assert.Empty(settings.Controllers("e"))
+    End Sub
+
+End Class
+#End If

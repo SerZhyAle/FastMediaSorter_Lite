@@ -157,6 +157,7 @@ Partial Public Class Table_Form
                 devicesSection.HostInCollapsibleGroup()
                 devicesSection.Margin = New Padding(Sp(12), 0, Sp(12), Sp(6))
                 devicesGroup.Body.Controls.Add(devicesSection)
+                AddRemoteCommandSettings(devicesGroup.Body)
                 devicesSection.Visible = devicesGroup.Expanded
                 AddHandler devicesGroup.ExpansionChanged, Sub() devicesSection.Visible = devicesGroup.Expanded
             End If

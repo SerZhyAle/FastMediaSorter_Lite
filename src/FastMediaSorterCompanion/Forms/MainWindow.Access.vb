@@ -277,6 +277,9 @@ Partial Public NotInheritable Class MainWindow
         ' UpdateStateLine when its answer is in; _rootsWithoutAccess holds the previous
         ' answer until then.
         Dim t As Task = RefreshFolderAccessAsync()
+        ' The sharing port's own check (ticket FMSWIN-0372), off the UI thread as well; it
+        ' repaints the state and access lines when its answer is in.
+        Dim pc As Task = RefreshPortCheckAsync(running)
 
         btnToggle.Text = If(running, Localization.T("Остановить раздачу"), Localization.T("Начать раздачу"))
         Dim toggleGlyph As String = If(running, "media.stop", "action.run")
@@ -324,6 +327,7 @@ Partial Public NotInheritable Class MainWindow
     ''' wallpaper on every later one (decision D).
     ''' </summary>
     Private Sub UpdateStateLine(running As Boolean)
+        SetStateRepairOffered(False)
         Dim empty As Boolean = lvFolders IsNot Nothing AndAlso lvFolders.Items.Count = 0
         lblIntro.Visible = empty
         lblState.Visible = Not empty
@@ -364,9 +368,25 @@ Partial Public NotInheritable Class MainWindow
         ElseIf ManagerWelcomeModel.IsGreen(running, WelcomeLiveFolderCount(), _rootsWithoutAccess, workerWarning) Then
             Dim count As Integer = WelcomeLiveFolderCount()
             Dim port As Integer = If(_status IsNot Nothing, _status.ListenPort, 0)
-            lblState.Text = Localization.TF("Раздача работает - {0}, порт {1}", FolderCountText(count), port)
-            lblState.ForeColor = ThemePalette.ReadableText(Color.ForestGreen, ThemeService.Palette.SurfaceWindow)
-            SetStateGlyph("shareStatusOk")
+            ' Green only once the port's own check says it is open (ticket FMSWIN-0372): the
+            ' worker's answer alone said "works" while the PC's firewall dropped the port.
+            Dim verdict As PortVerdict = CurrentPortVerdict()
+            Dim portLine As String = PortCheckWarning(verdict, port)
+            If portLine.Length > 0 Then
+                lblState.Text = portLine
+                lblState.ForeColor = CollapsibleSection.AttentionColor
+                SetStateGlyph("shareStatusError")
+                SetStateRepairOffered(verdict = PortVerdict.Blocked)
+            ElseIf verdict = PortVerdict.Open Then
+                lblState.Text = Localization.TF("Раздача работает - {0}, порт {1}", FolderCountText(count), port)
+                lblState.ForeColor = ThemePalette.ReadableText(Color.ForestGreen, ThemeService.Palette.SurfaceWindow)
+                SetStateGlyph("shareStatusOk")
+            Else
+                ' The check is still out (it takes a second or two): the facts, not yet green.
+                lblState.Text = Localization.TF("Раздача работает - {0}, порт {1}", FolderCountText(count), port)
+                lblState.ForeColor = ThemeService.Palette.TextMuted
+                SetStateGlyph("shareStatus")
+            End If
         ElseIf running Then
             lblState.Text = Localization.T("Сначала добавьте папку и отметьте её галочкой.")
             lblState.ForeColor = CollapsibleSection.AttentionColor
@@ -453,13 +473,14 @@ Partial Public NotInheritable Class MainWindow
             End If
             ' Verbatim from ShareText - no second wording, so the folded and the unfolded
             ' state cannot drift apart (§5.3). First sentence fits in the folded summary without ellipsis truncation.
-            Dim line As String = ShareText.AccessStateLine(reach, port)
+            Dim verdict As PortVerdict = CurrentPortVerdict()
+            Dim line As String = ShareText.AccessStateLine(reach, port, verdict, CurrentListenPort())
             Dim periodIdx As Integer = line.IndexOf("."c)
             If periodIdx > 0 AndAlso periodIdx < 70 Then
                 line = line.Substring(0, periodIdx)
             End If
             _secInternet.Summary = line
-            _secInternet.SummaryColor = AccessStateColor(reach)
+            _secInternet.SummaryColor = If(verdict = PortVerdict.Blocked, CollapsibleSection.AttentionColor, AccessStateColor(reach))
         Else
             _secInternet.Summary = "-"
             _secInternet.SummaryColor = ThemeService.Palette.TextMuted
@@ -556,7 +577,11 @@ Partial Public NotInheritable Class MainWindow
             _statsFetchInFlight = False
         End Try
 
-        If IsDisposed OrElse st Is Nothing Then Return
+        If IsDisposed Then Return
+        ' The overview's SFTP card reads this same status (FMSWIN-0376) - including Nothing, a worker that is not there.
+        NoteOverviewStatus(st)
+        ' The folder view was never entered: nothing below it has anything to refresh.
+        If st Is Nothing OrElse _folderEntry Is Nothing Then Return
         ' A user action that started while this fetch was out owns the status now - its
         ' snapshot is newer than this one (ticket 054 H-12).
         If _busy OrElse _diskDialogOpen Then Return
@@ -583,6 +608,8 @@ Partial Public NotInheritable Class MainWindow
         If _busy OrElse IsDisposed OrElse Not _entered Then Return
         Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
         If IsDisposed OrElse _busy Then Return
+        NoteOverviewStatus(st)
+        If _folderEntry Is Nothing Then Return
         _status = st
         ApplyStatusToUi()
     End Function
@@ -637,10 +664,11 @@ Partial Public NotInheritable Class MainWindow
         If _status IsNot Nothing Then
             port = If(reach IsNot Nothing AndAlso reach.ExternalPort > 0, reach.ExternalPort, _status.ListenPort)
         End If
-        Dim state As String = ShareText.AccessStateLine(reach, port)
-        Dim nextStep As String = ShareText.AccessNextStepLine(reach)
+        Dim verdict As PortVerdict = CurrentPortVerdict()
+        Dim state As String = ShareText.AccessStateLine(reach, port, verdict, CurrentListenPort())
+        Dim nextStep As String = ShareText.AccessNextStepLine(reach, verdict)
         lblAccessState.Text = state
-        lblAccessState.ForeColor = AccessStateColor(reach)
+        lblAccessState.ForeColor = If(verdict = PortVerdict.Blocked, CollapsibleSection.AttentionColor, AccessStateColor(reach))
         lblAccessState.Visible = state.Length > 0
         lblAccessNext.Text = nextStep
         lblAccessNext.Visible = nextStep.Length > 0

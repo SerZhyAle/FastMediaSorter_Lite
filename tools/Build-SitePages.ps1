@@ -550,7 +550,7 @@ $(TwitterImageMeta $e.ogAlt)
 <link rel="apple-touch-icon" href="${A}assets/icons/store-icon-256.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${A}assets/sza-kit.css">
 <link rel="stylesheet" href="${A}assets/fms-site.css">
 <link rel="stylesheet" href="${A}assets/fms-buttons.css">
@@ -572,7 +572,7 @@ $(TwitterImageMeta $e.ogAlt)
 <main class="container" id="main" tabindex="-1">
   <section class="hero">
     <div class="identity">
-      <img class="product-icon" src="${A}assets/icons/store-icon-256.png" alt="" width="104" height="104">
+      <img class="product-icon" src="${A}assets/icons/product-icon.svg" alt="" width="104" height="104">
       <div>
         <p class="product-name" lang="en" dir="ltr">$(Body $ProductFull)</p>
         <p class="kicker" lang="en" dir="ltr">Windows desktop app</p>
@@ -781,7 +781,7 @@ $(TwitterImageMeta $e.ogAlt)
 <link rel="apple-touch-icon" href="${A}assets/icons/store-icon-256.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${A}assets/sza-kit.css">
 <link rel="stylesheet" href="${A}assets/fms-site.css">
 <link rel="stylesheet" href="${A}assets/fms-buttons.css">
@@ -880,7 +880,7 @@ $ThemeResolver
 <link rel="icon" href="$BaseUrl/$Favicon" sizes="any">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="$BaseUrl/assets/sza-kit.css">
 <link rel="stylesheet" href="$BaseUrl/assets/fms-site.css">
 <link rel="stylesheet" href="$BaseUrl/assets/fms-buttons.css">
@@ -1025,7 +1025,7 @@ $(TwitterImageMeta ([string]$disc.socialCard.alt))
 <link rel="apple-touch-icon" href="assets/icons/store-icon-256.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/sza-kit.css">
 <link rel="stylesheet" href="assets/fms-site.css">
 <link rel="stylesheet" href="assets/fms-buttons.css">
@@ -2016,11 +2016,11 @@ if ($Check) {
     # with logical start/end, 3.8 `.pill` text in --acc-strong); the 3.3 file it replaced was 30629 bytes, SHA-256 4ABA1DEE...
     # Re-vendored 2026-11-17 (hub ticket S0004, owner's order) to the PAGE-STYLE 3.12 file: 31966 bytes, SHA-256 D7EEE0BC..
     # (the header box reaches past the content edge so the brand text keeps its padding; forced-colour glyphs and pressed controls).
-    # Re-pin when the catalog moves the file again, never by hand-editing the kit.
+    # Re-vendored 2026-11-22 to PAGE-STYLE 3.13 for the Cyrillic fonts (FMSWIN-0252).
     # Hashed with CRLF folded to LF: the catalog file is LF, and a text=auto checkout with
     # core.autocrlf turns the working copy CRLF without changing a single character of the kit.
     # assets/sza-kit.css is also marked -text in .gitattributes (PAGE-STYLE section 0 step 1), so a new clone is LF.
-    $pinnedKitSha = 'D7EEE0BC92E81D8F98603B8794BCAB64630DC37F4CE022016513F7A4028F4984'
+    $pinnedKitSha = '8D49A8F0A36369DA62FAF56A4DD9F026097F5AEBA43B6D8F4F8C0EDC56417E42'
     $kitFile = Join-Path $Root 'assets/sza-kit.css'
     if (-not (Test-Path $kitFile)) {
         $problems += "Kit identity: missing assets/sza-kit.css"

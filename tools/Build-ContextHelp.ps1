@@ -51,7 +51,9 @@ if ($Check) {
     if (@($Topics | Where-Object { $_ }).Count -gt 0) { Exit-Verdict $checkName 2 '-Topics is a partial generation; -Check judges the whole corpus' }
     $inputs = @('tools/settings-help-copy.json', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
         'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
-        'src/Localization/Localization.DeviceVocabulary.vb')
+        'src/Localization/Localization.DeviceVocabulary.vb', 'tools/help-element-glyphs.json', 'src/Icons/IconMap.vb')
+    # Item R: every vendored glyph a page may inline (small files; the declaration picks the ones it shows).
+    $inputs += @(Get-ChildItem -LiteralPath (Join-Path $Root 'assets/glyphs') -Filter '*.svg' -File | ForEach-Object { "assets/glyphs/$($_.Name)" })
     foreach ($rel in $inputs) {
         if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { Exit-Verdict $checkName 2 "input not found: $rel" }
     }
@@ -151,6 +153,43 @@ foreach ($asset in @('png/full-256.png', 'svg/exchange-mark-small.svg', 'svg/exc
 }
 
 $locales = @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
+
+# CONTEXT-HELP 0.6 section 11 item Q, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): every page carries the product's
+# picture beside its title - the help.head rendition docs/help/product-icon.svg - and the web.favicon-ico rendition
+# docs/help/favicon.ico as its icon, both written with every other rendition by tools/Build-ProductIdentity.ps1, never
+# here. Item Q gives it an empty alt: the product's name stands in the page title and the footer. help.css sizes it
+# to the title's text (between the cap height and twice it).
+$productIcon = '<link rel="icon" href="../favicon.ico" sizes="any">'
+$productHead = '<img class="product-head" src="../product-icon.svg" width="32" height="32" alt="">'
+
+# CONTEXT-HELP 0.6 section 11 item R, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): an element entry that names a control
+# carrying an ICON-SET glyph shows that glyph before its name. Which entry names which glyph is declared once in
+# tools/help-element-glyphs.json - a glyph id the window's code assigns, or `iconmap:<control>` read from IconMap.vb, the
+# product's one control-to-glyph table. The glyph is the vendored assets/glyphs/<id>.svg (the file the program ships),
+# inlined so its currentColor is the summary's text colour in light, dark and forced colours; it stands beside the name,
+# so it is hidden from assistive technology - the inline form of an empty alt. An entry without a row shows none.
+# tools/Test-ContextHelp.ps1 holds the declaration to the code (no glyph the window does not draw).
+. (Join-Path $PSScriptRoot 'lib/HelpElementGlyphs.ps1')
+$elementGlyphs = Resolve-HelpElementGlyphs $Root
+$glyphDecl = $elementGlyphs.Declaration
+$inlineGlyphs = @{}
+function Get-InlineGlyph([string]$glyphId) {
+    if (-not $inlineGlyphs.ContainsKey($glyphId)) {
+        $file = Join-Path $Root "assets/glyphs/$glyphId.svg"
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "help-element-glyphs.json: no vendored glyph assets/glyphs/$glyphId.svg." }
+        $svg = [IO.File]::ReadAllText($file)
+        $m = [regex]::Match($svg, '(?s)^\s*<svg\b[^>]*\bviewBox="([^"]+)"[^>]*>(.*)</svg>\s*$')
+        if (-not $m.Success) { throw "assets/glyphs/$glyphId.svg is not one <svg> element with a viewBox." }
+        $body = (($m.Groups[2].Value -split "`r?`n") | ForEach-Object { $_.Trim() }) -join ''
+        $inlineGlyphs[$glyphId] = "<svg class=`"element-glyph`" data-glyph=`"$glyphId`" viewBox=`"$($m.Groups[1].Value)`" aria-hidden=`"true`" focusable=`"false`">$body</svg>"
+    }
+    return $inlineGlyphs[$glyphId]
+}
+function Get-ElementGlyphHtml([string]$topic, [string]$sectionId) {
+    $ids = $elementGlyphs.Entries["$topic/$sectionId"]
+    if (-not $ids) { return '' }
+    return (($ids | ForEach-Object { Get-InlineGlyph $_ }) -join '')
+}
 
 # Help word across 13 locales
 $helpWords = @{
@@ -275,6 +314,14 @@ foreach ($locale in $locales) {
         if ($settingsContent) {
             $purposeText = [System.Net.WebUtility]::HtmlEncode($settingsContent.purpose)
             $orderHtml = ConvertTo-OrderHtml $settingsContent.order
+            # Item R: a declared entry must exist in every language, or its glyph would silently vanish from one.
+            $glyphTopic = $glyphDecl.topics.$pageKey
+            if ($glyphTopic) {
+                $sectionIds = @($settingsContent.sections | ForEach-Object { $_.id })
+                foreach ($declared in $glyphTopic.entries.PSObject.Properties.Name) {
+                    if ($declared -notin $sectionIds) { throw "help-element-glyphs.json: $pageKey/$declared is not a section of $locale/$pageKey in tools/settings-help-copy.json." }
+                }
+            }
             $elementDetails = ($settingsContent.sections | ForEach-Object {
                 # Specification L0308 section 3.2: a section with a numbered guide shows it opened, the steps before the text, so the
                 # link that lands on its anchor lands on the steps.
@@ -283,8 +330,9 @@ foreach ($locale in $locales) {
                 $stepsHtml = if ($sectionSteps.Count -gt 0) {
                     '<ol class="order">' + (($sectionSteps | ForEach-Object { '<li>' + [System.Net.WebUtility]::HtmlEncode($_) + '</li>' }) -join '') + '</ol>'
                 } else { '' }
-                $detail = '<details id="{0}"{3}><summary>{1}</summary>{4}<p>{2}</p>' -f $_.id,
-                    [System.Net.WebUtility]::HtmlEncode($_.title), [System.Net.WebUtility]::HtmlEncode($_.text), $openAttr, $stepsHtml
+                $detail = '<details id="{0}"{3}><summary>{5}{1}</summary>{4}<p>{2}</p>' -f $_.id,
+                    [System.Net.WebUtility]::HtmlEncode($_.title), [System.Net.WebUtility]::HtmlEncode($_.text), $openAttr, $stepsHtml,
+                    (Get-ElementGlyphHtml $pageKey $_.id)
                 if ($pageKey -eq 'share-settings' -and $_.id -eq 'drive') {
                     $detail += '<figure><img class="shot light" src="share-settings-drive-light.png" alt="Google Drive"><img class="shot dark" src="share-settings-drive-dark.png" alt="Google Drive"></figure>'
                 }
@@ -336,12 +384,13 @@ foreach ($locale in $locales) {
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>$title - Fast Media Sorter</title>
+  $productIcon
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   $(if ($surface.exchangeMark -eq 'full') { '<span class="exchange-picture">' + $markHtml + '</span>' })
-  <h1 id="title">$(if ($surface.exchangeMark -eq 'inline') { '<span class="exchange-picture">' + $markHtml + '</span> ' })$title</h1>
+  <h1 id="title">$productHead $(if ($surface.exchangeMark -eq 'inline') { '<span class="exchange-picture">' + $markHtml + '</span> ' })$title</h1>
   <section id="purpose">
     <h2>$purposeHead</h2>
     <p>$purposeText</p>
@@ -402,11 +451,12 @@ $elementDetails
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>$helpWord - Fast Media Sorter</title>
+  $productIcon
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
-  <h1 id="title">$helpWord</h1>
+  <h1 id="title">$productHead $helpWord</h1>
   <p>$($indexIntros[$locale])</p>
   <ul>
 $($indexList.ToString().TrimEnd())

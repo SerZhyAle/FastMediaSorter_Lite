@@ -104,6 +104,9 @@ sibling products' pages.
 | Scheduled file operations | copy, move, delete and archive on a timetable, with preview and run history, in their own scheduling window and on the settings page; the viewer's folder action and command | - | - |
 | Media Exchange Server | - | the server itself: accounts, devices, invitations and registration, limits, service management, administration in the browser, the notes of an account kept sealed and synced between its devices | - |
 
+Commands from my other devices (capability row **remote-control**) lets a person choose which devices of the
+same exchange account may control the 64-bit viewer or Share Manager. The setting starts off in each program.
+
 `built`, in no published release yet: the optional HTML page viewer of the media and file manager (specification
 275, row `html-pages`), its optional full PDF and EPUB reader (specification 274, row `document-reader`) and its
 optional full text reader and editor (specification 277, row `text-reader`), and the scheduled operation that fills a

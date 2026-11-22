@@ -9,6 +9,21 @@ Partial Public NotInheritable Class Localization
 
     Private Shared Sub AddManagerStrings()
 
+        ' The grip under the folder list: tooltip and accessible name (the Settings "Resources" table carries the same sentence).
+        Add("Потяните, чтобы изменить высоту таблицы. Двойной щелчок - автоматическая высота.",
+            "Drag to change the table height. Double-click for automatic height.",
+            "Потягніть, щоб змінити висоту таблиці. Подвійне клацання - автоматична висота.",
+            "Ziehen, um die Höhe der Tabelle zu ändern. Doppelklick - automatische Höhe.",
+            "Trascina per cambiare l'altezza della tabella. Doppio clic - altezza automatica.",
+            "Arrastra para cambiar la altura de la tabla. Doble clic: altura automática.",
+            "Faites glisser pour changer la hauteur du tableau. Double-clic : hauteur automatique.",
+            "Arraste para alterar a altura da tabela. Clique duas vezes para a altura automática.",
+            "اسحب لتغيير ارتفاع الجدول. انقر مرتين للارتفاع التلقائي.",
+            "तालिका की ऊँचाई बदलने के लिए खींचें। स्वचालित ऊँचाई के लिए डबल-क्लिक करें।",
+            "টেবিলের উচ্চতা বদলাতে টেনে আনুন। স্বয়ংক্রিয় উচ্চতার জন্য ডাবল-ক্লিক করুন।",
+            "جدول کی اونچائی بدلنے کے لیے کھینچیں۔ خودکار اونچائی کے لیے ڈبل کلک کریں۔",
+            "拖动以更改表格高度。双击恢复自动高度。")
+
         ' WINDOWS-UI section 2: short purpose descriptions for the settings pages.
         Add("Запуск менеджера, тема и язык интерфейса.",
             "Manager startup, theme and interface language.",
@@ -1012,6 +1027,134 @@ Partial Public NotInheritable Class Localization
             "fino a {0} connessioni", "hasta {0} conexiones", "jusqu'à {0} connexions",
             "até {0} conexões", "حتى {0} اتصالات", "अधिकतम {0} कनेक्शन",
             "সর্বোচ্চ {0} সংযোগ", "زیادہ سے زیادہ {0} کنکشنز", "最多 {0} 个连接")
+
+        ' --- the sharing port's self-check (ticket FMSWIN-0372) ---------------------------
+
+        Add("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся. Нажмите здесь, чтобы открыть порт.",
+            "Windows Firewall blocks port {0} - phones cannot connect. Click here to open the port.",
+            "Брандмауер Windows закриває порт {0} - телефони не під'єднаються. Натисніть тут, щоб відкрити порт.",
+            "Die Windows-Firewall blockiert Port {0} - Telefone können sich nicht verbinden. Klicken Sie hier, um den Port zu öffnen.",
+            "Windows Firewall blocca la porta {0}: i telefoni non possono connettersi. Fai clic qui per aprire la porta.",
+            "El Firewall de Windows bloquea el puerto {0}: los teléfonos no podrán conectarse. Haga clic aquí para abrir el puerto.",
+            "Le pare-feu Windows bloque le port {0} - les téléphones ne peuvent pas se connecter. Cliquez ici pour ouvrir le port.",
+            "O Firewall do Windows bloqueia a porta {0} - os celulares não conseguem se conectar. Clique aqui para abrir a porta.",
+            "جدار حماية Windows يحظر المنفذ {0} - لن تتمكن الهواتف من الاتصال. انقر هنا لفتح المنفذ.",
+            "Windows फ़ायरवॉल पोर्ट {0} को रोक रहा है - फ़ोन कनेक्ट नहीं हो पाएँगे। पोर्ट खोलने के लिए यहाँ क्लिक करें।",
+            "Windows ফায়ারওয়াল পোর্ট {0} আটকে রেখেছে - ফোন সংযুক্ত হতে পারবে না। পোর্ট খুলতে এখানে ক্লিক করুন।",
+            "Windows فائر وال پورٹ {0} کو روک رہا ہے - فون منسلک نہیں ہو سکیں گے۔ پورٹ کھولنے کے لیے یہاں کلک کریں۔",
+            "Windows 防火墙阻止了端口 {0}，手机无法连接。单击此处打开该端口。")
+
+        Add("Раздача запущена на порту {0}, но проверить брандмауэр Windows не удалось - проверьте подключение с телефона.",
+            "Sharing runs on port {0}, but Windows Firewall could not be checked - test the connection from a phone.",
+            "Роздача працює на порту {0}, але перевірити брандмауер Windows не вдалося - перевірте підключення з телефона.",
+            "Die Freigabe läuft auf Port {0}, aber die Windows-Firewall konnte nicht geprüft werden - testen Sie die Verbindung vom Telefon aus.",
+            "La condivisione è attiva sulla porta {0}, ma non è stato possibile controllare Windows Firewall: prova la connessione da un telefono.",
+            "El uso compartido funciona en el puerto {0}, pero no se pudo comprobar el Firewall de Windows: pruebe la conexión desde un teléfono.",
+            "Le partage fonctionne sur le port {0}, mais le pare-feu Windows n'a pas pu être vérifié - testez la connexion depuis un téléphone.",
+            "O compartilhamento está ativo na porta {0}, mas não foi possível verificar o Firewall do Windows - teste a conexão pelo celular.",
+            "المشاركة تعمل على المنفذ {0}، لكن تعذّر فحص جدار حماية Windows - اختبر الاتصال من هاتف.",
+            "साझाकरण पोर्ट {0} पर चल रहा है, लेकिन Windows फ़ायरवॉल की जाँच नहीं हो सकी - फ़ोन से कनेक्शन आज़माएँ।",
+            "শেয়ারিং পোর্ট {0}-এ চলছে, কিন্তু Windows ফায়ারওয়াল পরীক্ষা করা যায়নি - ফোন থেকে সংযোগ পরীক্ষা করুন।",
+            "شیئرنگ پورٹ {0} پر چل رہی ہے، لیکن Windows فائر وال کی جانچ نہیں ہو سکی - فون سے کنکشن آزمائیں۔",
+            "共享正在端口 {0} 上运行，但无法检查 Windows 防火墙，请用手机测试连接。")
+
+        Add("Раздача запущена, но порт {0} не принимает подключения на этом ПК.",
+            "Sharing is started, but port {0} does not accept connections on this PC.",
+            "Роздачу запущено, але порт {0} не приймає підключення на цьому ПК.",
+            "Die Freigabe ist gestartet, aber Port {0} nimmt auf diesem PC keine Verbindungen an.",
+            "La condivisione è avviata, ma la porta {0} non accetta connessioni su questo PC.",
+            "El uso compartido está iniciado, pero el puerto {0} no acepta conexiones en este PC.",
+            "Le partage est démarré, mais le port {0} n'accepte pas de connexions sur ce PC.",
+            "O compartilhamento foi iniciado, mas a porta {0} não aceita conexões neste PC.",
+            "المشاركة قيد التشغيل، لكن المنفذ {0} لا يقبل الاتصالات على هذا الكمبيوتر.",
+            "साझाकरण शुरू है, लेकिन पोर्ट {0} इस PC पर कनेक्शन स्वीकार नहीं करता।",
+            "শেয়ারিং চালু আছে, কিন্তু পোর্ট {0} এই PC-তে সংযোগ গ্রহণ করছে না।",
+            "شیئرنگ شروع ہے، لیکن پورٹ {0} اس PC پر کنکشن قبول نہیں کرتا۔",
+            "共享已启动，但端口 {0} 在此电脑上不接受连接。")
+
+        Add("Сейчас не работает ни в сети Wi-Fi, ни через интернет: брандмауэр Windows на этом ПК закрывает порт {0}.",
+            "Right now it works neither on your Wi-Fi nor over the internet: Windows Firewall on this PC blocks port {0}.",
+            "Зараз не працює ні в мережі Wi-Fi, ні через інтернет: брандмауер Windows на цьому ПК закриває порт {0}.",
+            "Derzeit funktioniert es weder im WLAN noch über das Internet: Die Windows-Firewall auf diesem PC blockiert Port {0}.",
+            "Al momento non funziona né sulla rete Wi-Fi né via Internet: Windows Firewall su questo PC blocca la porta {0}.",
+            "Ahora no funciona ni en la red Wi-Fi ni por Internet: el Firewall de Windows de este PC bloquea el puerto {0}.",
+            "Pour l'instant, cela ne fonctionne ni sur le Wi-Fi ni par Internet : le pare-feu Windows de ce PC bloque le port {0}.",
+            "No momento não funciona nem no Wi-Fi nem pela internet: o Firewall do Windows deste PC bloqueia a porta {0}.",
+            "لا يعمل الآن لا عبر شبكة Wi-Fi ولا عبر الإنترنت: جدار حماية Windows على هذا الكمبيوتر يحظر المنفذ {0}.",
+            "अभी यह न Wi-Fi पर काम करता है न इंटरनेट पर: इस PC का Windows फ़ायरवॉल पोर्ट {0} को रोक रहा है।",
+            "এখন এটি Wi-Fi বা ইন্টারনেট কোনোটিতেই কাজ করছে না: এই PC-র Windows ফায়ারওয়াল পোর্ট {0} আটকে রেখেছে।",
+            "ابھی یہ نہ Wi-Fi پر کام کرتا ہے نہ انٹرنیٹ پر: اس PC کا Windows فائر وال پورٹ {0} کو روک رہا ہے۔",
+            "目前在 Wi-Fi 和互联网上都无法使用：此电脑的 Windows 防火墙阻止了端口 {0}。")
+
+        Add("Дальше: нажмите на красную строку состояния вверху - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).",
+            "Next: click the red status line at the top - the program opens the port in Windows Firewall (Windows asks for confirmation).",
+            "Далі: натисніть на червоний рядок стану вгорі - програма відкриє порт у брандмауері Windows (Windows попросить підтвердження).",
+            "Weiter: Klicken Sie oben auf die rote Statuszeile - das Programm öffnet den Port in der Windows-Firewall (Windows fragt nach einer Bestätigung).",
+            "Avanti: fai clic sulla riga di stato rossa in alto: il programma apre la porta in Windows Firewall (Windows chiederà una conferma).",
+            "Siguiente: haga clic en la línea de estado roja de arriba; el programa abrirá el puerto en el Firewall de Windows (Windows pedirá confirmación).",
+            "Ensuite : cliquez sur la ligne d'état rouge en haut - le programme ouvre le port dans le pare-feu Windows (Windows demande une confirmation).",
+            "Próximo passo: clique na linha de status vermelha no topo - o programa abre a porta no Firewall do Windows (o Windows pedirá confirmação).",
+            "التالي: انقر على سطر الحالة الأحمر في الأعلى - سيفتح البرنامج المنفذ في جدار حماية Windows (سيطلب Windows التأكيد).",
+            "आगे: ऊपर लाल स्थिति पंक्ति पर क्लिक करें - प्रोग्राम Windows फ़ायरवॉल में पोर्ट खोलेगा (Windows पुष्टि माँगेगा)।",
+            "এরপর: উপরের লাল অবস্থা লাইনে ক্লিক করুন - প্রোগ্রামটি Windows ফায়ারওয়ালে পোর্ট খুলবে (Windows নিশ্চিতকরণ চাইবে)।",
+            "اگلا قدم: اوپر سرخ حالت والی لائن پر کلک کریں - پروگرام Windows فائر وال میں پورٹ کھول دے گا (Windows تصدیق مانگے گا)۔",
+            "下一步：单击顶部的红色状态行，程序将在 Windows 防火墙中打开该端口（Windows 会要求确认）。")
+
+        Add("Сейчас не подключиться: брандмауэр Windows на ПК закрывает порт {0}. На ПК нажмите на строку состояния в окне раздачи, чтобы открыть порт.",
+            "Cannot connect right now: Windows Firewall on the PC blocks port {0}. On the PC, click the status line in the sharing window to open the port.",
+            "Зараз не під'єднатися: брандмауер Windows на ПК закриває порт {0}. На ПК натисніть на рядок стану у вікні роздачі, щоб відкрити порт.",
+            "Derzeit keine Verbindung möglich: Die Windows-Firewall auf dem PC blockiert Port {0}. Klicken Sie am PC im Freigabefenster auf die Statuszeile, um den Port zu öffnen.",
+            "Al momento non è possibile connettersi: Windows Firewall sul PC blocca la porta {0}. Sul PC, fai clic sulla riga di stato nella finestra di condivisione per aprire la porta.",
+            "Ahora no es posible conectarse: el Firewall de Windows del PC bloquea el puerto {0}. En el PC, haga clic en la línea de estado de la ventana de uso compartido para abrir el puerto.",
+            "Connexion impossible pour l'instant : le pare-feu Windows du PC bloque le port {0}. Sur le PC, cliquez sur la ligne d'état dans la fenêtre de partage pour ouvrir le port.",
+            "Não é possível conectar agora: o Firewall do Windows do PC bloqueia a porta {0}. No PC, clique na linha de status da janela de compartilhamento para abrir a porta.",
+            "لا يمكن الاتصال الآن: جدار حماية Windows على الكمبيوتر يحظر المنفذ {0}. على الكمبيوتر، انقر على سطر الحالة في نافذة المشاركة لفتح المنفذ.",
+            "अभी कनेक्ट नहीं हो सकता: PC का Windows फ़ायरवॉल पोर्ट {0} को रोक रहा है। पोर्ट खोलने के लिए PC पर साझाकरण विंडो की स्थिति पंक्ति पर क्लिक करें।",
+            "এখন সংযোগ করা যাবে না: PC-র Windows ফায়ারওয়াল পোর্ট {0} আটকে রেখেছে। পোর্ট খুলতে PC-তে শেয়ারিং উইন্ডোর অবস্থা লাইনে ক্লিক করুন।",
+            "ابھی منسلک نہیں ہو سکتے: PC کا Windows فائر وال پورٹ {0} کو روک رہا ہے۔ پورٹ کھولنے کے لیے PC پر شیئرنگ ونڈو کی حالت والی لائن پر کلک کریں۔",
+            "目前无法连接：电脑上的 Windows 防火墙阻止了端口 {0}。请在电脑的共享窗口中单击状态行以打开该端口。")
+
+        Add("Восстановить регистрацию службы раздачи и правило брандмауэра для порта {0}? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.",
+            "Repair the sharing service registration and the firewall rule for port {0}? The service restarts and sharing pauses for a few seconds. Windows asks for administrator confirmation.",
+            "Відновити реєстрацію служби роздачі та правило брандмауера для порту {0}? Служба перезапуститься, роздача перерветься на кілька секунд. Windows попросить підтвердження адміністратора.",
+            "Registrierung des Freigabedienstes und Firewall-Regel für Port {0} reparieren? Der Dienst startet neu, die Freigabe ist einige Sekunden unterbrochen. Windows fragt nach einer Administratorbestätigung.",
+            "Ripristinare la registrazione del servizio di condivisione e la regola del firewall per la porta {0}? Il servizio si riavvia e la condivisione si interrompe per alcuni secondi. Windows chiederà la conferma dell'amministratore.",
+            "¿Reparar el registro del servicio de uso compartido y la regla del firewall para el puerto {0}? El servicio se reiniciará y el uso compartido se interrumpirá unos segundos. Windows pedirá confirmación de administrador.",
+            "Réparer l'inscription du service de partage et la règle de pare-feu pour le port {0} ? Le service redémarre et le partage s'interrompt quelques secondes. Windows demande une confirmation d'administrateur.",
+            "Reparar o registro do serviço de compartilhamento e a regra do firewall para a porta {0}? O serviço será reiniciado e o compartilhamento ficará parado por alguns segundos. O Windows pedirá confirmação de administrador.",
+            "هل تريد إصلاح تسجيل خدمة المشاركة وقاعدة جدار الحماية للمنفذ {0}؟ ستُعاد تشغيل الخدمة وتتوقف المشاركة لبضع ثوانٍ. سيطلب Windows تأكيد المسؤول.",
+            "साझाकरण सेवा का पंजीकरण और पोर्ट {0} का फ़ायरवॉल नियम ठीक करें? सेवा फिर से शुरू होगी और साझाकरण कुछ सेकंड रुकेगा। Windows व्यवस्थापक की पुष्टि माँगेगा।",
+            "শেয়ারিং সার্ভিসের নিবন্ধন এবং পোর্ট {0}-এর ফায়ারওয়াল নিয়ম মেরামত করবেন? সার্ভিসটি পুনরায় চালু হবে এবং শেয়ারিং কয়েক সেকেন্ড বন্ধ থাকবে। Windows প্রশাসকের নিশ্চিতকরণ চাইবে।",
+            "شیئرنگ سروس کی رجسٹریشن اور پورٹ {0} کا فائر وال اصول ٹھیک کریں؟ سروس دوبارہ شروع ہوگی اور شیئرنگ چند سیکنڈ کے لیے رکے گی۔ Windows منتظم کی تصدیق مانگے گا۔",
+            "要修复共享服务的注册以及端口 {0} 的防火墙规则吗？服务将重新启动，共享会中断几秒钟。Windows 会要求管理员确认。")
+
+        Add("Открыть порт {0} в брандмауэре Windows для программы раздачи? Windows попросит подтверждения администратора.",
+            "Open port {0} in Windows Firewall for the sharing program? Windows asks for administrator confirmation.",
+            "Відкрити порт {0} у брандмауері Windows для програми роздачі? Windows попросить підтвердження адміністратора.",
+            "Port {0} in der Windows-Firewall für das Freigabeprogramm öffnen? Windows fragt nach einer Administratorbestätigung.",
+            "Aprire la porta {0} in Windows Firewall per il programma di condivisione? Windows chiederà la conferma dell'amministratore.",
+            "¿Abrir el puerto {0} en el Firewall de Windows para el programa de uso compartido? Windows pedirá confirmación de administrador.",
+            "Ouvrir le port {0} dans le pare-feu Windows pour le programme de partage ? Windows demande une confirmation d'administrateur.",
+            "Abrir a porta {0} no Firewall do Windows para o programa de compartilhamento? O Windows pedirá confirmação de administrador.",
+            "هل تريد فتح المنفذ {0} في جدار حماية Windows لبرنامج المشاركة؟ سيطلب Windows تأكيد المسؤول.",
+            "साझाकरण प्रोग्राम के लिए Windows फ़ायरवॉल में पोर्ट {0} खोलें? Windows व्यवस्थापक की पुष्टि माँगेगा।",
+            "শেয়ারিং প্রোগ্রামের জন্য Windows ফায়ারওয়ালে পোর্ট {0} খুলবেন? Windows প্রশাসকের নিশ্চিতকরণ চাইবে।",
+            "شیئرنگ پروگرام کے لیے Windows فائر وال میں پورٹ {0} کھولیں؟ Windows منتظم کی تصدیق مانگے گا۔",
+            "要在 Windows 防火墙中为共享程序打开端口 {0} 吗？Windows 会要求管理员确认。")
+
+        Add("Не удалось открыть порт в брандмауэре Windows.",
+            "Could not open the port in Windows Firewall.",
+            "Не вдалося відкрити порт у брандмауері Windows.",
+            "Der Port konnte in der Windows-Firewall nicht geöffnet werden.",
+            "Impossibile aprire la porta in Windows Firewall.",
+            "No se pudo abrir el puerto en el Firewall de Windows.",
+            "Impossible d'ouvrir le port dans le pare-feu Windows.",
+            "Não foi possível abrir a porta no Firewall do Windows.",
+            "تعذّر فتح المنفذ في جدار حماية Windows.",
+            "Windows फ़ायरवॉल में पोर्ट नहीं खोला जा सका।",
+            "Windows ফায়ারওয়ালে পোর্ট খোলা যায়নি।",
+            "Windows فائر وال میں پورٹ نہیں کھولا جا سکا۔",
+            "无法在 Windows 防火墙中打开该端口。")
 
     End Sub
 

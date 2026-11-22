@@ -273,14 +273,18 @@ channel, adds a verdict row only when the channel answers. Each child reports th
 11. **WebView2 host in the artifacts** (`tools/Test-HtmlHostArtifacts.ps1`, specification 275): one x64
    WebView2 loader from the pinned SDK in `webview2\win-x64` beside each staged viewer, none in the
    Manager-only Server root. Read from the same three stages as step 10.
+12. **No conformance verb in the artifacts** (`tools/Test-RemoteConformanceAbsent.ps1`, REMOTE-CONTROL 0.6
+   rule 17 and case R13, ticket FMSWIN-0373): neither test verb of the conformance build is in any file of
+   the same three stages, as ASCII or UTF-16 (the exe, its single-file bundle and the text files alike).
+   The compile constant that builds those verbs is defined in no project, script or workflow.
 
-Итог - одна строка `Release-Preflight: PASS (v26.9.25.1700; 11 of 11 steps passed)` (`10 of 10`, пока шаг 7
+Итог - одна строка `Release-Preflight: PASS (v26.9.25.1700; 12 of 12 steps passed)` (`11 of 11`, пока шаг 7
 не дал строки: канал Store не настроен). Тег создаётся
 **только при чистом PASS**. Шаг, пропущенный через `-SkipTests` или `-SkipLocalCheck`, делает вердикт
 `COULD NOT VERIFY` (пропущенный шаг никто не проверил), поэтому эти ключи годятся для быстрого сухого
 прогона, но с `-Push` тег не создадут.
 
-A bare PASS (11 verdict rows, 10 while the Store channel is manual) proves the automated preflight for the named version. Candidate scope, security
+A bare PASS (12 verdict rows, 11 while the Store channel is manual) proves the automated preflight for the named version. Candidate scope, security
 disposition and real prior-install upgrade acceptance remain required under specifications 264-268.
 A dry run can inspect a dirty working tree with `-AllowDirty`, but `-Push` requires a clean tree and
 refuses a changed commit, branch or tree after preflight. The net48 build regenerates the tracked

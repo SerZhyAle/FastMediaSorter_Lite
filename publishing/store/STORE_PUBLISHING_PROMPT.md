@@ -88,7 +88,7 @@ MSIX запускает desktop-приложение в лёгком конте�
    Поиск SDK-тулзов: makeappx.exe/signtool.exe в "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\".
 3) publishing/msix/README.md - инструкции сборки/сабмита.
 4) assets/icons/store-icon-256.png - мастер-логотип 256px.
-5) publishing/store/make-screenshot.ps1 - скриншот >= 1366x768 PNG.
+5) publishing/store/make-store-screenshots.ps1 - скриншоты 1920x1080 PNG: настоящий снимок собранной программы под подписью, 13 локалей.
 6) docs/privacy.html - страница политики приватности (хостить на GitHub Pages -> URL для листинга).
 7) Добавь publishing/msix/stage и publishing/msix/dist в .gitignore.
 

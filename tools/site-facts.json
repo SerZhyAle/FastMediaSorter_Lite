@@ -561,6 +561,31 @@
         }
       },
       {
+        "id": "remote-control",
+        "component": "share",
+        "state": "built",
+        "since": null,
+        "label": "Commands from my other devices: choose which devices in an exchange account may control the 64-bit viewer or Share Manager",
+        "evidence": [
+          "src/RemoteControlSettingsForm.vb",
+          "docs/contracts/REMOTE-CONTROL.md",
+          "CHANGELOG.md"
+        ],
+        "surfaces": [
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F"
+        ],
+        "names": {
+          "en": "(?i)commands from my other devices",
+          "ru": "(?i)команды с других устройств",
+          "uk": "(?i)команди з інших пристроїв"
+        }
+      },
+      {
         "id": "exchange-guest-links",
         "component": "share",
         "state": "gated",

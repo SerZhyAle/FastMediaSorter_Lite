@@ -83,18 +83,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Function
 
     Private Shared Function SettingsPageCaption(section As CollapsibleSection) As String
-        Select Case section.Key
-            Case "startup" : Return Localization.T("Общие")
-            Case "network" : Return Localization.T("Сеть")
-            Case "hosting" : Return Localization.T("Хостинг")
-            Case "exchange" : Return ExchangeText.Title()
-            Case "exchange-account" : Return ExchangeDeviceText.GroupTitle()
-            Case "remote-exchange" : Return RemoteWindowName()
-            Case "drive" : Return DriveChannelText.PageTitle()
-            Case "scheduled" : Return ScheduledPageCaption()
-            Case Live_Broadcast_Form.SettingsPageId : Return LivePageCaption()
-            Case Else : Return Localization.T("Справка")
-        End Select
+        Return LocationLine.PageCaption(section.Key)
     End Function
 
     ''' <summary>The title of a page and the page name in a search hit. A page of the SFTP sharing component names the component
@@ -513,7 +502,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             ' Every container held while the captions change, laid out once after - see LiveControlLocalization.HoldLayout.
             Using LiveControlLocalization.HoldLayout(Me)
-                Text = DestinationCaption()
+                If Destination = SettingsDestination.RemoteExchange Then Text = DestinationCaption()
+                _overviewLink.Text = Localization.T("Обзор")
                 ApplyHostingState(_hostingSnapshot)
                 If _exchangeSnapshot IsNot Nothing Then ApplyExchangeState(_exchangeSnapshot)
                 ApplyAccountState()
@@ -528,6 +518,9 @@ Partial Public NotInheritable Class Share_Settings_Form
                     _navButtons(section.Key).AccessibleName = _navButtons(section.Key).Text
                     Dim pageTitle As Label = Nothing
                     If _pageTitles.TryGetValue(section.Key, pageTitle) Then pageTitle.Text = SettingsPageTitle(section)
+                    Dim selectedGroup = _pageGroups(section.Key).FirstOrDefault(
+                        Function(group) group.Id = SelectedItemId(section.Key))
+                    _pageLocations(section.Key).Text = LocationLine.ForPage(section.Key, selectedGroup?.Caption)
                     Dim items As List(Of SettingsNavItemButton) = Nothing
                     If _navItems.TryGetValue(section.Key, items) Then
                         For Each item In items

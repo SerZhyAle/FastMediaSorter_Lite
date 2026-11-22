@@ -352,6 +352,28 @@ Friend NotInheritable Class Resource_List_Panel
         Return actionRow.Height + Dv(6) + bodyHeight + Dv(6) + Dv(StatusHeight)
     End Function
 
+    ''' <summary>What the panel needs besides the table's own area: the action row, the gaps and the status line. A Settings
+    ''' host that lets the user pull the table taller or shorter adds the pulled table height to this.</summary>
+    Friend Function ChromeHeight() As Integer
+        Return actionRow.Height + Dv(6) + Dv(6) + Dv(StatusHeight)
+    End Function
+
+    ''' <summary>The table's area as laid out now, device px (the list and the empty-state block share one rectangle).</summary>
+    Friend Function BodyHeightNow() As Integer
+        Return list.Height
+    End Function
+
+    ''' <summary>The shortest table the user may pull to: the column strip and three rows.</summary>
+    Friend Function MinimumBodyHeight() As Integer
+        Return ColumnStripHeight() + Dv(RowHeight) * 3
+    End Function
+
+    ''' <summary>Device px per logical px in this panel (the Settings scale with the monitor's dpi, or the dialog's
+    ''' interface scale with its own dpi) - what a pulled table height is converted with when it is stored.</summary>
+    Friend Function DeviceFactor() As Single
+        Return Dv(1000) / 1000.0F
+    End Function
+
     ''' <summary>The column strip's own height: asked from the list once its handle exists
     ''' (the first row's top is the strip's bottom), estimated before that. The Settings
     ''' host re-asks when the handle arrives, so the estimate never survives on screen.</summary>

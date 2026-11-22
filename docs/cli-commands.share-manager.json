@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.3",
+  "cliVersion": "1.4",
   "commands": [
     {
       "name": "commands",
@@ -43,7 +43,11 @@
           "expect": "exit 0 and the file equals docs/cli-commands.share-manager.json"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "version",
@@ -95,7 +99,11 @@
           "expect": "exit 0 and the version on the console"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "status",
@@ -152,6 +160,11 @@
           "name": "sharing",
           "kind": "bool",
           "description": "whether sharing is switched on now"
+        },
+        {
+          "name": "listening",
+          "kind": "bool",
+          "description": "whether this program listens to commands from the person's other devices (REMOTE-CONTROL rule 8)"
         }
       ],
       "risk": "safe",
@@ -177,7 +190,11 @@
           "expect": "0 while the manager runs and is ready, 11 otherwise"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "show",
@@ -220,7 +237,11 @@
           "expect": "exit 0 and the window in front"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "quit",
@@ -252,7 +273,11 @@
           "expect": "exit 0 and no Share Manager process is left"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "start",
@@ -535,7 +560,11 @@
           "expect": "exit 0 and the broadcast window open"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.4"
+      }
     },
     {
       "name": "clipboard send",

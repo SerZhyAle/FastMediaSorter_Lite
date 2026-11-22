@@ -70,6 +70,9 @@ type Options struct {
 	Notes bool
 	// Schedule enables the remote schedule forwarder (DEVICE-EXCHANGE 1.15 item FQ). Listed only with Sealed.
 	Schedule bool
+	// Command enables the remote command forwarder (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373).
+	// Listed only with Sealed.
+	Command bool
 	// LogFile also writes every log line to <DataDir>/logs/exchange.log (the real layout of ticket 182
 	// L-1), so a test can scan the directory the way the manifest test of ticket 167 does.
 	LogFile bool
@@ -79,9 +82,10 @@ type Options struct {
 	Pool *ports.Pool
 	// AccountsRand and EngineRand are injected random sources for tokens and pairing codes, and for
 	// tunnel ids (ticket 205: stable bytes). ServerVersion is announced in `welcome` (default "test").
-	AccountsRand  io.Reader
-	EngineRand    io.Reader
-	ServerVersion string
+	AccountsRand      io.Reader
+	AccountsWriteTemp func(string, []byte, os.FileMode) error
+	EngineRand        io.Reader
+	ServerVersion     string
 	// PaceInterval is the time between two password checks of one login or address (19 item AW). Zero is
 	// pacing OFF - the many tests that sign in again and again from one address are not about the pace; a
 	// test that is sets it, and Sleep replaces time.Sleep in the pacer (with Now, a fully injected clock).
@@ -193,7 +197,7 @@ func StartServer(t TB, opt Options) *Env {
 	env.Accounts, err = accounts.Open(accounts.Options{Dir: dir, Now: now, Params: cheap,
 		DevicesPerAccount: env.Params.DevicesPerAccount, CodesPerAccount: env.Params.CodesPerAccount, CodeLifetime: env.Params.CodeLifetime,
 		TombstoneLifetime: env.Params.TombstoneLifetime, Rand: opt.AccountsRand, Policy: &policy,
-		PaceInterval: pace, Sleep: opt.Sleep})
+		PaceInterval: pace, Sleep: opt.Sleep, WriteTemp: opt.AccountsWriteTemp})
 	if err != nil {
 		t.Fatalf("accounts: %v", err)
 	}
@@ -202,7 +206,7 @@ func StartServer(t TB, opt Options) *Env {
 		logins = []string{"alice"}
 	}
 	for _, l := range logins {
-		if env.Accounts.Exists(l) {
+		if _, exists := env.Accounts.Account(l); exists {
 			continue
 		}
 		if _, err := env.Accounts.AddAccount(l, TestPassword); err != nil {
@@ -278,10 +282,13 @@ func StartServer(t TB, opt Options) *Env {
 	env.Engine = rendezvous.NewEngine(rendezvous.EngineConfig{
 		Params: env.Params, Accounts: env.Accounts, Dir: env.Dir, Pool: env.Pool, Verifier: env.Verifier,
 		Limiter: env.Limiter, LoginLimiter: env.LoginLimiter, Log: env.Log.Logger, Now: opt.Now, Audit: opt.Audit,
-		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule}, Relay: relayHandler,
+		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command}, Relay: relayHandler,
 		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes,
 	})
 	env.Ops = env.Engine.Ops()
+	if err := env.Ops.ResumeAccountRemovals(); err != nil {
+		t.Fatalf("resume account removals: %v", err)
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)

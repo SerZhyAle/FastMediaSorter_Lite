@@ -55,8 +55,8 @@ unrelated Share Manager companion. The mainline no longer hosts the IE WebBrowse
 | [publishing/msix/AppxManifest.xml](../../publishing/msix/AppxManifest.xml) | Manifest: Identity placeholders, `runFullTrust`, image file associations, visual assets. |
 | [publishing/msix/build-msix.ps1](../../publishing/msix/build-msix.ps1) | MSBuild → **`dotnet publish` the .NET 10 viewer** → version remap → stage offline payload (x86 sibling excluded) → generate logos → fill manifest → `makeappx pack` → optional self-sign. |
 | [publishing/msix/README.md](../../publishing/msix/README.md) | Build/submit instructions. |
-| [assets/icons/store-icon-256.png](../../assets/icons/store-icon-256.png) | 256px logo master the build script scales into Store tiles. |
-| [publishing/store/make-screenshot.ps1](../../publishing/store/make-screenshot.ps1) | Produces a ≥1366×768 Store screenshot. |
+| [tools/Build-ProductIdentity.ps1](../../tools/Build-ProductIdentity.ps1) | Writes the family mark renditions declared by [the identity manifest](../../assets/identity/identity-manifest.json). The MSIX build stages the viewer and Share Manager tiles. Partner Center uses `assets/store/logo-*.png`. |
+| [publishing/store/make-store-screenshots.ps1](../../publishing/store/make-store-screenshots.ps1) | Produces the 13 Store screenshots (1920×1080): a real capture of the built app under a generated caption. |
 | [docs/privacy.html](../privacy.html) | Privacy-policy page (host on GitHub Pages → URL for the listing). |
 
 **Build gotcha (important, since the .NET 10 build):** **`msbuild` alone no longer produces
@@ -147,8 +147,8 @@ Pitfalls hit in practice:
 | Item | Requirement / gotcha | This app |
 | --- | --- | --- |
 | **Privacy policy** | Required (app reads local files, and can make optional network calls) | [docs/privacy.html](../privacy.html) on GitHub Pages → URL |
-| **Screenshots** | At least 1, PNG **≥ 1366×768** | `publishing/store/make-screenshot.ps1`, or use the real app screenshots in `docs/images/` |
-| **Store logos** | Optional (Store falls back to package logos) | package tiles are generated from `assets/icons/store-icon-256.png` |
+| **Screenshots** | At least 1, PNG **≥ 1366×768** | `publishing/store/screenshots/*-1920x1080.png` from `publishing/store/make-store-screenshots.ps1` (real captures of the build, contract `PRODUCT-IDENTITY` rule 7) |
+| **Store logos** | Optional (Store falls back to package logos) | `assets/store/logo-*.png` and the package tiles are renditions of the product master, written by `tools/Build-ProductIdentity.ps1` |
 | **Description** | Required | template below |
 | **Product features** | Bullet list, each ≤ 200 chars | template below |
 | **Pricing** | "Free" = pick it in the **Retail price** dropdown | - |
@@ -316,6 +316,8 @@ endpoint. OCR works without any network connection.
 No account, no ads, no telemetry. Open source: https://github.com/SerZhyAle/FastMediaSorter_Lite
 
 On the Microsoft Store this app is published as "FastMediaSorter LITE".
+
+In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.
 ```
 
 ### Description (RU - optional Russian-market listing)
@@ -389,6 +391,8 @@ LibreTranslate. Распознавание работает без интерн�
 https://github.com/SerZhyAle/FastMediaSorter_Lite
 
 В Microsoft Store приложение публикуется как "FastMediaSorter LITE".
+
+В 64-битном просмотрщике и Менеджере общего доступа включите приём команд в настройках обмена, выберите устройства, которым разрешено управление, и просматривайте последние команды на этом ПК.
 ```
 
 
@@ -413,6 +417,8 @@ https://github.com/SerZhyAle/FastMediaSorter_Lite
 Без облікового запису, без реклами, без телеметрії. Відкритий код: https://github.com/SerZhyAle/FastMediaSorter_Lite
 
 У Microsoft Store застосунок публікується як "FastMediaSorter LITE".
+
+У 64-бітному переглядачі й Менеджері спільного доступу ввімкніть приймання команд у налаштуваннях обміну, виберіть пристрої, яким дозволено керування, і переглядайте останні команди на цьому ПК.
 ```
 
 ### Description (DE)
@@ -438,6 +444,8 @@ Kein Konto, keine Werbung, keine Telemetrie. Quelloffen: https://github.com/SerZ
 Hinweis: Die Benutzeroberfläche und dieser Store-Eintrag sind maschinell übersetzt.
 
 Im Microsoft Store wird diese App als "FastMediaSorter LITE" veröffentlicht.
+
+Aktivieren Sie im 64-Bit-Viewer und im Share Manager den Befehlsempfang in den Austauscheinstellungen, wählen Sie die Geräte für die Steuerung und sehen Sie die letzten Befehle auf diesem PC.
 ```
 
 ### Description (IT)
@@ -463,6 +471,8 @@ Nessun account, nessuna pubblicità, nessuna telemetria. Codice open source: htt
 Nota: l'interfaccia e questa scheda dello Store sono fornite tramite traduzione automatica.
 
 Nel Microsoft Store questa app è pubblicata come "FastMediaSorter LITE".
+
+Nel visualizzatore a 64 bit e in Share Manager, attiva la ricezione nelle impostazioni di scambio, scegli i dispositivi che possono controllare il programma e consulta i comandi recenti su questo PC.
 ```
 
 ### Description (ES)
@@ -488,6 +498,8 @@ Sin cuentas, sin publicidad, sin telemetría. Código abierto: https://github.co
 Nota: La interfaz y esta descripción de la tienda están disponibles mediante traducción automática.
 
 En Microsoft Store esta aplicación se publica como "FastMediaSorter LITE".
+
+En el visor de 64 bits y en Share Manager, activa la recepción en la configuración de intercambio, elige qué dispositivos pueden controlar el programa y consulta los comandos recientes en este equipo.
 ```
 
 ### Description (FR)
@@ -513,6 +525,8 @@ Sans compte, sans publicité, sans télémétrie. Code source ouvert : https://g
 Remarque : L'interface et cette fiche du Store sont issues d'une traduction automatique.
 
 Dans le Microsoft Store, cette application est publiée sous le nom "FastMediaSorter LITE".
+
+Dans la visionneuse 64 bits et Share Manager, activez la réception dans les paramètres d’échange, choisissez les appareils autorisés à contrôler le programme et consultez les commandes récentes sur cet ordinateur.
 ```
 
 ### Description (PT-BR)
@@ -538,6 +552,8 @@ Sem contas, sem anúncios, sem telemetria. Código aberto: https://github.com/Se
 Observação: A interface e esta descrição da Store são fornecidas por tradução automática.
 
 Na Microsoft Store, este aplicativo é publicado como "FastMediaSorter LITE".
+
+No visualizador de 64 bits e no Share Manager, ative o recebimento nas configurações de troca, escolha quais dispositivos podem controlar o programa e confira os comandos recentes neste computador.
 ```
 
 ### Description (AR)
@@ -563,6 +579,8 @@ Na Microsoft Store, este aplicativo é publicado como "FastMediaSorter LITE".
 ملاحظة: الواجهة وهذا الوصف في المتجر مترجمان آليًا.
 
 في Microsoft Store يُنشر هذا التطبيق باسم "FastMediaSorter LITE".
+
+في العارض 64 بت وShare Manager، فعّل استقبال الأوامر في إعدادات التبادل واختر الأجهزة التي يمكنها التحكم في البرنامج وراجع الأوامر الأخيرة على هذا الكمبيوتر.
 ```
 
 ### Description (HI)
@@ -588,6 +606,8 @@ Na Microsoft Store, este aplicativo é publicado como "FastMediaSorter LITE".
 सूचना: इंटरफ़ेस और यह स्टोर विवरण मशीन अनुवाद द्वारा उपलब्ध कराया गया है।
 
 Microsoft Store पर यह ऐप "FastMediaSorter LITE" के रूप में प्रकाशित है।
+
+64-बिट व्यूअर और Share Manager में एक्सचेंज सेटिंग से कमांड प्राप्त करना चालू करें, नियंत्रण की अनुमति वाले डिवाइस चुनें और इस कंप्यूटर पर हाल की कमांड देखें।
 ```
 
 ### Description (BN)
@@ -613,6 +633,8 @@ Microsoft Store पर यह ऐप "FastMediaSorter LITE" के रूप म
 বিজ্ঞপ্তি: ইন্টারফেস এবং স্টোরের এই বিবরণটি মেশিন অনুবাদের মাধ্যমে তৈরি।
 
 Microsoft Store-এ এই অ্যাপটি "FastMediaSorter LITE" নামে প্রকাশিত।
+
+৬৪-বিট ভিউয়ার ও Share Manager-এ এক্সচেঞ্জ সেটিংস থেকে কমান্ড গ্রহণ চালু করুন, নিয়ন্ত্রণের অনুমতি পাবে এমন ডিভাইস বেছে নিন এবং এই কম্পিউটারে সাম্প্রতিক কমান্ড দেখুন।
 ```
 
 ### Description (UR)
@@ -638,6 +660,8 @@ Microsoft Store-এ এই অ্যাপটি "FastMediaSorter LITE" না�
 نوٹ: انٹرفیس اور اسٹور کی یہ تفصیل مشین ترجمے کے ذریعے فراہم کی گئی ہے۔
 
 Microsoft Store پر یہ ایپ "FastMediaSorter LITE" کے نام سے شائع کی گئی ہے۔
+
+64 بٹ ویوئر اور Share Manager کی ایکسچینج ترتیبات میں کمانڈز وصول کرنا آن کریں، پروگرام کو کنٹرول کرنے والے آلات منتخب کریں اور اس کمپیوٹر پر حالیہ کمانڈز دیکھیں۔
 ```
 
 ### Description (ZH-HANS)
@@ -663,6 +687,8 @@ Microsoft Store پر یہ ایپ "FastMediaSorter LITE" کے نام سے شائ�
 说明：本软件界面及应用商店文案提供机器翻译版本。
 
 在 Microsoft Store 中，本应用以 "FastMediaSorter LITE" 名称发布。
+
+在 64 位查看器和 Share Manager 的交换设置中启用命令接收，选择可以控制程序的设备，并在这台电脑上查看最近的命令。
 ```
 
 ### Product features (one per line, ≤200 chars each)

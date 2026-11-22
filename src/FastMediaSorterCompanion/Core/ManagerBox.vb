@@ -128,13 +128,16 @@ Friend NotInheritable Class ManagerBox
     Friend Shared Function Choose(owner As IWin32Window, spec As AskSpec) As Integer
         Dim started As Long = UiTiming.Begin()
         Using dialog As New Ask_Dialog(spec)
-            Prepare(dialog, owner)
-            ' The opt-in FMS_UI_TIMING=1 line (L0326, WINDOWS-UI sections 5 and 9): request to the first idle moment after Shown.
-            UiTiming.WatchWindow(dialog, started)
-            If owner Is Nothing Then dialog.ShowDialog() Else dialog.ShowDialog(owner)
+            ShowQuestionDialog(owner, dialog, started)
             Return If(dialog.Answer >= 0, dialog.Answer, AskRules.ClosingAnswer(spec))
         End Using
     End Function
+
+    Friend Shared Sub ShowQuestionDialog(owner As IWin32Window, dialog As Ask_Dialog, Optional started As Long? = Nothing)
+        Prepare(dialog, owner)
+        UiTiming.WatchWindow(dialog, If(started, UiTiming.Begin()))
+        If owner Is Nothing Then dialog.ShowDialog() Else dialog.ShowDialog(owner)
+    End Sub
 
     ''' <summary>One line of text through the same window, masked when the spec says so: the text, or Nothing when the
     ''' question was cancelled (an empty answer is not a cancel).</summary>

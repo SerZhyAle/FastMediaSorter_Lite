@@ -1,9 +1,9 @@
-EXCHANGE-MARK 0.3
+EXCHANGE-MARK 0.6
 Source: exchange-mark/artwork (shared contracts catalog)
 
-8896147edbb119d9a76882341ca5a9adf6e7dc09c52042a87d9809711bc6b3a2  ico/exchange-server.ico
-5a9b19873ec4183e523944d03feb2fb1d32479ffa8dad4a254fa7325de9279fb  png/full-128.png
-5c662d410b9fae17f7981681cbfc1e99759e81f2c6a52e63eabac4a16b1aaf66  png/full-256.png
+4799cf0811389d79ee021ce789631ab86afc4c09859c23fed12ad9628fd33f02  ico/exchange-server.ico
+fc42681c2db619d3112987f879c2e953d1cacdaf4a5f18529de9cdc2677e28c7  png/full-128.png
+bf1c8fa9fb87bdb704fa05f6e5ef3bab9aabdd024b8e2833a80db3ee409912af  png/full-256.png
 d18a419580f878a2b9924818fa2aeaceeb1b2621a5977a54fecd4c065d30399b  png/mark-128.png
 032138cc7785d733c204d19c4f5505c361455ce7fc7e1d655651eafb0cb0d8b4  png/mark-16.png
 22e67199cda5d3d8f93f43a91a303756cbd52f27800a9363040314ef14b570ee  png/mark-20.png
@@ -32,7 +32,7 @@ ea15f3628b3ca6ec14c6bf32072c27ef265da554ce91b6aba178eb36e94abb0e  png/mono-30.pn
 68f72394f507848d4752e972404323d1e04ba8a5b2fa6450ed968f7820644052  png/mono-48.png
 429d8a51f2a7d82437d9d68a0e6073093a49efcdfaef4b8228c4dafe14bbe292  png/mono-56.png
 c651df653e08836b9536ae51c69dc578fdfde7537ac54004d3583650e63764af  png/mono-64.png
-420351bf93ea109af614c601d8a8ed026eb9ffa514ce59e46b51db7b5d495ef9  svg/exchange-mark-full.svg
+b6e09c0268d4fb5da690032348e0b6d6123a83095faec58db9e4923c03c9cc93  svg/exchange-mark-full.svg
 124cc6f3136351e2c1bd064bd8c69aaf398f578a836d6565c1831abab3399b89  svg/exchange-mark-mono.svg
 2e1e685017a553e48cdfaf1f7529b559d0cce96d9240df987057e284b80fe7cc  svg/exchange-mark-small.svg
 8b1f37b5bb19efbbafc431c0b54f8a650cb7f95f428b0d81b25fc9999bac517a  svg/exchange-mark.svg

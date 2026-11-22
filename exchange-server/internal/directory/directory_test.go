@@ -160,7 +160,7 @@ func (h *hookLog) hooks() Hooks {
 	return Hooks{
 		ResourceGone:  func(a, id, dev string) { h.mu.Lock(); h.resGone = append(h.resGone, a+"/"+id); h.mu.Unlock() },
 		BroadcastGone: func(a, id, dev string) { h.mu.Lock(); h.broGone = append(h.broGone, a+"/"+id); h.mu.Unlock() },
-		CloseDevice:   func(id string) { h.mu.Lock(); h.closeDevs = append(h.closeDevs, id); h.mu.Unlock() },
+		CloseDevice:   func(id string, _ Sink) { h.mu.Lock(); h.closeDevs = append(h.closeDevs, id); h.mu.Unlock() },
 	}
 }
 

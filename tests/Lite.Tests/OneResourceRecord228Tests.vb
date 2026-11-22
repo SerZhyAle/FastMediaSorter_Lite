@@ -43,6 +43,34 @@ Public Class OneResourceRecord228Tests
         End Function
     End Class
 
+    <Fact>
+    Public Sub Account_cleanup_erases_only_the_matching_entries_cached_pins()
+        Dim entryId As String = ExchangeEntryStore.NewEntryId()
+        Dim otherId As String = ExchangeEntryStore.NewEntryId()
+        Dim own As New ResourceDescriptor With {.Origin = ResourceOrigin.Exchange, .ExchangeEntryId = entryId,
+            .ExchangeResourceId = "folder", .PinSecretHandle = "pin:own", .SecretHandle = "resource:own"}
+        Dim unrelated As New ResourceDescriptor With {.Origin = ResourceOrigin.Exchange, .ExchangeEntryId = otherId,
+            .ExchangeResourceId = "folder", .PinSecretHandle = "pin:other"}
+        Dim secrets As New MemorySecrets()
+        For Each handle As String In {own.PinSecretHandle, unrelated.PinSecretHandle, own.SecretHandle}
+            secrets.PutBlob(handle, "protected")
+        Next
+        ResourcePinMemory.SetPin(own, "1234")
+        ResourcePinMemory.SetPin(unrelated, "4321")
+        Try
+            Assert.True(ResourceCommit.ForgetEntryPins(entryId, {own, unrelated}, secrets))
+            Assert.Null(ResourcePinMemory.GetPin(own))
+            Assert.Equal("4321", ResourcePinMemory.GetPin(unrelated))
+            Assert.Equal(CredentialReadOutcome.Missing, ResourceCommit.ReadPin(own, secrets).Outcome)
+            Assert.Equal("protected", secrets.GetBlob(unrelated.PinSecretHandle))
+            Assert.Equal("protected", secrets.GetBlob(own.SecretHandle))
+            Assert.Equal(entryId, own.ExchangeEntryId)
+        Finally
+            ResourcePinMemory.ForgetEntry(entryId)
+            ResourcePinMemory.ForgetEntry(otherId)
+        End Try
+    End Sub
+
     Private NotInheritable Class FakeSession
         Implements IFileSystemProvider
         Implements IDisposable

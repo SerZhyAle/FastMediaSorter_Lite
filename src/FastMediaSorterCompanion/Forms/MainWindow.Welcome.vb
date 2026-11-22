@@ -75,13 +75,15 @@ Partial Public NotInheritable Class MainWindow
         If reloadFolders Then
             _entered = False
             _listPopulated = False
-            Await EnterAsync()
+            _folderEntry = EnterAsync()
+            Await _folderEntry
         Else
             _status = Await ShareController.GetStatusAsync()
             If IsDisposed Then Return
             ApplyStatusToUi()
             Await RefreshFolderAccessAsync()
         End If
+        If Not IsDisposed Then NoteOverviewStatus(_status)
     End Function
 
     Friend Function WelcomeStatusSnapshot() As ManagerWelcomeStatus
@@ -90,8 +92,9 @@ Partial Public NotInheritable Class MainWindow
         Dim warning As String = ShareController.PortWarning(_status)
         If warning = "" Then warning = If(_status Is Nothing, ShareController.RefusalMessage(), "")
         If warning = "" Then warning = ShareController.PolicyWarning()
+        ' Green also needs the port's own check to say open (ticket FMSWIN-0372).
         Dim green As Boolean = ManagerWelcomeModel.IsGreen(_status IsNot Nothing AndAlso _status.Running,
-            count, _rootsWithoutAccess, warning)
+            count, _rootsWithoutAccess, warning) AndAlso CurrentPortVerdict() = PortVerdict.Open
         Return New ManagerWelcomeStatus With {.Text = lblState.Text, .Color = lblState.ForeColor,
             .Glyph = If(TryCast(lblStateDot.Tag, String), "shareStatus"), .Green = green, .FolderCount = count}
     End Function

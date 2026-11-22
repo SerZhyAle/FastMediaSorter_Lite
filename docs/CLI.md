@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.1, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.2, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -47,6 +47,10 @@ A command is handed to the copy that is already running; that copy does the work
 
 A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, Files, Keys and associations) is off. It is off until the person turns it on, and no command changes it.
 
+## Remote commands
+
+A command marked **Remote** may also be asked from another device of the same exchange account, but only while the person has turned on listening in this program's own window, and only by a device the person ticked there (contract `REMOTE-CONTROL`). `confirm: grant` lets the grants and the consent chosen there decide; `confirm: device` asks the person on this machine for every request. The setting above never applies to a remote request, and no remote request changes it. A remote request names the command and one member of `args` per option; the options `--json` and `--result` belong to a console and a file, so a remote request has neither, and the remote answer to `commands` lists only the Remote commands.
+
 ## commands
 
 List the commands this program accepts.
@@ -56,6 +60,7 @@ commands [--json]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -81,6 +86,7 @@ version [--json]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -111,6 +117,7 @@ status [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 2000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -124,6 +131,7 @@ status [--json] [--result <path>]
 | `exe` | string | its file name |
 | `ready` | bool | true when no window blocks commands |
 | `acceptsRestrictedCommands` | bool | whether the setting admits commands of a class other than safe |
+| `listening` | bool | whether this program listens to commands from the person's other devices (the switch of REMOTE-CONTROL rule 8) |
 
 | Exit | Meaning |
 | --- | --- |
@@ -145,6 +153,7 @@ show
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 - Also reached by: (no arguments), `::fms-show-window::`.
 
 | Exit | Meaning |
@@ -168,6 +177,7 @@ quit [--stop-jobs]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -628,7 +638,7 @@ Expect: exit 0; C:\temp\viewer.png is the window as drawn.
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.3, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.4, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -674,6 +684,10 @@ A command is handed to the copy that is already running; that copy does the work
 
 A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (the viewer's Settings window, Files, Keys and associations; the Share Manager reads the same value) is off. It is off until the person turns it on, and no command changes it.
 
+### Remote commands
+
+A command marked **Remote** may also be asked from another device of the same exchange account, but only while the person has turned on listening in this program's own window, and only by a device the person ticked there (contract `REMOTE-CONTROL`). `confirm: grant` lets the grants and the consent chosen there decide; `confirm: device` asks the person on this machine for every request. The setting above never applies to a remote request, and no remote request changes it. A remote request names the command and one member of `args` per option; the options `--json` and `--result` belong to a console and a file, so a remote request has neither, and the remote answer to `commands` lists only the Remote commands.
+
 <a id="share-manager-commands"></a>
 
 ### commands
@@ -685,6 +699,7 @@ commands [--json]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -712,6 +727,7 @@ version [--json]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -744,6 +760,7 @@ status [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 2000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -759,6 +776,7 @@ status [--json] [--result <path>]
 | `acceptsRestrictedCommands` | bool | whether the setting admits commands of a class other than safe |
 | `workerAvailable` | bool | whether the sharing worker payload is installed |
 | `sharing` | bool | whether sharing is switched on now |
+| `listening` | bool | whether this program listens to commands from the person's other devices (REMOTE-CONTROL rule 8) |
 
 | Exit | Meaning |
 | --- | --- |
@@ -782,6 +800,7 @@ show
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 - Also reached by: `--show`, `/show`, `::fms-show-window::`.
 
 | Exit | Meaning |
@@ -807,6 +826,7 @@ quit
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Exit | Meaning |
 | --- | --- |
@@ -950,6 +970,7 @@ broadcast open [--path <path>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 - Also reached by: `::fms-broadcast::<path>`.
 
 | Option | Kind | Required | Meaning |

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `CLIPBOARD-GUARD` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.12, draft, the current catalog version; partial in both rows (earlier readings: 0.11 of 2026-10-14 with two corrections of 2026-10-16, read on 2026-10-20: the header, section 8 and item I). Open, dated 2026-11-15 in the registry: **0.12 item S, Share Manager** (a picture present but not readable falls through to the text instead of failing the send; the one sentence telling the user that a copied range travels as the picture is not shown; no fake-clipboard test of the three cases; ticket L0327); item S is not applicable to the viewer. Standing: rule 2 writer retry (until 2026-12-31) and rule 6 manual Win+V check (until 2026-11-30), and the `ClipboardPaste` release run. Owner: CyrFlip |
+| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.12, draft, the current catalog version; partial in both rows (earlier readings: 0.11 of 2026-10-14 with two corrections of 2026-10-16, read on 2026-10-20: the header, section 8 and item I). **0.12 item S, Share Manager:** the decided kind is final and a fake-clipboard test holds its cases (L0327, completed 2026-11-20 by FMSWIN-0252 with the picture that does not convert; direct call, 5 facts passed); the sentence telling the user that a copied range travels as the picture is built (L0327) and stays open in the registry until the release run; item S is not applicable to the viewer. Standing: rule 2 writer retry (until 2026-12-31) and rule 6 manual Win+V check (until 2026-11-30), and the `ClipboardPaste` release run. Owner: CyrFlip |
 | **Home** | `clipboard-guard/README.md` in the shared contracts catalog |
 | **Role here** | **writer** (the Share Manager copies the SFTP password, login, the `.fmscfg` QR and the broadcast link; the viewer copies names, paths and one resource document with a password) and **participant and reader of the exchange clipboard** (item L): the Share Manager reads the clipboard on an explicit press, sends it to the user's exchange server and places a received value (`ClipboardWin32`, `ClipboardExchange`, `ClipboardCoordinator` in `src/FastMediaSorterCompanion/Core/`); the viewer and the Share Manager's two paste windows read the clipboard once, on an explicit paste, to take in a phone code or a connection string (`ClipboardPaste` in `src/Resources/`, reached through `QrCodeDecoder.DecodeClipboardAsync`). It keeps no history and transforms nothing in place, so items D to K and rules 4 and 5 bind nothing here |
 
@@ -22,9 +22,11 @@
 - **No hangs (item N).** The read runs off the UI thread in one open, closes the clipboard before any file system,
   conversion or network work, and abandons a delay-rendered format whose owner does not answer within 5 seconds.
   One operation at a time.
-- **What is read, and how much (items O, P).** One regular file, streamed from disk after the close; a folder or
-  several files are refused with one message; then text, then an image. The cap is the server's limit for the
-  account, compared before anything is marshalled or uploaded.
+- **What is read, and how much (items O, P, S).** One regular file, streamed from disk after the close; a folder or
+  several files are refused with one message; then an image (PNG, else `CF_DIBV5`, else `CF_DIB`); then text. The
+  first kind present decides and is final: a picture that cannot be read or converted to PNG fails the send with its
+  reason, and the text beside it is never sent in its place. The cap is the server's limit for the account, compared
+  before anything is marshalled or uploaded.
 - **Writing a received value (item Q).** One open, one `EmptyClipboard`, every format set, one close; never backed
   up or restored; no privacy markers on it.
 - **No value in a log (item R).** A sent or received value, and a file name, never enter a log, a support bundle,
@@ -32,7 +34,7 @@
 - **Order of kinds and line ends.** Item O here (file, text, image; line ends as they are) and `DEVICE-EXCHANGE`
   item CB (file, image, text; CRLF to LF on the wire) differed; the Share Manager follows `DEVICE-EXCHANGE`, and the
   difference is closed by the contract text since 0.12 item S (decision of 2026-11-12; the line-end half closed
-  2026-10-30). What item S still asks - the decided kind is final - is the open item named in the version row.
+  2026-10-30). Item S's decided kind is held by `ClipboardReadDecisionTests` (Companion suite).
 
 ## Where it stands
 

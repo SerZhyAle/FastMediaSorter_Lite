@@ -10,16 +10,7 @@ Imports System.Windows.Forms
 ' header of Main_Form.ShareLauncher.vb for why the gate is NETFRAMEWORK rather than a
 ' separate FEATURE_FULL constant.
 
-' The single remaining Share entry point inside the Settings window after the
-' Stage 3 migration to the standalone Share Manager app (§4.2/
-' O-3 of the migration spec): the "Поделиться" tab is gone - instead, one big
-' button sits in the "Files and system" tab's existing "Associations and
-' integration" group, next to the default-viewer/player buttons. Clicking it calls
-' Main_Form.ActivateShareEntryPoint() (Main_Form.ShareLauncher.vb, VB
-' default-instance syntax), which finds/wakes Share Manager. Built at runtime, not
-' in the Designer file (CLAUDE.md: .Designer.vb is auto-generated, never
-' hand-edited) - grows the existing grp_Integration box to make room, the same
-' pattern already used for the OCR tab body.
+' The modern layout moves this runtime button into its Server and resources page.
 Partial Public Class Table_Form
 
     Private btn_Share_Manager As Button
@@ -44,8 +35,6 @@ Partial Public Class Table_Form
 
     Private Sub OnShareManagerClick(sender As Object, e As EventArgs)
         Try
-            ' Management entry point - open the Share Manager's own window, not the
-            ' share-this-folder wizard (see OpenShareManagerWindow).
             Main_Form.OpenShareManagerWindow()
         Catch ex As Exception
             AppFileLogger.LogException("Table_Form share-manager click", ex)
@@ -56,8 +45,16 @@ Partial Public Class Table_Form
     ''' LngCh already re-runs on every language switch).</summary>
     Private Sub LocalizeShareLauncherButton()
         If btn_Share_Manager Is Nothing Then Return
-        btn_Share_Manager.Text = Localization.T("Управление SFTP-сервером для андроид-клиента..")
+        btn_Share_Manager.Text = Localization.T("Общий доступ, расписание и обмен..")
     End Sub
+
+    Private Function FitShareLauncherColumn(row As ModernSettingRow, rowWidth As Integer, columnWidth As Integer) As Integer
+        ' The launcher names three destinations. Let its wrapping description use less of the row
+        ' when the translated command needs more room than the shared grid reserves.
+        Const minimumCaptionWidth As Integer = 96
+        Dim spaceForButton As Integer = rowWidth - Sp(SettingsRowGridRules.RowColumnInsets + minimumCaptionWidth)
+        Return Math.Max(columnWidth, Math.Min(MeasureModernEditorControl(row), spaceForButton))
+    End Function
 
 End Class
 #End If

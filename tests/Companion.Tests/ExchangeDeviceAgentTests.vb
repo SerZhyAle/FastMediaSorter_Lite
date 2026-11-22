@@ -542,6 +542,38 @@ Public Class ExchangeDeviceAgentTests
         End Using
     End Function
 
+    <Fact>
+    Public Async Function Only_a_confirmed_account_deletion_clears_local_state() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New Rig()
+                Dim clearedLogin As String = Nothing
+                rig.Ports.ForgetAccountPins = Function(account)
+                                                  clearedLogin = account.Login
+                                                  Return True
+                                              End Function
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                    Assert.True(Await WaitStateAsync(agent, ExchangeAgentState.Online))
+                    Dim target As ExchangeDeviceStatus = agent.GetStatus()
+                    Dim refused = Await agent.DeleteAccountAsync(target, "Wrongpassword1", CancellationToken.None)
+                    Assert.Equal(ExchangeAccountDeleteOutcome.Refused, refused.Outcome)
+                    Assert.Equal(ExchangeRefusal.BadCredentials, refused.Refusal)
+                    Assert.True(rig.Ports.Accounts.IsConfigured())
+                    Assert.True(rig.Ports.Credentials.Exists())
+                    Assert.Null(clearedLogin)
+
+                    Dim deleted = Await agent.DeleteAccountAsync(target, ExchangeStubAccount.Password, CancellationToken.None)
+                    Assert.Equal(ExchangeAccountDeleteOutcome.Deleted, deleted.Outcome)
+                    Assert.Equal(2, acc.CountOf("account-delete"))
+                    Assert.Equal(target.Login, clearedLogin)
+                    Assert.False(rig.Ports.Accounts.IsConfigured())
+                    Assert.False(rig.Ports.Credentials.Exists())
+                    Assert.DoesNotContain(ExchangeStubAccount.Password, rig.Everything())
+                End Using
+            End Using
+        End Using
+    End Function
+
     ' ---------------------------------------------------------------- dormant (acceptance 4)
 
     <Fact>

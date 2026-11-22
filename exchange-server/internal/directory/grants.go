@@ -497,6 +497,6 @@ func (d *Dir) SignOutDevice(account, deviceID string) {
 		sink.Close()
 	}
 	if hook != nil {
-		hook(deviceID)
+		hook(deviceID, nil)
 	}
 }

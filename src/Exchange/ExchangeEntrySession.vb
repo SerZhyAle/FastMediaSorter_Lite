@@ -44,6 +44,8 @@ Friend NotInheritable Class ExchangeEntrySession
     Private _disposed As Boolean
     Private _waiter As TaskCompletionSource(Of Boolean)
     Private ReadOnly _upgradeGate As New ExchangeKeyUpgradeGate()
+    ''' <summary>Paces the refresh of the declaration of `command-v1` on its own, apart from the key upgrade (FMSWIN-0373 P5).</summary>
+    Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
     ''' <summary>The old stream is gone and the new one is being enrolled: nobody may start another session meanwhile.</summary>
     Private _swapping As Boolean
     Private _trust As IExchangeSealedTrustStore
@@ -57,6 +59,8 @@ Friend NotInheritable Class ExchangeEntrySession
         _entry = entry
         _ports = If(ports, New ExchangeConsumerPorts())
         _configure = configure
+        ' the person's own change of the switch asks for the refresh of what this device declares; the session lets go of it in Dispose
+        If _ports.CommandSwitch IsNot Nothing Then AddHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
     End Sub
 
     Friend ReadOnly Property Entry As ExchangeEntry
@@ -132,7 +136,7 @@ Friend NotInheritable Class ExchangeEntrySession
             .ProductVersion = _ports.ProductVersion, .Transport = _ports.Entries.TransportFor(_entry, _ports.Transport), .Log = _ports.Log,
             .OwnKem = ownKem, .SealedTrust = TrustStore(), .OwnKey = Function() keys.TryLoad(_entry.DeviceId)}
         If _configure IsNot Nothing Then _configure.Invoke(options)
-        Dim session As New ExchangeControlSession(options, Nothing)
+        Dim session As New ExchangeControlSession(options, HooksForSession())
         AddHandler session.StateChanged, AddressOf OnChanged
         AddHandler session.DirectoryChanged, AddressOf OnChanged
         AddHandler session.DeviceRevoked, AddressOf OnRevoked
@@ -143,6 +147,25 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim cts As CancellationTokenSource = _cts
         _run = Task.Run(Function() session.RunAsync(cts.Token, adopted))
     End Sub
+
+    ''' <summary>The hooks the program's factory (<see cref="ExchangeConsumerPorts.SessionHooks"/>) makes for a session of this entry, or Nothing
+    ''' (no factory, or a factory that failed: the session then runs as before, without hooks).</summary>
+    Private Function HooksForSession() As IExchangeSessionHooks
+        Dim factory As Func(Of ExchangeEntry, IExchangeSessionHooks) = _ports.SessionHooks
+        If factory Is Nothing Then Return Nothing
+        Try
+            Return factory.Invoke(_entry)
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            _ports.Log.Invoke("Exchange: the session hooks could not be made: " & ex.GetType().Name)
+            Return Nothing
+        End Try
+    End Function
+
+    ''' <summary>The live control session of this entry, or Nothing while there is none (the viewer's remote-control host reads the directory
+    ''' and the devices of the account from it, FMSWIN-0373 P4). Does not start a session: only a lease does.</summary>
+    Friend Function LiveControlSession() As ExchangeControlSession
+        Return Current()
+    End Function
 
     ''' <summary>The entry's kept first-seen keys: one object for the entry, so that every session of it sees the same trust (item DG).</summary>
     Private Function TrustStore() As IExchangeSealedTrustStore
@@ -211,11 +234,106 @@ Friend NotInheritable Class ExchangeEntrySession
         End Try
     End Function
 
-    Private Async Function TryPresentKeyAsync(session As ExchangeControlSession) As Task(Of Boolean)
+    ' ---- the declaration of `command-v1` (FMSWIN-0373 P5, ExchangeCommandDeclaration) -----------------------
+
+    Private Function HasOwnKey() As Boolean
+        Return _ports.Entries.DeviceKeysFor(_entry.Id).Exists(_entry.DeviceId)
+    End Function
+
+    ''' <summary>True when what this device declared at its last `enroll` differs from what its switch and key say it should: a refresh is owed.
+    ''' Local only - no connection, no frame. The binding of the viewer reads it, and the session asks it at every change of state or directory.</summary>
+    Friend Function IsCommandDeclarationDue() As Boolean
+        Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
+        Dim hasKey As Boolean = commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn AndAlso HasOwnKey()
+        Dim wanted As Boolean = ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey)
+        Dim declared As Boolean = _ports.CommandDeclared IsNot Nothing AndAlso _ports.CommandDeclared.IsDeclared(_entry.DeviceId)
+        Return ExchangeCommandDeclaration.IsDue(wanted, declared)
+    End Function
+
+    ''' <summary>The refresh starts by itself when it is owed and the live stream can carry it. Not while another swap runs, and never faster than
+    ''' the gate allows: a refusal or a lost answer is asked again at the next session start or change of the directory, not in a loop.</summary>
+    Private Sub ConsiderCommandDeclaration(session As ExchangeControlSession)
+        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue() Then Return
+        SyncLock _gate
+            If _disposed OrElse _swapping OrElse Not Object.ReferenceEquals(session, _session) Then Return
+            If Not _declarationGate.TryBegin(Environment.TickCount64) Then Return
+        End SyncLock
+        Dim t As Task = Task.Run(Function() DeclareAsync(session))
+    End Sub
+
+    ''' <summary>One refresh try. The caller took <c>_declarationGate.TryBegin</c> and the result of this call ends it.</summary>
+    Private Async Function DeclareAsync(session As ExchangeControlSession) As Task(Of Boolean)
+        Dim done As Boolean = False
+        Try
+            done = Await TryPresentKeyAsync(session, False).ConfigureAwait(False)
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+            _ports.Log.Invoke("Exchange: presenting the declaration did not finish: " & ex.GetType().Name)
+        Finally
+            If done Then _declarationGate.FinishSucceeded() Else _declarationGate.Finish(Environment.TickCount64)
+            WakeWaiters()
+        End Try
+        Return done
+    End Function
+
+    Private Sub OnCommandSwitchChanged(sender As Object, e As EventArgs)
+        SyncLock _gate
+            If _disposed Then Return
+        End SyncLock
+        Dim t As Task = Task.Run(Function() RefreshOnSwitchAsync())
+    End Sub
+
+    Private Async Function RefreshOnSwitchAsync() As Task
+        Try
+            Await RefreshDeclarationAsync(CancellationToken.None).ConfigureAwait(False)
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+            _ports.Log.Invoke("Exchange: refreshing the declaration did not finish: " & ex.GetType().Name)
+        End Try
+    End Function
+
+    ''' <summary>Presents what the switch now says by an `enroll` under this device's id, with a pairing code asked from the live stream (item AG;
+    ''' the key is kept and the token rotates, item DF). It holds a lease of its own while it works, so a switch turned OFF - whose binding has let go
+    ''' of its lease - still withdraws the declaration, and the stream goes with `bye` after. Returns True when nothing is owed afterwards;
+    ''' False when it could not be done now (no token, offline, a server without pairing, the pause of the gate): the switch stays as the person
+    ''' set it and the next session start asks again.</summary>
+    Friend Async Function RefreshDeclarationAsync(ct As CancellationToken) As Task(Of Boolean)
+        If Not IsCommandDeclarationDue() Then Return True
+        Using hold As IDisposable = Lease()
+            Dim deadline As Long = Environment.TickCount64 + AccessWaitMs
+            While Environment.TickCount64 < deadline
+                ct.ThrowIfCancellationRequested()
+                ' the waiter before the look: a change right after the look must end this wait
+                Dim waiter As TaskCompletionSource(Of Boolean) = RegisterWaiter()
+                If Not IsCommandDeclarationDue() Then Return True
+                Dim session As ExchangeControlSession = Current()
+                If session Is Nothing Then
+                    If Not IsSwapping() Then Return False       ' nothing started: no token, no address, or the entry is gone
+                ElseIf ExchangeKeyUpgrade.CanPresentDeclaration(session) Then
+                    Dim started As Boolean
+                    SyncLock _gate
+                        started = Not _disposed AndAlso Not _swapping AndAlso Object.ReferenceEquals(session, _session) AndAlso _declarationGate.TryBegin(Environment.TickCount64)
+                    End SyncLock
+                    If started Then
+                        Await DeclareAsync(session).ConfigureAwait(False)
+                        Return Not IsCommandDeclarationDue()
+                    End If
+                    If Not _declarationGate.IsPending(Environment.TickCount64) Then Return False   ' paused after a try: the next start asks again
+                End If
+                Await Task.WhenAny(waiter.Task, Task.Delay(500, ct)).ConfigureAwait(False)
+            End While
+        End Using
+        Return Not IsCommandDeclarationDue()
+    End Function
+
+    ''' <param name="createKey">True for the key upgrade (the key is the device's from here on, made when it has none). False for the refresh
+    ''' of the declaration of `command-v1`: it presents the key the device already holds and never makes one - a key lost under a live id is
+    ''' not replaced by a refresh (a replaced key reads as KeyChanged to every other device).</param>
+    Private Async Function TryPresentKeyAsync(session As ExchangeControlSession, Optional createKey As Boolean = True) As Task(Of Boolean)
         Dim kem As String
-        Using key As ExchangeDeviceKey = ExchangeDeviceKeys.LoadOrCreate(_ports.Entries.DeviceKeysFor(_entry.Id), _entry.DeviceId)
+        Dim keys As IExchangeDeviceKeyStore = _ports.Entries.DeviceKeysFor(_entry.Id)
+        Using key As ExchangeDeviceKey = If(createKey, ExchangeDeviceKeys.LoadOrCreate(keys, _entry.DeviceId), keys.TryLoad(_entry.DeviceId))
             If key Is Nothing Then
-                _ports.Log.Invoke("Exchange: the device key could not be kept on this computer - it was not presented")
+                _ports.Log.Invoke(If(createKey, "Exchange: the device key could not be kept on this computer - it was not presented",
+                                     "Exchange: the device holds no key, so nothing was declared"))
                 Return False
             End If
             kem = key.Kem
@@ -270,6 +388,8 @@ Friend NotInheritable Class ExchangeEntrySession
             opened.Dispose()
             Return Nothing
         End If
+        ' what this `enroll` declared is what the server holds now: the refresh of the declaration compares the switch with it
+        If _ports.CommandDeclared IsNot Nothing Then _ports.CommandDeclared.Record(_entry.DeviceId, description.CarriesCommandCapability())
         _ports.Log.Invoke("Exchange: device " & ExchangeIds.ForLog(_entry.DeviceId) & " presented its key")
         Return opened
     End Function
@@ -338,6 +458,7 @@ Friend NotInheritable Class ExchangeEntrySession
 
     Private Sub OnChanged(sender As Object, e As EventArgs)
         ConsiderKeyUpgrade(TryCast(sender, ExchangeControlSession))
+        ConsiderCommandDeclaration(TryCast(sender, ExchangeControlSession))
         WakeWaiters()
     End Sub
 
@@ -534,6 +655,7 @@ Friend NotInheritable Class ExchangeEntrySession
     End Function
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        If _ports.CommandSwitch IsNot Nothing Then RemoveHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
         SyncLock _gate
             _disposed = True
             _leases = 0

@@ -36,7 +36,8 @@
     <AssemblyTitle>Share Manager - Fast Media Sorter &amp; Sharing</AssemblyTitle>
     <Company>SZA</Company>
     <NeutralLanguage>en</NeutralLanguage>
-    <ApplicationIcon>..\..\assets\icons\Fast_Media_Sorter.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' != 'Debug'">..\..\assets\identity\out\share.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' == 'Debug'">..\..\assets\identity\out\debug.ico</ApplicationIcon>
     <!-- ProductVersion feeds the log-mail subject and report (SendLogsFlow); keep it the
          bare stamp, as the viewer does, instead of "<version>+<commit>". -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -121,6 +122,15 @@
     <EmbeddedResource Include="..\..\help-map.json">
       <LogicalName>help-map.json</LogicalName>
     </EmbeddedResource>
+    <!-- Keep the share badge on windows and both notification area renditions. -->
+    <EmbeddedResource Include="..\..\assets\identity\out\share.ico">
+      <WithCulture>false</WithCulture>
+      <LogicalName>product-icon.ico</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\identity\out\share-tray-light.ico;..\..\assets\identity\out\share-tray-dark.ico">
+      <WithCulture>false</WithCulture>
+      <LogicalName>%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>
@@ -167,7 +177,13 @@
     <Compile Include="..\AppCommands\AppCommandsSetting.vb" Link="AppCommands\AppCommandsSetting.vb" />
     <Compile Include="..\AppCommands\AppCommandsText.vb" Link="AppCommands\AppCommandsText.vb" />
     <Compile Include="..\AppCommands\ShareManagerCommandTable.vb" Link="AppCommands\ShareManagerCommandTable.vb" />
+    <!-- FMSWIN-0373 P6/P7: the remote catalogue builder (whole-file modern-only, reads src\RemoteControl\) and the test-build verbs (whole-file
+         guarded by the conformance-build constant: this project defines no such constant, so the file compiles to nothing in every shipping build). -->
+    <Compile Include="..\AppCommands\RemoteVerbCatalogue.vb" Link="AppCommands\RemoteVerbCatalogue.vb" />
+    <Compile Include="..\AppCommands\RemoteCommandAnswers.vb" Link="AppCommands\RemoteCommandAnswers.vb" />
+    <Compile Include="..\AppCommands\RemoteConformanceVerbs.vb" Link="AppCommands\RemoteConformanceVerbs.vb" />
     <Compile Include="..\Localization\Localization.AppCommands.vb" Link="Localization\Localization.AppCommands.vb" />
+    <Compile Include="..\Localization\Localization.RemoteControl.vb" Link="Localization\Localization.RemoteControl.vb" />
     <!--
       The viewer's log package, for the Share Manager's own "send the log" (ticket 028
       Ф-3, APP-BEHAVIOUR rule 6): one report format, one settings allow-list, one
@@ -212,6 +228,9 @@
          triangle the viewer's settings groups draw, here for the two Manager header kinds (SettingsGroupCard,
          CollapsibleSection). Whole-file "#If Not NETFRAMEWORK"; needs only UiSizing above. -->
     <Compile Include="..\Chrome\GroupMarker.vb" Link="Core\GroupMarker.vb" />
+    <!-- The grip under the folder list (pull the table taller or shorter) and its pure height arithmetic; the viewer's
+         Settings "Resources" table uses the same file. Whole-file "#If Not NETFRAMEWORK"; no further dependency. -->
+    <Compile Include="..\Chrome\ListHeightGrip.vb" Link="Core\ListHeightGrip.vb" />
     <!-- The page rail's arithmetic (SETTINGS-NAVIGATION 2.0 section 2 rules 5 and 7, ticket 243 T-7b): row target,
          glyph, gap, rail width, focus movement. Pure, shared with the viewer's settings window. -->
     <Compile Include="..\Support\SettingsRailRules.vb" Link="Core\SettingsRailRules.vb" />
@@ -234,6 +253,8 @@
          AskDialogs / DialogLayer (the viewer's band) are NOT linked - Core\ManagerBox.vb shows the window itself. -->
     <Compile Include="..\AskModel.vb" Link="Core\AskModel.vb" />
     <Compile Include="..\Ask_Dialog.vb" Link="Core\Ask_Dialog.vb" />
+    <Compile Include="..\RemoteConsentPrompt.vb" Link="Core\RemoteConsentPrompt.vb" />
+    <Compile Include="..\RemoteControlSettingsForm.vb" Link="Forms\RemoteControlSettingsForm.vb" />
     <Compile Include="..\ViewerBoxMapping.vb" Link="Core\ViewerBoxMapping.vb" />
     <Compile Include="..\Icons\ExchangeMark.vb" Link="Core\ExchangeMark.vb" />
     <Compile Include="..\Icons\StepArt.vb" Link="Core\StepArt.vb" />
@@ -262,6 +283,12 @@
       its ..\**\*.vb glob; the net48 project lists none of it (a source scan holds that).
     -->
     <Compile Include="..\Exchange\*.vb" Link="Exchange\%(Filename)%(Extension)" />
+    <!--
+      Ticket FMSWIN-0373 P3: the decision core of the REMOTE-CONTROL target role (request check, grants, consent, judge,
+      ring, answer, log line). Pure and program-independent, whole-file "#If Not NETFRAMEWORK", linked here and compiled
+      into the modern viewer by its ..\**\*.vb glob; the net48 project lists none of it.
+    -->
+    <Compile Include="..\RemoteControl\*.vb" Link="RemoteControl\%(Filename)%(Extension)" />
     <!--
       Ticket 172: the live-broadcast PRODUCER library - the descriptor writer, the hub, the chunker,
       the LAN server, the controller and the seams - linked (not copied) from the viewer's source

@@ -21,5 +21,9 @@ sha256:
   3d84d79f00fbfd7406b5a92d4246008b47c0c3bda2897c4a7ee56d415bd0a4f9  fmsw-234/PROVENANCE.txt  device-exchange/vectors/fmsw-234/PROVENANCE.txt
   0c57c52b0a5580be06e4dadf7e7f22c3fbe0c42f086c7f6b5303af07ddd41068  fmsw-245/frames-v2.json  device-exchange/vectors/fmsw-245/frames-v2.json
   442ae934aab1b32f4201578c9e03e5e9b5e3895493816e5cf39fba93274a8527  fmsw-245/PROVENANCE.txt  device-exchange/vectors/fmsw-245/PROVENANCE.txt
+  5cf90a6f6b1990155dfb346c581b97eb4f690531530f4e7a832219a1156c194b  fmsw-245-completion/frames-v2.json  device-exchange/vectors/fmsw-245-completion/frames-v2.json
+  6f35f2faf9540a7357f0e6d092502f3809a754c7151ff3d78110e00dffed3b5e  fmsw-245-completion/PROVENANCE.txt  device-exchange/vectors/fmsw-245-completion/PROVENANCE.txt
+  598621694a5dbd2995cf71b9b92b94295f028584e8ca2688eaaf4d3a54388a51  fmsw-dy/frames-v2.json  device-exchange/vectors/fmsw-dy/frames-v2.json
+  10a625d2429a8497bfb80f17d856c9636bea8c0269b9b40c0313dc81208f6e62  fmsw-dy/PROVENANCE.txt  device-exchange/vectors/fmsw-dy/PROVENANCE.txt
   afa1a68273670f98c5dd615261759d1853a4cafd9086254e23acbdc7d0aea107  server-frames-v2.json  device-exchange/vectors/server-frames-v2.json
   2b0edd5dca31e91fc5b828fc5707d518c3b796bdf02f0bd28738e72108113e00  server-records-v1.json  device-exchange/vectors/server-records-v1.json

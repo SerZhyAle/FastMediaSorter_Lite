@@ -27,6 +27,7 @@ Friend NotInheritable Class ExchangeAgentPorts
 
     Public Property Accounts As ExchangeAccountStore = ExchangeAccountStore.CreateDefault()
     Public Property Credentials As ExchangeCredentialStore = ExchangeCredentialStore.CreateDefault()
+    Public Property ForgetAccountPins As Func(Of ExchangeAccount, Boolean) = AddressOf ExchangeDeviceAgent.ForgetAccountPins
     Public Property Transport As IExchangeTransport = ExchangeTlsTransport.Instance
     Public Property RoleFacts As IExchangeRoleFacts = New ExchangeProductionRoleFacts()
     Public Property ProductVersion As String = ExchangeProductVersion.Current()
@@ -62,6 +63,18 @@ Friend NotInheritable Class ExchangeAgentPorts
     ''' saves to. A test hands in its own.</summary>
     Public Property RemoteCacheRoot As Func(Of String) = Function() IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                                                                    "SZA", "FastMediaSorter", "remote-cache")
+    ''' <summary>The Share Manager's switch "Listen to commands from my other devices" (FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1). Read when an
+    ''' `enroll` or `register` is built: on = the description asks to declare `command-v1` (the frame carries it only beside a key). Always off
+    ''' unless the program wires its own switch: <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeCommandSwitches.ShareManager"/>,
+    ''' so a test that hands in nothing never reads the registry.</summary>
+    Public Property CommandSwitch As IExchangeCommandSwitch = ExchangeCommandSwitches.Off
+    ''' <summary>What the last successful `enroll` of this device declared (a non-secret value per account). Nothing recorded by default.</summary>
+    Public Property CommandDeclared As IExchangeCommandDeclaredStore = New ExchangeNoCommandDeclaredStore()
+    ''' <summary>FMSWIN-0373 P5: runs a remote verb of the program (the Share Manager's <c>RemoteCommandRunner</c>). Nothing by default: the agent then
+    ''' creates no command target at all, reads no file and answers no `command-request` (dormant). The production start wires the real one.</summary>
+    Public Property CommandRunner As IRemoteControlVerbRunner = Nothing
+    ''' <summary>The person's confirmation of a remote request (the Share Manager's question window). Nothing declines every ask.</summary>
+    Public Property CommandPrompt As IRemoteControlConsentPrompt = Nothing
 
     ''' <summary>The Drive sign-in question with every failure of the check read as "not signed in": the start of the Share Manager must
     ''' not fail because a profile folder cannot be read.</summary>
@@ -351,6 +364,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Public Sub New(ports As ExchangeAgentPorts)
         If ports Is Nothing Then Throw New ArgumentNullException(NameOf(ports))
         _ports = ports
+        ListenToCommandSwitch()     ' FMSWIN-0373 P5: the person's change of the switch asks for the refresh of the declaration
         Interlocked.Increment(_constructed)
     End Sub
 
@@ -615,6 +629,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Public Sub Dispose() Implements IDisposable.Dispose
         If _disposed Then Return
         _disposed = True
+        StopListeningToCommandSwitch()
+        DisposeCommandTarget()
         StopSessionOnly()
         DisposeChannel()
         UnhookDriveChanges()
@@ -648,6 +664,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         WakeWaiters()
         RaiseEvent DirectoryChanged(Me, EventArgs.Empty)
         Dim refresh As Task = RefreshGuestGrantsAsync()
+        ReconcileCommandGrants(TryCast(sender, ExchangeControlSession))     ' FMSWIN-0373 P5, rule 9
         ConsiderKeyUpgrade(TryCast(sender, ExchangeControlSession))
     End Sub
 
@@ -656,6 +673,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>A device enrolled before it had a key presents its first one by itself. Not while a live broadcast or a cast runs on this
     ''' stream: the swap would cut it. The next change of the directory or of the state asks again.</summary>
     Private Sub ConsiderKeyUpgrade(session As ExchangeControlSession)
+        ConsiderCommandDeclaration(session)     ' FMSWIN-0373 P5: a device that holds its key may owe a new declaration instead (ExchangeDeviceAgent.CommandDeclaration.vb)
         If Not ExchangeKeyUpgrade.IsDue(session) Then Return
         SyncLock _gate
             If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return
@@ -678,7 +696,19 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End Try
     End Function
 
-    Private Async Function PresentDeviceKeyAsync(session As ExchangeControlSession) As Task
+    ''' <param name="refresh">True for the refresh of the declaration of `command-v1` (FMSWIN-0373 P5, ExchangeDeviceAgent.CommandDeclaration.vb): the device
+    ''' already holds its key, which is presented as it is - this road never makes one then, because a key replaced under a live id reads as
+    ''' KeyChanged to every other device. False for a first key.</param>
+    Private Async Function PresentDeviceKeyAsync(session As ExchangeControlSession, Optional refresh As Boolean = False) As Task
+        If Not _accountMutationGate.Wait(0) Then Return
+        Try
+            Await PresentDeviceKeyCoreAsync(session, refresh).ConfigureAwait(False)
+        Finally
+            _accountMutationGate.Release()
+        End Try
+    End Function
+
+    Private Async Function PresentDeviceKeyCoreAsync(session As ExchangeControlSession, refresh As Boolean) As Task
         Dim account As ExchangeAccount = _ports.Accounts.Load()
         Dim options As ExchangeControlOptions = session.ConnectionOptions
         Dim deviceId As String = options.Credentials.DeviceId
@@ -687,7 +717,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If Not account.TryGetAddress(address) Then Return
         ' the key is the device's from here on, whatever the server answers: it is never taken back on this road
         Dim created As Boolean
-        Dim kem As String = PrepareDeviceKey(deviceId, created)
+        Dim kem As String = If(refresh, OwnKemOf(deviceId), PrepareDeviceKey(deviceId, created))
         If kem.Length = 0 Then Return
         Dim pairing As ExchangePairingResult = Await session.RequestPairingCodeAsync(CancellationToken.None).ConfigureAwait(False)
         If Not pairing.Succeeded Then
@@ -696,7 +726,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         Dim description As New ExchangeDeviceDescription(deviceId, ExchangeKeyUpgrade.NameFor(session, account.DeviceName), ExchangeWire.ProductWindows,
             ExchangeDeviceDescription.Clip(_ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
-            ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem)
+            ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem, CommandDeclarationWish())
         ' a broadcast or a cast may have begun while the code was on its way; the code then simply runs out
         SyncLock _gate
             If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return
@@ -709,17 +739,20 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Try
             opened = Await ExchangeKeyUpgrade.PresentFirstKeyAsync(options, account.Login, pairing.Code, description, CancellationToken.None).ConfigureAwait(False)
         Finally
-            ResumeAfterKeyPresented(deviceId, address, opened)
+            ResumeAfterKeyPresented(deviceId, address, opened, description.CarriesCommandCapability())
         End Try
     End Function
 
     ''' <summary>The session starts again: on the stream `enroll` opened when the new token could be kept, else on what is stored.</summary>
-    Private Sub ResumeAfterKeyPresented(deviceId As String, address As ExchangeServerAddress, opened As ExchangeOpenResult)
+    ''' <param name="declaredCommand">What the `enroll` that was just made carried for `command-v1` (FMSWIN-0373 P5): recorded once the new token is kept,
+    ''' because from then on that is what the server holds for this device.</param>
+    Private Sub ResumeAfterKeyPresented(deviceId As String, address As ExchangeServerAddress, opened As ExchangeOpenResult, Optional declaredCommand As Boolean = False)
         Dim current As ExchangeAccount = _ports.Accounts.Load()
         Dim sameDevice As Boolean = current IsNot Nothing AndAlso String.Equals(current.DeviceId, deviceId, StringComparison.Ordinal)
         Dim token As String = If(opened IsNot Nothing AndAlso opened.IsConnected, opened.Welcome.Text("deviceToken"), "")
         If Not _disposed AndAlso sameDevice AndAlso ExchangeIds.IsValidToken(token) AndAlso _ports.Credentials.Save(deviceId, token) Then
             _ports.Log.Invoke("Exchange agent: device " & ExchangeIds.ForLog(deviceId) & " presented its key")
+            RecordCommandDeclared(deviceId, declaredCommand)
             StartSession(current, address, New ExchangeDeviceCredentials(deviceId, token), opened)
             Return
         End If
@@ -811,7 +844,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' written, the control stream stays open and the local channel starts. The request's secrets are wiped whatever happens.</summary>
     Public Async Function RegisterAsync(request As ExchangeRegisterRequest, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
         Try
-            Return Await WithOneFreshIdRetryAsync(Function() RegisterOnceAsync(request, ct)).ConfigureAwait(False)
+            Await _accountMutationGate.WaitAsync(ct).ConfigureAwait(False)
+            Try
+                Return Await WithOneFreshIdRetryAsync(Function() RegisterOnceAsync(request, ct)).ConfigureAwait(False)
+            Finally
+                _accountMutationGate.Release()
+            End Try
+        Catch ex As OperationCanceledException
+            Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, "")
         Finally
             request.Wipe()
         End Try
@@ -855,7 +895,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             If name.Length = 0 Then name = "Windows PC"
             Dim description As New ExchangeDeviceDescription(deviceId, name, ExchangeWire.ProductWindows,
                 ExchangeDeviceDescription.Clip(_ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
-                ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem)
+                ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem, CommandDeclarationWish())
             Dim code As String = request.InvitationCode.Trim()
             Dim sharedPw As String = request.SharedPassword
             Dim password As String = request.Password
@@ -901,7 +941,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' channel starts. The request's secrets are wiped whatever happens.</summary>
     Public Async Function EnrollAsync(request As ExchangeEnrollRequest, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
         Try
-            Return Await WithOneFreshIdRetryAsync(Function() EnrollOnceAsync(request, ct)).ConfigureAwait(False)
+            Await _accountMutationGate.WaitAsync(ct).ConfigureAwait(False)
+            Try
+                Return Await WithOneFreshIdRetryAsync(Function() EnrollOnceAsync(request, ct)).ConfigureAwait(False)
+            Finally
+                _accountMutationGate.Release()
+            End Try
+        Catch ex As OperationCanceledException
+            Return New ExchangeEnrollResult(ExchangeEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, "")
         Finally
             request.Wipe()
         End Try
@@ -933,7 +980,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             If name.Length = 0 Then name = "Windows PC"
             Dim description As New ExchangeDeviceDescription(deviceId, name, ExchangeWire.ProductWindows,
                 ExchangeDeviceDescription.Clip(_ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
-                ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem)
+                ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem, CommandDeclarationWish())
             Dim enroll As ExchangeEnvelope = ExchangeMessages.Enroll(login, request.Password, request.PairingCode.Trim().ToUpperInvariant(), description,
                                                                     ExchangeWire.ProposedKeepaliveSeconds)
             Dim opened As ExchangeOpenResult
@@ -988,6 +1035,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim kind As ExchangeCertificateKind = If(request.PlatformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned)
         Dim account As New ExchangeAccount(address.ToString(), login, pin, kind, description.DeviceId, description.DeviceName, If(request.PlatformValid, "", opened.KeyPin))
         _ports.Accounts.Save(account)
+        RecordCommandDeclared(description.DeviceId, description.CarriesCommandCapability())
         ' The device is configured from here on, so its key is the account's: a failure of the session start below must not take the
         ' key back (the device could never open sealed content again). Only an enrollment that never got this far drops a fresh key.
         keyKept = True
@@ -1012,6 +1060,17 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' is stored and the stream restarts with it; the account's OTHER devices are signed out by the server (224 rule 9) - the window's
     ''' sentence says so. A wrong old password is the common refusal, and nothing is retried on its own (218).</summary>
     Public Async Function ChangePasswordAsync(oldPassword As String, newPassword As String, ct As CancellationToken) As Task(Of ExchangePasswordChangeResult)
+        If ct.IsCancellationRequested OrElse Not _accountMutationGate.Wait(0) Then
+            Return New ExchangePasswordChangeResult(ExchangePasswordChangeOutcome.NoStream, ExchangeRefusal.Unknown, "")
+        End If
+        Try
+            Return Await ChangePasswordCoreAsync(oldPassword, newPassword, ct).ConfigureAwait(False)
+        Finally
+            _accountMutationGate.Release()
+        End Try
+    End Function
+
+    Private Async Function ChangePasswordCoreAsync(oldPassword As String, newPassword As String, ct As CancellationToken) As Task(Of ExchangePasswordChangeResult)
         Dim session As ExchangeControlSession
         SyncLock _gate
             session = _session
@@ -1085,6 +1144,15 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>"Disconnect": forget the token and the account entry, close the stream and the channel; keep nothing. The device record stays on the
     ''' server (offline) until another device of the account revokes it.</summary>
     Public Async Function DisconnectAsync() As Task
+        Await _accountMutationGate.WaitAsync().ConfigureAwait(False)
+        Try
+            Await ForgetLocalAccountAsync().ConfigureAwait(False)
+        Finally
+            _accountMutationGate.Release()
+        End Try
+    End Function
+
+    Private Async Function ForgetLocalAccountAsync() As Task(Of Boolean)
         Await StopAsync().ConfigureAwait(False)
         ' a broadcast still held would be started again by the next sign-in's welcome; a later enrollment publishes nothing until asked (170 rule 1)
         Dim heldBroadcastId As String
@@ -1096,14 +1164,18 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' stays, so a later sign-in under the same id carries the same key (item DF)
         Dim leaving As ExchangeAccount = _ports.Accounts.Load()
         If leaving IsNot Nothing Then TrustStore().ForgetScope(leaving.DeviceId)
-        _ports.Credentials.Delete()
-        _ports.Accounts.Forget()
+        If leaving IsNot Nothing Then ForgetCommandDeclared(leaving.DeviceId)
+        ForgetCommandFiles()    ' FMSWIN-0373 P5: the grants and the ring name devices of the account that is left
+        Dim tokenRemoved As Boolean = _ports.Credentials.TryDelete()
         ' "keep nothing" has one exception: that the person chose to leave, so the local join does not undo it at the next start
         _ports.Accounts.SetLocalJoinDeclined(True)
+        _ports.Accounts.Forget()
         ' the ids, the third-party port and both choices go with the account: a later enrollment publishes nothing until asked (170 rule 1)
         _ports.Producer?.OnAccountForgotten()
         SetIdle(ExchangeAgentState.NotConfigured, "")
-        _ports.Log.Invoke("Exchange agent: disconnected, nothing kept")
+        Dim cleared As Boolean = tokenRemoved AndAlso Not _ports.Accounts.IsConfigured()
+        _ports.Log.Invoke(If(cleared, "Exchange agent: disconnected, account cleared", "Exchange agent: disconnected, account cleanup incomplete"))
+        Return cleared
     End Function
 
     ''' <summary>The user replaced the pin after seeing the new fingerprint: the one explicit act that lets a changed certificate in (item D).
@@ -1217,6 +1289,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End If
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.ScheduleRequest) Then
             Dim pending As Task = ReceiveScheduleRequestAsync(session, message)
+            Return
+        End If
+        If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CommandRequest) Then
+            RouteCommandRequest(session, message)       ' FMSWIN-0373 P5 (ExchangeDeviceAgent.Command.vb): nothing answers while no runner is wired
             Return
         End If
         ' `open` is either for the live broadcast tunnel or the resource producer's tunnel
@@ -2111,7 +2187,15 @@ Friend NotInheritable Class ExchangeDeviceHost
 
     ''' <summary>The ports of a real agent: the defaults plus the producer of ticket 170 (constructing it reads and writes nothing).</summary>
     Friend Shared Function ProductionPorts() As ExchangeAgentPorts
-        Return New ExchangeAgentPorts With {.Producer = ExchangePublisher.CreateDefault()}
+        Return New ExchangeAgentPorts With {.Producer = ExchangePublisher.CreateDefault(),
+                                            .CommandSwitch = ExchangeCommandSwitches.ShareManager,
+                                            .CommandDeclared = New ExchangeCommandDeclaredStore(ExchangeCommandProgram.ShareManager),
+                                            .CommandRunner = New RemoteCommandRunner(AddressOf RemoteCommandHosts.Current),
+                                            .CommandPrompt = New RemoteConsentPrompt(ProductNames.ShareManager,
+                                                Sub(action)
+                                                    Dim host As IRemoteCommandHost = RemoteCommandHosts.Current()
+                                                    If host IsNot Nothing Then host.PostToUi(action)
+                                                End Sub, Sub(dialog) ManagerBox.ShowQuestionDialog(Nothing, dialog))}
     End Function
 
     ''' <summary>The agent, or Nothing when none was started (the dormant state).</summary>

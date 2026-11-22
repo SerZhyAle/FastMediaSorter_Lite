@@ -125,6 +125,11 @@ Public Class ShareSettings
     ''' orphan registry value when one is removed.</summary>
     Public Property ExpandedSections As String = ""       ' Share_ExpandedSections
 
+    ''' <summary>The height of the folder list's rows area that the user pulled with the grip under the list, in logical
+    ''' (96-dpi) px; 0 = never pulled, the list stands at the height of its own rows. Bounded on read and write
+    ''' (<see cref="ListHeightMath.ClampStored"/>), so a hand-edited value cannot reach the layout.</summary>
+    Public Property ListHeight As Integer = 0             ' Share_ListHeight
+
     ''' <summary>Read-only mirror of the server-features consent flag (HKCU
     ''' Share_ServerFeaturesEnabled), the deferred opt-in gate. OWNED and written by
     ''' <see cref="ServerFeatures"/>; loaded here only for convenience and
@@ -162,6 +167,7 @@ Public Class ShareSettings
         WindowHeight = ReadInt("Share_WindowHeight", 0)
         WindowMaximized = ReadBool("Share_WindowMaximized", False)
         ExpandedSections = ReadString("Share_ExpandedSections", "")
+        ListHeight = ListHeightMath.ClampStored(ReadInt("Share_ListHeight", 0))
         ServerFeaturesEnabled = ReadBool(ServerFeatures.EnabledRegValue, False)
         WelcomeShareDismissed = ReadBool(ServerWelcomeModel.DismissShareValue, False)
         WelcomeExchangeDismissed = ReadBool(ServerWelcomeModel.DismissExchangeValue, False)
@@ -184,11 +190,30 @@ Public Class ShareSettings
         WriteInt("Share_WindowHeight", WindowHeight)
         WriteBool("Share_WindowMaximized", WindowMaximized)
         WriteString("Share_ExpandedSections", If(ExpandedSections, ""))
+        WriteInt("Share_ListHeight", ListHeightMath.ClampStored(ListHeight))
         WriteBool(ServerWelcomeModel.DismissShareValue, WelcomeShareDismissed)
         ' Exchange onboarding owns its dismissal; ordinary saves must never re-arm it.
         ' Onboarding owns its marker; an older settings-window copy must not turn Done back into pending.
         ' ServerFeaturesEnabled is intentionally NOT written here - ServerFeatures
         ' owns that flag (see the property remark).
+    End Sub
+
+    ''' <summary>Writes only the folder list's pulled height, the moment the user lets go of the grip: the Share Manager
+    ''' sits in the tray and may be ended without its window ever closing, so this value cannot wait for the
+    ''' geometry save. 0 = back to automatic.</summary>
+    Friend Shared Sub WriteListHeight(logical As Integer)
+        WriteInt("Share_ListHeight", ListHeightMath.ClampStored(logical))
+    End Sub
+
+    ''' <summary>The height of the settings window's "My devices" table (Exchange account page) that the user pulled with
+    ''' the grip under it, logical (96-dpi) px; 0 = never pulled. Read and written alone, never through the settings
+    ''' object: a settings window is a separate editor and must not rewrite the main window's other values.</summary>
+    Friend Shared Function ReadDevicesListHeight() As Integer
+        Return ListHeightMath.ClampStored(ReadInt("Share_DevicesListHeight", 0))
+    End Function
+
+    Friend Shared Sub WriteDevicesListHeight(logical As Integer)
+        WriteInt("Share_DevicesListHeight", ListHeightMath.ClampStored(logical))
     End Sub
 
     Friend Shared Sub WriteManagerWelcomeState(value As String)

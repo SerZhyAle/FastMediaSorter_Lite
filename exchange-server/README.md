@@ -183,6 +183,20 @@ remain pending. Developer tools are not installed; the feature gates remain shut
 
 ## Settled behaviour worth knowing before changing it
 
+The exchange server advertises command delivery alongside sealed exchanges. It forwards encrypted
+requests and answers between online devices of the same account. The receiving app makes all
+permission and confirmation decisions. The server keeps no command queue and records no command
+contents. See REMOTE-CONTROL 0.6 and DEVICE-EXCHANGE 1.18 items GC to GF.
+
+* **Account deletion is confirmed after erasure** (DEVICE-EXCHANGE item AU). The server closes the other
+  account streams and sends `account-deleted` on the requesting control stream after it has erased the
+  account's credentials, directory entries, pairing codes, used invitations, grants, clipboard, notes and
+  application settings. The operator's `account remove` uses the same erasure. The server answers
+  `refused {reason:"unavailable"}` if a write fails. Once it records the deletion, the account cannot sign
+  in or be registered again until erasure completes. The operator can retry `account remove` while the
+  server is running. Startup resumes any pending deletions before opening listeners. If startup reports a
+  write error, restore write access to the reported store and start the server again. The operator's logs
+  follow their configured retention period.
 * **One answer for unknown, ended, foreign, offline and full.** `refused {reason:"unavailable"}` after a fixed minimum
   delay measured from the connect. `TestUnavailableIsOneAnswerForUnknownEndedForeignOfflineAndFull` compares the bytes and the timing.
 * **Take a token before the expensive step, refund it on success** (`limits.Limiter.Refund`). Taking it

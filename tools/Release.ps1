@@ -40,7 +40,11 @@
                                              present (specification 270);
      11. tools\Test-HtmlHostArtifacts.ps1    - one x64 WebView2 loader from the pinned SDK in
                                              webview2\win-x64 beside each staged viewer, none in the
-                                             Manager-only Server root (specification 275).
+                                             Manager-only Server root (specification 275);
+     12. tools\Test-RemoteConformanceAbsent.ps1 - neither test verb of the conformance build
+                                             ("conformance read", "conformance confirm") is in any
+                                             staged program, bundle or file (REMOTE-CONTROL 0.6
+                                             rule 17, case R13; ticket FMSWIN-0373).
     Steps 1-7 all run whatever the one before returned. The build runs only when they all passed:
     a release that is already blocked does not need the slowest step to say so.
 
@@ -239,12 +243,14 @@ if ($SkipLocalCheck) {
     Add-Step 'Test-ArtifactVersion' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-ImageBackendArtifacts' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-HtmlHostArtifacts' $null 'skipped' 'skipped with the build'
+    Add-Step 'Test-RemoteConformanceAbsent' $null 'skipped' 'skipped with the build'
 } elseif ($blocked.Count -gt 0) {
     Say "`nThe package build is not run: $(($blocked | ForEach-Object Name) -join ', ') did not pass." "Yellow"
     Add-Step 'Build-OfflineRelease' $null 'not run' 'not run - an earlier step did not pass'
     Add-Step 'Test-ArtifactVersion' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - nothing was built'
+    Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - nothing was built'
 } else {
     Say "`nBuilds everything release.yml builds: the ZIP, the User installer and the Server installer." "Gray"
     # Preserve existing stage, dist and temp files; the package builder still recreates this version's own stage.
@@ -267,10 +273,13 @@ if ($SkipLocalCheck) {
         # Specification 275 section 9.2: one x64 WebView2 loader beside each staged viewer, none in the
         # Manager-only Server root.
         Invoke-Step "The staged packages carry the WebView2 host of specification 275" 'Test-HtmlHostArtifacts.ps1' @('-Path', ($imageStages -join ','))
+        # REMOTE-CONTROL 0.6 rule 17 / case R13: neither test verb of the conformance build is in any staged file.
+        Invoke-Step "The staged packages hold neither conformance verb (REMOTE-CONTROL R13)" 'Test-RemoteConformanceAbsent.ps1' @('-Path', ($imageStages -join ','))
     } else {
         Add-Step 'Test-ArtifactVersion' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - the build failed'
+        Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - the build failed'
     }
 }
 

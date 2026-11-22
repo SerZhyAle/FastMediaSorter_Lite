@@ -65,7 +65,13 @@ func (e *Engine) ClipboardPut(st *Stream, sess *Session, m *wire.ClipboardPut) {
 			logx.Text("reason", string(r)), logx.Text("why", why))
 		_ = st.Send(wire.Refuse(r))
 	}
+	unlock := e.ops.LockAccountUse()
+	if st.aborted.Load() || !e.cfg.Accounts.Exists(acct) {
+		unlock()
+		return
+	}
 	if e.cfg.Accounts.IsGuest(acct) {
+		unlock()
 		refused(wire.ReasonNotPermitted, "guest")
 		return
 	}
@@ -73,6 +79,7 @@ func (e *Engine) ClipboardPut(st *Stream, sess *Session, m *wire.ClipboardPut) {
 	// turned off for the account, and the value being replaced does not count against the new one
 	limit := e.cfg.Accounts.LimitsFor(acct).ClipboardBytes
 	if limit <= 0 || m.Size > limit {
+		unlock()
 		refused(wire.ReasonLimitReached, "size")
 		return
 	}
@@ -81,6 +88,7 @@ func (e *Engine) ClipboardPut(st *Stream, sess *Session, m *wire.ClipboardPut) {
 		sourceName = d.Name
 	}
 	p, err := e.clip.BeginPut(acct, clipboard.Decl{Kind: m.Kind, Size: m.Size, MimeType: m.MimeType, Name: m.Name, Sealed: m.Sealed}, dev, sourceName)
+	unlock()
 	if errors.Is(err, clipboard.ErrPutInFlight) {
 		refused(wire.ReasonCapacity, "put-in-flight")
 		return

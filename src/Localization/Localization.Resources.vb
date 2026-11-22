@@ -155,6 +155,21 @@ Partial Public NotInheritable Class Localization
             "یہاں ابھی کوئی وسیلہ نہیں ہے۔ سرور ہاتھ سے شامل کریں یا Share Manager سے ترتیبات کی فائل (.fmscfg) درآمد کریں۔",
             "这里还没有资源。请手动添加服务器，或从 Share Manager 导入设置文件 (.fmscfg)。")
 
+        ' The grip under the Settings "Resources" table: tooltip and accessible name (the Share Manager's folder list carries the same sentence).
+        Add("Потяните, чтобы изменить высоту таблицы. Двойной щелчок - автоматическая высота.",
+            "Drag to change the table height. Double-click for automatic height.",
+            "Потягніть, щоб змінити висоту таблиці. Подвійне клацання - автоматична висота.",
+            "Ziehen, um die Höhe der Tabelle zu ändern. Doppelklick - automatische Höhe.",
+            "Trascina per cambiare l'altezza della tabella. Doppio clic - altezza automatica.",
+            "Arrastra para cambiar la altura de la tabla. Doble clic: altura automática.",
+            "Faites glisser pour changer la hauteur du tableau. Double-clic : hauteur automatique.",
+            "Arraste para alterar a altura da tabela. Clique duas vezes para a altura automática.",
+            "اسحب لتغيير ارتفاع الجدول. انقر مرتين للارتفاع التلقائي.",
+            "तालिका की ऊँचाई बदलने के लिए खींचें। स्वचालित ऊँचाई के लिए डबल-क्लिक करें।",
+            "টেবিলের উচ্চতা বদলাতে টেনে আনুন। স্বয়ংক্রিয় উচ্চতার জন্য ডাবল-ক্লিক করুন।",
+            "جدول کی اونچائی بدلنے کے لیے کھینچیں۔ خودکار اونچائی کے لیے ڈبل کلک کریں۔",
+            "拖动以更改表格高度。双击恢复自动高度。")
+
         ' 131: the action row's list summary and the disabled-with-reason sentence.
         Add("Ресурсов: {0}",
             "Resources: {0}", "Ресурсів: {0}", "Ressourcen: {0}", "Risorse: {0}",

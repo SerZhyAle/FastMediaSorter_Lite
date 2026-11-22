@@ -203,6 +203,28 @@ func generateScheduleTranscript() (data []byte, err error) {
 	return data, err
 }
 
+// generateCommandTranscript runs the command scenario of DEVICE-EXCHANGE 1.18 (ticket FMSWIN-0373, items GC to GF)
+// and renders the file: the transcript and the boxes it carries. Like the settings, the notes and the schedule
+// transcripts it is separate from the adopted 1.1 corpus: generate never runs it, so frames-v2.json and the other
+// hashed files keep their bytes.
+func generateCommandTranscript() (data []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if f, ok := r.(genFailure); ok {
+				err = f
+				return
+			}
+			panic(r)
+		}
+	}()
+	tr, cases := scenarioCommand()
+	data, err = render(commandDocument(tr, cases))
+	if err == nil {
+		err = closeErr
+	}
+	return data, err
+}
+
 // generate renders the adopted 1.1 corpus without changing its transcripts.
 func generate(commit string) (files map[string][]byte, err error) {
 	defer func() {

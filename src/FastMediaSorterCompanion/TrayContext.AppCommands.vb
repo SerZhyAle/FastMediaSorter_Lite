@@ -76,6 +76,7 @@ Partial Friend NotInheritable Class TrayContext
                 data.Add("workerAvailable", WorkerProcess.IsAvailable())
                 data.Add("sharing", _sharingNow)
                 data.Add("acceptsRestrictedCommands", AppCommandsSetting.IsAllowed())
+                data.Add("listening", ExchangeCommandSwitches.ShareManager.IsOn)
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion), data)
 
             Case "show"

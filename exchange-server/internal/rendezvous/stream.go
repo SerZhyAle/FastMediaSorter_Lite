@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"fms/exchange-server/internal/logx"
@@ -111,6 +112,7 @@ type Stream struct {
 	mu        sync.Mutex
 	onClose   []func()
 	closed    bool
+	aborted   atomic.Bool
 }
 
 func newStream(s *Server, raw *trackedConn, conn net.Conn, secure bool, addr string) *Stream {
@@ -387,6 +389,8 @@ type ControlStream struct {
 	out  chan []byte
 	done chan struct{}
 	once sync.Once
+	// A removed device's control stream may now carry only its synchronous removal response.
+	finalReply atomic.Bool
 	// wmu makes one frame one write: the writer goroutine and SendSync never interleave.
 	wmu sync.Mutex
 }
@@ -458,6 +462,9 @@ func (cs *ControlStream) SendSync(e wire.Envelope) error {
 // SendFrame queues a frame that was already encoded: a fan-out encodes once and queues many times.
 // It never blocks: a full queue closes the stream (the client relists when it reconnects).
 func (cs *ControlStream) SendFrame(frame []byte) error {
+	if cs.finalReply.Load() {
+		return ErrClosed
+	}
 	select {
 	case <-cs.done:
 		return ErrClosed
@@ -476,6 +483,9 @@ func (cs *ControlStream) SendFrame(frame []byte) error {
 // unlike SendFrame, a full queue does not end the stream - the frame is simply not delivered and the error says
 // so. A client never relies on such a frame to sync at all.
 func (cs *ControlStream) TrySendFrame(frame []byte) error {
+	if cs.finalReply.Load() {
+		return ErrClosed
+	}
 	select {
 	case <-cs.done:
 		return ErrClosed
@@ -502,8 +512,7 @@ func (cs *ControlStream) TrySendFrame(frame []byte) error {
 func (cs *ControlStream) abort() {
 	cs.once.Do(func() {
 		close(cs.done)
-		_ = cs.st.raw.Close()
-		go cs.st.Close()
+		cs.st.Abort()
 	})
 }
 
@@ -520,6 +529,7 @@ func (cs *ControlStream) Close() {
 // a peer that may not be reading, so anything that ends someone else's stream (a revoke, a rotated
 // token) uses Abort and never Close.
 func (st *Stream) Abort() {
+	st.aborted.Store(true)
 	_ = st.raw.Close()
 	go st.Close()
 }

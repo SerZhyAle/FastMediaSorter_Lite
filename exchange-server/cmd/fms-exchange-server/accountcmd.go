@@ -79,6 +79,10 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 			return exitConfig
 		}
 		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore}
+		if err := ops.ResumeAccountRemovals(); err != nil {
+			printf(stderr, "cannot finish account removal: %v\n", err)
+			return exitConfig
+		}
 		code := f(func(req admin.Request) (admin.Response, error) {
 			if stateMutation(req.Op) && logger == nil {
 				if err := os.MkdirAll(paths.LogsDir, 0o700); err != nil {

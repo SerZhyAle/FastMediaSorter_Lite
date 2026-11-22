@@ -53,7 +53,8 @@ Public Class ShareManagerCommandsTests
     Public Sub The_table_holds_the_nineteen_verbs_and_names_this_program()
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal("FastMediaSorterCompanion.exe", m.Exe)
-        Assert.Equal("1.3", ShareManagerCommandTable.CliVersion)
+        ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6).
+        Assert.Equal("1.4", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)

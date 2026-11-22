@@ -136,6 +136,11 @@ Partial Public NotInheritable Class MainWindow
     Private _headerStacked As Boolean
     Private _pnlList As Panel
     Private _pnlListButtons As FlowLayoutPanel
+    ''' <summary>The handle under the folder list that pulls it taller or shorter, and, while it is held, the rows-area
+    ''' height the pointer asks for and the one it started from (device px, 0 = not dragging).</summary>
+    Private _listGrip As ListHeightGrip
+    Private _listDragBodyPx As Integer
+    Private _listDragStartBodyPx As Integer
     Private _pnlSections As TableLayoutPanel
     ''' <summary>Spec 237 rule S-0: the toolbar and the list travel inside this fold, so
     ''' the window can fold down to a status widget of live summaries.</summary>
@@ -253,6 +258,9 @@ Partial Public NotInheritable Class MainWindow
     Friend Async Function ShareFolderFromWakeAsync(folder As String) As Task
         If Not Await wake_Ready.Task OrElse IsDisposed Then Return
         If String.IsNullOrEmpty(folder) Then Return
+        ' A folder request lands in the folder view, as before the overview (FMSWIN-0376).
+        Await EnsureFolderViewAsync()
+        If IsDisposed Then Return
         If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then Return
         If Not Await Task.Run(Function() Directory.Exists(folder)) OrElse IsDisposed Then Return
 
@@ -278,7 +286,15 @@ Partial Public NotInheritable Class MainWindow
         If _entered Then Return
         _entered = True
         Try
-            Await EnterAsync()
+            ' FMSWIN-0376: a plain open shows the overview and starts nothing; a folder request or the tray's
+            ' "Поделиться.." goes to the folder view, whose entry is the old window entry.
+            Dim folderFirst As Boolean = _initialFolder.Length > 0 OrElse _openShareWhenReady
+            If folderFirst Then
+                Await EnsureFolderViewAsync()
+            Else
+                LoadLocalState()
+                ShowOverview()
+            End If
             Dim managerRequested As Boolean = _managerWelcomeRequested
             Dim managerFinished As Boolean = Await OpenManagerWelcomeAsync()
             ' Spec 185: the server welcome, once the window is on screen. It may enable the share server or write the
@@ -287,11 +303,18 @@ Partial Public NotInheritable Class MainWindow
                _initialFolder.Length = 0 AndAlso Await Server_Welcome_Form.OpenDueHalvesAsync(Me, includeShare:=False) Then
                 _settings.Load()
                 ApplyGate()
-                _entered = False
-                _listPopulated = False
-                Await EnterAsync()
+                If _folderEntry IsNot Nothing Then
+                    _entered = False
+                    _listPopulated = False
+                    _folderEntry = EnterAsync()
+                    Await _folderEntry
+                Else
+                    LoadLocalState()
+                End If
             End If
             wake_Ready.TrySetResult(True)
+            ' The first SFTP state of the overview comes from the same read the 10 s tick repeats.
+            If _view = MainView.Overview Then Await RefreshStatsAsync()
         Catch ex As Exception
             wake_Ready.TrySetResult(False)
             AppFileLogger.LogException("Share Manager: opening the manager window", ex)
@@ -348,6 +371,7 @@ Partial Public NotInheritable Class MainWindow
         _fontBold = Nothing
         _fontShare = Nothing
         _fontEnableTitle = Nothing
+        DisposeOverviewFonts()
         DisposeImage(_copyGlyph)
         DisposeImage(_eyeGlyph)
         DisposeImage(_expandAllGlyph)
@@ -361,11 +385,10 @@ Partial Public NotInheritable Class MainWindow
 
     ' --- gate + entry -----------------------------------------------------------
 
+    ''' <summary>The enable overlay ("Функции сервера выключены") belongs to the folder view only (FMSWIN-0376);
+    ''' the overview works with server features off.</summary>
     Private Sub ApplyGate()
-        Dim enabled As Boolean = ServerFeatures.IsEnabled()
-        pnlContent.Visible = enabled
-        pnlEnable.Visible = Not enabled
-        If enabled Then pnlContent.BringToFront() Else pnlEnable.BringToFront()
+        ApplyViewVisibility(ServerFeatures.IsEnabled())
     End Sub
 
     Private Async Function EnterAsync() As Task
@@ -444,10 +467,12 @@ Partial Public NotInheritable Class MainWindow
         Using dlg As New Share_Enable_Form()
             If dlg.ShowDialog(Me) = DialogResult.OK Then
                 If IsDisposed Then Return
+                ' The next step after enabling is sharing folders: the folder view, entered afresh.
+                _view = MainView.Folders
                 ApplyGate()
                 _entered = False
                 _listPopulated = False
-                Dim t As Task = EnterAsync()
+                _folderEntry = EnterAsync()
             End If
         End Using
     End Sub
@@ -458,17 +483,24 @@ Partial Public NotInheritable Class MainWindow
     ''' server is already up, else defer until the first status load finishes (the tray
     ''' can call this before OnShownFirst/EnterAsync has populated _status).</summary>
     Friend Sub OpenShareWizardFromTray()
-        If _status Is Nothing Then
-            ' Fresh window - status not loaded yet. Defer ONLY here: OnShownFirst consumes
-            ' the flag once EnterAsync finishes. (Deferring in any other state leaves the
+        If Not _entered Then
+            ' Fresh window - OnShownFirst has not run. Defer ONLY here: OnShownFirst consumes
+            ' the flag once the folder view is entered. (Deferring in any other state leaves the
             ' flag dead, since OnShownFirst runs exactly once - the review's dead-flag bug.)
             _openShareWhenReady = True
         Else
-            ' Window was already open (status loaded). Open now; OnShareClicked shows the
-            ' "start the server first" hint when the server is not running.
-            OnShareClicked(Me, EventArgs.Empty)
+            ' Window was already open: go to the folder view (entering it once, FMSWIN-0376), then
+            ' open; OnShareClicked shows the "start the server first" hint when the server is not running.
+            Dim t As Task = ShareFromOpenWindowAsync()
         End If
     End Sub
+
+    Private Async Function ShareFromOpenWindowAsync() As Task
+        If Not Await wake_Ready.Task OrElse IsDisposed Then Return
+        Await EnsureFolderViewAsync()
+        If IsDisposed Then Return
+        OnShareClicked(Me, EventArgs.Empty)
+    End Function
 
     Private Sub OnShareClicked(sender As Object, e As EventArgs)
         If _wizardOpen Then Return   ' guard tray re-entry while the modal wizard is already up
@@ -500,9 +532,13 @@ Partial Public NotInheritable Class MainWindow
         Try
             LoadLocalState()
             ApplyStatusToUi()
+            ApplyOverviewTexts()
         Finally
             ResumeLayout(True)
         End Try
+        If _view = MainView.Overview AndAlso _entered Then
+            Dim overview As Task = RefreshOverviewAsync()
+        End If
     End Sub
 
     Private _settingsWindow As Share_Settings_Form
@@ -525,9 +561,13 @@ Partial Public NotInheritable Class MainWindow
     Private Sub OnBroadcastsClicked(sender As Object, e As EventArgs)
         Try
             If Not BroadcastPage.ShouldOffer(_status) Then Return
+            Dim result As DialogResult
             Using dlg As New Share_Broadcasts_Form()
-                dlg.ShowDialog(Me)
+                result = dlg.ShowDialog(Me)
             End Using
+            If result = Share_Broadcasts_Form.OverviewResult Then
+                If OpenOverviewWindow Is Nothing Then ShowOverview() Else OpenOverviewWindow()
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("MainWindow.OnBroadcastsClicked", ex)
         End Try

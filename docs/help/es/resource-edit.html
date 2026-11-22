@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Editar recurso - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">Editar recurso</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Editar recurso</h1>
   <section id="purpose">
     <h2>Para qué sirve</h2>
     <p>El formulario de un servidor o una carpeta de red guardados. &#171;A&#241;adir..&#187; en la lista de recursos lo abre vac&#237;o con el t&#237;tulo &#171;Nuevo recurso&#187;, &#171;Editar..&#187; lo abre relleno como &#171;Editar recurso&#187;, y una direcci&#243;n sftp:// escrita en el cuadro de carpeta lo abre con los datos ya rellenados.</p>
@@ -32,7 +33,7 @@
 <details id="credentials"><summary>Usuario y contrase&#241;a</summary><p>&#171;Usuario:&#187; y &#171;Contrase&#241;a:&#187;. La contrase&#241;a se guarda cifrada para su cuenta de Windows; la lista solo contiene una referencia a ella. En un recurso guardado el cuadro est&#225; vac&#237;o con la sugerencia &#171;Vac&#237;o - conservar la contrase&#241;a guardada&#187;: escriba algo solo para sustituirla. &#171;Mostrar la contrase&#241;a&#187; est&#225; desactivado al principio. Un recurso nuevo necesita una contrase&#241;a.</p></details>
 <details id="folder-readonly"><summary>Carpeta y solo lectura</summary><p>&#171;Carpeta en el servidor:&#187; es la carpeta que el programa abre primero, una ruta que empieza por /. &#171;Solo lectura (no cambiar nada en el servidor)&#187; hace que el programa trate el recurso como de solo lectura: no se mueve ni se copia nada en &#233;l, ni se elimina ni se renombra nada dentro.</p></details>
 <details id="server-key"><summary>Clave del servidor</summary><p>&#171;Clave del servidor:&#187; muestra la huella digital recordada para este servidor, o dice que aparecer&#225; en la primera conexi&#243;n, donde usted la confirma. &#171;Olvidar la clave del servidor..&#187; se muestra solo cuando hay una clave recordada. Pregunta primero (la respuesta predeterminada es No) y explica: si el servidor se reinstal&#243; es normal; en caso contrario, alguien puede estar suplant&#225;ndolo. Borra solo la clave: la siguiente conexi&#243;n muestra la nueva huella digital y vuelve a preguntar.</p></details>
-<details id="save-errors"><summary>Guardar</summary><p>&#171;Guardar&#187; comprueba los campos e indica el primer problema en rojo debajo de ellos: direcci&#243;n, puerto, carpeta, nombre de usuario o una contrase&#241;a que falta. &#171;Cancelar&#187; cierra el formulario sin cambios.</p></details>
+<details id="save-errors"><summary><svg class="element-glyph" data-glyph="action.save" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17,3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V7l-4,-4zM12,19c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3zM15,9H5V5h10v4z" fill="currentColor"/></svg>Guardar</summary><p>&#171;Guardar&#187; comprueba los campos e indica el primer problema en rojo debajo de ellos: direcci&#243;n, puerto, carpeta, nombre de usuario o una contrase&#241;a que falta. &#171;Cancelar&#187; cierra el formulario sin cambios.</p></details>
     <p><a href="settings.html">Configuraci&#243;n</a></p>
   </section>
   <nav id="related">

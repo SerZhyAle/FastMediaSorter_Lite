@@ -35,6 +35,7 @@ Friend NotInheritable Class Exchange_Password_Form
         Enter
         Generated
         Kept
+        ConfirmDeletion
     End Enum
 
     Private ReadOnly _mode As DialogMode
@@ -95,8 +96,10 @@ Friend NotInheritable Class Exchange_Password_Form
 
     Private Sub BuildUi(generatedPassword As String)
         UiLanguage.ApplyTo(Me)
-        Me.Text = If(_mode = DialogMode.Enter, ExchangeText.SetPasswordTitle(),
-                     If(_mode = DialogMode.Kept, ExchangeAdminText.KeptTitle(_login), ExchangeText.GenerateTitle(_subject)))
+        Dim deleting As Boolean = _mode = DialogMode.ConfirmDeletion
+        Dim typing As Boolean = deleting OrElse _mode = DialogMode.Enter
+        Me.Text = If(deleting, Localization.T("Удалить учётную запись"), If(_mode = DialogMode.Enter, ExchangeText.SetPasswordTitle(),
+                     If(_mode = DialogMode.Kept, ExchangeAdminText.KeptTitle(_login), ExchangeText.GenerateTitle(_subject))))
         Me.Icon = ShareIcons.CreateIcon(_iconHandle)
         AddHandler Me.FormClosed,
             Sub()
@@ -118,7 +121,11 @@ Friend NotInheritable Class Exchange_Password_Form
         body.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
         body.Controls.Add(ExchangeMark.Heading(Text, 32, AddressOf CompanionAssets.OpenBundledAsset))
 
-        If _mode <> DialogMode.Enter Then
+        If deleting Then
+            body.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(ContentWidth, 0),
+                .Margin = New Padding(0, 0, 0, 8),
+                .Text = Localization.TF("Введите пароль, чтобы навсегда удалить учётную запись «{0}» и отключить все её устройства. Файлы на устройствах сохранятся.", _login)})
+        ElseIf Not typing Then
             Dim intro As String = If(_mode = DialogMode.Kept, ExchangeAdminText.KeptIntro(),
                                      If(_retrievable, ExchangeText.GenerateIntroKept(), ExchangeText.GenerateIntro(_subject)))
             body.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(ContentWidth, 0),
@@ -129,10 +136,11 @@ Friend NotInheritable Class Exchange_Password_Form
         End If
 
         _txt = New TextBox With {.Width = ContentWidth, .UseSystemPasswordChar = True, .Margin = New Padding(0, 0, 0, 4)}
-        If _mode <> DialogMode.Enter Then
+        If deleting Then _txt.AccessibleName = Localization.T("Пароль:")
+        If Not typing Then
             _txt.ReadOnly = True
             _txt.Text = If(generatedPassword, "")
-        Else
+        ElseIf Not deleting Then
             AddHandler _txt.TextChanged, AddressOf OnPasswordChanged
         End If
         body.Controls.Add(_txt)
@@ -164,15 +172,21 @@ Friend NotInheritable Class Exchange_Password_Form
         ' Close; Escape and now Enter reach Close - Enter used to copy, and a command is never the default. A generated
         ' password that was neither copied nor revealed is still asked about when Close is pressed (OnFormClosing).
         _answerRow = New DialogButtonRow() With {.Dock = DockStyle.Bottom, .Name = "xpw_Buttons", .Padding = New Padding(14, 4, 14, 10)}
-        If _mode = DialogMode.Enter Then
+        If typing Then
             _btnOk = New Button With {.Name = "xpw_Ok", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                .Padding = New Padding(12, 4, 12, 4), .Text = ExchangeText.SavePasswordButton()}
-            ButtonGlyphs.Apply(_btnOk, "action.save", ButtonGlyphRole.Affirmative)
+                .Padding = New Padding(12, 4, 12, 4), .Text = If(deleting, Localization.T("Удалить учётную запись"), ExchangeText.SavePasswordButton())}
             AddHandler _btnOk.Click, AddressOf OnSaveClicked
+            If deleting Then
+                _btnOk.Enabled = False
+                AddHandler _txt.TextChanged, Sub() _btnOk.Enabled = _txt.TextLength > 0
+                DpiLayout.AddAnswer(_answerRow, _btnOk, DialogButtonRole.Destructive, "action.remove")
+            Else
+                ButtonGlyphs.Apply(_btnOk, "action.save", ButtonGlyphRole.Affirmative)
+                DpiLayout.AddAnswer(_answerRow, _btnOk, DialogButtonRole.Affirmative)
+            End If
             Dim btnCancel As New Button With {.Name = "xpw_Cancel", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 .Padding = New Padding(12, 4, 12, 4), .Text = Localization.T("Отмена"), .DialogResult = DialogResult.Cancel}
             ButtonGlyphs.Apply(btnCancel, "action.cancel", ButtonGlyphRole.Dismissing)
-            DpiLayout.AddAnswer(_answerRow, _btnOk, DialogButtonRole.Affirmative)
             DpiLayout.AddAnswer(_answerRow, btnCancel, DialogButtonRole.Dismissing)
         Else
             _btnCopy = New Button With {.Name = "xpw_Copy", .AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -234,6 +248,12 @@ Friend NotInheritable Class Exchange_Password_Form
     End Sub
 
     Private Sub OnSaveClicked(sender As Object, e As EventArgs)
+        If _mode = DialogMode.ConfirmDeletion Then
+            If _txt.TextLength = 0 Then Return
+            _entered = _txt.Text
+            Me.DialogResult = DialogResult.OK
+            Return
+        End If
         Dim verdict As ExchangePasswordPolicy.Verdict = ExchangePasswordPolicy.Check(_txt.Text)
         If verdict <> ExchangePasswordPolicy.Verdict.Accepted Then
             ' Refused at entry, with the reason beside the field; the dialog stays open and nothing is sent.

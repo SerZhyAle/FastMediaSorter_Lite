@@ -17,7 +17,9 @@ Optional on-image OCR translation recognizes text in a picture (fully offline, T
 
 No account, no ads, no telemetry. Open source: https://github.com/SerZhyAle/FastMediaSorter_Lite
 
-On the Microsoft Store this app is published as ""FastMediaSorter LITE"".","Разберите тысячи фото и видео за минуты одной клавишей на файл - и управляйте файлами на этом ПК и на серверах. Fast Media Sorter & Sharing - медиа- и файловый менеджер для Windows: он показывает и сортирует изображения и видео с клавиатуры, открывает локальные папки и серверы SFTP и SMB в режиме файлового менеджера и идёт со встроенным Share Manager, который может ещё и раздавать выбранные вами папки - по желанию, выключено, пока вы не включите.
+On the Microsoft Store this app is published as ""FastMediaSorter LITE"".
+
+In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.","Разберите тысячи фото и видео за минуты одной клавишей на файл - и управляйте файлами на этом ПК и на серверах. Fast Media Sorter & Sharing - медиа- и файловый менеджер для Windows: он показывает и сортирует изображения и видео с клавиатуры, открывает локальные папки и серверы SFTP и SMB в режиме файлового менеджера и идёт со встроенным Share Manager, который может ещё и раздавать выбранные вами папки - по желанию, выключено, пока вы не включите.
 
 Откройте папку и листайте её мгновенно: полноэкранное слайд-шоу, быстрая навигация по панели и перемещение / копирование / переименование / удаление одной клавишей. Назначьте папки на горячие клавиши и раскладывайте файлы одним нажатием - или включите панель получателей и кликайте по этим папкам прямо поверх изображения, сортируя одной рукой мышью. Видео воспроизводится встроенным движком VLC - H.264/MP4, AVI, MKV, VP9, ZMBV и другие - а поля по краям кадра заполняются фоном в стиле ""ambilight"" под цвет изображения.
 
@@ -35,7 +37,9 @@ On the Microsoft Store this app is published as ""FastMediaSorter LITE"".","Ра
 
 Без аккаунта, без рекламы, без телеметрии. Открытый исходный код: https://github.com/SerZhyAle/FastMediaSorter_Lite
 
-В Microsoft Store приложение публикуется как ""FastMediaSorter LITE""."
+В Microsoft Store приложение публикуется как ""FastMediaSorter LITE"".
+
+В 64-битном просмотрщике и Менеджере общего доступа включите приём команд в настройках обмена, выберите устройства, которым разрешено управление, и просматривайте последние команды на этом ПК."
 ReleaseNotes,3,Text,,"- Rebuilt as a modern 64-bit program with its own runtime: nothing extra to install, no .NET Framework. Your settings carry over.
 - HEIC, HEIF, AVIF and animated WEBP open everywhere with no extra codec, and now reopen instantly the second time.
 - Del uses the Recycle Bin where there is one and says so honestly when there is not; U takes back the last 50 operations, renames and deletions included.

@@ -107,7 +107,7 @@ func (s *Store) putGrant(owner, grantID, targetID, kind, guest string, byDevice 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	o, g := s.accounts[owner], s.accounts[guest]
-	if o == nil || g == nil {
+	if o == nil || g == nil || s.removing[owner] || s.removing[guest] {
 		return Grant{}, false, ErrNoAccount
 	}
 	if o.Kind == KindGuest {

@@ -46,6 +46,17 @@ Friend NotInheritable Class ExchangeKeyUpgrade
         Return own IsNot Nothing AndAlso own.E2eKem.Length = 0
     End Function
 
+    ''' <summary>True when a device that ALREADY holds its key (the server lists it with one) can present a new declaration of its capabilities
+    ''' by `enroll` (FMSWIN-0373 P5, the declaration of `command-v1`): online with a directory, on a server that seals and pairs. The other half of
+    ''' <see cref="IsDue"/>: a device the server lists WITHOUT a key presents that key first, and the same `enroll` carries the declaration.</summary>
+    Public Shared Function CanPresentDeclaration(session As ExchangeControlSession) As Boolean
+        If session Is Nothing OrElse session.State <> ExchangeAgentState.Online Then Return False
+        Dim features As IReadOnlyList(Of String) = session.Features
+        If Not features.Contains(ExchangeSealedNames.FeatureSealed) OrElse Not features.Contains(ExchangeWire.FeaturePairing) Then Return False
+        Dim own As ExchangeDeviceRecord = OwnRecordOf(session)
+        Return own IsNot Nothing AndAlso own.E2eKem.Length > 0
+    End Function
+
     ''' <summary>The name the server holds for this device, so the upgrade renames nothing; the given name when it holds none.</summary>
     Public Shared Function NameFor(session As ExchangeControlSession, fallback As String) As String
         Dim own As ExchangeDeviceRecord = OwnRecordOf(session)
@@ -95,6 +106,17 @@ Friend NotInheritable Class ExchangeKeyUpgradeGate
             _running = False
             _notBefore = now + _nextPause
             _nextPause = Math.Min(_nextPause * 2, LongestPauseMs)
+        End SyncLock
+    End Sub
+
+    ''' <summary>A try that did what it was for (FMSWIN-0373 P5, the declaration of `command-v1`): the next one may start at once and the pause
+    ''' starts over. Sound because a try is started only while the wanted state differs from the declared one, and a success makes them equal -
+    ''' what the person changes next is a new difference, not a repeat. A try that fails still goes through <see cref="Finish"/> and doubles.</summary>
+    Public Sub FinishSucceeded()
+        SyncLock _gate
+            _running = False
+            _notBefore = Long.MinValue
+            _nextPause = FirstPauseMs
         End SyncLock
     End Sub
 

@@ -73,6 +73,11 @@
       "id": "SZA-SEC04",
       "path": "tests/Lite.Tests/DiagnosticRedactorTests.vb",
       "reason": "Test inputs for the log redactor: PEM header lines over the made-up body NEEDLE, fed through DiagnosticRedactor to prove a private-key block never reaches a log or a bundle; no real key."
+    },
+    {
+      "id": "SZA-SEC04",
+      "path": "tests/Lite.Tests/ServerLogExportTests.vb",
+      "reason": "Test input for bundle export redaction (specification 272): a PEM header line over the made-up body NEEDLE_BODY planted in a temporary log file to verify LogPackage.Build redacts private-key blocks; no real key."
     }
   ]
 }

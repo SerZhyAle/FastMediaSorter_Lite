@@ -257,8 +257,16 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		Verifier: limits.NewVerifier(nil, l.VerifierConcurrency, 2*time.Second),
 		Limiter:  limiter, LoginLimiter: loginLimiter, Log: logger, Audit: audit,
 		PublicEndpoint: cfg.PublicEndpoint, ServerVersion: version,
-		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false}, Relay: relayHandler, Settings: standards, Notes: noteStore,
+		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore,
 	})
+	if err := engine.Ops().ResumeAccountRemovals(); err != nil {
+		printf(stderr, "cannot finish account removal: %v\n", err)
+		return exitConfig
+	}
+	if !store.HasAccounts() {
+		printf(stderr, "%s", noAccountMessage)
+		return exitPolicy
+	}
 	srv := rendezvous.New(rendezvous.Config{
 		Params:          params,
 		TLS:             &tls.Config{Certificates: []tls.Certificate{id.Cert}, MinVersion: tls.VersionTLS12},

@@ -7,10 +7,17 @@
 | **Home** | `product-web-pages/` in the shared contracts catalog, with `reference/sza-kit.css` |
 | **Role here** | consumer - the product site served from a Pages artifact of the files declared in `tools/site-served.json`; audit in `specification 030` and `specification 181` (local specifications) |
 
+## Site kit revision
+
+The local stylesheet matches the catalog's `PAGE-STYLE` 3.13 artifact byte for byte (31950 bytes,
+SHA-256 `8D49A8F0..`, FMSWIN-0252). The generator pin and the sources that load web fonts were updated
+on 2026-11-22. The privacy policy retains its system font fallback. The table above records the earlier
+full-contract read. Rendered Cyrillic glyphs, the RTL header and the light-theme pill still need browser evidence.
+
 ## What this repository must do to stay conformant
 
 - `assets/sza-kit.css` is a vendored copy of the catalog's reference stylesheet, and `.gitattributes` marks it `-text`.
-  Re-vendored 2026-11-15 (ticket L0331): the vendored copy is the `PAGE-STYLE` 3.8 file, byte for byte the catalog
+  In the 2026-11-15 revision (ticket L0331), the vendored copy was the `PAGE-STYLE` 3.8 file, byte for byte the catalog
   reference (30698 bytes, SHA-256 `D490ABF3..`; it brings the 3.6 header brand aligned with logical start and end
   properties, so right-to-left headers (ar, ur) are served, and the 3.8 `.pill` text in `--acc-strong`, 5.31:1 on the
   light page). The pin is `$pinnedKitSha` in `tools/Build-SitePages.ps1` (`Kit identity`), moved in the same edit. The

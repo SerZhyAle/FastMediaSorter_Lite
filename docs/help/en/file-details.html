@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>About file - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">About file</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> About file</h1>
   <section id="purpose">
     <h2>What this is for</h2>
     <p>A read-only snapshot of what the program knows about the file on screen: the file itself, an image with its camera data, a document, and the audio and video tracks. It opens from the i item of the first panel, or from About file in the file block of the viewer menus, and describes the file as it was at the moment of the click.</p>
@@ -33,7 +34,7 @@
 <details id="document-block"><summary>Document</summary><p>For a text file: Lines, Words, Characters and Encoding, plus Only part of the file was read when it is too large to read in full. For an e-book: Name and Author. For a PDF: Pages.</p></details>
 <details id="media-block"><summary>Media, Video and Audio</summary><p>For audio and video files the tags (Name, Artist, Album, Year, Track, Genre, Director, Series, Season, Episode, Duration) and the first track of each kind (Video: Resolution, Frames per second, Codec, Bitrate; Audio: Codec, Channels, Sample rate, Bitrate) are added a moment after the rest, when the media engine finishes reading. The window never waits for it. Network streams get no track rows.</p></details>
 <details id="related-files"><summary>Associated files</summary><p>Files stored next to this one that belong to it are listed by name: Subtitles, Lyrics, Cover art and Metadata. The block is absent when there are none.</p></details>
-<details id="copy-close"><summary>Copy and Close</summary><p>Copy puts the whole text on the clipboard and the status line says Copied to the clipboard; if another program is holding the clipboard it says so and you can press Copy again. A selection copied with Ctrl+C works too. If nothing could be read, the box says The file&#39;s details could not be read. Next to the buttons the status line shows the file name. Flipping to another file does not change this window: click i again for the new file.</p></details>
+<details id="copy-close"><summary><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="nav.close" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" fill="currentColor"/></svg>Copy and Close</summary><p>Copy puts the whole text on the clipboard and the status line says Copied to the clipboard; if another program is holding the clipboard it says so and you can press Copy again. A selection copied with Ctrl+C works too. If nothing could be read, the box says The file&#39;s details could not be read. Next to the buttons the status line shows the file name. Flipping to another file does not change this window: click i again for the new file.</p></details>
     <p><a href="settings.html">Settings</a></p>
   </section>
   <nav id="related">

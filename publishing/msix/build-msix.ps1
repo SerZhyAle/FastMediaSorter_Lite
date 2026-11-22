@@ -5,7 +5,8 @@
       1. Builds Release with MSBuild (unless -NoBuild) and locates FastMediaSorter_LITE.exe.
       2. Derives a Store-legal 4-part version (revision forced to 0) from the exe's YY.M.D.HHmm stamp.
       3. Stages the full offline payload (exe + LibVLC + tessdata + flags, minus *.pdb/*.xml) and
-         generates the required logo PNGs from assets\icons\store-icon-256.png.
+         copies the viewer and Share Manager logo PNGs and their scale and target-size variants
+         from the PRODUCT-IDENTITY manifest.
       4. Fills the AppxManifest.xml placeholders (Identity Name / Publisher / display name / version).
       5. Packs it into msix\dist\FastMediaSorter_LITE-<version>-x64.msix with makeappx.
 
@@ -64,7 +65,7 @@ $MsixDir    = $PSScriptRoot
 $RepoRoot   = Split-Path (Split-Path $MsixDir -Parent) -Parent
 $Solution   = Join-Path $RepoRoot 'FastMediaSorter.sln'
 $ReleaseDir = Join-Path $RepoRoot ("bin\" + $Configuration)
-$IconPng    = Join-Path $RepoRoot 'assets\icons\store-icon-256.png'
+$IdentityManifest = Join-Path $RepoRoot 'assets\identity\identity-manifest.json'
 $OcrPayload = Join-Path $RepoRoot 'tools\Prepare-OcrOfflinePayload.ps1'
 $Stage      = Join-Path $MsixDir 'stage'
 $Dist       = Join-Path $MsixDir 'dist'
@@ -307,31 +308,22 @@ if ($strayExchange.Count -gt 0) {
     throw "The MSIX stage carries the exchange server binary ($($strayExchange[0].FullName)) - it is not part of the Store package."
 }
 
-# Generate the logo PNGs from the 256px master.
-if (-not (Test-Path $IconPng)) { throw "Icon master not found: $IconPng" }
-Add-Type -AssemblyName System.Drawing
-$srcImg = [System.Drawing.Image]::FromFile($IconPng)
-try {
-    $logos = @{
-        'Square44x44Logo.png'   = 44
-        'StoreLogo.png'         = 50
-        'Square71x71Logo.png'   = 71
-        'Square150x150Logo.png' = 150
+# The logo PNGs are renditions of the product's master (PRODUCT-IDENTITY rule 2): rendered and hashed by
+# tools\Build-ProductIdentity.ps1 into assets\identity\out\msix, copied here byte for byte, never resized here.
+$identity = Get-Content -LiteralPath $IdentityManifest -Raw | ConvertFrom-Json
+$logos = @($identity.renditions | Where-Object { $_.surface -like 'msix.*' })
+if ($logos.Count -eq 0) { throw "No MSIX renditions in $IdentityManifest." }
+foreach ($logo in $logos) {
+    if ($logo.path -cnotmatch '^assets/identity/out/msix/[A-Za-z0-9._-]+\.png$') {
+        throw "Invalid MSIX rendition path: $($logo.path)"
     }
-    foreach ($kv in $logos.GetEnumerator()) {
-        $size = $kv.Value
-        $bmp = New-Object System.Drawing.Bitmap($size, $size)
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $g.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-        $g.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-        $g.DrawImage($srcImg, 0, 0, $size, $size)
-        $bmp.Save((Join-Path $Stage "Assets\$($kv.Key)"), [System.Drawing.Imaging.ImageFormat]::Png)
-        $g.Dispose(); $bmp.Dispose()
+    $logoFile = Join-Path $RepoRoot $logo.path
+    if ((Get-FileHash -LiteralPath $logoFile -Algorithm SHA256).Hash -ne $logo.sha256) {
+        throw "MSIX rendition differs from the identity manifest: $logoFile"
     }
+    Copy-Item -LiteralPath $logoFile -Destination (Join-Path $Stage 'Assets') -Force
 }
-finally { $srcImg.Dispose() }
-Write-Host 'Generated logo assets.'
+Write-Host "Copied $($logos.Count) MSIX logo assets."
 
 # --- 4. Fill the manifest placeholders -------------------------------------
 $xml = Get-Content $Manifest -Raw

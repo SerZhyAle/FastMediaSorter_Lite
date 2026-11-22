@@ -408,7 +408,9 @@ Friend NotInheritable Class ClipboardWin32
         End Function
     End Class
 
-    Private Shared Function Build(png As Byte(), dib As Byte(), textBytes As Byte()) As ClipboardSnapshot
+    ''' <summary>The snapshot of what one open copied, built after the close. A DIB that does not convert to PNG fails the read
+    ''' (CLIPBOARD-GUARD 0.12 item S): the text beside it was never read, so it cannot be sent in its place.</summary>
+    Friend Shared Function Build(png As Byte(), dib As Byte(), textBytes As Byte()) As ClipboardSnapshot
         If png IsNot Nothing Then
             Return New ClipboardSnapshot(ClipboardReadKind.Image, png, "", png.LongLength)
         End If

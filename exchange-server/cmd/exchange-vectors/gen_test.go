@@ -272,6 +272,96 @@ func TestScheduleTranscriptIsDeterministic(t *testing.T) {
 	}
 }
 
+// The command scenario belongs to DEVICE-EXCHANGE 1.18 (ticket FMSWIN-0373): a separate file that generate never
+// writes. It must hold both frames, every reason of a command-result the server itself sends (item GC), read back
+// through the codec to the bytes the server wrote, and carry boxes that open under command:<requestId> and
+// command-result:<requestId> built from the requestId of the frame.
+func TestCommandRoutingScenario(t *testing.T) {
+	data, err := generateCommandTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		framesDoc
+		Sealed sealedFile `json:"sealed"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Transcripts) != 1 || doc.Transcripts[0].Name != "command" || len(doc.Transcripts[0].Steps) == 0 {
+		t.Fatal("the command scenario produced no transcript")
+	}
+	types, reasons := map[string]bool{}, map[string]bool{}
+	for i, st := range doc.Transcripts[0].Steps {
+		if st.JSON == "" {
+			continue
+		}
+		raw, err := hex.DecodeString(st.Hex)
+		if err != nil || string(raw[4:]) != st.JSON {
+			t.Fatalf("step %d: the hex is not the frame of the json", i)
+		}
+		e, err := wire.NewFrameReader(bytes.NewReader(raw), wire.MaxFrameAuth).Read()
+		if err != nil {
+			t.Fatalf("step %d (%s): %v", i, st.JSON, err)
+		}
+		if again, err := wire.Frame(e); err != nil || !bytes.Equal(again, raw) {
+			t.Errorf("step %d: re-encoding the decoded frame changes the bytes\n got  %s\n want %s", i, again, raw)
+		}
+		types[e.TypeName()] = true
+		if res, ok := e.(*wire.CommandResult); ok && res.Reason != "" {
+			reasons[res.Reason] = true
+			if len(res.Box) != 0 {
+				t.Errorf("step %d: a command-result carries a box and a reason: %s", i, st.JSON)
+			}
+		}
+	}
+	for _, typ := range []string{wire.TypeCommandRequest, wire.TypeCommandResult} {
+		if !types[typ] {
+			t.Errorf("no frame of type %q in the command transcript", typ)
+		}
+	}
+	for _, r := range []string{wire.CommandReasonNotPermitted, wire.CommandReasonUnavailable, wire.CommandReasonUnsupported} {
+		if !reasons[r] {
+			t.Errorf("the reason %q is not produced by the command transcript", r)
+		}
+	}
+	if len(doc.Sealed.Cases) != 4 {
+		t.Fatalf("%d boxes, want the two requests and the two answers", len(doc.Sealed.Cases))
+	}
+	for _, c := range doc.Sealed.Cases {
+		if !strings.HasPrefix(c.Context, "command:") && !strings.HasPrefix(c.Context, "command-result:") {
+			t.Errorf("%s: the context %q is not a command context", c.Name, c.Context)
+		}
+		if len(c.To) != 1 {
+			t.Errorf("%s: %d recipients, a command box is addressed to one device", c.Name, len(c.To))
+		}
+		for _, to := range c.To {
+			payload, _, err := openBox(c.Box, to.DeviceID, e2eDevices[to.Device].private(), e2eDevices[c.From.Device].KEM, c.Context)
+			if err != nil || !sameValue(t, payload, c.Payload) {
+				t.Errorf("%s as %s: the box does not open to the payload of the file (%v)", c.Name, to.Device, err)
+			}
+		}
+	}
+}
+
+// The command transcript is handed to other implementations as vectors: its bytes are a function of the code alone.
+func TestCommandTranscriptIsDeterministic(t *testing.T) {
+	first, err := generateCommandTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := generateCommandTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) == 0 {
+		t.Fatal("the command transcript is empty")
+	}
+	if !bytes.Equal(first, second) {
+		t.Error("the command transcript differs between two runs: a generated vector must be a function of the code alone")
+	}
+}
+
 func TestBothAdministrationOpeningsCoverTheContract(t *testing.T) {
 	var corpus framesFile
 	if err := json.Unmarshal(generated(t)[framesFileName], &corpus); err != nil {
@@ -462,6 +552,17 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc.Transcripts = append(doc.Transcripts, scheduleExtra.Transcripts...)
+	// the command frames (1.18, ticket FMSWIN-0373) are produced only by the separate command transcript, accepted here
+	// in the same way
+	commandJSON, err := generateCommandTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var commandExtra framesDoc
+	if err := json.Unmarshal(commandJSON, &commandExtra); err != nil {
+		t.Fatal(err)
+	}
+	doc.Transcripts = append(doc.Transcripts, commandExtra.Transcripts...)
 	types, reasons := map[string]bool{}, map[string]bool{}
 	var plain, tlsStreams int
 	statuses := map[int]bool{}

@@ -2,7 +2,7 @@
     Launches the built app on the sample folder, sizes its main window to a
     target size, and captures a REAL screenshot of the running app via PrintWindow.
 
-    Usage: capture-app.ps1 [-Width 1366] [-Height 768] [-OutName screenshot-EN-1366x768]
+    Usage: capture-app.ps1 [-Width 1366] [-Height 768] [-OutName app-1366x768]
 #>
 param(
     [int]$Width  = 1366,

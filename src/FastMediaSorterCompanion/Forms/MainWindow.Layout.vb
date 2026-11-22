@@ -106,10 +106,17 @@ Partial Public NotInheritable Class MainWindow
         pnlContent.Controls.Add(BuildStatusStrip())
 
         BuildEnableOverlay()
+        ' Ticket FMSWIN-0376: the overview is the first view; the folder content above is the second, under a header
+        ' row that leads back. The header goes in LAST so it docks first, at the top edge.
+        BuildOverview()
 
         Me.Controls.Add(pnlContent)
         Me.Controls.Add(pnlEnable)
-        pnlEnable.BringToFront()
+        Me.Controls.Add(_pnlOverview)
+        Me.Controls.Add(_folderHeader)
+        pnlContent.Visible = False
+        pnlEnable.Visible = False
+        _pnlOverview.BringToFront()
 
         AddHandler _root.ClientSizeChanged, AddressOf OnContentMetricsChanged
         AddHandler _pnlSections.SizeChanged, AddressOf OnContentMetricsChanged
@@ -162,6 +169,10 @@ Partial Public NotInheritable Class MainWindow
         ' in: the intro speaks, the state line waits for a status to describe.
         lblState = New Label With {.AutoSize = True, .Anchor = AnchorStyles.Left, .Margin = New Padding(0, 3, 0, 0),
             .Visible = False, .Font = _fontBold}
+        ' A click opens the sharing port when its check says the firewall blocks it (ticket
+        ' FMSWIN-0372); in every other state the click does nothing (OnStateLineClicked).
+        AddHandler lblState.Click, AddressOf OnStateLineClicked
+        AddHandler lblStateDot.Click, AddressOf OnStateLineClicked
         ' Server edition only: the ONE administration fact a user reads while looking at a
         ' running share, because there neither checkbox in the settings window decides
         ' whether the folders stay reachable - the service does (§6, "availability is not
@@ -397,7 +408,79 @@ Partial Public NotInheritable Class MainWindow
         _pnlList.Controls.Add(lvFolders)
         _pnlList.Controls.Add(_emptyResourceHint)
         _pnlList.Controls.Add(_pnlListButtons)
+        BuildListGrip()
     End Sub
+
+    ''' <summary>The grip under the list: the user pulls the rows area taller or shorter, a double click gives the
+    ''' automatic height (the rows plus one) back. Added LAST so it docks first - the outermost bottom edge, below the
+    ''' empty-list hint. The pulled height is the ROWS AREA in logical px (<see cref="ShareSettings.ListHeight"/>), so it
+    ''' does not depend on the button row or the hint, and it is re-bounded by the window on every layout: it is a wish,
+    ''' never written back by a resize.</summary>
+    Private Sub BuildListGrip()
+        _listGrip = New ListHeightGrip With {.Name = "listHeightGrip", .Dock = DockStyle.Bottom}
+        Dim help As String = Localization.T("Потяните, чтобы изменить высоту таблицы. Двойной щелчок - автоматическая высота.")
+        _listGrip.AccessibleName = help
+        toolTip.SetToolTip(_listGrip, help)
+        AddHandler _listGrip.DragStarted,
+            Sub()
+                _listDragStartBodyPx = Math.Max(1, lvFolders.Height)
+                _listDragBodyPx = _listDragStartBodyPx
+            End Sub
+        AddHandler _listGrip.DragMoved,
+            Sub(s, e)
+                _listDragBodyPx = Math.Max(1, _listDragStartBodyPx + e.Delta)
+                RelayoutContent()
+            End Sub
+        AddHandler _listGrip.DragFinished,
+            Sub()
+                ' What the layout gave, not what the pointer asked: a pull past the window's room is kept at the room.
+                Dim landed As Integer = Math.Max(1, lvFolders.Height)
+                _listDragBodyPx = 0
+                SetListBodyOverride(ListHeightMath.ToLogical(landed, ListScaleFactor()))
+            End Sub
+        AddHandler _listGrip.ResetRequested,
+            Sub()
+                _listDragBodyPx = 0
+                SetListBodyOverride(ListHeightMath.Automatic)
+            End Sub
+    End Sub
+
+    ''' <summary>Stores the user's list height (0 = automatic) at once and lays the list out again.</summary>
+    Private Sub SetListBodyOverride(logical As Integer)
+        _settings.ListHeight = ListHeightMath.ClampStored(logical)
+        Try
+            ShareSettings.WriteListHeight(_settings.ListHeight)
+        Catch
+            ' A hive that cannot be written keeps the height for this run only.
+        End Try
+        RelayoutContent()
+    End Sub
+
+    ''' <summary>Logical (96-dpi) px to device px for this window: the monitor's scale times the window's own M (the
+    ''' interface scale and the Windows Text size), so a pulled height keeps its meaning when either changes.</summary>
+    Private Function ListScaleFactor() As Single
+        Return DeviceDpi / 96.0F * DpiLayout.ComposedFactorOf(Me)
+    End Function
+
+    ''' <summary>The grip's height in device px; 0 when the list has none.</summary>
+    Private Function GripHeight() As Integer
+        Return If(_listGrip Is Nothing, 0, ListHeightGrip.HeightFor(Me))
+    End Function
+
+    ''' <summary>What the list block needs besides its rows area: the button row, the empty-list hint and the grip.</summary>
+    Private Function ListBlockOverhead() As Integer
+        Dim buttons As Integer = If(_pnlListButtons Is Nothing, 0, _pnlListButtons.Height)
+        Return buttons + EmptyHintHeight() + GripHeight()
+    End Function
+
+    ''' <summary>The block height the user's pulled rows area asks for, device px; 0 = nothing pulled (automatic). While
+    ''' the grip is held it is the pointer's own figure, otherwise the stored logical size at this window's dpi.</summary>
+    Private Function WantedListHeight() As Integer
+        Dim bodyPx As Integer = _listDragBodyPx
+        If bodyPx <= 0 Then bodyPx = ListHeightMath.ToDevice(_settings.ListHeight, ListScaleFactor())
+        If bodyPx <= 0 Then Return 0
+        Return ListBlockOverhead() + bodyPx
+    End Function
 
     ''' <summary>Spec 237 rule S-0: the single-row toolbar and the list travel inside one
     ''' fold titled "Общие ресурсы", so collapsing it compacts the whole window into a
@@ -658,7 +741,7 @@ Partial Public NotInheritable Class MainWindow
         Dim headerHeight As Integer
         Dim rowHeight As Integer
         ListRowMetrics(headerHeight, rowHeight)
-        Return buttons + EmptyHintHeight() + headerHeight + (3 * rowHeight)
+        Return buttons + EmptyHintHeight() + GripHeight() + headerHeight + (3 * rowHeight)
     End Function
 
     ''' <summary>The list's column header and row heights as the control really draws them, in device pixels. A details
@@ -691,7 +774,7 @@ Partial Public NotInheritable Class MainWindow
         Dim rowHeight As Integer
         Dim headerHeight As Integer
         ListRowMetrics(headerHeight, rowHeight)
-        Return buttons + EmptyHintHeight() + headerHeight + (count * rowHeight) + LogicalToDeviceUnits(10)
+        Return buttons + EmptyHintHeight() + GripHeight() + headerHeight + (count * rowHeight) + LogicalToDeviceUnits(10)
     End Function
 
     ''' <summary>Puts a stray scroll position of the folder list back on the first row. Seen live on 2026-11-19 (175 %
@@ -735,7 +818,11 @@ Partial Public NotInheritable Class MainWindow
             UpdateHeaderMode()
             Dim available As Integer = _root.ClientSize.Height - _root.Padding.Vertical - HeaderHeight()
             If Not _wideMode Then available -= SectionsHeight()
-            Dim height As Integer = Math.Max(MinimumListHeight(), Math.Min(DesiredListHeight(), available))
+            ' The grip's strip is sized here (device px) before the block's height is judged: it is part of that height.
+            If _listGrip IsNot Nothing AndAlso _listGrip.Height <> GripHeight() Then _listGrip.Height = GripHeight()
+            ' A height the user pulled with the grip replaces the automatic one; the window's room and the floor still bound
+            ' it, and the stored wish is never rewritten by this pass.
+            Dim height As Integer = ListHeightMath.Resolve(WantedListHeight(), DesiredListHeight(), MinimumListHeight(), available)
             If _pnlList.Height <> height Then _pnlList.Height = height
             UpdateFolderColumnWidths()
             RepairListOrigin()
@@ -1012,6 +1099,10 @@ Partial Public NotInheritable Class MainWindow
 
     Private Sub ApplyTheme(palette As ThemePalette) Implements IThemeAware.ApplyTheme
         BuildGlyphs()
+        ' The overview's marks and warning lines carry palette colours of their own.
+        If _view = MainView.Overview AndAlso _entered Then
+            Dim overview As Task = RefreshOverviewAsync()
+        End If
         If lvFolders IsNot Nothing Then
             RestripeList()
             lvFolders.Invalidate()

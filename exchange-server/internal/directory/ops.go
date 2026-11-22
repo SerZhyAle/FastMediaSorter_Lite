@@ -29,7 +29,7 @@ func (d *Dir) DeviceEnrolled(info DeviceInfo) {
 				oldSink.Close()
 			}
 			if t.hooks.CloseDevice != nil {
-				t.hooks.CloseDevice(info.ID)
+				t.hooks.CloseDevice(info.ID, nil)
 			}
 		})
 	}
@@ -677,12 +677,12 @@ func (d *Dir) RevokeDevice(account, deviceID string) bool {
 		return false
 	}
 	t := d.begin(h)
-	d.removeDeviceLocked(t, h, s)
+	d.removeDeviceLocked(t, h, s, nil)
 	t.finish()
 	return true
 }
 
-func (d *Dir) removeDeviceLocked(t *tx, h *hub, s *devState) {
+func (d *Dir) removeDeviceLocked(t *tx, h *hub, s *devState, reply Sink) {
 	sink := s.sink
 	s.sink, s.online = nil, false
 	delete(h.subs, s.info.ID)
@@ -702,11 +702,11 @@ func (d *Dir) removeDeviceLocked(t *tx, h *hub, s *devState) {
 	t.devSet = true
 	id := s.info.ID
 	t.afterUnlock(func() {
-		if sink != nil {
-			sink.Close()
-		}
 		if t.hooks.CloseDevice != nil {
-			t.hooks.CloseDevice(id)
+			t.hooks.CloseDevice(id, reply)
+		}
+		if sink != nil && sink != reply {
+			sink.Close()
 		}
 	})
 }
@@ -714,27 +714,37 @@ func (d *Dir) removeDeviceLocked(t *tx, h *hub, s *devState) {
 // RemoveAccount drops an account's whole hub: every device is removed as in a revoke, every
 // subscriber is closed (there is no one left to tell), and the revision is forgotten.
 func (d *Dir) RemoveAccount(account string) {
+	d.RemoveAccountKeeping(account, nil)
+}
+
+// RemoveAccountKeeping detaches the reply sink while leaving its connection open.
+func (d *Dir) RemoveAccountKeeping(account string, reply Sink) {
 	d.mu.Lock()
+	// Recovery may already have filtered the old devices at load. Rewrite to drop any disk-only rows.
+	d.resDirty, d.revDirty = true, true
 	h := d.hubs[account]
 	if h == nil {
 		d.mu.Unlock()
 		return
 	}
 	t := d.begin(h)
+	// The account store erases all of the account's grants together and reports write failures.
+	t.hooks.GrantTargetGone = nil
 	ids := make([]string, 0, len(h.devices))
 	for id := range h.devices {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		d.removeDeviceLocked(t, h, h.devices[id])
+		d.removeDeviceLocked(t, h, h.devices[id], reply)
 	}
 	for id, sink := range h.subs {
 		delete(h.subs, id)
-		t.afterUnlock(sink.Close)
+		if sink != reply {
+			t.afterUnlock(sink.Close)
+		}
 	}
 	delete(d.hubs, account)
-	d.resDirty, d.revDirty = true, true
 	// no commit: nobody is subscribed to a hub that no longer exists
 	d.mu.Unlock()
 	for _, f := range t.after {
@@ -892,6 +902,21 @@ func (d *Dir) Receiver(account, deviceID string) (Sink, bool) {
 // schedule-v1 capability at enroll (unsupported), and presence: whether it is online (unavailable).
 // Returns the control stream sink and empty string on success, or nil and the refusal reason.
 func (d *Dir) ScheduleTarget(account, deviceID string) (Sink, string) {
+	return d.capabilityTarget(account, deviceID, wire.CapabilitySchedule)
+}
+
+// CommandTarget resolves the destination device of a command-request (DEVICE-EXCHANGE 1.18 item GC),
+// which is ScheduleTarget with the capability read as command-v1: the same three checks in the same
+// order (a device of the account -> unavailable, declares command-v1 -> else unsupported, online ->
+// else unavailable) and the same reason strings.
+// Returns the control stream sink and empty string on success, or nil and the refusal reason.
+func (d *Dir) CommandTarget(account, deviceID string) (Sink, string) {
+	return d.capabilityTarget(account, deviceID, wire.CapabilityCommand)
+}
+
+// capabilityTarget is the one resolution both ScheduleTarget and CommandTarget call: the reasons are the
+// literals of the schedule carrier (wire.ScheduleReason*), identical to the command ones.
+func (d *Dir) capabilityTarget(account, deviceID, capability string) (Sink, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	h := d.hubs[account]
@@ -902,14 +927,14 @@ func (d *Dir) ScheduleTarget(account, deviceID string) (Sink, string) {
 	if s == nil {
 		return nil, wire.ScheduleReasonUnavailable
 	}
-	hasSchedule := false
+	declared := false
 	for _, c := range s.info.Capabilities {
-		if c == wire.CapabilitySchedule {
-			hasSchedule = true
+		if c == capability {
+			declared = true
 			break
 		}
 	}
-	if !hasSchedule {
+	if !declared {
 		return nil, wire.ScheduleReasonUnsupported
 	}
 	if s.sink == nil {

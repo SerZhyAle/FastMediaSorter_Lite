@@ -147,6 +147,14 @@ Public Module LiveBroadcastHost
             End Sub)
     End Sub
 
+    ''' <summary>The producer's state without creating the controller: Nothing until a window or the tray made it,
+    ''' which also means nothing is on air (ticket FMSWIN-0376: the overview only reads).</summary>
+    Friend Function CurrentState() As LiveProducerState
+        Dim current As LiveBroadcastController = _controller
+        If current Is Nothing Then Return Nothing
+        Return current.State
+    End Function
+
     Friend Function Controller() As LiveBroadcastController
         If _controller Is Nothing Then _controller = New LiveBroadcastController(BuildPorts())
         Return _controller

@@ -16,6 +16,11 @@ assets/exchange-mark/svg/*.svg binary
 # Sync-ExchangeMark -Check compares this record with the LF text it generates, byte for byte.
 assets/exchange-mark/PROVENANCE.txt -text
 docs/help/exchange-mark/*.svg binary
+assets/identity/family/** -text
+assets/identity/master/*.svg -text
+assets/identity/identity-manifest.json -text
+assets/icons/product-icon.svg -text
+docs/help/product-icon.svg -text
 tests/Lite.Tests/TestData/icon-vocabulary/vocabulary.jsonl -text
 
 # The vendored site kit is the catalog's reference stylesheet byte for byte (PAGE-STYLE section 0 step 1;

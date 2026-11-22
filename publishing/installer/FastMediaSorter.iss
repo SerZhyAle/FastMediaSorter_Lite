@@ -1011,10 +1011,12 @@ var
   Exe: String;
 begin
   Exe := ExpandConstant('{app}\companion\fms-share-worker.exe');
-  { Idempotent: drop any stale rule of this name, then add a program-scoped inbound
-    allow (survives the worker's dynamic listen port). profile=domain,private,public
-    so a dedicated server on a Public network is covered. }
-  Exec('netsh', 'advfirewall firewall delete rule name="FastMediaSorter Companion SFTP"',
+  { Idempotent and scoped to THIS program: drop every rule aimed at this exe, then add a
+    program-scoped inbound allow (survives the worker's listen port). profile=domain,private,public
+    so a dedicated server on a Public network is covered. Never a delete by name: the name is
+    shared with the rule of the Windows service's staged copy, and deleting by name closed the
+    service's port while the Share Manager said sharing works (ticket FMSWIN-0372). }
+  Exec('netsh', 'advfirewall firewall delete rule name=all program="' + Exe + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);

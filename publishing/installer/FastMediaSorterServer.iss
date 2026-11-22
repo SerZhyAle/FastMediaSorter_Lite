@@ -127,8 +127,8 @@ UsePreviousGroup=no
 LicenseFile={#SourceDir}\LICENSE
 OutputBaseFilename=FastMediaSorter-{#Version}-windows-x64-server-setup
 ; This .iss lives at <repo>\publishing\installer, so the repo-root assets tree is two levels up.
-SetupIconFile=..\..\assets\icons\Fast_Media_Sorter.ico
-UninstallDisplayIcon={app}\{#CompanionExe}
+SetupIconFile=..\..\assets\identity\out\server.ico
+UninstallDisplayIcon={app}\server-edition.ico
 #ifdef FastCompression
 Compression=lzma2/fast
 SolidCompression=no
@@ -271,6 +271,7 @@ Name: "exchange"; Description: "{cm:CompExchange}"; Flags: dontinheritcheck
 ; (unticked by default): this package's job is an always-on file share on a machine that may
 ; well have no interactive user at all.
 Source: "{#SourceDir}\{#CompanionExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\assets\identity\out\server.ico"; DestDir: "{app}"; DestName: "server-edition.ico"; Flags: ignoreversion
 Source: "{#SourceDir}\companion\*"; DestDir: "{app}\companion"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#SourceDir}\filedo\*"; DestDir: "{app}\filedo"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: filedo
 #ifdef HaveViewer
@@ -370,14 +371,14 @@ Type: files; Name: "{app}\previous.log"
 ; which is OFF by default, so without the flag this Start-menu item would start a
 ; tray-only process and read as a click that did nothing. Clicking a shortcut IS the
 ; explicit "open it" gesture, the same one the viewer's Share Manager button makes.
-Name: "{group}\{#AppShortcutName}"; Filename: "{app}\{#CompanionExe}"; Parameters: "--show"
+Name: "{group}\{#AppShortcutName}"; Filename: "{app}\{#CompanionExe}"; Parameters: "--show"; IconFilename: "{app}\server-edition.ico"
 Name: "{group}\{cm:UninstallProgram,{#AppShortcutName}}"; Filename: "{uninstallexe}"
 ; Same "--show" reasoning. A desktop icon matters more here than on the viewer: the
 ; console has no file association, nothing opens it by double-clicking a document, and
 ; the Start-menu entry sits under a product folder named after the VIEWER (the shared
 ; group), which is not where someone looks for a server they just installed. Create it
 ; on every install, including upgrades that remembered an unchecked desktop task.
-Name: "{autodesktop}\{#AppShortcutName}"; Filename: "{app}\{#CompanionExe}"; Parameters: "--show"
+Name: "{autodesktop}\{#AppShortcutName}"; Filename: "{app}\{#CompanionExe}"; Parameters: "--show"; IconFilename: "{app}\server-edition.ico"
 #ifndef NoExchange
 ; Ticket 182 L-9: a Start-menu entry for the offline state collector (never the desktop). It runs
 ; with -Pause so the window stays readable, and it only reads: no service is touched.

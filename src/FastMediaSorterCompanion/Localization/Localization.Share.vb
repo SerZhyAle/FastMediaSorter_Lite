@@ -39,9 +39,6 @@ Partial Public NotInheritable Class Localization
             "Share..", "Поділитися..", "Teilen..", "Condividi..", "Compartir..", "Partager..",
             "Compartilhar..", "مشاركة..", "साझा करें..", "শেয়ার করুন..", "شیئر کریں..", "共享..")
 
-        Add("Текущее состояние..",
-            "Status..", "Поточний стан..", "Status..", "Stato..", "Estado..", "État..",
-            "Status..", "الحالة..", "स्थिति..", "স্ট্যাটাস..", "حالت..", "状态..")
 
         Add("Описание..",
             "Description..", "Опис..", "Beschreibung..", "Descrizione..", "Descripción..",

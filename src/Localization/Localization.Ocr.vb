@@ -160,17 +160,11 @@ Partial Public NotInheritable Class Localization
             "Échec du téléchargement (pas de réseau ?)", "Falha no download (sem rede?)",
             "فشل التنزيل (لا يوجد اتصال؟)", "डाउनलोड विफल (नेटवर्क नहीं?)",
             "ডাউনলোড ব্যর্থ (নেটওয়ার্ক নেই?)", "ڈاؤن لوڈ ناکام (نیٹ ورک نہیں؟)", "下载失败（没有网络？）")
-        Add("Управление SFTP-сервером для андроид-клиента..",
-            "Manage the SFTP server for the Android client..",
-            "Керування SFTP-сервером для андроїд-клієнта..",
-            "SFTP-Server für den Android-Client verwalten..",
-            "Gestisci il server SFTP per il client Android..",
-            "Gestionar el servidor SFTP para el cliente Android..",
-            "Gérer le serveur SFTP pour le client Android..",
-            "Gerenciar o servidor SFTP para o cliente Android..",
-            "إدارة خادم SFTP لعميل أندرويد..", "Android क्लाइंट के लिए SFTP सर्वर प्रबंधित करें..",
-            "Android ক্লায়েন্টের জন্য SFTP সার্ভার পরিচালনা করুন..",
-            "‏Android کلائنٹ کے لیے SFTP سرور کا انتظام کریں..", "管理面向 Android 客户端的 SFTP 服务器..")
+        Add("Общий доступ, расписание и обмен..",
+            "Sharing, scheduling and exchange..", "Спільний доступ, розклад і обмін..", "Freigabe, Zeitplan und Austausch..",
+            "Condivisione, pianificazione e scambio..", "Compartir, programar e intercambiar..", "Partage, planification et échange..",
+            "Compartilhamento, agendamento e troca..", "المشاركة والجدولة والتبادل..", "साझाकरण, शेड्यूल और आदान-प्रदान..",
+            "শেয়ারিং, সময়সূচি ও বিনিময়..", "شیئرنگ، شیڈول اور تبادلہ..", "共享、计划任务与交换..")
     End Sub
 
 End Class

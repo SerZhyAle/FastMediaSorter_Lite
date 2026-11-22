@@ -12,7 +12,10 @@ Namespace AppCommands
     Friend Module ViewerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorter_LITE.exe"
-        Friend Const CliVersion As String = "1.1"
+        Friend Const CliVersion As String = "1.2"
+        ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
+        ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
+        Friend Const RemoteSince As String = "1.2"
         ''' <summary>The folder under %TEMP% that holds reply files (CommandFiles.ReplyDirectory).</summary>
         Friend Const ReplyFolder As String = "FastMediaSorter-commands"
         ''' <summary>The English label of the setting of rule 13, as docs/CLI.md names it.</summary>
@@ -43,7 +46,7 @@ Namespace AppCommands
             Dim commands As New CommandSpec With {
                 .Name = "commands", .Summary = "List the commands this program accepts.",
                 .Synopsis = "commands [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             commands.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                    .Description = "print the manifest (docs/cli-commands.json) instead of the readable list"})
             commands.ExitCodes.Add(Ex(0, "printed"))
@@ -56,7 +59,7 @@ Namespace AppCommands
             Dim version As New CommandSpec With {
                 .Name = "version", .Summary = "Print the version of this program.",
                 .Synopsis = "version [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             version.Args.Add(JsonArg())
             version.Returns.Add(New CommandReturn With {.Name = "version", .Kind = "string", .Description = "the program version"})
             version.Returns.Add(New CommandReturn With {.Name = "cliVersion", .Kind = "string", .Description = "the version of the command set this manifest describes"})
@@ -68,7 +71,7 @@ Namespace AppCommands
             Dim status As New CommandSpec With {
                 .Name = "status", .Summary = "Report whether the program is running and ready for commands.",
                 .Synopsis = "status [--json] [--result <path>]", .ColdStart = "refuse", .TimeoutMs = 2000,
-                .Idempotent = True, .Since = "1.0"}
+                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             status.Args.Add(JsonArg())
             status.Args.Add(ResultArg())
             status.Returns.Add(New CommandReturn With {.Name = "version", .Kind = "string", .Description = "the running program's version"})
@@ -77,6 +80,8 @@ Namespace AppCommands
             status.Returns.Add(New CommandReturn With {.Name = "ready", .Kind = "bool", .Description = "true when no window blocks commands"})
             status.Returns.Add(New CommandReturn With {.Name = "acceptsRestrictedCommands", .Kind = "bool",
                                                        .Description = "whether the setting admits commands of a class other than safe"})
+            status.Returns.Add(New CommandReturn With {.Name = "listening", .Kind = "bool",
+                                                       .Description = "whether this program listens to commands from the person's other devices (the switch of REMOTE-CONTROL rule 8)"})
             status.ExitCodes.Add(Ex(0, "running and ready"))
             status.ExitCodes.Add(Ex(11, "not running, or busy"))
             status.Examples.Add(Sample("powershell",
@@ -86,7 +91,8 @@ Namespace AppCommands
 
             Dim show As New CommandSpec With {
                 .Name = "show", .Summary = "Bring the window to the front, starting the program when it is not running.",
-                .Synopsis = "show", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "show", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(RemoteSince)}
             show.AddAlias("", Nothing)
             show.AddAlias("::fms-show-window::", New CommandAliasInfo With {.Legacy = True, .Answers = False})
             show.ExitCodes.Add(Ex(0, "shown"))
@@ -97,7 +103,8 @@ Namespace AppCommands
 
             Dim quit As New CommandSpec With {
                 .Name = "quit", .Summary = "Close the running program.",
-                .Synopsis = "quit [--stop-jobs]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "quit [--stop-jobs]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(RemoteSince)}
             quit.Args.Add(New CommandArg With {.Name = "stop-jobs", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Consent to stop file operations that are running: they are told to start nothing further, the one in progress is finished, and the program closes. Without it, quit is refused (busy) while file operations run."})
             quit.ExitCodes.Add(Ex(0, "closed, or nothing was running"))
@@ -114,6 +121,12 @@ Namespace AppCommands
             AddNavigation(m)
             AddSlideshow(m)
             AddScreenshot(m)
+
+#If REMOTE_CONFORMANCE_BUILD Then
+            ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
+            ' no shipping project, script or workflow, and no setting, switch, file, argument or variable turns it on.
+            RemoteConformanceVerbs.AddTo(m, RemoteSince)
+#End If
 
             Return m
         End Function

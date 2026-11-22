@@ -6,6 +6,9 @@ Imports System.IO
 Imports System.Linq
 Imports System.Security.Cryptography
 Imports System.Text
+Imports System.Text.Json
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ''' <summary>
@@ -63,6 +66,62 @@ Public Class ExchangeStoresTests
 
     Private Shared ReadOnly Id As String = New String("D"c, 21) & "A"
     Private Shared ReadOnly Token As String = New String("T"c, 42) & "A"
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Async Function A_full_entry_store_refuses_additions_before_persisting_or_connecting(register As Boolean) As Task
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            For i As Integer = 1 To ExchangeEntryStore.MaxEntries
+                Assert.True(store.Upsert(store.Propose("203.0.113.5:22022", "held" & i.ToString(), "", "viewer")))
+            Next
+            Dim before As String = settings.GetValue(ExchangeEntryStore.ValueName)
+            Dim ports As New ExchangeConsumerPorts With {.Entries = store, .Transport = Nothing}
+            Dim result As ExchangeConsumerEnrollResult
+            If register Then
+                Dim request As New ExchangeConsumerRegisterRequest With {
+                    .Server = "203.0.113.5:22022", .Login = "new", .Password = "password", .InvitationCode = "invitation", .PlatformValid = True
+                }
+                result = Await ExchangeConsumer.RegisterAsync(request, ports, CancellationToken.None)
+            Else
+                Dim request As New ExchangeConsumerEnrollRequest With {
+                    .Server = "203.0.113.5:22022", .Login = "new", .Password = "password", .PlatformValid = True
+                }
+                result = Await ExchangeConsumer.EnrollAsync(request, ports, CancellationToken.None)
+            End If
+            Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, result.Outcome)
+            Assert.Equal(ExchangeEntryStore.MaxEntries, settings.Writes)
+            Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
+            Assert.False(Directory.Exists(dir))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Function
+
+    <Fact>
+    Public Sub A_lower_count_cap_preserves_held_entries_and_allows_updating_each()
+        Const server As String = "203.0.113.5:22022"
+        Dim settings As New MemorySettings()
+        Dim store As New ExchangeEntryStore(settings)
+        Dim held = Enumerable.Range(1, ExchangeEntryStore.MaxEntries + 1).
+            Select(Function(i) New With {.id = ExchangeEntryStore.NewEntryId(), .x = server, .login = "held" & i.ToString(), .deviceId = ExchangeIds.NewId()}).
+            ToArray()
+        settings.SetValue(ExchangeEntryStore.ValueName, JsonSerializer.Serialize(held))
+
+        Dim last As ExchangeEntry = store.Find(held.Last().id)
+        Assert.NotNull(last)
+        Assert.True(store.HasRoomFor(last.Id))
+        Assert.True(store.Upsert(last.WithName("Retained")))
+        Assert.Equal(held.Length, store.Count())
+        Assert.Equal("Retained", store.Find(last.Id).Name)
+        Assert.Equal(last.DeviceId, store.Find(last.Id).DeviceId)
+        Dim before As String = settings.GetValue(ExchangeEntryStore.ValueName)
+        Assert.False(store.Upsert(store.Propose(server, "new", "", "viewer")))
+        Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
+    End Sub
 
     ' ---------------------------------------------------------------- the token file
 

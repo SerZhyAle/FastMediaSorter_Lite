@@ -29,9 +29,10 @@ Public Class Live_Broadcast_Form
     ''' (the way <see cref="Scheduled_Manager_Form.OpenManagerSettingsPage"/> is wired); a window made without it has a link
     ''' that does nothing, which only a test can see.</summary>
     Friend Shared OpenManagerSettingsPage As Action(Of String)
+    Friend Shared OpenOverviewWindow As Action
 
     ''' <summary>The Manager settings page that holds the standing preferences of the live broadcast.</summary>
-    Friend Const SettingsPageId As String = "live"
+    Friend Const SettingsPageId As String = LocationLine.LivePageId
 
     Private _iconHandle As IntPtr
     Private ReadOnly _controller As LiveBroadcastController
@@ -167,7 +168,7 @@ Public Class Live_Broadcast_Form
     End Sub
 
     Private Sub BuildUi()
-        Me.Text = Localization.T("Живая трансляция")
+        Me.Text = ProductNames.ShareManager
         Me.Icon = ShareIcons.CreateIcon(_iconHandle)
         AddHandler Me.FormClosed, Sub() ShareIcons.FreeIcon(Me.Icon, _iconHandle)
         Me.FormBorderStyle = FormBorderStyle.Sizable
@@ -443,6 +444,12 @@ Public Class Live_Broadcast_Form
         pnl.Controls.Add(handoffFlow, 0, 9)
 
         Me.Controls.Add(pnl)
+        Me.Controls.Add(LocationHeader.Create(SettingsPageId,
+            Sub()
+                If OpenOverviewWindow Is Nothing Then Return
+                Hide()
+                OpenOverviewWindow()
+            End Sub))
         LoadSettingsIntoUi()
         DpiLayout.ApplyAutoScale(Me)   ' last, once every child exists - see DpiLayout
     End Sub

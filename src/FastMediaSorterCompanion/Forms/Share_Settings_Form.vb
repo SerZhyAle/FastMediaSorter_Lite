@@ -123,7 +123,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' exists - children inherit both (013_SPECIFICATION_THIRTEEN_UI_LANGUAGES.md block A').
         Me.SuspendLayout()
         UiLanguage.ApplyTo(Me)
-        Me.Text = DestinationCaption()
+        Me.Text = If(Destination = SettingsDestination.RemoteExchange, DestinationCaption(), ProductNames.ShareManager)
         Me.Icon = ShareIcons.CreateIcon(_iconHandle)
         ' The tooltip is disposed with the window (ticket 054 H-20): a live ToolTip keeps
         ' a native window and references to every control it serves, so a closed settings
@@ -210,6 +210,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         OptionRows.ArrangeAll(Me)
         ' S2: list columns resolved in the builder (system dpi, no M) follow the window's own scale.
         ListColumnScale.RescaleAll(Me, DeviceDpi)
+        RestoreAccountDevicesHeight()
         DpiLayout.ClampToWorkingArea(Me)
         If Not RestoreSettingsWindowBounds() Then
             FitInitialSettingsBounds()

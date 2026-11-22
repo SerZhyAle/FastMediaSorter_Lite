@@ -1,0 +1,157 @@
+#If Not NETFRAMEWORK Then
+Option Strict On
+
+' FMSWIN-0373 P5. REMOTE-CONTROL 0.6 rule 1: discovery is opt-in. A device advertises `command-v1` only at an `enroll` made while its
+' switch is on, and only when it holds the e2e key (the capability is meaningless without the sealed scheme: `hello` carries none, and
+' the target answers only an envelope sealed to its key). The server keeps what the last `enroll` declared.
+'
+' So a change of the switch has no wire effect by itself: the device presents its new declaration by an `enroll` under the SAME device
+' id (DEVICE-EXCHANGE 1.18 item AG; the key is kept and the token rotates, item DF) with a pairing code asked from its own live stream -
+' the road a first key takes (ExchangeKeyUpgrade). This file holds the two decisions of that refresh and the small non-secret value it
+' keeps:
+'
+'   - WANTED   = the switch is on AND the device holds its key;
+'   - DECLARED = what the last SUCCESSFUL `enroll` of this device id carried (one value per program, a list of device ids);
+'   - DUE      = WANTED differs from DECLARED.
+'
+' The local switch applies at once, whatever the wire says: the target reads the switch itself (rule 8). A refresh that fails or cannot
+' run (offline, a server without pairing, a stream that carries a broadcast) leaves the switch as the person set it and is asked again at
+' the next session start or change of the directory, paced by ExchangeKeyUpgradeGate - never a retry storm.
+'
+' The test build of rule 17 (compile constant REMOTE_CONFORMANCE_BUILD, defined by no shipping project) holds the refresh back when the
+' switch has been turned OFF, so the stale advertisement of case R1b (a request reaches a switched-off target) is produced on demand
+' and not waited for. Nothing else differs in that build.
+'
+' Nothing here is secret: the value is a list of device ids the server already holds. It is kept out of LogPackage.SafeSettingNames
+' like the other Exchange_ values, and out of every settings export (it is not a member of ModernViewerPreferences).
+
+''' <summary>The decisions of the declaration of `command-v1`.</summary>
+Friend NotInheritable Class ExchangeCommandDeclaration
+
+    Private Sub New()
+    End Sub
+
+    ''' <summary>The capability string on the wire (REMOTE-CONTROL 0.6 rule 1). Declared next to `e2e-v1`, never alone.</summary>
+    Friend Const Capability As String = "command-v1"
+
+    ''' <summary>True when this device should be advertising `command-v1`: its switch is on and it holds the key.</summary>
+    Friend Shared Function Wanted(commandSwitch As IExchangeCommandSwitch, hasKey As Boolean) As Boolean
+        Return hasKey AndAlso commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn
+    End Function
+
+    ''' <summary>True when the server's copy of the declaration differs from the wanted one and an `enroll` should present the new one.</summary>
+    Friend Shared Function IsDue(wanted As Boolean, declared As Boolean) As Boolean
+        If wanted = declared Then Return False
+#If REMOTE_CONFORMANCE_BUILD Then
+        ' R1b is produced, not waited for: after the switch goes off this build keeps the advertisement, so a request can reach the target
+        If declared AndAlso Not wanted Then Return False
+#End If
+        Return True
+    End Function
+
+End Class
+
+''' <summary>What the last successful `enroll` of a device id declared. Injectable; reading creates nothing.</summary>
+Friend Interface IExchangeCommandDeclaredStore
+    ''' <summary>True when the last successful `enroll` of this id carried `command-v1`; False when it did not or none is recorded.</summary>
+    Function IsDeclared(deviceId As String) As Boolean
+    ''' <summary>Records what a successful `enroll` of this id carried.</summary>
+    Sub Record(deviceId As String, declared As Boolean)
+    ''' <summary>The id is gone (the entry or the account was removed): nothing about it is kept.</summary>
+    Sub Forget(deviceId As String)
+End Interface
+
+''' <summary>A store that holds nothing and records nothing: the default of a port nobody wired.</summary>
+Friend NotInheritable Class ExchangeNoCommandDeclaredStore
+    Implements IExchangeCommandDeclaredStore
+
+    Public Function IsDeclared(deviceId As String) As Boolean Implements IExchangeCommandDeclaredStore.IsDeclared
+        Return False
+    End Function
+
+    Public Sub Record(deviceId As String, declared As Boolean) Implements IExchangeCommandDeclaredStore.Record
+    End Sub
+
+    Public Sub Forget(deviceId As String) Implements IExchangeCommandDeclaredStore.Forget
+    End Sub
+
+End Class
+
+''' <summary>The declared flags of one program as ONE registry value: the device ids that declared `command-v1`, separated by commas.
+''' The viewer has up to 16 devices (one per entry), the Share Manager one; the list is capped so a stale value cannot grow.</summary>
+Friend NotInheritable Class ExchangeCommandDeclaredStore
+    Implements IExchangeCommandDeclaredStore
+
+    Friend Const ViewerName As String = "Exchange_CommandDeclaredViewer"
+    Friend Const ShareManagerName As String = "Exchange_CommandDeclaredShareManager"
+    Friend Const MaxIds As Integer = 64
+
+    ''' <summary>Both value names, so a test can assert that a dormant run wrote neither.</summary>
+    Friend Shared ReadOnly AllNames As String() = {ViewerName, ShareManagerName}
+
+    Private ReadOnly _port As IExchangeSettingsPort
+    Private ReadOnly _name As String
+    Private ReadOnly _gate As New Object()
+
+    Friend Sub New(program As ExchangeCommandProgram, Optional port As IExchangeSettingsPort = Nothing)
+        _name = If(program = ExchangeCommandProgram.ShareManager, ShareManagerName, ViewerName)
+        _port = If(port, New ExchangeRegistrySettings())
+    End Sub
+
+    Private Shared Function Usable(deviceId As String) As Boolean
+        Return Not String.IsNullOrEmpty(deviceId) AndAlso deviceId.IndexOf(","c) < 0
+    End Function
+
+    Private Function Read() As List(Of String)
+        Dim raw As String = _port.GetValue(_name)
+        Dim list As New List(Of String)
+        If String.IsNullOrEmpty(raw) Then Return list
+        For Each part As String In raw.Split(","c)
+            If part.Length > 0 AndAlso Not list.Contains(part) Then list.Add(part)
+        Next
+        Return list
+    End Function
+
+    Public Function IsDeclared(deviceId As String) As Boolean Implements IExchangeCommandDeclaredStore.IsDeclared
+        If Not Usable(deviceId) Then Return False
+        SyncLock _gate
+            Return Read().Contains(deviceId)
+        End SyncLock
+    End Function
+
+    Public Sub Record(deviceId As String, declared As Boolean) Implements IExchangeCommandDeclaredStore.Record
+        If Not Usable(deviceId) Then Return
+        SyncLock _gate
+            Dim list As List(Of String) = Read()
+            Dim has As Boolean = list.Contains(deviceId)
+            If declared = has Then Return
+            If declared Then
+                list.Add(deviceId)
+                While list.Count > MaxIds
+                    list.RemoveAt(0)
+                End While
+            Else
+                list.Remove(deviceId)
+            End If
+            Write(list)
+        End SyncLock
+    End Sub
+
+    Public Sub Forget(deviceId As String) Implements IExchangeCommandDeclaredStore.Forget
+        Record(deviceId, False)
+    End Sub
+
+    Private Sub Write(list As List(Of String))
+        Try
+            If list.Count = 0 Then
+                _port.DeleteValue(_name)
+            Else
+                _port.SetValue(_name, String.Join(",", list))
+            End If
+        Catch ex As Exception When TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is IO.IOException
+            ' a value that could not be kept is asked again at the next session start: the refresh is idempotent
+        End Try
+    End Sub
+
+End Class
+#End If

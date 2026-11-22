@@ -42,6 +42,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _navSftpHeading As Label
     ' The big title label of each page: a scoped title is composed with TF, so a live language switch refreshes it by hand.
     Private ReadOnly _pageTitles As New Dictionary(Of String, Label)()
+    Private ReadOnly _pageLocations As New Dictionary(Of String, Label)()
     ''' <summary>The rail's column of the window grid; its width is <see cref="RailColumnPx"/>, not a number.</summary>
     Private _railColumn As ColumnStyle
     Private _arrangingNav As Boolean
@@ -156,7 +157,13 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim description As New Label With {.AutoSize = True, .Dock = DockStyle.Fill,
                 .Text = SettingsPageDescription(id), .ForeColor = ThemeService.Palette.TextMuted,
                 .Margin = New Padding(0, 0, 0, 16)}
+            Dim location As New Label With {
+                .Name = "shareManagerLocation_" & id, .AutoSize = True, .Dock = DockStyle.Fill,
+                .Margin = New Padding(0, 0, 0, 8), .Text = LocationLine.ForPage(id), .UseMnemonic = False
+            }
+            _pageLocations.Add(id, location)
             AddRow(content, title)
+            AddRow(content, location)
             AddRow(content, description)
             sec.PresentAsPage()
             sec.Body.Dock = DockStyle.Fill
@@ -452,6 +459,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             End If
             _selectedPage = id
             _selectedItem(id) = selectedGroup.Id
+            _pageLocations(id).Text = LocationLine.ForPage(id, selectedGroup.Caption)
             managerSettingsContext.LastPageId = id
             For Each group In groups
                 group.Card.Visible = group Is selectedGroup

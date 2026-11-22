@@ -42,9 +42,11 @@ Public NotInheritable Class Share_Broadcasts_Form
         BuildUi()
     End Sub
 
+    Friend Const OverviewResult As DialogResult = DialogResult.Retry
+
     Private Sub BuildUi()
         UiLanguage.ApplyTo(Me)
-        Me.Text = Localization.T("Трансляции для StreamsPlayer")
+        Me.Text = ProductNames.ShareManager
         Me.Icon = ShareIcons.CreateIcon(_iconHandle)
         AddHandler Me.FormClosed, Sub() ShareIcons.FreeIcon(Me.Icon, _iconHandle)
         AddHandler Me.FormClosed, Sub()
@@ -224,6 +226,7 @@ Public NotInheritable Class Share_Broadcasts_Form
         DpiLayout.AddAnswer(_answerRow, btnClose, DialogButtonRole.Dismissing, "nav.close")
 
         Me.Controls.Add(pnlMain)
+        Me.Controls.Add(LocationHeader.Create(LocationLine.BroadcastsWindowId, Sub() DialogResult = OverviewResult))
         ' Last in the collection: the docked row takes its edge first and reads after the list in the Tab order.
         Me.Controls.Add(_answerRow)
         _answerRow.Bind(Me)
@@ -381,6 +384,22 @@ Public NotInheritable Class Share_Broadcasts_Form
         Return TryCast(lvBroadcasts.SelectedItems(0).Tag, WorkerBroadcast)
     End Function
 
+    ''' <summary>The export of a broadcast, or Nothing. When no access path is left (BROADCAST-RESOURCE 1.1 item A) there is
+    ''' no file, QR or link, and the person is told why here instead of the button doing nothing.</summary>
+    Private Function ExportOf(b As WorkerBroadcast, includeExternal As Boolean) As BroadcastConfigResult
+        Dim config As BroadcastConfigResult = BroadcastConfigBuilder.Build(b, _status, includeExternal)
+        If config IsNot Nothing AndAlso config.NoAddress Then
+            SayNoAddress()
+            Return Nothing
+        End If
+        Return config
+    End Function
+
+    Private Sub SayNoAddress()
+        ManagerBox.Show(Me, Localization.T("У трансляции нет адреса, по которому её можно открыть, поэтому файл, ссылка и QR-код не созданы. Проверьте подключение компьютера к сети."),
+                        Localization.T("Трансляции для StreamsPlayer"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+    End Sub
+
     Private Async Sub OnGatewayToggleChanged(sender As Object, e As EventArgs)
         If _degraded Then Return
         Dim enable As Boolean = chkEnableGateway.Checked
@@ -434,7 +453,7 @@ Public NotInheritable Class Share_Broadcasts_Form
                     Await RefreshStatusAndListAsync()
 
                     ' Build .spres and config result
-                    Dim config As BroadcastConfigResult = BroadcastConfigBuilder.Build(createResp.Broadcast, _status, createDlg.IncludeExternal)
+                    Dim config As BroadcastConfigResult = ExportOf(createResp.Broadcast, createDlg.IncludeExternal)
                     If config IsNot Nothing Then
                         ' Copy SPCH1 quick link to clipboard
                         If Not SecureClipboard.SetSecret(config.ClipboardLink) Then
@@ -457,7 +476,7 @@ Public NotInheritable Class Share_Broadcasts_Form
         Dim b As WorkerBroadcast = SelectedBroadcast()
         If b Is Nothing OrElse _status Is Nothing Then Return
 
-        Dim config As BroadcastConfigResult = BroadcastConfigBuilder.Build(b, _status, BroadcastExportPreferences.IncludeExternal(b.Id))
+        Dim config As BroadcastConfigResult = ExportOf(b, BroadcastExportPreferences.IncludeExternal(b.Id))
         If config IsNot Nothing AndAlso Not String.IsNullOrEmpty(config.ClipboardLink) Then
             Try
                 If Not SecureClipboard.SetSecret(config.ClipboardLink) Then
@@ -478,7 +497,7 @@ Public NotInheritable Class Share_Broadcasts_Form
         Dim b As WorkerBroadcast = SelectedBroadcast()
         If b Is Nothing OrElse _status Is Nothing Then Return
 
-        Dim config As BroadcastConfigResult = BroadcastConfigBuilder.Build(b, _status, BroadcastExportPreferences.IncludeExternal(b.Id))
+        Dim config As BroadcastConfigResult = ExportOf(b, BroadcastExportPreferences.IncludeExternal(b.Id))
         If config Is Nothing OrElse String.IsNullOrEmpty(config.ConfigJson) Then Return
 
         Dim safeName As String = "broadcast"
@@ -510,6 +529,10 @@ Public NotInheritable Class Share_Broadcasts_Form
         If b Is Nothing OrElse _status Is Nothing Then Return
 
         Dim config As BroadcastConfigResult = BroadcastConfigBuilder.Build(b, _status, BroadcastExportPreferences.IncludeExternal(b.Id))
+        If config IsNot Nothing AndAlso config.NoAddress Then
+            SayNoAddress()
+            Return
+        End If
         If config IsNot Nothing AndAlso config.QrPng IsNot Nothing Then
             Using ms As New MemoryStream(config.QrPng)
                 Using img As Image = Image.FromStream(ms)

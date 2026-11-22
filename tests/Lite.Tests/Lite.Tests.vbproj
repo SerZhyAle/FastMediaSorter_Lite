@@ -351,6 +351,10 @@
     <Compile Include="..\..\src\Chrome\GroupMarker.vb">
       <Link>Linked\Chrome\GroupMarker.vb</Link>
     </Compile>
+    <!-- The grip under a resizable table and its pure height arithmetic: whole-file "#If Not NETFRAMEWORK". -->
+    <Compile Include="..\..\src\Chrome\ListHeightGrip.vb">
+      <Link>Linked\Chrome\ListHeightGrip.vb</Link>
+    </Compile>
     <Compile Include="..\..\src\Chrome\ChromeLayout.vb">
       <Link>Linked\Chrome\ChromeLayout.vb</Link>
     </Compile>
@@ -816,6 +820,14 @@
     <!-- L0320: the script recipes page, a render target of the same two tables (pure). -->
     <Compile Include="..\..\src\AppCommands\CliRecipes.vb">
       <Link>Linked\AppCommands\CliRecipes.vb</Link>
+    </Compile>
+    <!-- FMSWIN-0373 P6/P7: the remote catalogue builder (whole-file modern-only) and the test-build verbs (whole-file, guarded by the
+         conformance-build constant: this project defines no such constant, so the file compiles to nothing here). -->
+    <Compile Include="..\..\src\AppCommands\RemoteVerbCatalogue.vb">
+      <Link>Linked\AppCommands\RemoteVerbCatalogue.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\AppCommands\RemoteConformanceVerbs.vb">
+      <Link>Linked\AppCommands\RemoteConformanceVerbs.vb</Link>
     </Compile>
     <Compile Include="..\..\src\MonotonicClock.vb">
       <Link>Linked\MonotonicClock.vb</Link>
@@ -1366,6 +1378,12 @@
        net48 leg they compile to nothing (and the net48 viewer project lists none of them - ExchangeClientGuardTests). -->
   <ItemGroup>
     <Compile Include="..\..\src\Exchange\*.vb" Link="Linked\Exchange\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Ticket FMSWIN-0373 P3: the decision core of the REMOTE-CONTROL target role. Whole-file "#If Not NETFRAMEWORK", so the
+       net48 leg compiles it to nothing (and the net48 viewer project lists none of it). -->
+  <ItemGroup>
+    <Compile Include="..\..\src\RemoteControl\*.vb" Link="Linked\RemoteControl\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Specification 169: profile reset pure models and runner. Whole-file "#If Not NETFRAMEWORK". -->

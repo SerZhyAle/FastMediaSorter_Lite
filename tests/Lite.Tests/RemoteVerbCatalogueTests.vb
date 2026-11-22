@@ -1,0 +1,344 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+Imports System.Text
+Imports System.Text.Json
+Imports Xunit
+Imports fmsl.AppCommands
+
+''' <summary>
+''' FMSWIN-0373 P6 and P7: the catalogue a program's remote binding reads (REMOTE-CONTROL 0.6 rules 6, 7 and 13) built from the real
+''' command tables, the answer to a remote <c>commands</c> request, and the cases that hang on them - R4 (a verb that is in the
+''' manifest but not remote is unknown-verb, and <c>commands</c> asked remotely lists neither it nor a verb that is in no manifest),
+''' R5 (an unknown args member is bad-argument), R12 (nothing a remote request may name changes the switch, a grant or a setting)
+''' and R13 (a shipping build lists neither conformance verb). Pure: no window, no registry, no file.
+''' </summary>
+Public Class RemoteVerbCatalogueTests
+
+    Private Shared ReadOnly ViewerFirstSlice As String() = {"commands", "version", "status", "show", "quit"}
+    Private Shared ReadOnly ManagerFirstSlice As String() = {"commands", "version", "status", "show", "quit", "broadcast open"}
+
+    Private Shared Function Judged(catalogue As IRemoteControlVerbCatalogue, verb As String, Optional args As String = "{}") As RemoteControlDecision
+        Return RemoteControlJudge.Judge(RemoteControlTestKit.Ticked(),
+                                        RemoteControlTestKit.Inbound(RemoteControlTestKit.Json(verb, args)),
+                                        RemoteControlTestKit.Now0, catalogue, Nothing, False)
+    End Function
+
+    Private Shared Function EntriesOf(answer As RemoteControlAnswer) As List(Of JsonElement)
+        Dim list As New List(Of JsonElement)()
+        Using doc As JsonDocument = JsonDocument.Parse(answer.DataJson)
+            For Each entry As JsonElement In doc.RootElement.GetProperty("commands").EnumerateArray()
+                list.Add(entry.Clone())
+            Next
+        End Using
+        Return list
+    End Function
+
+    Private Shared Function ArgNamesOf(entry As JsonElement) As List(Of String)
+        Dim names As New List(Of String)()
+        For Each arg As JsonElement In entry.GetProperty("args").EnumerateArray()
+            names.Add(arg.GetProperty("name").GetString())
+        Next
+        Return names
+    End Function
+
+    ' ---------------------------------------------------------------------------------------------
+    ' The catalogue of each real table
+    ' ---------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub The_viewer_catalogue_holds_exactly_the_first_slice_with_their_class_and_confirm()
+        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+        Assert.Equal(ViewerFirstSlice.Length, catalogue.Count)
+        For Each name As String In ViewerFirstSlice
+            Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
+            Assert.NotNull(info)
+            Assert.Equal(RemoteControlRisk.Safe, info.Risk)
+            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+        Next
+        Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
+    End Sub
+
+    <Fact>
+    Public Sub The_share_manager_catalogue_holds_exactly_the_first_slice_with_their_class_and_confirm()
+        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+        Assert.Equal(ManagerFirstSlice.Length, catalogue.Count)
+        For Each name As String In ManagerFirstSlice
+            Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
+            Assert.NotNull(info)
+            Assert.Equal(RemoteControlRisk.Safe, info.Risk)
+            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+        Next
+        Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
+    End Sub
+
+    <Fact>
+    Public Sub The_option_names_are_the_args_of_the_entry_without_the_two_local_output_options()
+        Dim viewer As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ViewerCommandTable.Build())
+        Assert.Empty(viewer.TryGet("status").ArgNames)
+        Assert.Empty(viewer.TryGet("commands").ArgNames)
+        Assert.Empty(viewer.TryGet("version").ArgNames)
+        Assert.Empty(viewer.TryGet("quit").ArgNames)
+        Assert.False(viewer.TryGet("quit").AllowsArg("stop-jobs"))
+        Dim manager As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ShareManagerCommandTable.Build())
+        Assert.Empty(manager.TryGet("broadcast open").ArgNames)
+        Assert.False(manager.TryGet("broadcast open").AllowsArg("path"))
+        Assert.False(manager.TryGet("status").AllowsArg("result"))
+        Assert.False(manager.TryGet("status").AllowsArg("json"))
+    End Sub
+
+    ' ---------------------------------------------------------------------------------------------
+    ' The answer to a remote commands request
+    ' ---------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub The_remote_commands_answer_lists_exactly_the_remote_entries_of_each_program()
+        For Each pair As KeyValuePair(Of CommandManifest, String()) In New Dictionary(Of CommandManifest, String())() From {
+                {ViewerCommandTable.Build(), ViewerFirstSlice}, {ShareManagerCommandTable.Build(), ManagerFirstSlice}}
+            Dim answer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(pair.Key)
+            Assert.Equal(RemoteControlStatus.Done, answer.Status)
+            Assert.Equal(0, answer.ExitCode)
+            Assert.False(answer.Truncated)
+            Dim names As New List(Of String)()
+            For Each entry As JsonElement In EntriesOf(answer)
+                names.Add(entry.GetProperty("name").GetString())
+                Assert.Equal("grant", entry.GetProperty("remote").GetProperty("confirm").GetString())
+                Assert.Equal(pair.Key.CliVersion, entry.GetProperty("remote").GetProperty("since").GetString())
+            Next
+            Assert.Equal(pair.Value, names.ToArray())
+            Using doc As JsonDocument = JsonDocument.Parse(answer.DataJson)
+                Assert.Equal(pair.Key.Exe, doc.RootElement.GetProperty("exe").GetString())
+                Assert.Equal(pair.Key.CliVersion, doc.RootElement.GetProperty("cliVersion").GetString())
+            End Using
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub The_remote_commands_answer_fits_the_payload_bound_whole()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim clear As String = RemoteVerbCatalogue.CommandsAnswer(manifest).ToClearJson("req-1")
+            Assert.True(Encoding.UTF8.GetByteCount(clear) < RemoteControlLimits.PayloadMaxBytes)
+            Using doc As JsonDocument = JsonDocument.Parse(clear)
+                Dim ignored As JsonElement = Nothing
+                Assert.True(doc.RootElement.TryGetProperty("data", ignored))
+                Assert.False(doc.RootElement.TryGetProperty("truncated", ignored))
+            End Using
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub The_remote_commands_answer_offers_no_local_output_option_and_leaves_the_table_unchanged()
+        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim answer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(manifest)
+        For Each entry As JsonElement In EntriesOf(answer)
+            Dim names As List(Of String) = ArgNamesOf(entry)
+            Assert.DoesNotContain("json", names)
+            Assert.DoesNotContain("result", names)
+            Dim synopsis As String = entry.GetProperty("synopsis").GetString()
+            Assert.DoesNotContain("--json", synopsis)
+            Assert.DoesNotContain("--result", synopsis)
+        Next
+        ' The offered options are what the judge accepts: a remote quit offers no stop-jobs (a remote request never ends running
+        ' file operations) and a remote broadcast open offers no path (the controller never names a path of the target).
+        For Each entry As JsonElement In EntriesOf(answer)
+            Dim entryName As String = entry.GetProperty("name").GetString()
+            If entryName = "quit" OrElse entryName = "broadcast open" Then Assert.Empty(ArgNamesOf(entry))
+        Next
+        ' The table itself still describes the local command line in full.
+        Assert.Equal(2, manifest.Find("status").Args.Count)
+        Assert.Equal("status [--json] [--result <path>]", manifest.Find("status").Synopsis)
+    End Sub
+
+    <Fact>
+    Public Sub R4_the_remote_commands_answer_lists_no_verb_that_is_in_the_manifest_but_not_remote()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim listed As New HashSet(Of String)(StringComparer.Ordinal)
+            For Each entry As JsonElement In EntriesOf(RemoteVerbCatalogue.CommandsAnswer(manifest))
+                listed.Add(entry.GetProperty("name").GetString())
+            Next
+            For Each spec As CommandSpec In manifest.Commands
+                Assert.Equal(spec.Remote IsNot Nothing, listed.Contains(spec.Name))
+            Next
+        Next
+    End Sub
+
+    ' ---------------------------------------------------------------------------------------------
+    ' R4, R5, R12 through the real judge
+    ' ---------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub R4_a_manifest_verb_that_is_not_remote_and_a_verb_in_no_manifest_are_both_unknown_verb()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim catalogue As IRemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+            For Each spec As CommandSpec In manifest.Commands
+                Dim decision As RemoteControlDecision = Judged(catalogue, spec.Name)
+                If spec.Remote Is Nothing Then
+                    Assert.Equal(RemoteControlDecisionKind.Refuse, decision.Kind)
+                    Assert.Same(RemoteControlRefusal.UnknownVerb, decision.Refusal)
+                Else
+                    Assert.Equal(RemoteControlDecisionKind.Run, decision.Kind)
+                End If
+            Next
+            Dim absent As RemoteControlDecision = Judged(catalogue, "no-such-verb")
+            Assert.Same(RemoteControlRefusal.UnknownVerb, absent.Refusal)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub R5_an_args_member_the_entry_does_not_have_is_bad_argument_and_the_local_output_options_are_not_args()
+        Dim catalogue As IRemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ViewerCommandTable.Build())
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "status", "{""x"":1}").Refusal)
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "status", "{""json"":true}").Refusal)
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "status", "{""result"":""C:\\x.json""}").Refusal)
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "commands", "{""json"":true}").Refusal)
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "quit", "{""stop-jobs"":true}").Refusal)
+        Assert.Equal(RemoteControlDecisionKind.Run, Judged(catalogue, "quit", "{}").Kind)
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "quit", "{""stop"":true}").Refusal)
+    End Sub
+
+    <Fact>
+    Public Sub R12_no_remote_verb_can_name_the_switch_a_grant_or_the_setting_of_rule_13()
+        ' The shipping tables carry no verb that changes the switch (rule 8), a grant (rule 9) or the setting of APP-COMMANDS rule 13: the
+        ' setting is changed only in the settings window. So no remote verb or option may be spelled like one, and every remote verb is
+        ' one of the first slice (the exact set is pinned above).
+        Dim forbidden As String() = {"listen", "switch", "grant", "allow", "consent", "setting", "enable", "disable"}
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            For Each spec As CommandSpec In RemoteVerbCatalogue.RemoteEntries(manifest)
+                For Each word As String In forbidden
+                    Assert.DoesNotContain(word, spec.Name.ToLowerInvariant())
+                    For Each arg As CommandArg In spec.Args
+                        Assert.DoesNotContain(word, arg.Name.ToLowerInvariant())
+                    Next
+                Next
+            Next
+        Next
+    End Sub
+
+    ' ---------------------------------------------------------------------------------------------
+    ' The filter is fail-closed
+    ' ---------------------------------------------------------------------------------------------
+
+    Private Shared Function Entry(name As String, remote As CommandRemote, Optional risk As String = "safe") As CommandSpec
+        Return New CommandSpec With {.Name = name, .Summary = "s", .Synopsis = name, .ColdStart = "oneshot", .Since = "1.0", .Risk = risk, .Remote = remote}
+    End Function
+
+    Private Shared Function ManifestOf(ParamArray specs As CommandSpec()) As CommandManifest
+        Dim m As New CommandManifest With {.Product = "p", .Exe = "p.exe", .CliVersion = "1.0"}
+        m.Commands.AddRange(specs)
+        Return m
+    End Function
+
+    <Fact>
+    Public Sub An_entry_with_a_bad_confirm_class_credential_or_no_readable_answer_is_left_out_and_named()
+        Dim badConfirm As CommandSpec = Entry("bad-confirm", New CommandRemote With {.Confirm = "sometimes"})
+        Dim badRisk As CommandSpec = Entry("bad-risk", CommandRemote.Grant("1.0"), "harmless")
+        Dim secret As CommandSpec = Entry("takes-secret", CommandRemote.Grant("1.0"))
+        secret.Args.Add(New CommandArg With {.Name = "pin", .Kind = "string", .Sensitive = True})
+        Dim interactive As CommandSpec = Entry("asks-a-person", CommandRemote.Grant("1.0"))
+        interactive.Interactive = True
+        Dim good As CommandSpec = Entry("good", CommandRemote.Grant("1.0"))
+        Dim manifest As CommandManifest = ManifestOf(badConfirm, badRisk, secret, interactive, good, Entry("local-only", Nothing))
+
+        Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+        Assert.Equal(1, catalogue.Count)
+        Assert.NotNull(catalogue.TryGet("good"))
+        For Each name As String In New String() {"bad-confirm", "bad-risk", "takes-secret", "asks-a-person", "local-only"}
+            Assert.Null(catalogue.TryGet(name))
+        Next
+        Dim problems As List(Of String) = RemoteVerbCatalogue.Violations(manifest)
+        Assert.Equal(4, problems.Count)
+        Assert.Contains("bad-confirm", problems(0))
+        Assert.Contains("bad-risk", problems(1))
+        Assert.Contains("takes-secret", problems(2))
+        Assert.Contains("asks-a-person", problems(3))
+        Assert.Equal(New String() {"good"}, RemoteNamesOf(RemoteVerbCatalogue.RemoteEntries(manifest)))
+        Using doc As JsonDocument = JsonDocument.Parse(RemoteVerbCatalogue.CommandsDataJson(manifest))
+            Assert.Equal(1, doc.RootElement.GetProperty("commands").GetArrayLength())
+        End Using
+    End Sub
+
+    Private Shared Function RemoteNamesOf(specs As List(Of CommandSpec)) As String()
+        Dim names As New List(Of String)()
+        For Each spec As CommandSpec In specs
+            names.Add(spec.Name)
+        Next
+        Return names.ToArray()
+    End Function
+
+    <Fact>
+    Public Sub An_interactive_entry_that_returns_a_readable_answer_is_admitted_and_a_device_confirm_is_kept()
+        Dim readable As CommandSpec = Entry("asks-and-answers", CommandRemote.Device("1.0"), "writes-user-data")
+        readable.Interactive = True
+        readable.Returns.Add(New CommandReturn With {.Name = "answer", .Kind = "string"})
+        Dim manifest As CommandManifest = ManifestOf(readable)
+        Dim info As RemoteControlVerbInfo = RemoteVerbCatalogue.Build(manifest).TryGet("asks-and-answers")
+        Assert.NotNull(info)
+        Assert.Equal(RemoteControlConfirm.Device, info.Confirm)
+        Assert.Equal(RemoteControlRisk.WritesUserData, info.Risk)
+        Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
+    End Sub
+
+    <Fact>
+    Public Sub A_verb_declared_twice_keeps_the_first_entry_and_names_the_second()
+        Dim manifest As CommandManifest = ManifestOf(Entry("dup", CommandRemote.Grant("1.0")), Entry("dup", CommandRemote.Device("1.0")))
+        Assert.Equal(RemoteControlConfirm.Grant, RemoteVerbCatalogue.Build(manifest).TryGet("dup").Confirm)
+        Dim problems As List(Of String) = RemoteVerbCatalogue.Violations(manifest)
+        Assert.Single(problems)
+        Assert.Contains("declared twice", problems(0))
+        ' No manifest at all is an empty catalogue, never a failure.
+        Assert.Null(RemoteVerbCatalogue.Build(Nothing).TryGet("dup"))
+    End Sub
+
+    ' ---------------------------------------------------------------------------------------------
+    ' R13: a shipping build lists neither conformance verb, a conformance build lists both
+    ' ---------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub R13_the_catalogue_and_the_remote_commands_answer_of_this_build_match_the_constant()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+            Dim data As String = RemoteVerbCatalogue.CommandsDataJson(manifest)
+#If REMOTE_CONFORMANCE_BUILD Then
+            Dim read As RemoteControlVerbInfo = catalogue.TryGet(RemoteConformanceVerbs.ReadVerb)
+            Dim confirm As RemoteControlVerbInfo = catalogue.TryGet(RemoteConformanceVerbs.ConfirmVerb)
+            Assert.NotNull(read)
+            Assert.NotNull(confirm)
+            Assert.Equal(RemoteControlRisk.ReadsUserData, read.Risk)
+            Assert.Equal(RemoteControlConfirm.Grant, read.Confirm)
+            Assert.Equal(RemoteControlRisk.Safe, confirm.Risk)
+            Assert.Equal(RemoteControlConfirm.Device, confirm.Confirm)
+            Assert.Contains(RemoteConformanceVerbs.ReadVerb, data)
+            Assert.Contains(RemoteConformanceVerbs.ConfirmVerb, data)
+            Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
+            ' Rule 17: the read verb answers done with the one constant, the confirm verb done with no data.
+            Assert.Equal("{""sample"":""conformance""}", RemoteConformanceVerbs.ReadAnswer().DataJson)
+            Assert.Equal(RemoteControlStatus.Done, RemoteConformanceVerbs.ReadAnswer().Status)
+            Assert.Null(RemoteConformanceVerbs.ConfirmAnswer().DataJson)
+            Assert.Equal(RemoteControlStatus.Done, RemoteConformanceVerbs.ConfirmAnswer().Status)
+            Dim answer As RemoteControlAnswer = Nothing
+            Assert.True(RemoteConformanceVerbs.TryAnswer(RemoteConformanceVerbs.ReadVerb, answer))
+            Assert.Equal("{""sample"":""conformance""}", answer.DataJson)
+            Assert.False(RemoteConformanceVerbs.TryAnswer("status", answer))
+            Assert.Null(answer)
+            ' The judge: a controller ticked for safe only is refused the reading verb, and the device-confirm verb always asks (R2, R3).
+            Assert.Same(RemoteControlRefusal.NotPermitted, Judged(catalogue, RemoteConformanceVerbs.ReadVerb).Refusal)
+            Assert.Equal(RemoteControlDecisionKind.NeedConsent, Judged(catalogue, RemoteConformanceVerbs.ConfirmVerb).Kind)
+#Else
+            Assert.Null(catalogue.TryGet("conformance read"))
+            Assert.Null(catalogue.TryGet("conformance confirm"))
+            Assert.DoesNotContain("conformance read", data)
+            Assert.DoesNotContain("conformance confirm", data)
+            Assert.Same(RemoteControlRefusal.UnknownVerb, Judged(catalogue, "conformance read").Refusal)
+            Assert.Same(RemoteControlRefusal.UnknownVerb, Judged(catalogue, "conformance confirm").Refusal)
+#End If
+        Next
+    End Sub
+
+End Class
+#End If

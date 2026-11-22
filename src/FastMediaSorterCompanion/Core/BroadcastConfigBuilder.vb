@@ -20,6 +20,9 @@ Public NotInheritable Class BroadcastConfigResult
     Public Property AccessNote As String = ""
     Public Property QrOverflow As Boolean
     Public Property ClipboardLink As String = ""
+    ''' <summary>BROADCAST-RESOURCE 1.1 item A: no access path is left, so there is no document, QR or link - the
+    ''' caller tells the person the broadcast has no address to reach instead.</summary>
+    Public Property NoAddress As Boolean
 End Class
 
 ''' <summary>
@@ -55,6 +58,16 @@ Public Module BroadcastConfigBuilder
                           status As WorkerStatus,
                           includeExternal As Boolean,
                           Optional stamp As BroadcastConfigStamp = Nothing) As BroadcastConfigResult
+        Return Build(broadcast, status, includeExternal, stamp, AddressOf NetworkInfo.LocalIPv4)
+    End Function
+
+    ''' <summary>The same, with the LAN address used when the worker reports none given by the caller (a test passes one
+    ''' that finds no address, which the machine running it cannot be made to do).</summary>
+    Friend Function Build(broadcast As WorkerBroadcast,
+                          status As WorkerStatus,
+                          includeExternal As Boolean,
+                          stamp As BroadcastConfigStamp,
+                          lanFallbackOf As Func(Of String)) As BroadcastConfigResult
         If broadcast Is Nothing Then Return Nothing
         If status Is Nothing Then Return Nothing
 
@@ -73,7 +86,7 @@ Public Module BroadcastConfigBuilder
             }
         End If
         Dim lanFromReach As String = If(reach IsNot Nothing, If(reach.LanAddress, ""), "")
-        Dim lanFallback As String = NetworkInfo.LocalIPv4()
+        Dim lanFallback As String = If(lanFallbackOf Is Nothing, "", If(lanFallbackOf(), ""))
         Dim lan As String = If(lanFromReach.Length > 0, lanFromReach, lanFallback)
 
         Dim paths As New StringBuilder()
@@ -85,11 +98,11 @@ Public Module BroadcastConfigBuilder
             hasIpv6 = True
         End If
 
-        ' Same producer choice as ShareConfigBuilder (FMSCFG 2.5 (c)): a path the broadcast gateway's OWN
-        ' connect-back CONFIRMED closed is not exported - a dead entry only costs the importer's race a
+        ' BROADCAST-RESOURCE 1.1 item A (the FMSCFG 2.5 (c) choice applied to this document): a path the broadcast
+        ' gateway's OWN connect-back CONFIRMED closed is not exported - a dead entry only costs the importer's race a
         ' timeout - while a never-checked one stays (unchecked is not working, but it is not dead either).
         ' The fallback reach built above from an older worker's SFTP status copies no probe flags, so it
-        ' reads as unchecked and keeps the path.
+        ' reads as unchecked and keeps the path: the SFTP verdict is never taken for the HTTP port.
         Dim confirmedClosed As Boolean = reach IsNot Nothing AndAlso reach.ExternalPortChecked AndAlso Not reach.ExternalPortOpen
         Dim hasExt As Boolean = False
         Dim extPort As Integer = port
@@ -99,7 +112,8 @@ Public Module BroadcastConfigBuilder
             hasExt = True
         End If
 
-        If paths.Length = 0 Then Return Nothing
+        ' Item A: nothing left, no document - never an empty accessPaths; the caller says why.
+        If paths.Length = 0 Then Return New BroadcastConfigResult With {.NoAddress = True}
 
         Dim resourceName As String = ResolveResourceName(broadcast)
         Dim createdAtStr As String = broadcast.CreatedAt
@@ -144,13 +158,15 @@ Public Module BroadcastConfigBuilder
 
         Dim json As String = sb.ToString()
 
-        ' Determine best host for SPCH1 clipboard link
+        ' The SPCH1 quick link carries one address (BROADCAST-RESOURCE 1.0 and 1.1 item A): the port-forward address when
+        ' it was exported, otherwise the LAN address. The IPv6 address is used only when it is the one address the
+        ' document has, so the link never carries an empty host.
         Dim bestHost As String = lan
         Dim bestPort As Integer = port
         If includeExternal AndAlso hasExt AndAlso reach IsNot Nothing AndAlso Not String.IsNullOrEmpty(reach.ExternalHost) Then
             bestHost = reach.ExternalHost
             bestPort = extPort
-        ElseIf includeExternal AndAlso hasIpv6 AndAlso reach IsNot Nothing AndAlso Not String.IsNullOrEmpty(reach.Ipv6Address) Then
+        ElseIf lan.Length = 0 AndAlso hasIpv6 Then
             bestHost = "[" & reach.Ipv6Address & "]"
             bestPort = port
         End If

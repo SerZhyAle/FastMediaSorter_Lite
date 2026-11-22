@@ -47,6 +47,7 @@ Partial Public NotInheritable Class Localization
         AddExchangeResourceStrings()    ' 171: "My devices" in Resources, the exchange tunnel and the outsider link (modern only: the net48 project lists no exchange file)
         AddExchangeEntryStrings()       ' 187 T-4: the viewer's own exchange entries - the add dialog, the groups per server, signing out
         AddAppCommandStrings()          ' L0315: the command line (APP-COMMANDS) - its setting and its answers
+        AddRemoteControlStrings()
 #End If
         AddFileManagerSettingsStrings()
         AddProfileResetStrings()        ' 169: Reset all viewer settings on the About page

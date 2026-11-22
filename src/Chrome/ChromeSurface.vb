@@ -359,7 +359,7 @@ Friend NotInheritable Class ChromeSurface
             If item.Chevron Then tail += ChevronStrip()
         End If
         Return Math.Max(square, text + tail + 2 * Px(ChromeMetrics.CaptionPadding) + chevron +
-                        If((VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0), square, 0))
+                        If((VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0 OrElse (VerticalLayout AndAlso item.Checked)), square, 0))
     End Function
 
     ''' <summary>The smallest a hit target gets: <see cref="ChromeMetrics.MinTarget"/> scaled, but never under
@@ -845,6 +845,10 @@ Friend NotInheritable Class ChromeSurface
             drawn = True
         End If
         If Not drawn AndAlso item.GlyphId.Length > 0 Then drawn = PaintGlyph(g, item, r, ink)
+        If Not drawn AndAlso VerticalLayout AndAlso item.Checked Then
+            PaintMenuCheckMark(g, r, ink, currentScale, ItemHeight(), isRightToLeft)
+            drawn = True
+        End If
         If VerticalLayout AndAlso (item.Hint.Length > 0 OrElse item.Chevron) Then r = PaintMenuRowTail(g, item, r, ink)
         If (VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso drawn Then
             Dim glyphWidth As Integer = ItemHeight()
@@ -930,6 +934,29 @@ Friend NotInheritable Class ChromeSurface
         End If
         Return New Rectangle(x, bounds.Bottom - inset - thickness, length, thickness)
     End Function
+
+    ''' <summary>The check mark of a ticked menu row, centred in the row's leading glyph column in the item's own ink.</summary>
+    Friend Shared Sub PaintMenuCheckMark(g As Graphics, r As Rectangle, ink As Color, scale As Single,
+                                         glyphColumn As Integer, rightToLeft As Boolean)
+        Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
+        Dim unit As Single = side / 16.0F
+        Dim column As Integer = Math.Max(side, Math.Min(glyphColumn, r.Width))
+        Dim cx As Single = If(rightToLeft, r.Right - column / 2.0F, r.Left + column / 2.0F)
+        Dim cy As Single = r.Y + r.Height / 2.0F
+        Dim previousSmoothing As SmoothingMode = g.SmoothingMode
+        g.SmoothingMode = SmoothingMode.AntiAlias
+        Try
+            Using pen As New Pen(ink, Math.Max(1.5F, 1.8F * unit)) With {
+                .StartCap = LineCap.Round, .EndCap = LineCap.Round, .LineJoin = LineJoin.Round}
+                g.DrawLines(pen, New PointF() {
+                    New PointF(cx - 4.5F * unit, cy + 0.5F * unit),
+                    New PointF(cx - 1.0F * unit, cy + 4.0F * unit),
+                    New PointF(cx + 5.0F * unit, cy - 3.5F * unit)})
+            End Using
+        Finally
+            g.SmoothingMode = previousSmoothing
+        End Try
+    End Sub
 
     ''' <summary>The corner tick of an item that answers a right click (125 UX-306). Shared with the path box,
     ''' whose element is covered by a control of its own.</summary>

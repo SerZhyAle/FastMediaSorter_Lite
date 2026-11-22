@@ -1,0 +1,160 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports FastMediaSorterCompanion.AppCommands
+
+' FMSWIN-0373 P5 (REMOTE-CONTROL 0.6 rules 6, 7, 10, 13). The Share Manager's verb runner: what a request from another device of the account
+' does AFTER the decision core let it through (judge, ring, consent are ExchangeCommandTarget's).
+'
+'   * The first-slice verbs only: commands, version, status, show, quit and broadcast open (no path remotely). The catalogue the judge reads is built
+'     from the manifest ONCE (ShareManagerRemoteTable); a verb it does not list never gets here, and the runner refuses anything outside Verbs again.
+'   * The SAME code as the local command line. `commands` and `version` answer as the one-shot client does; every other verb goes to the executor of
+'     TrayContext.AppCommands.vb (ExecuteAppCommandAsync) through IRemoteCommandHost, which runs it on the UI thread. The arguments of the request are
+'     turned into command-line words and parsed by the strict shared parser, so an option the verb does not have is bad-argument here too.
+'   * A remote request is NOT subject to the setting "Allow commands from other programs" (APP-COMMANDS rule 13: that setting is about other programs on
+'     this PC; the person's grant and consent are the remote rules), but it IS subject to busy (a question or a dialog is open) and an elevated
+'     Share Manager refuses it (a remote controller is never elevated, rule 12).
+'   * The answer is mapped to the pairs of APP-COMMANDS rule 11 (RemoteCommandAnswers) and carries only the members the manifest publishes in
+'     returns[]: the data of the executor's reply, never its message (the local message is in the person's language and may hold a path).
+'   * `quit` answers first and closes afterwards: IRemoteCommandHost.ScheduleQuit closes the program a moment AFTER the sealed answer has left.
+
+''' <summary>The part of the Share Manager process the runner and the consent prompt need: the tray context in production, a fake in a test.</summary>
+Friend Interface IRemoteCommandHost
+
+    ''' <summary>Runs one parsed verb with the executor the local command line uses, on the UI thread. Answers busy at once when a question or a dialog is
+    ''' open (unless the verb ignores busy), and never throws.</summary>
+    Function ExecuteAsync(request As CommandRequest, parsed As ParsedCommand) As Task(Of CommandResponse)
+
+    ''' <summary>True when this process runs elevated.</summary>
+    Function IsElevated() As Boolean
+
+    ''' <summary>Runs <paramref name="action"/> on the UI thread (posted; the caller does not wait).</summary>
+    Sub PostToUi(action As Action)
+
+    ''' <summary>Closes the program shortly after the answer of a remote quit has been sent.</summary>
+    Sub ScheduleQuit()
+
+End Interface
+
+''' <summary>The one registered host of this process (set by the tray context before the agent starts, cleared when it ends). A runner reads it at the
+''' moment of a request, so the order of registration and of the agent's start does not matter.</summary>
+Friend NotInheritable Class RemoteCommandHosts
+
+    Private Sub New()
+    End Sub
+
+    Private Shared ReadOnly Gate As New Object()
+    Private Shared _current As IRemoteCommandHost
+
+    Friend Shared Function Current() As IRemoteCommandHost
+        SyncLock Gate
+            Return _current
+        End SyncLock
+    End Function
+
+    Friend Shared Sub Register(host As IRemoteCommandHost)
+        SyncLock Gate
+            _current = host
+        End SyncLock
+    End Sub
+
+    ''' <summary>Clears the registration only when it is still <paramref name="host"/>.</summary>
+    Friend Shared Sub Unregister(host As IRemoteCommandHost)
+        SyncLock Gate
+            If Object.ReferenceEquals(_current, host) Then _current = Nothing
+        End SyncLock
+    End Sub
+
+End Class
+
+''' <summary>The manifest of this program and the catalogue of its remote verbs, built once.</summary>
+Friend NotInheritable Class ShareManagerRemoteTable
+
+    Private Sub New()
+    End Sub
+
+    Private Shared ReadOnly ManifestSource As New Lazy(Of CommandManifest)(Function() ShareManagerCommandTable.Build())
+    Private Shared ReadOnly CatalogueSource As New Lazy(Of RemoteControlVerbCatalogue)(Function() RemoteVerbCatalogue.Build(ManifestSource.Value))
+
+    Friend Shared ReadOnly Property Manifest As CommandManifest
+        Get
+            Return ManifestSource.Value
+        End Get
+    End Property
+
+    Friend Shared ReadOnly Property Catalogue As IRemoteControlVerbCatalogue
+        Get
+            Return CatalogueSource.Value
+        End Get
+    End Property
+
+End Class
+
+''' <summary>Runs the remote verbs of the Share Manager (see the header).</summary>
+Friend NotInheritable Class RemoteCommandRunner
+    Implements IRemoteControlVerbRunner
+    Implements IRemoteControlAfterAnswer
+
+    ''' <summary>The remote verbs of the first slice, exactly the manifest entries that carry <c>remote</c>.</summary>
+    Friend Shared ReadOnly Verbs As String() = {"commands", "version", "status", "show", "quit", "broadcast open"}
+
+    Private ReadOnly _hostSource As Func(Of IRemoteCommandHost)
+    Private ReadOnly _manifest As CommandManifest
+
+    ''' <param name="hostSource">Where the host is read at the moment of a request (production: <see cref="RemoteCommandHosts.Current"/>).</param>
+    ''' <param name="manifest">The program's manifest; Nothing takes <see cref="ShareManagerRemoteTable.Manifest"/> at the first request.</param>
+    Friend Sub New(hostSource As Func(Of IRemoteCommandHost), Optional manifest As CommandManifest = Nothing)
+        _hostSource = hostSource
+        _manifest = manifest
+    End Sub
+
+    Public Async Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+        ct.ThrowIfCancellationRequested()
+#If REMOTE_CONFORMANCE_BUILD Then
+        Dim conformance As RemoteControlAnswer = Nothing
+        If RemoteConformanceVerbs.TryAnswer(verb, conformance) Then Return conformance
+#End If
+        If String.IsNullOrEmpty(verb) OrElse Array.IndexOf(Verbs, verb) < 0 Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
+        Dim manifest As CommandManifest = If(_manifest, ShareManagerRemoteTable.Manifest)
+        Dim words As New List(Of String)(verb.Split(" "c))
+        If Not RemoteCommandAnswers.TryArgWords(argsJson, words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
+        Dim parsed As ParsedCommand = Nothing
+        Dim refusal As ParseRefusal = CommandLineParser.Parse(words, manifest, parsed)
+        If refusal IsNot Nothing Then Return RemoteCommandAnswers.FromReason(refusal.Reason)
+
+        Select Case parsed.Spec.Name
+            Case "commands"
+                Return RemoteVerbCatalogue.CommandsAnswer(manifest)
+            Case "version"
+                Dim data As New JsonObject()
+                data.Add("version", System.Windows.Forms.Application.ProductVersion)
+                data.Add("cliVersion", manifest.CliVersion)
+                Return RemoteControlAnswer.Done(CommandJson.ToLine(data))
+        End Select
+
+        Dim host As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())
+        If host Is Nothing Then Return RemoteCommandAnswers.FromReason(CommandReasons.NotRunning)
+        If host.IsElevated() Then Return RemoteCommandAnswers.FromReason(CommandReasons.Elevation)
+        Dim request As New CommandRequest With {.Command = parsed.Spec.Name, .RequestId = "remote", .WorkingDir = String.Empty}
+        Dim response As CommandResponse = Await host.ExecuteAsync(request, parsed).ConfigureAwait(False)
+        Return RemoteCommandAnswers.FromResponse(response)
+    End Function
+
+    Private Sub AfterAnswer(verb As String) Implements IRemoteControlAfterAnswer.AfterAnswer
+        If Not String.Equals(verb, "quit", StringComparison.Ordinal) OrElse _hostSource Is Nothing Then Return
+        Dim host As IRemoteCommandHost = _hostSource.Invoke()
+        If host IsNot Nothing Then host.ScheduleQuit()
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return NameOf(RemoteCommandRunner)
+    End Function
+
+End Class
+#End If

@@ -30,6 +30,9 @@ type Features struct {
 	Cast     bool
 	Sealed   bool
 	Schedule bool
+	// Command is the remote command relay (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373). Listed only
+	// with Sealed, like Schedule.
+	Command bool
 }
 
 // EngineConfig is everything the real Backend needs.
@@ -222,11 +225,18 @@ func (e *Engine) features() []string {
 	if e.scheduleListed() {
 		out = append(out, wire.FeatureSchedule)
 	}
+	if e.commandListed() {
+		out = append(out, wire.FeatureCommand)
+	}
 	return out
 }
 
 func (e *Engine) scheduleListed() bool {
 	return e.cfg.Features.Schedule && e.cfg.Features.Sealed
+}
+
+func (e *Engine) commandListed() bool {
+	return e.cfg.Features.Command && e.cfg.Features.Sealed
 }
 
 // Clipboard is the engine's clipboard table (ticket 229), for the tests that count its bytes and
@@ -260,10 +270,15 @@ func (e *Engine) broadcastRemoved(account string, r directory.BroadcastRemoval) 
 
 // closeDevice ends every stream of a device, its control stream and its data streams, and its
 // tunnels: a revoked or re-enrolled device must not keep any connection the old token opened.
-func (e *Engine) closeDevice(deviceID string) {
+func (e *Engine) closeDevice(deviceID string, reply directory.Sink) {
 	e.mu.Lock()
 	var sts []*Stream
+	keep, _ := reply.(*ControlStream)
 	for st := range e.streams[deviceID] {
+		if keep != nil && st == keep.st {
+			delete(e.streams[deviceID], st)
+			continue
+		}
 		sts = append(sts, st)
 	}
 	delete(e.ctl, deviceID)
@@ -344,6 +359,9 @@ func (e *Engine) Sweep(now time.Time) {
 	}
 	e.mu.Unlock()
 	for _, cs := range dead {
+		if cs.finalReply.Load() {
+			continue
+		}
 		e.cfg.Log.Info("keepalive-expired", logx.Device(cs.sess.DeviceID))
 		cs.abort()
 	}

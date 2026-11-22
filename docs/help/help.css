@@ -192,6 +192,13 @@ details[open] > summary::before { transform:rotate(90deg); }
 details > :not(summary) { margin-inline:var(--group-inset); margin-block-end:var(--group-inset); }
 details > summary + * { margin-block-start:var(--group-inset); }
 
+/* PRODUCT-IDENTITY rule 8 / CONTEXT-HELP item Q: the product's picture beside every page title, never mirrored. */
+.product-head { height: 1.1em; width: auto; vertical-align: middle; margin-inline-end: .35em; }
+
+/* CONTEXT-HELP item R: the ICON-SET glyph of the control an entry names, before its name - the summary's text colour
+   (currentColor in the vendored path), sized to the text, never mirrored (the window does not mirror it either). */
+.element-glyph { flex: none; width: 1.15em; height: 1.15em; }
+
 /* EXCHANGE-MARK: one unmirrored identity per page; monochrome in forced colours. */
 .exchange-picture { display: inline-grid; vertical-align: middle; }
 .exchange-picture > img { grid-area: 1 / 1; }

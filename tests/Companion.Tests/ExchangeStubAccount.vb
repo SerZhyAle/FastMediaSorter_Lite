@@ -753,6 +753,18 @@ Friend NotInheritable Class ExchangeStubAccount
                             If thisDevice.Length > 0 Then _tokens(thisDevice) = fresh
                         End SyncLock
                         Await c.WriteAsync(New ExchangeEnvelope("password-changed").SetText("deviceToken", fresh))
+                    Case "account-delete"
+                        Dim confirmed As Boolean
+                        SyncLock _gate
+                            confirmed = String.Equals(env.Text("password"), _password, StringComparison.Ordinal)
+                            If confirmed Then _tokens.Clear()
+                        End SyncLock
+                        If Not confirmed Then
+                            Await c.Refuse("bad-credentials")
+                            Continue While
+                        End If
+                        Await c.WriteAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.AccountDeleted))
+                        Return
                     Case "settings_save_standard"
                         ' ticket L0296, item EO: a save replaces the standard as a whole and moves the version by one
                         Dim saved As Long

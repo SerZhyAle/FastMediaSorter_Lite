@@ -934,7 +934,8 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_nine_drive_verbs_are_new_in_1_1_and_refuse_a_cold_start()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.1", ViewerCommandTable.CliVersion)
+        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6); the drive verbs still say they are new in 1.1.
+        Assert.Equal("1.2", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)

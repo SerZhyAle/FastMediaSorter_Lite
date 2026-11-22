@@ -236,10 +236,14 @@ Friend NotInheritable Class ExchangeDeviceDescription
     ''' <summary>The `kem` of this device's key for the sealed scheme (DEVICE-EXCHANGE 27 item DF), or "" when the device has
     ''' none: then `enroll` and `register` carry neither the `e2eKey` member nor the capability `e2e-v1`. A public value.</summary>
     Public ReadOnly E2eKem As String
+    ''' <summary>The switch "Listen to commands from my other devices" of THIS program was on when the description was built (FMSWIN-0373
+    ''' P5, REMOTE-CONTROL 0.6 rule 1). Only a wish: the capability goes on the wire through <see cref="CarriesCommandCapability"/>.</summary>
+    Public ReadOnly DeclaresCommand As Boolean
 
     Public Sub New(deviceId As String, deviceName As String, product As String, productVersion As String, platform As String,
-                   roles As IEnumerable(Of String), receiverJson As String, Optional e2eKem As String = "")
+                   roles As IEnumerable(Of String), receiverJson As String, Optional e2eKem As String = "", Optional declaresCommand As Boolean = False)
         Me.E2eKem = If(e2eKem, "")
+        Me.DeclaresCommand = declaresCommand
         Me.DeviceId = deviceId
         Me.DeviceName = deviceName
         Me.Product = product
@@ -248,6 +252,14 @@ Friend NotInheritable Class ExchangeDeviceDescription
         Me.Roles = New List(Of String)(If(roles, Array.Empty(Of String)()))
         Me.ReceiverJson = If(receiverJson, "")
     End Sub
+
+    ''' <summary>True when `enroll` / `register` of this description carries `command-v1`: the switch was on AND the device has a usable key
+    ''' (REMOTE-CONTROL 0.6 rule 1: the capability is declared by an `e2e-v1` holder only). The ONE place that decides it - the frame and
+    ''' the record of what was declared both ask here.</summary>
+    Public Function CarriesCommandCapability() As Boolean
+        Dim point As Byte() = Nothing
+        Return DeclaresCommand AndAlso ExchangeDeviceKey.TryParseKem(E2eKem, point)
+    End Function
 
     ''' <summary>The server bounds a name at 64 characters and a platform at 32; a longer one would close the stream, so it is cut here.</summary>
     Public Shared Function Clip(text As String, max As Integer) As String

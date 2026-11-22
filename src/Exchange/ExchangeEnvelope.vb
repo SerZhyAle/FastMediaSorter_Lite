@@ -422,6 +422,12 @@ Friend NotInheritable Class ExchangeEnvelopeTable
             R("box", True))
         Row("schedule-result", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", omit:=WhenEmpty),
             T("requestId", True), T("reason", omit:=WhenEmpty), R("box", omit:=WhenEmpty))
+        ' --- ticket FMSWIN-0373 / DEVICE-EXCHANGE 1.18 items GC-GF / REMOTE-CONTROL 0.6: remote commands. The same members
+        ' and shapes as the Go rows (exchange-server/internal/wire/command.go) and as the schedule rows above. ---
+        Row("command-request", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("requestId", True),
+            R("box", True))
+        Row("command-result", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", omit:=WhenEmpty),
+            T("requestId", True), T("reason", omit:=WhenEmpty), R("box", omit:=WhenEmpty))
     End Sub
 
     ''' <summary>The members of a type in wire order, or Nothing for a type this wire does not define.</summary>

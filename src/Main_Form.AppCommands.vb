@@ -130,6 +130,7 @@ Partial Public Class Main_Form
                 data.Add("exe", IO.Path.GetFileName(If(Environment.ProcessPath, ViewerCommandTable.ExeName)))
                 data.Add("ready", True)
                 data.Add("acceptsRestrictedCommands", AppCommandsSetting.IsAllowed())
+                data.Add("listening", RemoteControlListening())
                 Return CommandResponse.Done(request.RequestId,
                     Localization.TF("Приложение {0} {1} запущено и готово.", ProductNames.Compact, Application.ProductVersion), data)
             Case "show"

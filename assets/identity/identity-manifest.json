@@ -1,0 +1,1298 @@
+{
+  "schemaVersion": 1,
+  "product": "Fast Media Sorter & Sharing for Windows",
+  "family": "fastmediasorter",
+  "family.sha256": "56b21ae5e88f672afa38301ce8d3bc026b8d13ec256f702202976ad51e8a6958",
+  "master": {
+    "svg": "assets/identity/master/mark.svg",
+    "small": "assets/identity/master/mark-small.svg",
+    "mono": "assets/identity/family/fastmediasorter/masters/mark-mono.svg",
+    "background": "#112239",
+    "sha256": "469b9b65dc270a2bb19d6e4240371e5e830baaf36cc0c959e9570b93082a96fe"
+  },
+  "generator": "pwsh -NoProfile -File tools/Build-ProductIdentity.ps1",
+  "renditions": [
+    {
+      "surface": "app.exe-ico",
+      "path": "assets/icons/Fast_Media_Sorter.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "app.installer-ico",
+      "path": "assets/icons/Fast_Media_Sorter.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "app.shell-entry",
+      "path": "assets/icons/Fast_Media_Sorter.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "assets/icons/Fast_Media_Sorter.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "app.exe-ico",
+      "path": "assets/identity/out/debug.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "f12420a946a43fa160886b4caf9b6dfa860894f4f8d22630a00859aa9467e214"
+    },
+    {
+      "surface": "app.titlebar",
+      "path": "assets/identity/out/debug.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "f12420a946a43fa160886b4caf9b6dfa860894f4f8d22630a00859aa9467e214"
+    },
+    {
+      "surface": "app.exe-ico",
+      "path": "assets/identity/out/share.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "10dc65894d055552caed357c1ffa7ca3d0eed314fc957ad12dd09b0d4dc8992e"
+    },
+    {
+      "surface": "app.titlebar",
+      "path": "assets/identity/out/share.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "10dc65894d055552caed357c1ffa7ca3d0eed314fc957ad12dd09b0d4dc8992e"
+    },
+    {
+      "surface": "app.installer-ico",
+      "path": "assets/identity/out/server.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "8c10209768486fedaf5d657b742f7b21c9f69edcc130981a63886bf252ad9b7f"
+    },
+    {
+      "surface": "app.shell-entry",
+      "path": "assets/identity/out/server.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "8c10209768486fedaf5d657b742f7b21c9f69edcc130981a63886bf252ad9b7f"
+    },
+    {
+      "surface": "app.tray",
+      "path": "assets/identity/out/share-tray-light.ico",
+      "format": "ico",
+      "width": 64,
+      "height": 64,
+      "sha256": "726cc541cf789220afb5cd52e55317be9ab334c7f0a1d4f7af790d24100523a0"
+    },
+    {
+      "surface": "app.tray",
+      "path": "assets/identity/out/share-tray-dark.ico",
+      "format": "ico",
+      "width": 64,
+      "height": 64,
+      "sha256": "8dceecbd99a470eccca93eda65b01a3631f5f98c639d5c815b9afd9fa62fa845"
+    },
+    {
+      "surface": "web.apple-touch",
+      "path": "assets/icons/store-icon-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
+    },
+    {
+      "surface": "hub.card",
+      "path": "assets/icons/store-icon-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
+    },
+    {
+      "surface": "winget.icon",
+      "path": "assets/icons/store-icon-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
+    },
+    {
+      "surface": "winget.icon",
+      "path": "assets/icons/server-icon-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "daa637b0113dc34658def3c71d30d0c4375920f169f455376cc3217d30c489eb"
+    },
+    {
+      "surface": "site.identity",
+      "path": "assets/icons/product-icon.svg",
+      "format": "svg",
+      "width": 104,
+      "height": 104,
+      "sha256": "d6a960fd07c1338ccdf28ee6f184fa91362238376e6eb4578115495262ffd622"
+    },
+    {
+      "surface": "readme.head",
+      "path": "assets/icons/product-icon.svg",
+      "format": "svg",
+      "width": 104,
+      "height": 104,
+      "sha256": "d6a960fd07c1338ccdf28ee6f184fa91362238376e6eb4578115495262ffd622"
+    },
+    {
+      "surface": "help.head",
+      "path": "docs/help/product-icon.svg",
+      "format": "svg",
+      "width": 64,
+      "height": 64,
+      "sha256": "d6a960fd07c1338ccdf28ee6f184fa91362238376e6eb4578115495262ffd622"
+    },
+    {
+      "surface": "web.favicon-ico",
+      "path": "docs/help/favicon.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "assets/store/logo-300x300.png",
+      "format": "png",
+      "width": 300,
+      "height": 300,
+      "sha256": "fe99383ea8f716f10f7f86ba29ca6f971830a6ad7f435dfe6fdd7e58e003e29a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "assets/store/logo-150x150.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "b7324d005733e2b0e8100b2f5f0e04a929eea30cc7708815ac44768c9f2369c5"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "assets/store/logo-71x71.png",
+      "format": "png",
+      "width": 71,
+      "height": 71,
+      "sha256": "6231c2a73a49c7d59ea797c52f296f08bdec86d69cc2e194082bd2b5fcea9c1c"
+    },
+    {
+      "surface": "web.og-image",
+      "path": "assets/social-card-1200x630.png",
+      "format": "png",
+      "width": 1200,
+      "height": 630,
+      "sha256": "e6a254dc95169ffe08c0dbcdc71a0f05a68863fea18cd650189f826bfa2b208e"
+    },
+    {
+      "surface": "github.social-preview",
+      "path": "assets/social-preview-1280x640.png",
+      "format": "png",
+      "width": 1280,
+      "height": 640,
+      "sha256": "cc8af8575edbaa2b1ee4333cacec2ee938be4f1056994b837665b1a7ce20a921"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.png",
+      "format": "png",
+      "width": 44,
+      "height": 44,
+      "sha256": "a79cba1ec6db29ffd60a91f5642b5ba77ddb5514bec6ffebb518087b923b56d3"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-125.png",
+      "format": "png",
+      "width": 55,
+      "height": 55,
+      "sha256": "ae6da3a3717fd4c9fcb0c7fd85347d35cc166bcde8d51117a5f3bce0b78ef566"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-150.png",
+      "format": "png",
+      "width": 66,
+      "height": 66,
+      "sha256": "f99c6f61623de46574d44f02f68b356d5f14b85938f6e79d6b8cc52dce4bd445"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-200.png",
+      "format": "png",
+      "width": 88,
+      "height": 88,
+      "sha256": "a92a4d262c0dbd8d076771972633d0b06ac4faceaf6cdb745969925275efd7a9"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-250.png",
+      "format": "png",
+      "width": 110,
+      "height": 110,
+      "sha256": "e77cd70f5f0aa2c8cbabcac6cd4138ea5e859d5dee5863e5e5976b5fac06def8"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-300.png",
+      "format": "png",
+      "width": 132,
+      "height": 132,
+      "sha256": "d160d26c2391d94cbe83d8e855c892fecc779b290b8e0522d4beb8be528c6f44"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.scale-400.png",
+      "format": "png",
+      "width": 176,
+      "height": 176,
+      "sha256": "64478c72987b1bcf44777a1122319d3446108068a412a9163f4b9266391057bc"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.png",
+      "format": "png",
+      "width": 71,
+      "height": 71,
+      "sha256": "6231c2a73a49c7d59ea797c52f296f08bdec86d69cc2e194082bd2b5fcea9c1c"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-125.png",
+      "format": "png",
+      "width": 89,
+      "height": 89,
+      "sha256": "407fbaa9a7da57638533905a97fee0fa80e2ba108491e2737edaa0cc362a238f"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-150.png",
+      "format": "png",
+      "width": 107,
+      "height": 107,
+      "sha256": "ddf9bdb4e23ed5d7a88f6c0da075ff0cf9da1d8d4dc53608aab9b3d67b7f5cdc"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-200.png",
+      "format": "png",
+      "width": 142,
+      "height": 142,
+      "sha256": "2ee49ef44e682b9c5edc829a967ae2b529c8e57ee5f2d40b3ba7e9aed47c8037"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-250.png",
+      "format": "png",
+      "width": 178,
+      "height": 178,
+      "sha256": "d8acae1ae5ebd7387ce83b0f998549b51ba00c8c358135688aab0ebeeb6b66ae"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-300.png",
+      "format": "png",
+      "width": 213,
+      "height": 213,
+      "sha256": "562d7eb3fbc0bb816d34a4872d959f984545b3474df6e9fe1c499d5dce89ecb8"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/Square71x71Logo.scale-400.png",
+      "format": "png",
+      "width": 284,
+      "height": 284,
+      "sha256": "2b30174faf25fc8f8cf168f48a4f038c9a26386bf4c5ee41d3f06b883411db01"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "b7324d005733e2b0e8100b2f5f0e04a929eea30cc7708815ac44768c9f2369c5"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-125.png",
+      "format": "png",
+      "width": 188,
+      "height": 188,
+      "sha256": "c80dac2f8a1e1a3310e943c9d443f75c20d912ced9e6fcc83556e1eba8ee6228"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-150.png",
+      "format": "png",
+      "width": 225,
+      "height": 225,
+      "sha256": "97c928b90e1e1877a36aadbb95865b039ad77e837e0d907d10db26ed1f7dc7ca"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-200.png",
+      "format": "png",
+      "width": 300,
+      "height": 300,
+      "sha256": "fe99383ea8f716f10f7f86ba29ca6f971830a6ad7f435dfe6fdd7e58e003e29a"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-250.png",
+      "format": "png",
+      "width": 375,
+      "height": 375,
+      "sha256": "155ffae735311fe0655ce746262828230126b33f0830bfb4d70ccb277cfc0135"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-300.png",
+      "format": "png",
+      "width": 450,
+      "height": 450,
+      "sha256": "852c4e614584f5e463c47cbdc8725039d91e805b3a722714d821d997922c0e0f"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/Square150x150Logo.scale-400.png",
+      "format": "png",
+      "width": 600,
+      "height": 600,
+      "sha256": "c4c1325c9a846853396602a5d40d7cba309a902f5c72239938c2e4feae8980b1"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.png",
+      "format": "png",
+      "width": 50,
+      "height": 50,
+      "sha256": "2ee38c9237ddecbd7f41c8af3ccfbed7f84d86cb659d1859aaa6a2c34ac05766"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-125.png",
+      "format": "png",
+      "width": 63,
+      "height": 63,
+      "sha256": "6bc42d36a33cc72ab9e2c06553d410eebc6abe980c195720bed25ad6c0b69efc"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-150.png",
+      "format": "png",
+      "width": 75,
+      "height": 75,
+      "sha256": "7eebc8d10af127aff4c09034e9563466617708f28c5e7bd47b84a73776bb920c"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-200.png",
+      "format": "png",
+      "width": 100,
+      "height": 100,
+      "sha256": "83fd794bcda755feb7affd8b2bb2c8ef73009291ee9b11858be2bc2eb00e6ad8"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-250.png",
+      "format": "png",
+      "width": 125,
+      "height": 125,
+      "sha256": "ed00bcb28b38dd7a13412176f8e7fbf024f5c3d06aabd9061408e0d637618c96"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-300.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "b7324d005733e2b0e8100b2f5f0e04a929eea30cc7708815ac44768c9f2369c5"
+    },
+    {
+      "surface": "msix.storelogo",
+      "path": "assets/identity/out/msix/StoreLogo.scale-400.png",
+      "format": "png",
+      "width": 200,
+      "height": 200,
+      "sha256": "f3c5eae8660b75290e006594bc7daf9db520e0d0b5e7c08130295807340817f8"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-16.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "7f7f24b67eee093b4d6eb5f043ad88c83c2e934377c2d42cd3492f51ce8f1f35"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-16_altform-unplated.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "b7dabd32e2540665986744bc62dabb90a51300ee2d50e1ce1e39899f8f565cfc"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-16_altform-lightunplated.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "15ef6439c1a3f78564a61024c451211cd73116797b83b0df311ac1d5215f1b78"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-20.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "6b6b349276577334da9c3deaf9e81428544fa1aadf93ee6a5865c3e58af2688e"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-20_altform-unplated.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "6b2e615fd3e84e9df511b7fd96aaea2af1573e6743932fd615e094d137ed0dec"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-20_altform-lightunplated.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "f4f7d4a87047345b32d4a2421d87a858dfe1b519cbd2fff9ca39b959170ddb4a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-24.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "420cfe20fb1519899194defd113226317bd18413130b61db0ef4a1ae2b89d34f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-24_altform-unplated.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "5a41d3cd2a21f568c57a11854158a847584047ac6cfd310794261334beb89ba4"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-24_altform-lightunplated.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "f2be712edd445567ff1a509a1b13dcaeb9f59beb9ec4c19a3734e7905c2347f8"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-30.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "f2b07c17e29f7c0430bab3d6ad5d6d8c8bc7a550f1ce8dbf20f1c254f1950b39"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-30_altform-unplated.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "6d814862733a6c8777697e5fb20a163b02b021253c1a63bd814199f8abf873cc"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-30_altform-lightunplated.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "8b403c6e7649a23996d5f440fae8c9d31c4201a563da0c3c8f9acdde824ab66f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-32.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "94cdecf16946f2c0a7e250e547bcb6d089f9af3b49e947348c374f0f1c9a56d1"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-32_altform-unplated.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "cc8017fc574c8a0d2e4c10f5bd2a65b1100dacc46cc346f169eab488e0d12f33"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-32_altform-lightunplated.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "085702755b6cc5d9da979045293ac9a8c59e18ac745dddb233a0687b92883a4f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-36.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "8e126b2e5b6a0f3b244046742e2fe2829593471385f154acafc66f68a30c5155"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-36_altform-unplated.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "5267d3e6f25c267097f628b5c37648ba523d3d20463f4c232c5d96b97232de43"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-36_altform-lightunplated.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "1faa25f0800685b9ed684c399e10cdd03183b5ac1eabcc9e78b0c52dc54f32e5"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-40.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "ad855aa1774803e16a2540b768ff4201eb51a8e18f2714f62555f44d600ba075"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-40_altform-unplated.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "13e78d677303a91796068fbf33e2155cb603b56b245dc42251f5ec5f154b6d64"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-40_altform-lightunplated.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "28865bad51ec0d18089c837bfb3c8cd3979406494a9f51ce0e78f80369e53916"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-48.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "ccfab8f00341fbf08657491f39a11edd4751c26fa9fdbccc0e0f8f2204666988"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-48_altform-unplated.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "d6a3bba20a2ff219857fcc5063ac321b6c03e96ab0edac531b8455f9296e2c29"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-48_altform-lightunplated.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "5ba984db32f36513882fbdaa294d7091f51cc2d7d13bc8126a825c020155562e"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-60.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "59dec0c6afd264209307a8cb4f7f5a12bcf4648e4c20983fdc9b3101c295c3d6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-60_altform-unplated.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "f9e244d690812bd295ee43111d5fc659e9b1921b2bf5c68e4641adab7f4724ca"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-60_altform-lightunplated.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "2c534f3876ada6dbb08c4733da11e890090b4f60db01b14172db71ec2c9c7c7a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-64.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "d6e2551964ca8b5eb05838355dea2ef038b491506fb06a697ce645cbb74b7e24"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-64_altform-unplated.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "0fbd84e2d0d49f75407f81dae61c0bb67a5bcdaa81372458335cbff23b7f9da6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-64_altform-lightunplated.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "0e1017b532ddef96322858de33ea29383ee0be3532cd1231d77ff9134749145e"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-72.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "e29efb47338df432f114ebb1b510a1a6a1697047451ff4087a267dd8aa5aa3ee"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-72_altform-unplated.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "108aa3f9c00235a4cf8436348687dd1bf70fb44c474a3f0dcec9deb5b42a8911"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-72_altform-lightunplated.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "14766498d7ef5ba0e70a85feea84a3eb6d189659c479b991fafef53f18e8288a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-80.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "9f7f4521be9f1f2e7e282c4baf060dbb19245ef37427cec329b37b20266797a8"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-80_altform-unplated.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "b92a5b82d570739559f461cbf29b5efbd5af85fea17ec583b6b55296f3509d4b"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-80_altform-lightunplated.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "480f0fddc96006d6f6d12fc757c2d74f98f7e088f9abefc45d2bc1b1d681379b"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-96.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "a47c2587e541c3334f253147d4666deacc51db565badfa96e19952ce063eac40"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-96_altform-unplated.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "6967148bad7b4b5ddd11a1dcdc626a511fa252a7637fae244c3fbd10170df14c"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-96_altform-lightunplated.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "4eb719b7b82031e570d8dcf04c89450783d2670d2be8ae28ff72c31c8b43f47a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "ce276c917b50b0bed4db71425552eeb3d41a28526e93c8b722fd2cc1f54c06d3"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-256_altform-unplated.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "11222b5c9111ae2ef0fbd2808aa83168169ef32534f441f34222beb3322ec6c6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/Square44x44Logo.targetsize-256_altform-lightunplated.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.png",
+      "format": "png",
+      "width": 44,
+      "height": 44,
+      "sha256": "4bfe33677a4ecacf79600776528508c53b09b3a2be67a01805f523f9452cf6c2"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-125.png",
+      "format": "png",
+      "width": 55,
+      "height": 55,
+      "sha256": "6f3da625ea0c028133151b4574f29d9a24b4af8106036923ee9c1a4464fa1936"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-150.png",
+      "format": "png",
+      "width": 66,
+      "height": 66,
+      "sha256": "178ad1e5fefdfe2cd5bba63fdedeab2a5ba8994180290a1a4846e865d6838d7d"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-200.png",
+      "format": "png",
+      "width": 88,
+      "height": 88,
+      "sha256": "eff108586f6332cbb233d519ebace15d77ee0dd9de81a0314af3829b07d30149"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-250.png",
+      "format": "png",
+      "width": 110,
+      "height": 110,
+      "sha256": "40590adb74fbd217ffd043b8bfdcf048480e434953a67a6473d619e101c6dd47"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-300.png",
+      "format": "png",
+      "width": 132,
+      "height": 132,
+      "sha256": "222763d40c206a1a1dcae563300e23daefa8ec363744fdc73f68efe5f3ae87b4"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.scale-400.png",
+      "format": "png",
+      "width": 176,
+      "height": 176,
+      "sha256": "9757845974836df3783881fba2c5bead2b8a5c1942496fa8b83066ee25f49812"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.png",
+      "format": "png",
+      "width": 71,
+      "height": 71,
+      "sha256": "fa7e49775efad91c04fadb8b9ec4017dfcefca43be610c9e79acdcaa32c8d008"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-125.png",
+      "format": "png",
+      "width": 89,
+      "height": 89,
+      "sha256": "791c6a2395b567fb19762948fa94f6eb6d83ac659be6b5b23725c7d7df956a27"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-150.png",
+      "format": "png",
+      "width": 107,
+      "height": 107,
+      "sha256": "7c245a8c537f4b21cd1d754720e3773a1cfa4e5e67346257ed48128857928c1b"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-200.png",
+      "format": "png",
+      "width": 142,
+      "height": 142,
+      "sha256": "813c97060aa3b18f38919af8a891b1f59987573ea16f081f856d5e773e78d9dc"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-250.png",
+      "format": "png",
+      "width": 178,
+      "height": 178,
+      "sha256": "6a01b8ae959cdc7cc00ed2331209488fb870baf62b5779182dc74b785dd4085b"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-300.png",
+      "format": "png",
+      "width": 213,
+      "height": 213,
+      "sha256": "7b688e665683f37130c246cebfa2a92819d2db6677f718e9bfc7e733c33bdab1"
+    },
+    {
+      "surface": "msix.square71",
+      "path": "assets/identity/out/msix/ShareSquare71x71Logo.scale-400.png",
+      "format": "png",
+      "width": 284,
+      "height": 284,
+      "sha256": "91fb5c513478b9a9593b26836df50a09328f67f040a4ca38fa442268051cb699"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "9bbd0ee8d89046e3a3234105d19db3cc453437eadc58c1c194b4f24c22185047"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-125.png",
+      "format": "png",
+      "width": 188,
+      "height": 188,
+      "sha256": "a0a4a11c64585975689694b0279d9b8c2190a93e95a9fb482c08f4d51751bcd7"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-150.png",
+      "format": "png",
+      "width": 225,
+      "height": 225,
+      "sha256": "64db536d856d7d4f05d233187eabf69b2aedc53472dbb0bbd4ceca2a41fd255a"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-200.png",
+      "format": "png",
+      "width": 300,
+      "height": 300,
+      "sha256": "a2c3b73f7bf6d7e01c962bd3121895ef2b246777067911dceb898c59e73264ed"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-250.png",
+      "format": "png",
+      "width": 375,
+      "height": 375,
+      "sha256": "979a942b0178cf94ab60fc6f2924ebb64fa369117c25cfd0684f28e248a31eaf"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-300.png",
+      "format": "png",
+      "width": 450,
+      "height": 450,
+      "sha256": "817087f07967cb5e3f6e30180c6b026570e795e168bd7fb78db11b977067b556"
+    },
+    {
+      "surface": "msix.square150",
+      "path": "assets/identity/out/msix/ShareSquare150x150Logo.scale-400.png",
+      "format": "png",
+      "width": 600,
+      "height": 600,
+      "sha256": "f763bc85fc7a1bccb108ef23ef2c623e5d2f7a03bc554e6ce133426bb4bf1654"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-16.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "a08f74d8a0422deee801f63edc005a846a544228324a9444b9ff2b45439ee920"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-16_altform-unplated.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "71bb9d6faed66ce4662d1ac34cfd42a4efffed5677b8f0471e84a16ce6f829e6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-16_altform-lightunplated.png",
+      "format": "png",
+      "width": 16,
+      "height": 16,
+      "sha256": "a8bc0f17a66e5633b464f5b723c4a0cbf2f4071f5e75264774d9e95e547aa34a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-20.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "cddfa56dd1ae3c7628eec01e58fdcb61754091906685a4db8f176b3b957a0f69"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-20_altform-unplated.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "9c64c85ad57852feca9285f5da0f8448d9e555f30c8bb0afe50f0d76e8982d96"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-20_altform-lightunplated.png",
+      "format": "png",
+      "width": 20,
+      "height": 20,
+      "sha256": "5b0271c783d2b99557cfd3eb90f4fc7e09e5b3b118c1a6ce175bba5a76e7b673"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-24.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "885e99d91e636b9d93ca4a69b19c07483a795f69f63abf07c43c14e7126c80c5"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-24_altform-unplated.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "71d64fb1da39e4e5ce3414106887972fa95398c3e1503b916ac2cef83b24d975"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-24_altform-lightunplated.png",
+      "format": "png",
+      "width": 24,
+      "height": 24,
+      "sha256": "b57cef9f19d8b852b0eee0593eaed3dab3488cda502a756b610272465e461a66"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-30.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "367d6e9b6ea15d01031d9c48df1943e12f5adcc3073c6a85f46433b8ee978821"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-30_altform-unplated.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "a72f042ff8b61a028be7ca6c7891e559fd891646d5f2f044957a6e0a018b6ce7"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-30_altform-lightunplated.png",
+      "format": "png",
+      "width": 30,
+      "height": 30,
+      "sha256": "67a73e9a8178653e0245fa493037500575c8a6c9fc049a5d3497987e9e0c2730"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-32.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "e1acb312d8a43339687900155715f631de8e7853eada9b6ff1b40f8e17ecccc6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-32_altform-unplated.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "27e28f523f3d61548566bc061e1b2a60a358ef8e94212431c01a2393da24d659"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-32_altform-lightunplated.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "3f912748f9b0f9358249ef42144b39e00547473a43b2702497774d082657bc6a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-36.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "36d15143c91d80d7de3e5cf98d0851812471cf3be10abb8d552e526923e5b3ad"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-36_altform-unplated.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "448f051235ac67e434fc427b5f5ee0be495a0940cf3e09a529641288169fb150"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-36_altform-lightunplated.png",
+      "format": "png",
+      "width": 36,
+      "height": 36,
+      "sha256": "bccb791d6a4ab585692ee1432a4b700f9b013a170b8bf910aa146a3db3ecb05d"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-40.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "067c50b3d1212357d71c4029ed9c0b43aa98472dc8820873462bd2605c79a14c"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-40_altform-unplated.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "32bde43fae851862888ca58c35b66334d154a97d19a60170f2ead04871a45b74"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-40_altform-lightunplated.png",
+      "format": "png",
+      "width": 40,
+      "height": 40,
+      "sha256": "e673d49d6c1d08b0b32b40c8a66ba77f12bd041d14db2ada8aa16c52a13db564"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-48.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "3f36b27e38dcbfdd5968f7f0c9ec6988903a433eee512e45873a7306e102a91f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-48_altform-unplated.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "5e6c19eea1b7cb77a914f18657cc7c48e686cc53438fd8fdae5bfff72c95621f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-48_altform-lightunplated.png",
+      "format": "png",
+      "width": 48,
+      "height": 48,
+      "sha256": "516e69a6f76d8ab18f761a7ee72fc92cef9684e5598d33a112fde05119610402"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-60.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "2478f59bf9614359bad1cdca51c2d95b67bcc3fc748bca66a03480418bc4d715"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-60_altform-unplated.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "cd2909bec6c720a671c4dae81a4fe7f548e8a851fc23e1e2827c8b0f188c89ff"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-60_altform-lightunplated.png",
+      "format": "png",
+      "width": 60,
+      "height": 60,
+      "sha256": "549eee116df7b2cf1d4410fe17b884f63422410689b5545a48275c8771e5dc45"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-64.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "21d35c22c8f4e4b2bdac4394950b7f6de4b2dfe19728eebdb5bc19ec77574c0a"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-64_altform-unplated.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "e06372e333829d42d3a8625aba398e22f4eb7219e72327a760a94243b87222f6"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-64_altform-lightunplated.png",
+      "format": "png",
+      "width": 64,
+      "height": 64,
+      "sha256": "ecc3b5f439b16c457d180042644193a568d04ed610fb318fd21191d6b7da7e4e"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-72.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "11c5155abb67b9579b26adbd0267b7697a5d72bd3156f3b10d24a76c078e105d"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-72_altform-unplated.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "8f55cdb9926f87a6ea02c18e6ac4307446647772c08d43d79161c0ed6a9f7be8"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-72_altform-lightunplated.png",
+      "format": "png",
+      "width": 72,
+      "height": 72,
+      "sha256": "8fb3191037b3192254d5398108054ecadc003a764adee0ca30cb96460f451398"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-80.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "625901170b27df48f242e7950f514b8986268e20de536ad56e2675fcce157b9f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-80_altform-unplated.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "bd9b65d047855e9b113fbaf31a3f6e1849ebcd2d479ced7e2bbae9edf75c8655"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-80_altform-lightunplated.png",
+      "format": "png",
+      "width": 80,
+      "height": 80,
+      "sha256": "f98067bd5646987dd469705e00fd25687f52aed95f78ec98fd9dfcc1e6d3cb38"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-96.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "c5ca3644dbb343d6664e02426dd57c6f8a5adaabc18926ae89bfd7477784ffa2"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-96_altform-unplated.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "5ac04cba1faf4d69bf257c4153a2d0d316fcf67db44443e36296935b7eb32c7e"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-96_altform-lightunplated.png",
+      "format": "png",
+      "width": 96,
+      "height": 96,
+      "sha256": "5ea2570de2dd162bececd8aad0cd9dbbed3d1a84274a69d8911ecfb3ee3cae6f"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-256.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "5eacddc2c722fc21a69dd92809e2e1c4d122f7bac099114abbe44bdce539eea9"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-256_altform-unplated.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "08ebe87b4831e5094efc028ed1945ab64fbcd3a6c116b7ba8127f423fff6be42"
+    },
+    {
+      "surface": "msix.square44",
+      "path": "assets/identity/out/msix/ShareSquare44x44Logo.targetsize-256_altform-lightunplated.png",
+      "format": "png",
+      "width": 256,
+      "height": 256,
+      "sha256": "9c7bad73516c5493c635f998f7a25c3d20ed078e21a841cb640402d48a55c674"
+    },
+    {
+      "surface": "app.titlebar",
+      "path": "assets/icons/Fast_Media_Sorter.ico",
+      "format": "ico",
+      "width": 256,
+      "height": 256,
+      "sha256": "c5680bd678349bc1625a7d4cd578cc5986dda2be6215a238907e298473c51f4c"
+    },
+    {
+      "surface": "other.doc-html-translate-icon",
+      "path": "assets/icons/doc-html-translate.png",
+      "format": "png",
+      "width": 32,
+      "height": 32,
+      "sha256": "83accd01469bcd0437bfe952573a661b56646ff62eb75d2177249e385a8e4c01",
+      "source": "the program icon of doc-html-translate, a product of the same author, shown on the viewer button that hands a document to it",
+      "licence": "the author's own work, used by the author"
+    }
+  ]
+}

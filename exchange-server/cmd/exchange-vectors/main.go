@@ -7,8 +7,9 @@
 //	go run ./cmd/exchange-vectors -settings                       print the separate 1.12 settings transcript
 //	go run ./cmd/exchange-vectors -notes                          print the separate 1.13 notes-sync transcript
 //	go run ./cmd/exchange-vectors -schedule                       print the separate 1.15 schedule-routing transcript
+//	go run ./cmd/exchange-vectors -command                        print the separate 1.18 command-routing transcript
 //
-// -settings, -notes and -schedule each print one separate file to standard output and write nothing else: they
+// -settings, -notes, -schedule and -command each print one separate file to standard output and write nothing else: they
 // never touch the adopted 1.1 corpus in -out, ignore -check, -out and -commit, and are not combined with each other.
 //
 // The generator is the only author of these files: a hand edit is detected by the hash in PROVENANCE.txt,
@@ -38,17 +39,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 	settings := fs.Bool("settings", false, "print the settings-standard transcript without changing the adopted 1.1 corpus")
 	notes := fs.Bool("notes", false, "print the notes-sync transcript (DEVICE-EXCHANGE 1.13) without changing the adopted 1.1 corpus")
 	schedule := fs.Bool("schedule", false, "print the schedule-routing transcript (DEVICE-EXCHANGE 1.15) without changing the adopted 1.1 corpus")
+	command := fs.Bool("command", false, "print the command-routing transcript (DEVICE-EXCHANGE 1.18) without changing the adopted 1.1 corpus")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	asked := 0
-	for _, on := range []bool{*settings, *notes, *schedule} {
+	for _, on := range []bool{*settings, *notes, *schedule, *command} {
 		if on {
 			asked++
 		}
 	}
 	if asked > 1 {
-		fmt.Fprintln(stderr, "-settings, -notes and -schedule each print one transcript: ask for one of them")
+		fmt.Fprintln(stderr, "-settings, -notes, -schedule and -command each print one transcript: ask for one of them")
 		return 2
 	}
 	if asked == 1 {
@@ -58,6 +60,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		if *schedule {
 			name, generateOne = "schedule", generateScheduleTranscript
+		}
+		if *command {
+			name, generateOne = "command", generateCommandTranscript
 		}
 		data, err := generateOne()
 		if err != nil {

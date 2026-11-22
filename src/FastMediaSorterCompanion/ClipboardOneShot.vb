@@ -52,7 +52,7 @@ Friend NotInheritable Class ClipboardOneShot
         _isSend = isSend
         _alreadyRunning = alreadyRunning
         _coordinator = New ClipboardCoordinator(New ClipboardExchange(), AddressOf ClipboardCoordinator.AnyAccount)
-        _icon = ShareIcons.CreateIcon(_hIcon)
+        _icon = ShareIcons.CreateTrayIcon(_hIcon)
 
         Dim menu As New ContextMenuStrip()
         Dim miCancel As New ToolStripMenuItem(Localization.T("Отмена"))

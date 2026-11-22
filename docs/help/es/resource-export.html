@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Exportar recurso - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   
-  <h1 id="title">Exportar recurso</h1>
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt=""> Exportar recurso</h1>
   <section id="purpose">
     <h2>Para qué sirve</h2>
     <p>Prepara la configuraci&#243;n de un servidor SFTP para que otro equipo o un tel&#233;fono pueda importarla. Se abre desde &#171;Exportar..&#187; en el men&#250; &#171;M&#225;s&#187; de la lista de recursos y necesita un recurso seleccionado; una carpeta compartida por Share Manager se exporta desde Share Manager.</p>
@@ -29,7 +30,7 @@
     <h2>Los elementos</h2>
 <details id="warning"><summary>La advertencia</summary><p>La l&#237;nea bajo el nombre dice que el archivo lleva la clave de acceso al servidor: entr&#233;guelo solo a su propietario y nunca lo deje en discos compartidos. Vale para el archivo, para el texto copiado y para el c&#243;digo por igual.</p></details>
 <details id="password-choice"><summary>Sin o con contrase&#241;a</summary><p>&#171;Sin contrase&#241;a&#187; est&#225; seleccionado al principio. &#171;Con contrase&#241;a&#187; solo est&#225; activo cuando la contrase&#241;a guardada se puede volver a leer; de lo contrario aparece la sugerencia &#171;La contrase&#241;a no est&#225; guardada - el archivo ir&#225; sin ella.&#187;. La contrase&#241;a se descifra en memoria para la exportaci&#243;n y no va a ning&#250;n otro sitio.</p></details>
-<details id="save-copy"><summary>Guardar, copiar texto, copiar c&#243;digo</summary><p>&#171;Guardar en archivo..&#187; escribe un archivo .fmscfg mediante un cuadro de di&#225;logo de guardado; el escritor rechaza los discos FAT o exFAT, los discos de red y las carpetas que otros usuarios pueden modificar, y nunca deja un archivo escrito a medias. &#171;Copiar texto&#187; pone el documento de configuraci&#243;n en el portapapeles y &#171;Copiar c&#243;digo&#187; un c&#243;digo breve con el mismo contenido. Ambos se copian con las marcas de privacidad (sin historial del portapapeles, sin sincronizaci&#243;n en la nube). La l&#237;nea de estado muestra el resultado.</p></details>
+<details id="save-copy"><summary><svg class="element-glyph" data-glyph="action.export" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9,16h6v-6h4l-7,-7 -7,7h4zM5,18h14v2H5z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg>Guardar, copiar texto, copiar c&#243;digo</summary><p>&#171;Guardar en archivo..&#187; escribe un archivo .fmscfg mediante un cuadro de di&#225;logo de guardado; el escritor rechaza los discos FAT o exFAT, los discos de red y las carpetas que otros usuarios pueden modificar, y nunca deja un archivo escrito a medias. &#171;Copiar texto&#187; pone el documento de configuraci&#243;n en el portapapeles y &#171;Copiar c&#243;digo&#187; un c&#243;digo breve con el mismo contenido. Ambos se copian con las marcas de privacidad (sin historial del portapapeles, sin sincronizaci&#243;n en la nube). La l&#237;nea de estado muestra el resultado.</p></details>
 <details id="requirements"><summary>Qu&#233; se puede exportar</summary><p>Solo un servidor SFTP cuya clave el programa ya recuerde. La ventana se abre en cualquier caso, y una negativa aparece en la l&#237;nea de estado cuando se pulsa un bot&#243;n: una carpeta de red (SMB) no se puede describir con este archivo; la clave del servidor no est&#225; recordada (abra el recurso una vez y confirme la clave); el recurso no tiene una direcci&#243;n que entregar; la carpeta est&#225; escrita de una forma que el archivo no acepta (corr&#237;jala con &#171;Editar..&#187;).</p></details>
     <p><a href="settings.html">Configuraci&#243;n</a></p>
   </section>

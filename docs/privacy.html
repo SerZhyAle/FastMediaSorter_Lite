@@ -193,15 +193,18 @@ main:focus{outline:none}
             asks <a href="https://check-host.net">check-host.net</a> to check the public host and port;
             that third party receives the endpoint you asked it to check.</li>
 
+            <li><strong>Commands from my other devices.</strong> Command listening is off until you turn it on in the 64-bit viewer or Share Manager. The exchange server relays encrypted requests and answers between devices of the same account. Device permissions and the command log stay on this PC. The log records the device, command and outcome without recording argument values.</li>
             <li id="exchange-account-deletion-en"><strong>Leaving or deleting an exchange account.</strong>
-            "Sign out on this device" in Share Manager's exchange account settings forgets this PC's
-            sign-in; it does not delete the account or sign out its other devices. To delete the account,
-            use "Delete my account" on its server card in the Android app's My devices page and confirm
-            with the account password, or ask the server operator to remove it. If you run the server,
+            "Sign out on this device" in Share Manager's exchange account settings forgets the local
+            sign-in. To delete the account, choose "Delete account.." in Share Manager's
+            exchange account settings or "Delete my account" on the server card in the Android app's
+            My devices page. Confirm with the account password. If you cannot sign in, use the portal
+            instructions or ask the server operator to remove the account. If you run the server,
             remove the account from its administration page in Share Manager. Deletion erases the password hash, enrolled devices and token
             hashes (including revoked-device records), published folder and broadcast records, outstanding
-            pairing codes, access grants to and from the account, and its in-memory clipboard. Active
-            sessions end. Source files and copies already delivered are not erased; files in your
+            pairing codes, access grants to and from the account, application settings, notes and its in-memory clipboard.
+            The server confirms deletion after erasing the account's data. If deletion fails, contact the server
+            operator. Active sessions end. Source files and copies already delivered are not erased; files in your
             Google Drive and operational logs kept for the operator's configured retention period remain.
             Uninstalling the app does not delete an account.</li>
 

@@ -1,0 +1,200 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+
+' REMOTE-CONTROL 0.6 rules 6, 7 and 13 (ticket FMSWIN-0373 P6): the bridge from a program's APP-COMMANDS table to what a target
+' may be asked from another device of the account.
+'
+'   Build(manifest)          the IRemoteControlVerbCatalogue the judge reads: class, confirm and option names of every entry that
+'                            carries the member remote - and nothing for any other verb (rule 13: a verb that is in the manifest
+'                            but not remote is unknown-verb, exactly like a verb that is in no manifest, so a controller cannot
+'                            list hidden verbs).
+'   CommandsAnswer(manifest) the answer to a REMOTE "commands" request (rule 7: the base verb answered remotely lists only the
+'                            entries that carry remote): the object "commands --json" prints, with commands[] cut to the same
+'                            entries the catalogue admits - one filter, so what is listed is exactly what TryGet answers.
+'
+' The filter is fail-closed. An entry that carries remote is admitted only when its remote.confirm is grant or device, its risk is a
+' class of APP-COMMANDS rule 13, it is not interactive with no answer a controller can read, it takes no credential
+' (a sensitive argument), and its name is declared once. Anything else is left out of BOTH outputs and named by Violations, which
+' the tests hold empty for the shipping tables (rule 7: never remote for a verb that takes a credential or is interactive with no
+' readable answer; R12). A setting of rule 13, the switch of rule 8 and a grant of rule 9 are changed by no verb of the shipping
+' tables at all, so no entry can name them; the test of the first slice pins the exact set of remote verbs.
+'
+' Two arguments are never part of a remote request. --json chooses how the LOCAL process prints its line, and --result names a file
+' on THIS machine that the local process writes the answer to: a controller must not be able to make a target write a file at a path
+' it names (rule 6), and the answer already travels as data. They are left out of the catalogue's option names (a remote args
+' member that names one is bad-argument, R5) and out of the entries the remote "commands" answer lists, so what a controller is
+' offered is what the judge accepts.
+'
+' Pure: no window, no registry, no file. A binding builds the catalogue ONCE per program (the table is immutable) and hands it to
+' RemoteControlJudge; this file knows neither program's table, so it links into the Share Manager, which does not compile the
+' viewer's table.
+
+Namespace AppCommands
+
+    Friend Module RemoteVerbCatalogue
+
+        ''' <summary>The options of the local command line that no remote request carries (see the header).</summary>
+        Friend ReadOnly LocalOnlyArgs As String() = {"json", "result", "stop-jobs", "path"}
+
+        ''' <summary>False for the options that stay on the local command line: <c>json</c> and <c>result</c> shape or redirect the
+        ''' local process's output, <c>stop-jobs</c> ends running file operations (rule 7: work with data loss is never asked for
+        ''' under a grant - a remote quit answers busy while they run, which is the clean quit rule 10 wants), and <c>path</c>
+        ''' names a location on this machine (rule 6: the controller never names a path of the target).</summary>
+        Friend Function IsRemoteArg(argName As String) As Boolean
+            If String.IsNullOrEmpty(argName) Then Return False
+            For Each local As String In LocalOnlyArgs
+                If String.Equals(local, argName, StringComparison.Ordinal) Then Return False
+            Next
+            Return True
+        End Function
+
+        ''' <summary>The entries of the manifest that carry <c>remote</c> and pass the fail-closed filter, in manifest order.</summary>
+        Friend Function RemoteEntries(manifest As CommandManifest) As List(Of CommandSpec)
+            Dim admitted As New List(Of CommandSpec)()
+            Scan(manifest, admitted, Nothing, Nothing)
+            Return admitted
+        End Function
+
+        ''' <summary>One line per entry that carries <c>remote</c> and was left out, with the reason; empty when every remote entry is
+        ''' admitted. A verb without <c>remote</c> is not a violation, it is simply not remote.</summary>
+        Friend Function Violations(manifest As CommandManifest) As List(Of String)
+            Dim problems As New List(Of String)()
+            Scan(manifest, Nothing, Nothing, problems)
+            Return problems
+        End Function
+
+        ''' <summary>The catalogue the decision core reads: one <see cref="RemoteControlVerbInfo"/> per admitted entry, with its
+        ''' risk, its confirm and the names of all its args (an args member outside that set is bad-argument, rule R5).</summary>
+        Friend Function Build(manifest As CommandManifest) As RemoteControlVerbCatalogue
+            Dim infos As New List(Of RemoteControlVerbInfo)()
+            Scan(manifest, Nothing, infos, Nothing)
+            Return New RemoteControlVerbCatalogue(infos)
+        End Function
+
+        ''' <summary>The manifest as a controller may see it: the same product, exe and cliVersion, and only the admitted entries.</summary>
+        Friend Function RemoteManifest(manifest As CommandManifest) As CommandManifest
+            Dim view As New CommandManifest()
+            If manifest IsNot Nothing Then
+                view.Product = manifest.Product
+                view.Exe = manifest.Exe
+                view.CliVersion = manifest.CliVersion
+                For Each spec As CommandSpec In RemoteEntries(manifest)
+                    view.Commands.Add(RemoteEntry(spec))
+                Next
+            End If
+            Return view
+        End Function
+
+        ''' <summary>One admitted entry as a controller sees it: every member of the manifest entry, with the local-only options
+        ''' removed from args[], from oneOf[] and from the synopsis. The entry in the table is not changed.</summary>
+        Friend Function RemoteEntry(spec As CommandSpec) As CommandSpec
+            Dim copy As New CommandSpec With {
+                .Name = spec.Name, .Forward = spec.Forward, .DefaultFor = spec.DefaultFor, .Summary = spec.Summary,
+                .Synopsis = LocalOptionTokens.Replace(If(spec.Synopsis, String.Empty), String.Empty),
+                .Risk = spec.Risk, .ColdStart = spec.ColdStart, .Wait = spec.Wait, .TimeoutMs = spec.TimeoutMs,
+                .Interactive = spec.Interactive, .Idempotent = spec.Idempotent, .Since = spec.Since, .Remote = spec.Remote}
+            For Each spelling As String In spec.Aliases
+                Dim info As CommandAliasInfo = Nothing
+                spec.AliasInfo.TryGetValue(spelling, info)
+                copy.AddAlias(spelling, info)
+            Next
+            For Each arg As CommandArg In spec.Args
+                If IsRemoteArg(arg.Name) Then copy.Args.Add(arg)
+            Next
+            For Each oneGroup As String() In spec.OneOf
+                Dim kept As New List(Of String)()
+                For Each argName As String In oneGroup
+                    If IsRemoteArg(argName) Then kept.Add(argName)
+                Next
+                If kept.Count > 0 Then copy.OneOf.Add(kept.ToArray())
+            Next
+            copy.Returns.AddRange(spec.Returns)
+            copy.ExitCodes.AddRange(spec.ExitCodes)
+            copy.Examples.AddRange(spec.Examples)
+            Return copy
+        End Function
+
+        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+
+        ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
+        ''' <c>commands</c> request.</summary>
+        Friend Function CommandsDataJson(manifest As CommandManifest) As String
+            Return CommandJson.ToLine(RemoteManifest(manifest).ToJson())
+        End Function
+
+        ''' <summary>The answer to a remote <c>commands</c> request: status done, exit 0, and the remote view of the manifest as data
+        ''' (REMOTE-CONTROL 0.6 rule 7; case R4 and R13: no verb that is not remote, and no test verb of a shipping build).</summary>
+        Friend Function CommandsAnswer(manifest As CommandManifest) As RemoteControlAnswer
+            Return RemoteControlAnswer.Done(CommandsDataJson(manifest))
+        End Function
+
+        Private Sub Scan(manifest As CommandManifest, admitted As List(Of CommandSpec), infos As List(Of RemoteControlVerbInfo), problems As List(Of String))
+            If manifest Is Nothing Then Return
+            Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+            For Each spec As CommandSpec In manifest.Commands
+                If spec Is Nothing OrElse spec.Remote Is Nothing Then Continue For
+                Dim name As String = If(spec.Name, String.Empty)
+                Dim info As RemoteControlVerbInfo = Nothing
+                Dim problem As String = Nothing
+                If Not seen.Add(name) Then
+                    problem = name & ": declared twice"
+                Else
+                    TryAdmit(spec, name, info, problem)
+                End If
+                If problem IsNot Nothing Then
+                    If problems IsNot Nothing Then problems.Add(problem)
+                    Continue For
+                End If
+                If admitted IsNot Nothing Then admitted.Add(spec)
+                If infos IsNot Nothing Then infos.Add(info)
+            Next
+        End Sub
+
+        Private Function TryAdmit(spec As CommandSpec, name As String, ByRef info As RemoteControlVerbInfo, ByRef problem As String) As Boolean
+            info = Nothing
+            problem = Nothing
+            If String.IsNullOrWhiteSpace(name) Then
+                problem = "(unnamed): a remote entry has no name"
+                Return False
+            End If
+            Dim confirm As RemoteControlConfirm
+            Select Case spec.Remote.Confirm
+                Case CommandRemote.ConfirmGrant
+                    confirm = RemoteControlConfirm.Grant
+                Case CommandRemote.ConfirmDevice
+                    confirm = RemoteControlConfirm.Device
+                Case Else
+                    problem = name & ": remote.confirm '" & If(spec.Remote.Confirm, String.Empty) & "' is neither grant nor device (rule 7)"
+                    Return False
+            End Select
+            Dim risk As RemoteControlRisk
+            If Not RemoteControlRisks.TryParse(spec.Risk, risk) Then
+                problem = name & ": risk '" & If(spec.Risk, String.Empty) & "' is not a class of APP-COMMANDS rule 13"
+                Return False
+            End If
+            If spec.Interactive AndAlso spec.Returns.Count = 0 Then
+                problem = name & ": interactive with no answer a controller can read is never remote (rule 7)"
+                Return False
+            End If
+            Dim argNames As New List(Of String)()
+            For Each arg As CommandArg In spec.Args
+                If arg Is Nothing Then Continue For
+                If arg.Sensitive Then
+                    problem = name & ": takes a credential (--" & If(arg.Name, String.Empty) & ") and is never remote (rule 7)"
+                    Return False
+                End If
+                If IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
+            Next
+            info = New RemoteControlVerbInfo(name, risk, confirm, argNames)
+            Return True
+        End Function
+
+    End Module
+
+End Namespace
+#End If

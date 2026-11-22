@@ -49,6 +49,9 @@ Description: |-
   optional extra and is ticked by default on that page. This package installs the folder-sharing
   service only: the Media Exchange Server is not in this package.
 
+  In the signed-in Share Manager, Commands from my other devices lets you choose which devices in
+  your exchange account may control the program. Listening stays off until you enable it.
+
   Setup requires administrator rights and Windows 10 version 1607 or newer, Windows 11, or
   Windows Server 2016 or newer. The management console is available in 13 languages.
 Moniker: fastmediasorter-server
@@ -74,5 +77,10 @@ Documentations:
   DocumentUrl: https://serzhyale.github.io/FastMediaSorter_Lite/server.html
 - DocumentLabel: Windows warning (SmartScreen)
   DocumentUrl: https://serzhyale.github.io/FastMediaSorter_Lite/trust.html
+Icons:
+- IconUrl: https://serzhyale.github.io/FastMediaSorter_Lite/assets/icons/server-icon-256.png
+  IconFileType: png
+  IconResolution: 256x256
+  IconSha256: DAA637B0113DC34658DEF3C71D30D0C4375920F169F455376CC3217D30C489EB
 ManifestType: defaultLocale
 ManifestVersion: 1.12.0

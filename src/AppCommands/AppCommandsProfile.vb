@@ -519,6 +519,34 @@ Namespace AppCommands
         End Function
     End Class
 
+    ''' <summary>The manifest member <c>remote</c> (REMOTE-CONTROL 0.6 rule 7): the verb may be asked from another device of the
+    ''' account. <c>confirm</c> is <c>grant</c> (the target's grants decide) or <c>device</c> (every request is confirmed by the
+    ''' person on the target's own screen); <c>since</c> is the <c>cliVersion</c> that made the verb remote. A reader that does not
+    ''' know the member ignores it (rule 18 of this profile), so adding it breaks no manifest.</summary>
+    Friend NotInheritable Class CommandRemote
+        Friend Const ConfirmGrant As String = "grant"
+        Friend Const ConfirmDevice As String = "device"
+
+        Friend Property Confirm As String
+        ''' <summary>Written only when set.</summary>
+        Friend Property Since As String
+
+        Friend Shared Function Grant(since As String) As CommandRemote
+            Return New CommandRemote With {.Confirm = ConfirmGrant, .Since = since}
+        End Function
+
+        Friend Shared Function Device(since As String) As CommandRemote
+            Return New CommandRemote With {.Confirm = ConfirmDevice, .Since = since}
+        End Function
+
+        Friend Function ToJson() As JsonObject
+            Dim o As New JsonObject()
+            o.Add("confirm", Confirm)
+            If Not String.IsNullOrEmpty(Since) Then o.Add("since", Since)
+            Return o
+        End Function
+    End Class
+
     Friend NotInheritable Class CommandSpec
         Friend Property Name As String
         ''' <summary>The spellings, as typed. What each keeps is in <see cref="AliasInfo"/>.</summary>
@@ -546,6 +574,8 @@ Namespace AppCommands
         Friend Property Since As String
         ''' <summary>Item R.4: groups of argument names of which exactly one is given; written only when not empty.</summary>
         Friend Property OneOf As New List(Of String())()
+        ''' <summary>REMOTE-CONTROL 0.6 rule 7: Nothing (the member is not written) for a verb no other device may ask.</summary>
+        Friend Property Remote As CommandRemote
 
         ''' <summary>Add a spelling with what it keeps (item E).</summary>
         Friend Sub AddAlias(spelling As String, info As CommandAliasInfo)
@@ -639,6 +669,7 @@ Namespace AppCommands
             Next
             o.Add("examples", exampleList)
             o.Add("since", Since)
+            If Remote IsNot Nothing Then o.Add("remote", Remote.ToJson())
             Return o
         End Function
     End Class
@@ -1468,6 +1499,19 @@ Namespace AppCommands
             sb.Append("is refused with exit 12 while the setting **").Append(settingLabel).Append("** (").Append(settingPlace)
             sb.Append(") is off. It is off until the person turns it on, and no command changes it.").Append(lf).Append(lf)
 
+            Dim anyRemote As Boolean = False
+            For Each c As CommandSpec In manifest.Commands
+                If c.Remote IsNot Nothing Then anyRemote = True
+            Next
+            If anyRemote Then
+                sb.Append(h2).Append(" Remote commands").Append(lf).Append(lf)
+                sb.Append("A command marked **Remote** may also be asked from another device of the same exchange account, but only while the person has turned on ")
+                sb.Append("listening in this program's own window, and only by a device the person ticked there (contract `REMOTE-CONTROL`). ")
+                sb.Append("`confirm: grant` lets the grants and the consent chosen there decide; `confirm: device` asks the person on this machine for every request. ")
+                sb.Append("The setting above never applies to a remote request, and no remote request changes it. ")
+                sb.Append("A remote request names the command and one member of `args` per option; the options `--json` and `--result` belong to a console and a file, so a remote request has neither, and the remote answer to `commands` lists only the Remote commands.").Append(lf).Append(lf)
+            End If
+
             For Each c As CommandSpec In manifest.Commands
                 If anchorPrefix.Length > 0 Then
                     sb.Append("<a id=""").Append(anchorPrefix).Append(c.Name.Replace(" "c, "-"c)).Append("""></a>").Append(lf).Append(lf)
@@ -1478,6 +1522,11 @@ Namespace AppCommands
                 sb.Append("- Risk: `").Append(c.Risk).Append("`; with nothing running: ").Append(ColdStartText(c.ColdStart))
                 sb.Append("; answer: `").Append(c.Wait).Append("` within ").Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms")
                 sb.Append("; idempotent: ").Append(If(c.Idempotent, "yes", "no")).Append("; since ").Append(c.Since).Append(".").Append(lf)
+                If c.Remote IsNot Nothing Then
+                    sb.Append("- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `").Append(c.Remote.Confirm).Append("`")
+                    If Not String.IsNullOrEmpty(c.Remote.Since) Then sb.Append("; since ").Append(c.Remote.Since)
+                    sb.Append(".").Append(lf)
+                End If
                 If c.Aliases.Count > 0 Then
                     Dim shown As New List(Of String)()
                     For Each a As String In c.Aliases

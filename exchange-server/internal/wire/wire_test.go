@@ -143,6 +143,9 @@ func samples() []struct {
 		{"schedule-request", &ScheduleRequest{ToDeviceID: idB, RequestID: "req-1", Box: json.RawMessage(sampleBox)}},
 		{"schedule-result", &ScheduleResult{FromDeviceID: idA, RequestID: "req-1", Box: json.RawMessage(sampleBox)}},
 		{"schedule-result-reason", &ScheduleResult{FromDeviceID: idA, RequestID: "req-1", Reason: ScheduleReasonUnavailable}},
+		{"command-request", &CommandRequest{ToDeviceID: idB, RequestID: "req-1", Box: json.RawMessage(sampleBox)}},
+		{"command-result", &CommandResult{FromDeviceID: idA, RequestID: "req-1", Box: json.RawMessage(sampleBox)}},
+		{"command-result-reason", &CommandResult{FromDeviceID: idA, RequestID: "req-1", Reason: CommandReasonUnavailable}},
 	}
 }
 
