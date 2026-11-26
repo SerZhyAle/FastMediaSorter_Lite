@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `SITE-STRUCTURE` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.4, draft, the current catalog version; partial. Read again the same day (ticket L0331): section 8 C holds on the resolver `src/Support/SitePages.vb` (every resolver returns the English page for a language the page lacks); section 8 D has its record since 2026-11-15 - the `released` records of `tools/site-addresses.jsonl` (15 pages, 21 anchors, from the release tags) held offline by check 6 of `tools/Test-SiteAddresses.ps1`, its `-Live` form not run; section 8 E (a link to the function page from every setup, start and repair screen) is not audited screen by screen, the registry rows stay partial until that audit and the `-Live` run. Earlier reading: 0.3 (read 2026-10-20, specification 244; written 2026-10-06 by FastMediaSorter Android, ticket S4096, and read at 0.1 on 2026-10-07). 0.2 (2026-10-14, additive) added section 8, the lifecycle of a page and its addresses; 0.3 (2026-10-18, a record) carries the Support row of the page-type table that the 2026-10-17 amendment added, and gains the Support and release-history boxes of `SITE-CHECKLIST.md` |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S10):** every registry row of this product named here is at the catalog's current version. `SITE-STRUCTURE` 0.4 - site row `partial 0.4`: read 0.4 -> 0.4; page set, 404, Support footer, ru/uk siblings and offline address gate conform. Open: section 8 B Support footer link English on ru/uk, 8 E guides not linked from programs, locale-form declarations stale, -Live (FMSWIN-0426). Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at 0.4, draft, the current catalog version; partial. Read again the same day (ticket L0331): section 8 C holds on the resolver `src/Support/SitePages.vb` (every resolver returns the English page for a language the page lacks); section 8 D has its record since 2026-11-15 - the `released` records of `tools/site-addresses.jsonl` (15 pages, 21 anchors, from the release tags) held offline by check 6 of `tools/Test-SiteAddresses.ps1`, its `-Live` form not run; section 8 E (a link to the function page from every setup, start and repair screen) is not audited screen by screen, the registry rows stay partial until that audit and the `-Live` run. Earlier reading: 0.3 (read 2026-10-20, specification 244; written 2026-10-06 by FastMediaSorter Android, ticket S4096, and read at 0.1 on 2026-10-07). 0.2 (2026-10-14, additive) added section 8, the lifecycle of a page and its addresses; 0.3 (2026-10-18, a record) carries the Support row of the page-type table that the 2026-10-17 amendment added, and gains the Support and release-history boxes of `SITE-CHECKLIST.md` |
 | **Home** | `product-site/SITE-STRUCTURE.md` and the run-list `product-site/SITE-CHECKLIST.md` in the shared contracts catalog |
 | **Role here** | consumer, opted in by the owner on 2026-10-06 (specification 147, D1); tier **guide** (D2); locale sets as published today (D3) |
 
@@ -36,12 +36,14 @@ switch). This pointer says only what the repository must do to stay conformant.
    kept by every internal link (B, rule 6); a program's fallback is the English page (C, rule 11); from the release
    that first carries a page its address and anchors do not change (D, rule 8); every setup, start or repair screen of
    a function that has a page links it (E); and nothing is marked "not available yet" (F). C is read on the program's
-   resolver and D is held against the record of released addresses (2026-11-15); not read here: A against the
-   resolver, and E screen by screen.
+   resolver and D is held against the record of released addresses. The 2026-11-26 amendment (0.5 section 10 A)
+   applies E to this guide-tier site. The program and the shipped window help use the guide addresses in
+   `tools/site-addresses.jsonl`. The online action uses `ProductLinks.Url` and `SitePages.ForLanguage`
+   to select the Russian or Ukrainian sibling, with English fallback. Verify the screens and live addresses at release.
 7. **Carry the Support page and the release history (the 2026-10-17 amendment, 0.3).** `support.html` is the Support
    page; the release history is rendered from the versioned records of shipped releases (`CHANGELOG.md`, never
-   `[Unreleased]`) by `tools/Build-SitePages.ps1`. A footer link to the Support page from every page, and a declared
-   locale set for the pages that name none, are still owed.
+   `[Unreleased]`) by `tools/Build-SitePages.ps1`. The generated Russian and Ukrainian footers link their own
+   Support siblings (section 8 B). The offline gate checks the locale sets and sibling paths declared in the address list.
 
 ## Where the evidence is
 

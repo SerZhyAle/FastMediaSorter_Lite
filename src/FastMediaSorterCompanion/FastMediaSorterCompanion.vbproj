@@ -17,6 +17,7 @@
     <TargetFramework>net10.0-windows10.0.19041</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <RootNamespace>FastMediaSorterCompanion</RootNamespace>
     <AssemblyName>FastMediaSorterCompanion</AssemblyName>
     <StartupObject>FastMediaSorterCompanion.Program</StartupObject>
@@ -83,6 +84,12 @@
     <InternalsVisibleTo Include="ExchangeFirstRunScenes" />
     <InternalsVisibleTo Include="ResourceAddScenes" />
     <InternalsVisibleTo Include="ContextHelpCaptures" />
+    <InternalsVisibleTo Include="Ui.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UiKit\Fms.UiKit.vbproj" />
+    <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Google Drive sign-in (specification 269, Q269-7): the desktop OAuth client of the owner's
@@ -167,6 +174,7 @@
     <Compile Include="..\MonotonicClock.vb" Link="Core\MonotonicClock.vb" />
     <!-- The product's visible names, spelled once (docs/guides/PRODUCT_NAMING.md). -->
     <Compile Include="..\ProductNames.vb" Link="Core\ProductNames.vb" />
+    <Compile Include="..\InstallComponentSelection.vb" Link="Core\InstallComponentSelection.vb" />
     <!--
       The shared command profile (portfolio contract APP-COMMANDS, ticket L0316): the strict parser, the request and
       response lines, the gate by risk class and the reply-file helpers are the viewer's library, linked - not copied -
@@ -184,6 +192,7 @@
     <Compile Include="..\AppCommands\RemoteConformanceVerbs.vb" Link="AppCommands\RemoteConformanceVerbs.vb" />
     <Compile Include="..\Localization\Localization.AppCommands.vb" Link="Localization\Localization.AppCommands.vb" />
     <Compile Include="..\Localization\Localization.RemoteControl.vb" Link="Localization\Localization.RemoteControl.vb" />
+    <Compile Include="..\Localization\Localization.ExternalControl.vb" Link="Localization\Localization.ExternalControl.vb" />
     <!--
       The viewer's log package, for the Share Manager's own "send the log" (ticket 028
       Ф-3, APP-BEHAVIOUR rule 6): one report format, one settings allow-list, one
@@ -254,7 +263,6 @@
     <Compile Include="..\AskModel.vb" Link="Core\AskModel.vb" />
     <Compile Include="..\Ask_Dialog.vb" Link="Core\Ask_Dialog.vb" />
     <Compile Include="..\RemoteConsentPrompt.vb" Link="Core\RemoteConsentPrompt.vb" />
-    <Compile Include="..\RemoteControlSettingsForm.vb" Link="Forms\RemoteControlSettingsForm.vb" />
     <Compile Include="..\ViewerBoxMapping.vb" Link="Core\ViewerBoxMapping.vb" />
     <Compile Include="..\Icons\ExchangeMark.vb" Link="Core\ExchangeMark.vb" />
     <Compile Include="..\Icons\StepArt.vb" Link="Core\StepArt.vb" />
@@ -268,6 +276,7 @@
     <Compile Include="..\Theming\ThemeApplier.vb" Link="Theming\ThemeApplier.vb" />
     <Compile Include="..\SettingsNumericStepper.vb" Link="Theming\SettingsNumericStepper.vb" />
     <Compile Include="..\SettingsUiContext.vb" Link="Core\SettingsUiContext.vb" />
+    <Compile Include="..\SettingsSearchRules.vb" Link="Core\SettingsSearchRules.vb" />
     <Compile Include="..\Theming\ThemedComboBox.vb" Link="Theming\ThemedComboBox.vb" />
     <Compile Include="..\Theming\CheckBoxLayout.vb" Link="Theming\CheckBoxLayout.vb" />
     <Compile Include="..\Theming\ThemedMenuRenderer.vb" Link="Theming\ThemedMenuRenderer.vb" />
@@ -289,6 +298,16 @@
       into the modern viewer by its ..\**\*.vb glob; the net48 project lists none of it.
     -->
     <Compile Include="..\RemoteControl\*.vb" Link="RemoteControl\%(Filename)%(Extension)" />
+    <!--
+      Ticket FMSWIN-0387 P1/P2: the External control window (REMOTE-CONTROL WINDOW.md sections 3 to 6) - the pure model
+      and words (keys, the T1 state choice, the T3 class rows and grants mapping, the T5 log lines) and, since P2, the
+      window itself (ExternalControlForm, ExternalControlGroup, ExternalControlLogForm, ExternalControlPorts). It replaces
+      the former modal RemoteControlSettingsForm; Forms\ExternalControlLauncher.vb fills its ports. Whole-file
+      "#If Not NETFRAMEWORK", linked here and compiled into the modern viewer by its ..\**\*.vb glob; the net48 project
+      lists none of it. The window needs only files linked above (Ask_Dialog / AskModel, ButtonGlyphs, GroupMarker,
+      WindowPlacement, ContextHelpUi, the forwarding DialogLayout and the Companion's own AppFileLogger).
+    -->
+    <Compile Include="..\ExternalControl\*.vb" Link="ExternalControl\%(Filename)%(Extension)" />
     <!--
       Ticket 172: the live-broadcast PRODUCER library - the descriptor writer, the hub, the chunker,
       the LAN server, the controller and the seams - linked (not copied) from the viewer's source

@@ -418,10 +418,13 @@ Public Class RemoteCommandBindingTests
     <Fact>
     Public Sub The_question_names_the_device_from_the_grant_and_drops_control_characters_and_a_long_tail()
         Dim name As String = "Bob" & vbCrLf & "Evil" & New String("x"c, 200)
-        Dim text As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, name, "show", "{}", RemoteControlRisk.Safe, RemoteControlConfirm.Grant))
+        ' FMSWIN-0387 P3: Compose takes the program's name too (the {program} of prompt-title); the name now stands in the title line and the arguments
+        ' in the "what is asked" lines, so both assertions still read the one composed text.
+        Dim text As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, name, "show", "{}", RemoteControlRisk.Safe, RemoteControlConfirm.Grant), "Test program")
         Assert.Contains("BobEvil", text)
+        Assert.Contains("Test program", text)
         Assert.DoesNotContain(New String("x"c, 70), text)
-        Dim unnamed As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, "", "quit", "{""a"":1}", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device))
+        Dim unnamed As String = RemoteConsentPrompt.Compose(New RemoteControlConsentRequest(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, "", "quit", "{""a"":1}", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device), "Test program")
         Assert.Contains("{""a"":1}", unnamed)
     End Sub
 

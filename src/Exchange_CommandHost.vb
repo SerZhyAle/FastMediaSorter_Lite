@@ -51,11 +51,20 @@ Friend NotInheritable Class ExchangeCommandController
     Public ReadOnly DeviceName As String
     ''' <summary>The key the entry trusts for it (what a grant's <c>KeyId</c> must equal).</summary>
     Public ReadOnly KeyId As String
+    ''' <summary>FMSWIN-0387 P1 (WINDOW.md T3): the directory shows the device online now. False when the host does not know.</summary>
+    Public ReadOnly IsOnline As Boolean
+    ''' <summary>FMSWIN-0387 P1: the directory's `lastSeen` (an RFC 3339 text), "" when it has none; the window shows it only while offline.</summary>
+    Public ReadOnly LastSeen As String
+    ''' <summary>FMSWIN-0387 P1: the directory record's `product` ("" when the record has none); the window names the program that way.</summary>
+    Public ReadOnly Program As String
 
-    Public Sub New(deviceId As String, deviceName As String, keyId As String)
+    Public Sub New(deviceId As String, deviceName As String, keyId As String, Optional isOnline As Boolean = False, Optional lastSeen As String = "", Optional program As String = "")
         Me.DeviceId = If(deviceId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
+        Me.IsOnline = isOnline
+        Me.LastSeen = If(lastSeen, String.Empty)
+        Me.Program = If(program, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String
@@ -157,9 +166,16 @@ Friend NotInheritable Class ExchangeEntrySessionHold
         Dim list As New List(Of ExchangeCommandController)()
         Dim live As ExchangeControlSession = _session.LiveControlSession()
         If live Is Nothing OrElse Not live.Model.HasSnapshot Then Return list.AsReadOnly()
+        ' FMSWIN-0387 P1: the program of a device is the directory record's `product`; the sealed layer's own view does not carry it.
+        Dim products As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        For Each record As ExchangeDeviceRecord In live.Model.Snapshot().Devices
+            products(record.DeviceId) = If(record.Product, String.Empty)
+        Next
         For Each device As ExchangeSealedDevice In live.Sealed.Devices()
             If device.IsSelf OrElse device.State <> ExchangeSealState.Ready Then Continue For
-            list.Add(New ExchangeCommandController(device.DeviceId, device.DeviceName, device.Kem))
+            Dim product As String = Nothing
+            If Not products.TryGetValue(device.DeviceId, product) Then product = String.Empty
+            list.Add(New ExchangeCommandController(device.DeviceId, device.DeviceName, device.Kem, device.IsOnline, device.LastSeen, product))
         Next
         Return list.AsReadOnly()
     End Function
@@ -670,6 +686,20 @@ Friend NotInheritable Class ExchangeCommandHost
     ''' from the live stream, so it is empty while the entry has no stream and the directory has not been read; with the switch on the host
     ''' holds the stream, otherwise a window takes <see cref="HoldSession"/> first.</summary>
     Public Function Controllers(entryId As String) As IReadOnlyList(Of ExchangeCommandController)
+        Dim hold As IExchangeCommandHold = HoldOf(entryId)
+        If hold Is Nothing Then Return Array.Empty(Of ExchangeCommandController)()
+        Return hold.Controllers()
+    End Function
+
+    ''' <summary>FMSWIN-0387 P2: True while the entry has a live control stream (the host or a window holds its session and the stream is
+    ''' up), for the state line of the External control window. A pure read: it opens nothing.</summary>
+    Public Function HasLiveStream(entryId As String) As Boolean
+        Dim hold As IExchangeCommandHold = HoldOf(entryId)
+        Return hold IsNot Nothing AndAlso hold.LiveChannel() IsNot Nothing
+    End Function
+
+    ''' <summary>The hold the host or a settings window keeps on the entry's session, or Nothing.</summary>
+    Private Function HoldOf(entryId As String) As IExchangeCommandHold
         Dim id As String = If(entryId, String.Empty)
         Dim hold As IExchangeCommandHold = Nothing
         SyncLock _gate
@@ -678,8 +708,7 @@ Friend NotInheritable Class ExchangeCommandHost
             Dim extra As List(Of IExchangeCommandHold) = Nothing
             If hold Is Nothing AndAlso _pinned.TryGetValue(id, extra) AndAlso extra.Count > 0 Then hold = extra(0)
         End SyncLock
-        If hold Is Nothing Then Return Array.Empty(Of ExchangeCommandController)()
-        Return hold.Controllers()
+        Return hold
     End Function
 
     ''' <summary>A lease of the settings window on one entry's session while the window is open, so that <see cref="Controllers"/> has a

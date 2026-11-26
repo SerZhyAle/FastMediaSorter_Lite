@@ -24,7 +24,6 @@ Friend NotInheritable Class ClipboardOneShot
     Private ReadOnly _coordinator As ClipboardCoordinator
     Private ReadOnly _notifyIcon As NotifyIcon
     Private ReadOnly _icon As Icon
-    Private _hIcon As IntPtr
     Private ReadOnly _linger As Timer
     Private _exitCode As Integer = 1
     Private _ended As Boolean
@@ -52,7 +51,7 @@ Friend NotInheritable Class ClipboardOneShot
         _isSend = isSend
         _alreadyRunning = alreadyRunning
         _coordinator = New ClipboardCoordinator(New ClipboardExchange(), AddressOf ClipboardCoordinator.AnyAccount)
-        _icon = ShareIcons.CreateTrayIcon(_hIcon)
+        _icon = ShareIcons.CreateTrayIcon(ShareIcons.IsLightTaskbar())
 
         Dim menu As New ContextMenuStrip()
         Dim miCancel As New ToolStripMenuItem(Localization.T("Отмена"))
@@ -151,7 +150,7 @@ Friend NotInheritable Class ClipboardOneShot
             Catch ex As ObjectDisposedException
             End Try
             ' Icon.FromHandle does not own the HICON: dispose the Icon AND free the handle.
-            ShareIcons.FreeIcon(_icon, _hIcon)
+            ShareIcons.FreeIcon(_icon, IntPtr.Zero)
         End If
         MyBase.Dispose(disposing)
     End Sub

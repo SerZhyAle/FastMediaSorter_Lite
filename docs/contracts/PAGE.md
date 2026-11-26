@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Ids** | `PAGE-CONTENT`, `PAGE-STYLE`, `SITE-FAMILY-MAP` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at `PAGE-CONTENT` 1.5, `PAGE-STYLE` 3.10 and `SITE-FAMILY-MAP` 1.12, active, the current catalog versions; the text below was written against 1.4 / 1.6 / 1.3 (2026-10-07) and read at 1.5 / 3.1 / 1.5 on 2026-10-20 (specification 244). `PAGE-CONTENT` partial: the header brand repeats the full name by the owner's choice of 2026-10-30, the hero action labels were not re-read. `PAGE-STYLE` partial: the vendored `assets/sza-kit.css` is the catalog's 3.8 file since 2026-11-15 (30698 bytes, ticket L0331; right-to-left header and `.pill` contrast are served by the kit, a browser look at an RTL header and a light-theme pill is owed), `assets/fms-buttons.css` is kept beside it by decision. `SITE-FAMILY-MAP` conforms; the help index address named by `CONTEXT-HELP` 0.4 item F is open (ticket L0327). Dated 2026-11-15 in the registry. `PAGE-STYLE` moved through 2.0 and 3.0 (breaking) and 2.1 and 3.1 (additive) on 2026-10-17, see "What `PAGE-STYLE` 2.0 to 3.1 ask of this site". Owner: the sza.od.ua hub |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S10):** every registry row of this product named here is at the catalog's current version. `PAGE-CONTENT` 1.5 - site row `partial 1.5`: re-read at 1.5; landing items 1-7 conform (index.html:167-262, 608-644), old hero labels gone. Open: header brand repeats the full name where the contract has the short name (standing exception, owner choice). `PAGE-STYLE` 3.13 - site row `partial 3.13`: read 3.10 -> 3.13; kit byte-equal to 3.13, 3.11 root forward and 3.12 header box conform. Open: 3.13 font link on 3 privacy pages (exception recorded); 4.1a header mark on 23 pages (FMSWIN-0426); older rows stay. `SITE-FAMILY-MAP` 1.17 - site row `1.17`: read 1.12 -> 1.17; grid lists all 11 other rows at the map URLs (FMS Web, DeviceInfo, Tourist included), help index docs/help/en/ served, Tool cell matches. Nothing open. Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at `PAGE-CONTENT` 1.5, `PAGE-STYLE` 3.10 and `SITE-FAMILY-MAP` 1.12, active, the current catalog versions; the text below was written against 1.4 / 1.6 / 1.3 (2026-10-07) and read at 1.5 / 3.1 / 1.5 on 2026-10-20 (specification 244). `PAGE-CONTENT` partial: the header brand repeats the full name by the owner's choice of 2026-10-30, the hero action labels were not re-read. `PAGE-STYLE` partial: the vendored `assets/sza-kit.css` is the catalog's 3.8 file since 2026-11-15 (30698 bytes, ticket L0331; right-to-left header and `.pill` contrast are served by the kit, a browser look at an RTL header and a light-theme pill is owed), `assets/fms-buttons.css` is kept beside it by decision. `SITE-FAMILY-MAP` conforms; the help index address named by `CONTEXT-HELP` 0.4 item F is open (ticket L0327). Dated 2026-11-15 in the registry. `PAGE-STYLE` moved through 2.0 and 3.0 (breaking) and 2.1 and 3.1 (additive) on 2026-10-17, see "What `PAGE-STYLE` 2.0 to 3.1 ask of this site". Owner: the sza.od.ua hub |
 | **Home** | `product-web-pages/` in the shared contracts catalog, with `reference/sza-kit.css` |
 | **Role here** | consumer - the product site served from a Pages artifact of the files declared in `tools/site-served.json`; audit in `specification 030` and `specification 181` (local specifications) |
 
@@ -11,8 +11,18 @@
 
 The local stylesheet matches the catalog's `PAGE-STYLE` 3.13 artifact byte for byte (31950 bytes,
 SHA-256 `8D49A8F0..`, FMSWIN-0252). The generator pin and the sources that load web fonts were updated
-on 2026-11-22. The privacy policy retains its system font fallback. The table above records the earlier
-full-contract read. Rendered Cyrillic glyphs, the RTL header and the light-theme pill still need browser evidence.
+on 2026-11-22. The privacy policy retains its system font fallback, a section 3 row of `PAGE-STYLE` 3.13 since 2026-11-26 (FMSWIN-0415 slice S10). The table above records the earlier
+full-contract read. The browser checks ran on 2026-11-23 (FMSWIN-0252, headless Edge on the working tree): Russian
+and Ukrainian pages draw their Cyrillic in the 3.13 pair, light-theme pill text keeps at least 5.06:1 over its
+rendered background, and above 480 px the header brand stands on the content edge in both directions because
+`assets/fms-site.css` no longer sets the header margin there. Under 481 px, the phone header now follows
+`PAGE-STYLE` 3.12 section 1 as well (ticket FMSWIN-0388, 2026-11-24, verified via `chrome-headless-shell` at
+320, 360, 390, 412, and 480 px in LTR and RTL and both light and dark themes): `.site-header` uses
+`margin: 14px max(4px, calc(12px - 1px - 7px * var(--ui-scale)))` and `padding: calc(8px * var(--ui-scale)) calc(7px * var(--ui-scale))`
+against the 12 px phone container gutter (`boxToVpStart = 4 px >= 4 px`, `0 px` brand offset), `.brand` is
+start-aligned (`justify-content: flex-start`), `.site-header-landing .brand` drops its 4 px inline-start padding,
+`index.html` inline phone styles match `assets/fms-site.css`, and `.brand-mark img` keeps `flex-shrink: 0`
+so 320 px icons stay 24x24 px.
 
 ## What this repository must do to stay conformant
 

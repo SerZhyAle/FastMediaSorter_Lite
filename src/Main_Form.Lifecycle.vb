@@ -821,6 +821,7 @@ Partial Public Class Main_Form
         AddHandler lbl_Status.TextChanged, AddressOf StatusLabelTextChanged
         AddHandler Microsoft.Win32.SystemEvents.UserPreferenceChanged, AddressOf OnSystemPreferenceChanged
         AddHandler panel_Media.Paint, AddressOf PaintEmptyState
+        InitGestures()
 #End If
 
         ' Accept dropped media files on the picture/video surfaces, not just the form.

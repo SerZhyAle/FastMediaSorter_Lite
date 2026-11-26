@@ -15,6 +15,7 @@ import (
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/ports"
 	"fms/exchange-server/internal/settings"
+	"fms/exchange-server/internal/tickets"
 	"fms/exchange-server/internal/tunnel"
 	"fms/exchange-server/internal/wire"
 )
@@ -68,6 +69,11 @@ type EngineConfig struct {
 	// does not list `notes` and ignores the frames, as 7.1 says of an unknown type. The feature is listed only
 	// when Features.Sealed is listed too (a note is a box): a store without it is as good as no store.
 	Notes *notes.Store
+	// Tickets is the store of the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389). Nil: the
+	// server does not list `tickets` and ignores the frames, as 7.1 says of an unknown type. The feature is
+	// listed only when Features.Sealed is listed too (a packet is a sealed box): a store without it is as good as
+	// no store.
+	Tickets *tickets.Store
 }
 
 // Engine is the real Backend: accounts and enrollment (162), the directory and presence (163),
@@ -110,7 +116,7 @@ func NewEngine(cfg EngineConfig) *Engine {
 		cast: cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
 		clip: clipboard.NewTable(cfg.Now, cfg.Rand),
 		ctl:  map[string]*ctlEntry{}, streams: map[string]map[*Stream]struct{}{}}
-	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Sealed: cfg.Features.Sealed,
+	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Sealed: cfg.Features.Sealed,
 		Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
 	if cfg.Rand != nil {
 		e.tunnels.SetRand(cfg.Rand)
@@ -227,6 +233,9 @@ func (e *Engine) features() []string {
 	}
 	if e.commandListed() {
 		out = append(out, wire.FeatureCommand)
+	}
+	if e.ticketsListed() {
+		out = append(out, wire.FeatureTickets)
 	}
 	return out
 }
@@ -372,6 +381,7 @@ func (e *Engine) Sweep(now time.Time) {
 		e.cfg.Log.Error("store-write-failed", logx.Text("store", "directory"), logx.Text("error", err.Error()))
 	}
 	e.sweepNotes(now)
+	e.sweepTickets(now)
 }
 
 // Close ends every tunnel and releases every port, and writes what is only in memory.

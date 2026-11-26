@@ -261,6 +261,23 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     ' ticket FMSWIN-0373 / DEVICE-EXCHANGE 1.18 items GC-GF: remote commands
     Public Const CommandRequest As String = "command-request"
     Public Const CommandResult As String = "command-result"
+    ' ticket FMSWIN-0389 / DEVICE-EXCHANGE 1.20 and 1.21 items GI-GS: the ticket channel
+    Public Const TicketPut As String = "ticket-put"
+    Public Const TicketReady As String = "ticket-ready"
+    Public Const TicketStored As String = "ticket-stored"
+    Public Const TicketArrived As String = "ticket-arrived"
+    Public Const TicketList As String = "ticket-list"
+    Public Const TicketQueue As String = "ticket-queue"
+    Public Const TicketGet As String = "ticket-get"
+    Public Const TicketData As String = "ticket-data"
+    Public Const TicketAck As String = "ticket-ack"
+    Public Const TicketResult As String = "ticket-result"
+    Public Const TicketState As String = "ticket-state"
+    Public Const TicketStates As String = "ticket-states"
+    Public Const TicketProjectsPut As String = "ticket-projects-put"
+    Public Const TicketProjectsGet As String = "ticket-projects-get"
+    Public Const TicketProjects As String = "ticket-projects"
+    Public Const TicketOk As String = "ticket-ok"
 
 End Class
 
@@ -420,6 +437,31 @@ Friend NotInheritable Class ExchangeMessages
     ''' <summary>A `clipboard-info` (item BY): no members; the answer is `clipboard-state`.</summary>
     Public Shared Function ClipboardInfo() As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.ClipboardInfo)
+    End Function
+
+    ''' <summary>A `ticket-list` of the receiver (item GK): `since` is the cursor, 0 for everything stored.</summary>
+    Public Shared Function TicketList(since As Long) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketList).SetNumber("since", Math.Max(0L, since))
+    End Function
+
+    ''' <summary>A `ticket-get` on a data stream (item GK): the sealed bytes of one packet.</summary>
+    Public Shared Function TicketGet(packetId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketGet).SetText("packetId", packetId)
+    End Function
+
+    ''' <summary>A `ticket-ack` (items GK and GQ): the receiver has no further use for the sealed bytes, deposited or refused.</summary>
+    Public Shared Function TicketAck(packetId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketAck).SetText("packetId", packetId)
+    End Function
+
+    ''' <summary>A `ticket-result` (item GK): the verdict box with the context `ticket-result:&lt;packetId&gt;`, one JSON object.</summary>
+    Public Shared Function TicketResult(packetId As String, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketResult).SetText("packetId", packetId).SetRecord("box", boxJson)
+    End Function
+
+    ''' <summary>A `ticket-projects-put` (item GK): the `projects.json` box with the context `ticket-projects`, one JSON object.</summary>
+    Public Shared Function TicketProjectsPut(boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.TicketProjectsPut).SetRecord("box", boxJson)
     End Function
 
     Public Shared Function CastAnswer(broadcastId As String, accepted As Boolean, reason As String) As ExchangeEnvelope

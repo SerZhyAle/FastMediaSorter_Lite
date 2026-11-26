@@ -428,6 +428,25 @@ Friend NotInheritable Class ExchangeEnvelopeTable
             R("box", True))
         Row("command-result", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", omit:=WhenEmpty),
             T("requestId", True), T("reason", omit:=WhenEmpty), R("box", omit:=WhenEmpty))
+        ' --- ticket FMSWIN-0389 / DEVICE-EXCHANGE 1.20 and 1.21 items GI-GS: the ticket channel. The same members as the Go
+        ' rows (exchange-server/internal/wire/tickets.go). A `box` travels as the raw JSON object it came with; the sealed
+        ' bytes of a packet follow `ticket-ready` / `ticket-data` as exactly `size` raw bytes, never as an envelope member. ---
+        Row("ticket-put", T("packetId", True), N("size"), R("box", True))
+        Row("ticket-ready")
+        Row("ticket-stored", T("packetId", True), T("storedAt"))
+        Row("ticket-arrived", N("count"))
+        Row("ticket-list", N("since"))
+        Row("ticket-queue", RL("records"), New ExchangeMemberSpec("more", ExchangeMemberKind.Flag, False, ExchangeOmit.Never))
+        Row("ticket-get", T("packetId", True))
+        Row("ticket-data", T("packetId", True), N("size"), R("box", True))
+        Row("ticket-ack", T("packetId", True))
+        Row("ticket-result", T("packetId", True), R("box", True))
+        Row("ticket-state", L("packetIds"))
+        Row("ticket-states", RL("records"))
+        Row("ticket-projects-put", R("box", True))
+        Row("ticket-projects-get")
+        Row("ticket-projects", R("box", True))
+        Row("ticket-ok", T("packetId", omit:=WhenEmpty), T("storedAt"))
     End Sub
 
     ''' <summary>The members of a type in wire order, or Nothing for a type this wire does not define.</summary>

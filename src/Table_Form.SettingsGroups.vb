@@ -78,9 +78,11 @@ Partial Public Class Table_Form
                          "animated_via_video", "animated_via_video_ffmpeg", "show_picture_size", "show_file_size", "show_file_date")
         AddSettingsGroup("images", "background", "Фон изображения", False, "background_color", "perspective", "dynamic_perspective", "animated_perspective", "halo_speed")
         AddSettingsGroup("images", "slideshow", "Поведение слайд-шоу", True, "slideshow_interval", "slideshow_random_order", "stop_slideshow_manual", "slideshow_ui")
+        AddSettingsGroup("images", "gestures", "Жесты мыши", True, "gestures_enabled", "gestures_button", "gestures_threshold", "gestures_show_hud", "gestures_show_trail", "gestures_customize")
         AddSettingsGroup("images", "advanced", "Дополнительные настройки", False, "hq_scaling", "thumbnail_size")
         AddSettingsGroup("video", "basic", "Основные настройки", True,
-                         "include_video_navigation", "video_autoplay", "video_end_action", "video_remember_position", "shared_audio_settings")
+                         "include_video_navigation", "video_autoplay", "video_end_action", "video_remember_position", "video_frames_folder",
+                         "shared_audio_settings")
         AddSettingsGroup("video", "tracks", "Дорожки и субтитры", False, "preferred_audio_language", "preferred_subtitle_language")
         AddSettingsGroup("video", "controls", "Управление воспроизведением", False, "video_click_action", "video_controls_delay", "video_controls_paused",
                          "video_seek_short", "video_seek_medium", "video_seek_long")
@@ -114,11 +116,17 @@ Partial Public Class Table_Form
         AddSettingsGroup("storage", "ocr", "Распознавание текста", True, "ocr_disk_cache", "ocr_cache_limit", "ocr_cache_clear")
         ' One page hosts the resource list and server controls in independent groups.
         ' The Open command remains in the list panel's own action row.
-        AddSettingsGroup("resources", "basic", "Ресурсы", True, "resources_intro")
+        settingsCompanion = Main_Form.CompanionInstallSelection()
+        AddSettingsGroup("resources", "basic", "Ресурсы", True, "resources_intro", "sftp_manager", "exchange_portal")
+        ' FMSWIN-0387 P4 (WINDOW.md section 2): the one door to the External control window, right after "My devices" (that fold is
+        ' put at index 1 by FinishModernSettingsPage). Two rows: the switch, then the button. Built by AddExternalControlRows.
+        AddSettingsGroup("resources", "external-control", "Внешнее управление", True, "external_control_switch", "external_control_open")
         ' "Мои устройства" (171/187) stands in its own fold between the list and the Android/SFTP group:
         ' the section keeps its wiring through the panel, only the placement moves, and the fold -
         ' not the list panel's body - decides whether the entries' loop runs (rule 8).
-        AddSettingsGroup("resources", "server", "Android / SFTP", True, "sftp_intro", "sftp_manager", "sftp_guide", "android_app", "exchange_portal")
+        If settingsCompanion IsNot Nothing AndAlso settingsCompanion.Sharing Then
+            AddSettingsGroup("resources", "server", "Android / SFTP", True, "sftp_intro", "sftp_guide", "android_app")
+        End If
         RegisterDocumentSettings()
 
         contextTimer = New Timer()
@@ -157,7 +165,6 @@ Partial Public Class Table_Form
                 devicesSection.HostInCollapsibleGroup()
                 devicesSection.Margin = New Padding(Sp(12), 0, Sp(12), Sp(6))
                 devicesGroup.Body.Controls.Add(devicesSection)
-                AddRemoteCommandSettings(devicesGroup.Body)
                 devicesSection.Visible = devicesGroup.Expanded
                 AddHandler devicesGroup.ExpansionChanged, Sub() devicesSection.Visible = devicesGroup.Expanded
             End If
@@ -422,6 +429,20 @@ Partial Public Class Table_Form
             RevealModernSetting("live_auto_cast")
         Else
             pendingOpenAtLiveCast = True
+        End If
+    End Sub
+
+    Private pendingOpenAtResources As Boolean
+
+    ''' <summary>FMSWIN-0387 P4: the External control window's two T1 actions ("Open the exchange settings", "Sign in again") lead
+    ''' here - the same open-at entry as the file manager's, addressed to the switch row of the group "external-control" on the
+    ''' Server and resources page, which stands under "My devices", where the exchange account is kept in the viewer.</summary>
+    Friend Sub RequestOpenAtResources()
+        If settingsContextReady Then
+            pendingOpenAtResources = False
+            RevealModernSetting("external_control_switch")
+        Else
+            pendingOpenAtResources = True
         End If
     End Sub
 

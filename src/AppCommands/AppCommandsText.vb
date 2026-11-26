@@ -61,6 +61,8 @@ Namespace AppCommands
                     Return Localization.TF("Неизвестная команда «{0}». Список команд: commands.", "?")
                 Case CommandReasons.NoSpace
                     Return Localization.T("Не хватает места для файла.")
+                Case CommandReasons.Exists
+                    Return Localization.TF("Файл уже существует; чтобы заменить его, добавьте параметр «{0}».", "--overwrite")
                 Case CommandReasons.OperationFailed, CommandReasons.ResponseTooLarge
                     Return Localization.T("Команда не выполнена.")
                 Case Else

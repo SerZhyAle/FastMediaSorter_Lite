@@ -51,6 +51,13 @@ func (c *clock) Add(d time.Duration) {
 	c.mu.Unlock()
 }
 
+// Set moves the clock to an instant (the ticket expiry transcript starts at the day its example packet elapsed).
+func (c *clock) Set(t time.Time) {
+	c.mu.Lock()
+	c.t = t
+	c.mu.Unlock()
+}
+
 // seeded is a deterministic byte source: SHA-256 in counter mode over a label. The same label always
 // gives the same bytes, on every Go version (math/rand's stream is not a promise we want to depend on).
 type seeded struct {
@@ -160,11 +167,17 @@ type rigOpts struct {
 	schedule bool
 	// command turns the remote command forwarder on (DEVICE-EXCHANGE 1.18, ticket FMSWIN-0373); with sealed it lists `command`
 	// in features. Only the command scenario turns it on, so every older transcript keeps its bytes.
-	command    bool
-	admin      *config.Admin
-	webDir     string
-	verifyConc int
-	verifyWait time.Duration
+	command bool
+	// tickets keeps the sealed ticket packets of an account (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389); with sealed it lists
+	// `tickets` in features. ticketTotal is the server-wide byte bound of the store (0: its default) and ticketRetention the
+	// retention (0: seven days). Only the ticket scenarios turn it on, so every older transcript keeps its bytes.
+	tickets         bool
+	ticketTotal     int64
+	ticketRetention time.Duration
+	admin           *config.Admin
+	webDir          string
+	verifyConc      int
+	verifyWait      time.Duration
 }
 
 // rig is one server of one scenario.
@@ -226,11 +239,12 @@ func newRig(seed string, o rigOpts) *rig {
 	wire.SetRandom(newSeeded(seed + "/ids"))
 	params := testkit.TestParams()
 	params.UnavailableDelay = 5 * time.Millisecond
-	if o.notes {
+	if o.notes || o.tickets {
 		// The notes scripts move the injected clock by minutes and by months and purge the tombstones by hand
 		// (PurgeTombstones). A sweep that ticks on real time would expire the keepalive window of every idle
 		// stream the moment the clock passed it, or purge before the script does: the bytes would depend on
-		// the speed of the machine. None of them waits for a sweep.
+		// the speed of the machine. None of them waits for a sweep. The ticket scripts do the same: the expiry
+		// transcript moves the clock by the retention and sweeps the store by hand.
 		params.SweepInterval = time.Hour
 	}
 	if o.params != nil {
@@ -240,6 +254,7 @@ func newRig(seed string, o rigOpts) *rig {
 		Now: r.clock.Now, Params: &params, Logins: o.logins, PublicEndpoint: publicEndpoint,
 		WithRelay: o.relay, Cast: o.cast, ServerVersion: "vectors",
 		AccountsRand: newSeeded(seed + "/accounts"), EngineRand: newSeeded(seed + "/tunnels"), Sealed: o.sealed, Settings: o.settings, Notes: o.notes, Schedule: o.schedule, Command: o.command,
+		Tickets: o.tickets, TicketTotalBytes: o.ticketTotal, TicketRetention: o.ticketRetention,
 		WebDir: o.webDir, VerifyConc: o.verifyConc, VerifyWait: o.verifyWait,
 		TLSIdentity: getVectorTLSIdentity(),
 	}

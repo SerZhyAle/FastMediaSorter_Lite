@@ -39,8 +39,10 @@ const (
 // (item BV: a device that sends or receives clipboard values declares it, and the directory tells the
 // other devices of the account which of them take part) and `notes` (1.13 item FI: a device that takes part
 // in the notes sync declares it); an enroll keeps only these. The server never refuses a clipboard or notes
-// envelope for a missing role: the role is information, not a gate.
-var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes"}
+// envelope for a missing role: the role is information, not a gate. `ticket-inbox` (1.21 item GI: a device that
+// receives sealed ticket packets) is the exception: it is a gate for the receiver's frames and for the
+// existence of a receiver (`no-receiver`).
+var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes", RoleTicketInbox}
 
 // validate on Head is the default: an envelope with no required member.
 func (h *Head) validate() error { return nil }

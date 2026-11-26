@@ -1,0 +1,83 @@
+#If Not NETFRAMEWORK Then
+Option Strict On
+
+Imports System.IO
+Imports System.Windows.Forms
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Friend NotInheritable Class KitHostProgram
+
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function CreateHost() As KitHost
+        Return New ViewerKitHost()
+    End Function
+
+    Friend Shared Function CreateCatalog(host As KitHost) As KitCatalog
+        Return ViewerUiCatalog.Catalog(ViewerPageContext.Current)
+    End Function
+
+End Class
+
+Friend NotInheritable Class ViewerKitHost
+    Inherits KitHost
+
+    Private ReadOnly _parts As IInstalledParts = New ViewerInstalledParts()
+
+    Public Overrides ReadOnly Property Profile As KitProfile
+        Get
+            Return KitProfile.Compact
+        End Get
+    End Property
+
+    Public Overrides ReadOnly Property Parts As IInstalledParts
+        Get
+            Return _parts
+        End Get
+    End Property
+
+    Public Overrides Function OpenAsset(logicalName As String) As Stream
+        Return RuntimeBootstrap.OpenBundledAsset(logicalName)
+    End Function
+
+    Public Overrides Sub PrepareDialog(dialogHwnd As IntPtr, ownerHwnd As IntPtr)
+        DialogLayer.PrepareHandle(dialogHwnd, ownerHwnd)
+    End Sub
+
+    Protected Overrides Function InterfaceFactor() As Double
+        Return CDbl(DialogLayout.CurrentInterfaceFactor())
+    End Function
+
+    Protected Overrides Function ReadStoredText(name As String) As String
+        Dim raw As String = GetSetting(App_name, Second_App_Name, name, String.Empty)
+        Return If(String.IsNullOrEmpty(raw), Nothing, raw)
+    End Function
+
+    Protected Overrides Sub WriteStoredText(name As String, value As String)
+        SaveSetting(App_name, Second_App_Name, name, If(value, String.Empty))
+    End Sub
+
+    Private NotInheritable Class ViewerInstalledParts
+        Implements IInstalledParts
+
+        Public ReadOnly Property SetId As String Implements IInstalledParts.SetId
+            Get
+                Return "live"
+            End Get
+        End Property
+
+        Public Function Has(partId As String) As Boolean Implements IInstalledParts.Has
+            Select Case If(partId, "")
+                Case "viewer" : Return True
+                Case "sharing" : Return InstallComponentSelection.Current.Sharing
+                Case "scheduling" : Return InstallComponentSelection.Current.Scheduling
+                Case "exchange-server" : Return InstallComponentSelection.Current.ExchangeServer
+                Case Else : Return False
+            End Select
+        End Function
+    End Class
+
+End Class
+#End If

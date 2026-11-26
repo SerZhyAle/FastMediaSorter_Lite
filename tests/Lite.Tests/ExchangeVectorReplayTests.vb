@@ -128,9 +128,17 @@ Public Class ExchangeVectorReplayTests
         ' spec 229; until then the round trip of every one is held by ExchangeWireTests (every type of the table) and by
         ' ExchangeClipboardTests (the exact member order on a scripted server). Removing a name here is the check that
         ' the corpus caught up - the second loop below already refuses a vector whose type the table lacks.
+        ' Dated allow-list (2026-11-24, ticket FMSWIN-0389): the sixteen ticket-* types are in the table ahead of the golden file
+        ' (the Go side holds them by its own hand-written frames in internal/wire/tickets_test.go; the committed vectors.json has no
+        ' ticket vector yet). The rule is the same as above: a name is skipped only while the corpus has no vector for it, so the
+        ' first `go test ./internal/wire -update-golden` that adds them is checked at once, and the names are then removed here.
         Dim pendingVectors As String() = {
             "clipboard-put", "clipboard-ready", "clipboard-stored", "clipboard-info",
-            "clipboard-state", "clipboard-get", "clipboard-value", "clipboard-empty"}
+            "clipboard-state", "clipboard-get", "clipboard-value", "clipboard-empty",
+            "ticket-put", "ticket-ready", "ticket-stored", "ticket-arrived",
+            "ticket-list", "ticket-queue", "ticket-get", "ticket-data",
+            "ticket-ack", "ticket-result", "ticket-state", "ticket-states",
+            "ticket-projects-put", "ticket-projects-get", "ticket-projects", "ticket-ok"}
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             If Array.IndexOf(pendingVectors, typeName) >= 0 AndAlso Not seen.Contains(typeName) Then Continue For
             Assert.True(seen.Contains(typeName), "no vector for type " & typeName)

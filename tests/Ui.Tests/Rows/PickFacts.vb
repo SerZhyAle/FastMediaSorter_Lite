@@ -1,0 +1,163 @@
+Option Strict On
+
+Imports System.Reflection
+Imports System.Security
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
+Imports System.Windows.Controls
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
+Imports Ui.Tests.Rows
+Imports Xunit
+
+<Trait("Kind", "UiKit")>
+<Collection("UiSerial")>
+Public NotInheritable Class PickFacts
+
+    <Fact>
+    Public Sub Path_secret_pick_and_shortcut_enforce_validation_security_and_capture_rules()
+        Sta.Run(
+            Sub()
+                Dim pathVal As String = ""
+                Dim pathWrites As Integer = 0
+                Dim hasSecret As Boolean = False
+                Dim secretWritten As String = Nothing
+                Dim secretCleared As Integer = 0
+                Dim pickedVal As String = "one"
+                Dim pickWrites As Integer = 0
+                Dim shortcutVal As String = "Ctrl+S"
+                Dim shortcutWrites As Integer = 0
+
+                Dim grp As New SettingGroup("g1", "Paths & keys") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New PathSetting("p1", "Folder") With {
+                            .PathKind = PathKind.Folder,
+                            .MustExist = True,
+                            .Read = Function() pathVal,
+                            .Write = Sub(v)
+                                         pathWrites += 1
+                                         pathVal = v
+                                     End Sub
+                        },
+                        New SecretSetting("sec1", "PIN") With {
+                            .HasValue = Function() hasSecret,
+                            .Write = Sub(s)
+                                         secretWritten = s
+                                         hasSecret = True
+                                     End Sub,
+                            .Clear = Sub()
+                                         secretCleared += 1
+                                         hasSecret = False
+                                     End Sub
+                        },
+                        New PickSetting(Of String)("pk1", "Target") With {
+                            .Read = Function() pickedVal,
+                            .Write = Sub(v)
+                                         pickWrites += 1
+                                         pickedVal = v
+                                     End Sub,
+                            .Display = Function(v) If(v, ""),
+                            .Parse = Nothing,
+                            .Pickers = New ValuePicker(Of String)() {
+                                New ValuePicker(Of String)("p_a", "Pick A", Function(sess, cur) Task.FromResult(Of String)(Nothing)),
+                                New ValuePicker(Of String)("p_b", "Pick B", Function(sess, cur) Task.FromResult("two")),
+                                New ValuePicker(Of String)("p_c", "Pick C", Function(sess, cur) Task.FromResult("three"))
+                            }
+                        },
+                        New ShortcutSetting("sc1", "Save key") With {
+                            .Read = Function() shortcutVal,
+                            .Write = Sub(v)
+                                         shortcutWrites += 1
+                                         shortcutVal = v
+                                     End Sub,
+                            .Format = Function(ch) If(ch.VirtualKey = &H41, "Ctrl+A", ""),
+                            .Check = Function(combo) If(combo = "Ctrl+A", "Already used by Select All", Nothing),
+                            .Clear = Sub() shortcutVal = "",
+                            .Reset = Sub() shortcutVal = "Ctrl+S"
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+
+                ' Path MustExist refuses non-existent path without calling Write
+                Dim pm As PathRowModel = DirectCast(bench.Groups(0).Find("p1"), PathRowModel)
+                pm.Text = "Z:\definitely_does_not_exist_fms_0396"
+                pm.CommitEdit()
+                Assert.Equal(0, pathWrites)
+                Assert.Equal(bench.Host.Strings.PathNotFound, pm.StateText)
+
+                ' Existing folder commits
+                Dim existingDir As String = Environment.GetFolderPath(Environment.SpecialFolder.Windows)
+                pm.Text = existingDir
+                pm.CommitEdit()
+                Assert.Equal(1, pathWrites)
+                Assert.Equal(existingDir, pathVal)
+
+                ' SecretRowModel exposes no property holding typed secret
+                For Each prop As PropertyInfo In GetType(SecretRowModel).GetProperties(BindingFlags.Public Or BindingFlags.Instance Or BindingFlags.DeclaredOnly)
+                    Assert.NotEqual(GetType(SecureString), prop.PropertyType)
+                    Assert.False(prop.Name.Contains("Password", StringComparison.OrdinalIgnoreCase))
+                    Assert.False(prop.Name.Contains("Value", StringComparison.OrdinalIgnoreCase) AndAlso prop.PropertyType Is GetType(String))
+                Next
+
+                Dim pb = TryCast(bench.Editor("sec1"), PasswordBox)
+                Assert.NotNull(pb)
+                Dim peer = UIElementAutomationPeer.CreatePeerForElement(pb)
+                Assert.True(peer.IsPassword())
+
+                Dim sm As SecretRowModel = DirectCast(bench.Groups(0).Find("sec1"), SecretRowModel)
+                pb.Password = "9876"
+                ' WPF's native PasswordBox advertises Value for writing and returns an empty read.
+                Dim valueProvider = Assert.IsAssignableFrom(Of IValueProvider)(peer.GetPattern(PatternInterface.Value))
+                Assert.Empty(valueProvider.Value)
+                sm.CommitSecret(pb)
+                Assert.Equal("9876", secretWritten)
+                Assert.Equal(0, pb.SecurePassword.Length)
+                Assert.True(sm.HasValue)
+
+                sm.ClearSecret()
+                Assert.Equal(1, secretCleared)
+                Assert.False(sm.HasValue)
+
+                ' Pick row with Parse = Nothing is read-only; 3 pickers -> 1 direct + 2 overflow
+                Dim pkBox = TryCast(bench.Editor("pk1"), TextBox)
+                Assert.NotNull(pkBox)
+                Assert.True(pkBox.IsReadOnly)
+                Dim pkModel As PickRowModel = DirectCast(bench.Groups(0).Find("pk1"), PickRowModel)
+                Assert.Single(pkModel.DirectPickers)
+                Assert.Equal(2, pkModel.OverflowPickers.Count)
+                Assert.True(pkModel.HasOverflowPickers)
+                pkModel.DirectPickers(0).Run.Invoke().GetAwaiter().GetResult()
+                Assert.Equal(0, pickWrites)
+
+                ' Shortcut capture: empty Format continues capture; Check shows warning; Esc cancels; Enter commits once
+                Dim scModel As ShortcutRowModel = DirectCast(bench.Groups(0).Find("sc1"), ShortcutRowModel)
+                scModel.BeginCapture()
+                Assert.True(scModel.IsCapturing)
+                scModel.TakeChord(New KeyChord With {.VirtualKey = &H99})
+                Assert.True(scModel.IsCapturing)
+                Assert.Equal("Ctrl+S", scModel.Shown)
+
+                scModel.TakeChord(New KeyChord With {.VirtualKey = &H41, .Control = True})
+                Assert.Equal("Ctrl+A", scModel.Shown)
+                Assert.Equal("Already used by Select All", scModel.StateText)
+                Assert.Equal(Tone.Warning, scModel.StateTone)
+
+                scModel.CancelCapture()
+                Assert.False(scModel.IsCapturing)
+                Assert.Equal("Ctrl+S", shortcutVal)
+                Assert.Equal(0, shortcutWrites)
+
+                scModel.BeginCapture()
+                scModel.TakeChord(New KeyChord With {.VirtualKey = &H41, .Control = True})
+                scModel.AcceptPending()
+                Assert.Equal(1, shortcutWrites)
+                Assert.Equal("Ctrl+A", shortcutVal)
+            End Sub)
+    End Sub
+
+End Class

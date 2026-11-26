@@ -11,7 +11,21 @@ type Limits struct {
 	ClipboardBytes      int64 // the largest clipboard value of the account (22 item BZ)
 	Notes               int
 	NotesBytes          int64
+	// The ticket channel (DEVICE-EXCHANGE 1.21 item GI). Unlike the counts above a zero is a value here: it
+	// refuses every put, so a deployment that wants the channel off sets 0 (or leaves `tickets` out of the
+	// features by not holding the store). They are deployment-wide: no per-account override exists.
+	TicketBytes           int64 // the sealed size of one packet
+	TicketsPerAccount     int   // unacknowledged packets of one account
+	TicketBytesPerAccount int64 // their sealed bytes together
 }
+
+// The defaults of the ticket limits (item GI): 210 MiB for one packet (the packet of items FC and FD is at most
+// 200 MiB and the sealed size adds 16 bytes per 64 KiB segment), 64 packets and 1 GiB per account.
+const (
+	DefaultTicketBytes           int64 = 220200960
+	DefaultTicketsPerAccount           = 64
+	DefaultTicketBytesPerAccount int64 = 1 << 30
+)
 
 // DefaultClipboardBytes is the clipboard limit a deployment starts with: 5 GiB, the one limit that is
 // set by default (item AS).
@@ -94,6 +108,7 @@ func DefaultPolicy() Policy {
 	return Policy{MaxAccounts: DefaultMaxAccounts, Defaults: Limits{
 		Devices: 64, Resources: 256, Broadcasts: 16, BroadcastsPerDevice: 4, ClipboardBytes: DefaultClipboardBytes,
 		Notes: DefaultNotesPerAccount, NotesBytes: DefaultNotesBytes,
+		TicketBytes: DefaultTicketBytes, TicketsPerAccount: DefaultTicketsPerAccount, TicketBytesPerAccount: DefaultTicketBytesPerAccount,
 	}}
 }
 

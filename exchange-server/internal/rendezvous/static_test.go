@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"fms/exchange-server/internal/limits"
@@ -227,5 +228,118 @@ func TestStaticFilesAreNotServedWithoutAWebDir(t *testing.T) {
 		if a := staticGet(t, env.addr, "GET", target); a.status != 404 {
 			t.Errorf("GET %s without a web directory: status %d, want 404", target, a.status)
 		}
+	}
+}
+
+func TestStatic109FilesSucceedUnderDefaultLimitsWithParallelCloseAndKeepAlive(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "web")
+	targets := make([]string, 0, 109)
+	staticWrite(t, filepath.Join(root, "index.html"), "<html>page</html>")
+	targets = append(targets, "/index.html")
+	for i := 1; i <= 108; i++ {
+		name := "m" + strconv.Itoa(1000 + i)[1:] + ".js"
+		staticWrite(t, filepath.Join(root, "assets", name), "export const n = "+strconv.Itoa(i)+";")
+		targets = append(targets, "/assets/"+name)
+	}
+
+	env := startLayer(t, func(c *rendezvous.Config) {
+		c.WebDir = root
+		c.Limiter = limits.NewLimiter(limits.DefaultConfig(), nil)
+	})
+
+	// 1) Six parallel clients with Connection: close (burst default is 40; all 109 must still answer 200).
+	queue := make(chan string, len(targets))
+	for _, tgt := range targets {
+		queue <- tgt
+	}
+	close(queue)
+
+	var wg sync.WaitGroup
+	errs := make(chan string, len(targets))
+	for w := 0; w < 6; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for tgt := range queue {
+				a := staticGet(t, env.addr, "GET", tgt)
+				if a.status != 200 {
+					errs <- tgt + ": status " + strconv.Itoa(a.status)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for msg := range errs {
+		t.Errorf("parallel close GET %s", msg)
+	}
+
+	// 2) Single HTTP/1.1 keep-alive connection loads all 109 files and receives Connection: keep-alive.
+	conn, err := tls.Dial("tcp", env.addr, &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	br := bufio.NewReader(conn)
+	for _, tgt := range targets {
+		req := "GET " + tgt + " HTTP/1.1\r\nHost: " + env.addr + "\r\n\r\n"
+		if _, err := conn.Write([]byte(req)); err != nil {
+			t.Fatalf("keep-alive write %s: %v", tgt, err)
+		}
+		resp, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Fatalf("keep-alive read %s: %v", tgt, err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("keep-alive %s: status %d, want 200", tgt, resp.StatusCode)
+		}
+		if got := strings.ToLower(resp.Header.Get("Connection")); got != "keep-alive" {
+			t.Fatalf("keep-alive %s: Connection %q, want keep-alive", tgt, got)
+		}
+	}
+
+	// 3) After serving static files (refunding limits.Connection once), /v2/ paths on the same socket return 404.
+	if _, err := conn.Write([]byte("GET /v2/b/abc/stream HTTP/1.1\r\nHost: " + env.addr + "\r\n\r\n")); err != nil {
+		t.Fatalf("post-static /v2/ write: %v", err)
+	}
+	v2Resp, err := http.ReadResponse(br, nil)
+	if err != nil {
+		t.Fatalf("post-static /v2/ read: %v", err)
+	}
+	_ = v2Resp.Body.Close()
+	if v2Resp.StatusCode != 404 {
+		t.Errorf("post-static /v2/ status %d, want 404", v2Resp.StatusCode)
+	}
+}
+
+func TestStatic404And405DoNotRefundConnectionLimit(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "web")
+	staticWrite(t, filepath.Join(root, "index.html"), "<html>page</html>")
+
+	lc := limits.DefaultConfig()
+	lc.Rates[limits.Connection] = limits.Rate{PerMinute: 1, Burst: 3}
+	env := startLayer(t, func(c *rendezvous.Config) {
+		c.WebDir = root
+		c.Limiter = limits.NewLimiter(lc, nil)
+	})
+
+	for i := 0; i < 3; i++ {
+		if a := staticGet(t, env.addr, "GET", "/missing.js"); a.status != 404 {
+			t.Fatalf("miss %d: status %d, want 404", i, a.status)
+		}
+	}
+	// Burst of 3 was spent on 404 misses (never refunded), so the 4th TCP connection must be dropped at accept.
+	conn, err := tls.Dial("tcp", env.addr, &tls.Config{InsecureSkipVerify: true})
+	if err == nil {
+		_, werr := conn.Write([]byte("GET /index.html HTTP/1.1\r\nHost: " + env.addr + "\r\nConnection: close\r\n\r\n"))
+		if werr == nil {
+			_, rerr := http.ReadResponse(bufio.NewReader(conn), nil)
+			if rerr == nil {
+				t.Errorf("4th connection succeeded after 3 non-refunded 404 misses, want connection limit drop")
+			}
+		}
+		_ = conn.Close()
 	}
 }

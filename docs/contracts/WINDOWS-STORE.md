@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `WINDOWS-STORE` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.5, draft, the current catalog version; partial, dated 2026-11-15 in the registry (ticket L0331). Open: Store rungs 5 and 6 of 0.4 section 4 and rules 20, 23 and 24 of section D are not read or run (this product uses the submission channel only as the read-only preflight `tools/lib/StoreChannel.ps1`, the upload stays manual by owner decision); standing: the listing builder 0.2 checks, rules 6 to 13 (two columns, the committed `listingData.csv` as the start) and rule 15 search terms. Earlier reading: 0.2 (draft; read at 0.1 on 2026-10-03 and 2026-10-07, read at 0.2 on 2026-10-20, specification 244). 0.2 (2026-10-17, additive) caps the search-term words, describes the whole-file refusal of an import and says how a BOM export is read; the table below is still the 0.1 reading of 2026-10-07 |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S2):** every registry row of this product named here is at the catalog's current version. `WINDOWS-STORE` 0.7 - row `partial 0.7`: read 0.5 -> 0.7; 0.6 item C holds (one no-BOM dialect), 0.7 item E not used (upload manual), word cap closed. Open at that reading: rules 6 7 13 15, rungs 1 and 4-6, rules 20 23 24 (FMSWIN-0331 residue) and the 0.2 (b) bisection procedure, written into the listing guide by FMSWIN-0418 on 2026-11-26; the registry row is unchanged. Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at 0.5, draft, the current catalog version; partial, dated 2026-11-15 in the registry (ticket L0331). Open: Store rungs 5 and 6 of 0.4 section 4 and rules 20, 23 and 24 of section D are not read or run (this product uses the submission channel only as the read-only preflight `tools/lib/StoreChannel.ps1`, the upload stays manual by owner decision); standing: the listing builder 0.2 checks, rules 6 to 13 (two columns, the committed `listingData.csv` as the start) and rule 15 search terms. Earlier reading: 0.2 (draft; read at 0.1 on 2026-10-03 and 2026-10-07, read at 0.2 on 2026-10-20, specification 244). 0.2 (2026-10-17, additive) caps the search-term words, describes the whole-file refusal of an import and says how a BOM export is read; the table below is still the 0.1 reading of 2026-10-07 |
 | **Home** | `windows-store/README.md` in the shared contracts catalog |
 | **Owner** | StreamsPlayer |
 | **This product's role** | **producer** of the MSIX package for Store upload and of the listing copy |
@@ -47,12 +47,14 @@ those of 2026-10-07.
   2026-10-20 from `tools/site-facts.json`: `en-us` 15 words, `ru` 16).
 - **A refused import (0.2 b)** may come back whole with an empty error report. It is isolated by bisection with
   complete files based on the last accepted fresh draft export, never by blanking cells, and acceptance is verified by
-  re-exporting the draft and comparing bytes with the uploaded file. No tool or procedure for this is kept in the
-  repository, and it needs Partner Center, so none of it is verified here.
+  re-exporting the draft and comparing bytes with the uploaded file. The procedure is in
+  [STORE_PUBLISHING.md](../guides/STORE_PUBLISHING.md), "When an import is refused whole" (FMSWIN-0418); no tool does
+  it, it needs Partner Center and it has never been exercised there.
 - **A BOM export (0.2 c).** Partner Center's own exports may carry a BOM and are read as they are, their dialect kept
   for a no-change round trip, while the writer keeps its no-BOM dialect; a BOM alone is no sign of a refusal. The
-  builder strips a BOM on reading and writes none (option (a) of the open catalog proposal on the BOM dialect, taken
-  2026-11-15 in ticket L0331 and pinned by a fixture case; the owner may overrule), so a BOM export would not
+  builder strips a BOM on reading and writes none (taken 2026-11-15 in ticket L0331 and pinned by a fixture case;
+  0.6 item C settled the dialect question this way - a builder writes one dialect in every run and a default-dialect
+  writer does not carry a BOM export's BOM - read 2026-11-26, FMSWIN-0415 slice S2), so a BOM export would not
   round-trip in its own dialect - moot until rung 1 below exists.
 
 **Conformance evidence.** The contract has no vectors.

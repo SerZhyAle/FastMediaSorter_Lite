@@ -1,0 +1,91 @@
+Imports System.ComponentModel
+Imports Fms.UiKit.Model
+
+Namespace Shell
+
+    Friend Enum RailRowKind
+        Heading = 0
+        Page = 1
+        ChildPage = 2
+        Jump = 3
+        Hit = 4
+    End Enum
+
+    ''' <summary>One drawn row of the tree. A row of a part that is not installed is never built.</summary>
+    Friend NotInheritable Class NavRailRow
+        Implements INotifyPropertyChanged
+
+        Private _isOpen As Boolean
+
+        Public Sub New(kind As RailRowKind, id As String, caption As String)
+            Me.Kind = kind
+            Me.Id = If(id, "")
+            Me.Caption = If(caption, "")
+        End Sub
+
+        Public ReadOnly Property Kind As RailRowKind
+        Public ReadOnly Property Id As String
+        Public ReadOnly Property Caption As String
+        Public Property Glyph As String
+        Public Property Entry As NavEntry
+        Public Property State As PartState
+        Public Property Reason As String
+        Public Property Badge As String
+        Public Property BadgeTone As Tone
+        Public Property Tip As String
+
+        ' 02-G search-hit metadata
+        Public Property Hit As SearchHit
+        Public Property MarkStart As Integer
+        Public Property MarkLength As Integer
+        Public Property DetailPage As String
+        Public Property DetailGroup As String
+
+        Public Property IsOpen As Boolean
+            Get
+                Return _isOpen
+            End Get
+            Set(value As Boolean)
+                If _isOpen = value Then Return
+                _isOpen = value
+                RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsOpen)))
+            End Set
+        End Property
+
+        Public ReadOnly Property MarkGlyph As String
+            Get
+                If Kind = RailRowKind.Jump Then Return "nav.open-external"
+                If State = PartState.Broken Then Return "status.error"
+                If State = PartState.Restricted Then Return "status.locked"
+                Return Nothing
+            End Get
+        End Property
+
+        Public ReadOnly Property RowToolTip As String
+            Get
+                If Kind = RailRowKind.Jump Then Return Tip
+                If Kind = RailRowKind.Hit AndAlso Hit IsNot Nothing Then Return Hit.Reason
+                If State = PartState.Broken OrElse State = PartState.Restricted Then Return Reason
+                Return Nothing
+            End Get
+        End Property
+
+        Public ReadOnly Property Signature As String
+            Get
+                Return String.Concat(
+                    CInt(Kind).ToString(Globalization.CultureInfo.InvariantCulture), "|",
+                    Id, "|",
+                    Caption, "|",
+                    If(Glyph, ""), "|",
+                    CInt(State).ToString(Globalization.CultureInfo.InvariantCulture), "|",
+                    If(Badge, ""), "|",
+                    CInt(BadgeTone).ToString(Globalization.CultureInfo.InvariantCulture), "|",
+                    If(Tip, ""))
+            End Get
+        End Property
+
+        Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
+
+    End Class
+
+End Namespace

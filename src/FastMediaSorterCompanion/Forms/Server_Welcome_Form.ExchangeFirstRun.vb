@@ -17,6 +17,7 @@ Partial Friend NotInheritable Class Server_Welcome_Form
     Private _rangeLow As NumericUpDown
     Private _rangeHigh As NumericUpDown
     Private _firewall As CheckBox
+    Private _firewallLine As Label
     Private _service As CheckBox
     Private _serviceChosen As Boolean
     Private _serviceAttempted As Boolean
@@ -95,7 +96,7 @@ Partial Friend NotInheritable Class Server_Welcome_Form
         panel.Controls.Add(_rangeHigh)
         _firewall = ExchangeQuestion(panel, ExchangeText.FirewallEnableButton())
         _firewall.Enabled = _exchangeSnapshot.CanChangeFirewall AndAlso _exchangeSnapshot.Firewall <> ExchangeFirewall.RuleState.ThisProgram
-        AddText(panel, ExchangeText.FirewallState(_exchangeSnapshot.Firewall), New Padding(0, 2, 0, 0))
+        _firewallLine = AddText(panel, ExchangeText.FirewallState(_exchangeSnapshot.Firewall), New Padding(0, 2, 0, 0))
         If _exchangeSnapshot.ServiceExists Then
             AddText(panel, ExchangeText.ServiceWinsNote(), New Padding(0, 8, 0, 0))
         End If
@@ -321,8 +322,11 @@ Partial Friend NotInheritable Class Server_Welcome_Form
             _highBaseline = high
         End If
         If _firewall.Checked Then
+            ' APP-BEHAVIOUR rule 3: the window says what it waits for while the helper runs.
+            _firewallLine.Text = HostingText.ManageWorking()
             Dim outcome = Await _exchangeActions.FirewallAsync()
             _firewallResult = ExchangeText.FirewallResult(outcome, False)
+            _firewallLine.Text = _firewallResult
             _firewall.Checked = False
         End If
         Return True

@@ -125,6 +125,7 @@ Partial Public Class Main_Form
         End If
         ApplyDocumentReaderPreferences(previous)
         DocumentPanelFollowsPreferences()
+        ApplyGesturePreferences()
         last_Applied_Preferences = modern_Preferences.Snapshot()
         If Not persistImmediately Then
             MarkSettingsDirty()

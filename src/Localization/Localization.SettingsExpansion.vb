@@ -324,6 +324,12 @@ Partial Public NotInheritable Class Localization
         Add("Справка", "Help", "Довідка", "Hilfe", "Aiuto", "Ayuda", "Aide", "Ajuda",
             "مساعدة", "सहायता", "সহায়তা", "مدد", "帮助")
 
+        Add("Открыть руководство на сайте",
+            "Open the online task guide", "Відкрити посібник на сайті", "Online-Anleitung öffnen",
+            "Apri la guida online", "Abrir la guía en línea", "Ouvrir le guide en ligne", "Abrir o guia on-line",
+            "فتح الدليل على الموقع", "ऑनलाइन मार्गदर्शिका खोलें", "অনলাইন নির্দেশিকা খুলুন",
+            "آن لائن رہنما کھولیں", "打开在线操作指南")
+
         Add("Панель изображений",
             "Image panel", "Панель зображень", "Bildleiste", "Pannello immagini",
             "Panel de imágenes", "Panneau d'images", "Painel de imagens",
@@ -747,6 +753,23 @@ Partial Public NotInheritable Class Localization
             "عند التحديد، يبقى شريط الأدوات ظاهرًا دائمًا ولا يختفي تلقائيًا.", "चुनने पर टूलबार हमेशा दिखाई देता है और स्वतः छुपता नहीं है.",
             "নির্বাচিত হলে টুলবার সর্বদা দৃশ্যমান থাকে এবং স্বয়ংক্রিয়ভাবে লুকায় না.", "منتخب ہونے پر ٹولبار ہمیشہ نظر آتا ہے اور خود بخود چھپتا نہیں ہے.",
             "勾选后工具栏将始终可见，不会自动隐藏。")
+
+        Add("Клавиши",
+            "Keys", "Клавіші", "Tasten", "Tasti",
+            "Teclas", "Touches", "Teclas", "المفاتيح",
+            "कुंजियाँ", "কী", "کلیدیں", "按键")
+        Add("Изменить",
+            "Change", "Змінити", "Ändern", "Modifica",
+            "Cambiar", "Modifier", "Alterar", "تغيير",
+            "बदलें", "পরিবর্তন করুন", "تبدیل کریں", "更改")
+        Add("Удаление",
+            "Deleting", "Видалення", "Löschen", "Eliminazione",
+            "Eliminación", "Suppression", "Exclusão", "الحذف",
+            "हटाना", "মুছে ফেলা", "حذف کرنا", "删除")
+        Add("Прочее",
+            "Other", "Інше", "Sonstiges", "Altro",
+            "Otros", "Autres", "Outros", "أخرى",
+            "अन्य", "অন্যান্য", "دیگر", "其他")
     End Sub
 
 End Class

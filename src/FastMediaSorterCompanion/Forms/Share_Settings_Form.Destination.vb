@@ -45,7 +45,13 @@ Partial Public NotInheritable Class Share_Settings_Form
         Finally
             _applyingExchangeDrafts = False
         End Try
-        If Not IsDisposed AndAlso Not ExchangeDraftPending() Then Close()
+        If Not IsDisposed Then
+            If Not ExchangeDraftPending() Then
+                Close()
+            ElseIf _lblXResult IsNot Nothing AndAlso _lblXResult.Name.Length > 0 Then
+                RevealSettingsRow("exchange", _lblXResult.Name)
+            End If
+        End If
     End Sub
 
     Private ReadOnly Property CanHostHelpButton As Boolean Implements IContextHelpHost.CanHostHelpButton
@@ -63,7 +69,7 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     Private Function DestinationCaption() As String
         Select Case Destination
-            Case SettingsDestination.ExchangeServer : Return Localization.T("Настройки сервера обмена")
+            Case SettingsDestination.ExchangeServer : Return Localization.T("Сервер обмена на этом ПК")
             Case SettingsDestination.RemoteExchange : Return RemoteWindowCaption()
             Case Else : Return Localization.T("Настройки менеджера")
         End Select
@@ -86,8 +92,11 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private Sub BuildDestinationLinks()
         Dim links As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .AutoSize = True,
             .FlowDirection = FlowDirection.TopDown, .WrapContents = False}
+        ' A window the rail already opens as a row of its own (FMSWIN-0378, SETTINGS-NAVIGATION 2.4 item H) has no second
+        ' entry point here; the remote administration window keeps its link to the Manager window.
+        Dim onRail As SettingsDestination() = RailActionTargets()
         For Each target In RemoteDestinationLinkTargets()
-            If target = Destination Then Continue For
+            If target = Destination OrElse Array.IndexOf(onRail, target) >= 0 Then Continue For
             Dim caption As String
             Select Case target
                 Case SettingsDestination.ExchangeServer : caption = Localization.T("Настройки сервера обмена")

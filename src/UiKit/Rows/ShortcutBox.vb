@@ -1,0 +1,149 @@
+Imports System.Windows
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports Fms.UiKit.Model
+
+Namespace Rows
+
+    Friend NotInheritable Class ChordEventArgs
+        Inherits EventArgs
+
+        Public Sub New(chord As KeyChord, key As Key, modifiers As ModifierKeys)
+            Me.Chord = chord
+            Me.Key = key
+            Me.Modifiers = modifiers
+        End Sub
+
+        Public ReadOnly Property Chord As KeyChord
+        Public ReadOnly Property Key As Key
+        Public ReadOnly Property Modifiers As ModifierKeys
+    End Class
+
+    Friend Class ShortcutBox
+        Inherits Control
+
+        Shared Sub New()
+            DefaultStyleKeyProperty.OverrideMetadata(GetType(ShortcutBox),
+                                                     New FrameworkPropertyMetadata(GetType(ShortcutBox)))
+        End Sub
+
+        Public Shared ReadOnly TextProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(Text), GetType(String), GetType(ShortcutBox),
+                                        New FrameworkPropertyMetadata(""))
+
+        Public Shared ReadOnly IsCapturingProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(IsCapturing), GetType(Boolean), GetType(ShortcutBox),
+                                        New FrameworkPropertyMetadata(False, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, AddressOf OnIsCapturingChanged))
+
+        Public Shared ReadOnly PromptTextProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(PromptText), GetType(String), GetType(ShortcutBox),
+                                        New FrameworkPropertyMetadata(""))
+
+        Public Property Text As String
+            Get
+                Return TryCast(GetValue(TextProperty), String)
+            End Get
+            Set(value As String)
+                SetValue(TextProperty, value)
+            End Set
+        End Property
+
+        Public Property IsCapturing As Boolean
+            Get
+                Return CBool(GetValue(IsCapturingProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(IsCapturingProperty, value)
+            End Set
+        End Property
+
+        Public Property PromptText As String
+            Get
+                Return TryCast(GetValue(PromptTextProperty), String)
+            End Get
+            Set(value As String)
+                SetValue(PromptTextProperty, value)
+            End Set
+        End Property
+
+        Public Event ChordPressed As EventHandler(Of ChordEventArgs)
+
+        Protected Overrides Sub OnPreviewKeyDown(e As KeyEventArgs)
+            MyBase.OnPreviewKeyDown(e)
+            If Not IsCapturing Then Return
+
+            Dim key As Key = If(e.Key = Key.System, e.SystemKey, e.Key)
+            Dim mods As ModifierKeys = Keyboard.Modifiers
+            Dim model As ShortcutRowModel = TryCast(DataContext, ShortcutRowModel)
+
+            If mods = ModifierKeys.None Then
+                If key = Key.Enter Then
+                    If model IsNot Nothing Then model.AcceptPending()
+                    e.Handled = True
+                    Return
+                End If
+                If key = Key.Escape OrElse key = Key.Tab Then
+                    If model IsNot Nothing Then model.CancelCapture()
+                    e.Handled = (key = Key.Escape)
+                    Return
+                End If
+                If key = Key.Back OrElse key = Key.Delete Then
+                    If model IsNot Nothing AndAlso model.CanClear Then
+                        model.ClearBinding()
+                        e.Handled = True
+                        Return
+                    End If
+                End If
+            ElseIf mods = ModifierKeys.Shift AndAlso key = Key.Tab Then
+                If model IsNot Nothing Then model.CancelCapture()
+                Return
+            End If
+
+            If IsModifierOnly(key) Then
+                e.Handled = True
+                Return
+            End If
+
+            Dim vk As Integer = KeyInterop.VirtualKeyFromKey(key)
+            Dim chord As New KeyChord With {
+                .VirtualKey = vk,
+                .Control = (mods And ModifierKeys.Control) = ModifierKeys.Control,
+                .Alt = (mods And ModifierKeys.Alt) = ModifierKeys.Alt,
+                .Shift = (mods And ModifierKeys.Shift) = ModifierKeys.Shift,
+                .Windows = (mods And ModifierKeys.Windows) = ModifierKeys.Windows
+            }
+
+            RaiseEvent ChordPressed(Me, New ChordEventArgs(chord, key, mods))
+            If model IsNot Nothing Then model.TakeChord(chord)
+            e.Handled = True
+        End Sub
+
+        Protected Overrides Sub OnLostKeyboardFocus(e As KeyboardFocusChangedEventArgs)
+            MyBase.OnLostKeyboardFocus(e)
+            If IsCapturing Then
+                Dim model As ShortcutRowModel = TryCast(DataContext, ShortcutRowModel)
+                If model IsNot Nothing Then model.CancelCapture() Else IsCapturing = False
+            End If
+        End Sub
+
+        Private Shared Sub OnIsCapturingChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim box As ShortcutBox = TryCast(d, ShortcutBox)
+            If box Is Nothing Then Return
+            If CBool(e.NewValue) Then
+                box.Focus()
+            End If
+        End Sub
+
+        Private Shared Function IsModifierOnly(key As Key) As Boolean
+            Select Case key
+                Case Key.LeftCtrl, Key.RightCtrl, Key.LeftAlt, Key.RightAlt,
+                     Key.LeftShift, Key.RightShift, Key.LWin, Key.RWin, Key.System
+                    Return True
+                Case Else
+                    Return False
+            End Select
+        End Function
+
+    End Class
+
+End Namespace

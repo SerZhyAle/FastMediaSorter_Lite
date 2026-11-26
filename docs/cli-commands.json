@@ -2,21 +2,28 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.2",
+  "cliVersion": "1.3",
   "commands": [
     {
       "name": "commands",
       "aliases": [],
       "forward": "never",
       "summary": "List the commands this program accepts.",
-      "synopsis": "commands [--json]",
+      "synopsis": "commands [--json] [--developer]",
       "args": [
         {
           "name": "json",
           "kind": "bool",
           "required": false,
           "default": false,
-          "description": "print the manifest (docs/cli-commands.json) instead of the readable list"
+          "description": "print the manifest (docs/cli-commands.json) instead of the readable list; it carries every command"
+        },
+        {
+          "name": "developer",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "list the developer commands in the readable list too"
         }
       ],
       "returns": [],
@@ -505,7 +512,9 @@
           "legacy": true
         }
       ],
-      "summary": "Build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists.",
+      "forward": "never",
+      "audience": "developer",
+      "summary": "Developer command: build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists, and write a report beside it, named after the archive and ending in -report.txt.",
       "synopsis": "stream-catalog build <input> [--out <zip>] [--overwrite] [--force] [--json] [--result <path>]",
       "args": [
         {
@@ -582,11 +591,7 @@
         },
         {
           "code": 11,
-          "meaning": "the input does not exist"
-        },
-        {
-          "code": 12,
-          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+          "meaning": "the input does not exist, or the archive exists and --overwrite is absent (reason exists)"
         }
       ],
       "examples": [
@@ -626,7 +631,9 @@
           "legacy": true
         }
       ],
-      "summary": "Run the catalog checks V1 to V12 on an existing stream-catalog.zip and write the report beside it.",
+      "forward": "never",
+      "audience": "developer",
+      "summary": "Developer command: run the catalog checks V1 to V12 on an existing stream-catalog.zip and write a report beside it, named after the archive and ending in -report.txt.",
       "synopsis": "stream-catalog check <archive> [--json] [--result <path>]",
       "args": [
         {
@@ -683,10 +690,6 @@
         {
           "code": 11,
           "meaning": "the archive does not exist"
-        },
-        {
-          "code": 12,
-          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
         }
       ],
       "examples": [
@@ -1242,7 +1245,7 @@
         },
         {
           "code": 11,
-          "meaning": "not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent"
+          "meaning": "not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent (reason exists)"
         },
         {
           "code": 12,

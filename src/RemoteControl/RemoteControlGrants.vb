@@ -83,6 +83,12 @@ Public NotInheritable Class RemoteControlVerbCatalogue
         End Get
     End Property
 
+    ''' <summary>FMSWIN-0387 P2 (additive): every remote verb of the catalogue, ordered by name, for the External control window's class rows
+    ''' (T3) and its read-only list of commands (T4). A copy: the caller may keep it; the catalogue itself never changes after it is built.</summary>
+    Public Function Verbs() As IReadOnlyList(Of RemoteControlVerbInfo)
+        Return _verbs.Values.OrderBy(Function(info) info.Name, StringComparer.Ordinal).ToList().AsReadOnly()
+    End Function
+
 End Class
 
 ''' <summary>A device of the account as the directory lists it, for dropping a removed controller (rule 9).</summary>

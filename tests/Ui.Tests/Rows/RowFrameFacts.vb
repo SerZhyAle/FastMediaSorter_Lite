@@ -1,0 +1,116 @@
+Option Strict On
+
+Imports System.Windows
+Imports System.Windows.Controls
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
+Imports Ui.Tests.Fixtures
+Imports Ui.Tests.Rows
+Imports Xunit
+
+<Trait("Kind", "UiKit")>
+<Collection("UiSerial")>
+Public NotInheritable Class RowFrameFacts
+
+    <Fact>
+    Public Sub Bool_row_draws_commits_refuses_and_skips_missing_part()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                host.FixtureParts.SetParts("viewer")
+
+                Dim value1 As Boolean = True
+                Dim writes As Integer = 0
+                Dim refusedVal As Boolean = True
+
+                Dim grp As New SettingGroup("g1", "General") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b1", "Autoplay") With {
+                            .Description = New String("x"c, 300),
+                            .Read = Function() value1,
+                            .Write = Sub(v)
+                                         writes += 1
+                                         value1 = v
+                                     End Sub
+                        },
+                        New BoolSetting("b_refuse", "Refused") With {
+                            .Read = Function() refusedVal,
+                            .Write = Sub(v) refusedVal = v,
+                            .Validate = Function(v) If(Not v, "Must stay on", Nothing)
+                        },
+                        New BoolSetting("b_absent", "Absent share") With {
+                            .Part = "sharing",
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, host)
+                Assert.Equal(2, bench.Groups(0).Rows.Count)
+                Assert.Equal("2", bench.Groups(0).RowCountText)
+                Assert.Null(bench.Editor("b_absent"))
+
+                ' Implicit DataTemplate resolved BoolRowModel to a CheckBox
+                Dim cb = TryCast(bench.Editor("b1"), CheckBox)
+                Assert.NotNull(cb)
+                Assert.True(cb.IsChecked)
+
+                bench.Toggle("b1")
+                Assert.Equal(1, writes)
+                Assert.False(value1)
+
+                ' Refused toggle shows message and reverts box
+                bench.Toggle("b_refuse")
+                Dim cbRef = TryCast(bench.Editor("b_refuse"), CheckBox)
+                Assert.True(cbRef.IsChecked)
+                Assert.Contains("Must stay on", bench.TextOf("b_refuse"))
+
+                ' 300-char description wraps without clipping at 744 and 480
+                Dim sr As SettingRow = bench.FindSettingRow("b1")
+                Dim desc = TryCast(sr.Template.FindName("PART_Description", sr), TextBlock)
+                Assert.NotNull(desc)
+                Assert.True(desc.ActualHeight >= desc.DesiredSize.Height - 0.5)
+
+                bench.Relayout(480.0)
+                Assert.True(desc.ActualHeight >= desc.DesiredSize.Height - 0.5)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Collapsed_group_has_no_row_element_and_marker_angle_follows_rtl()
+        Sta.Run(
+            Sub()
+                Dim grp As New SettingGroup("g_closed", "Closed") With {
+                    .InitiallyOpen = False,
+                    .Summary = Function() "Summary text",
+                    .Rows = New SettingBase() {
+                        New BoolSetting("hidden_b", "Hidden bool") With {
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Assert.Null(bench.Editor("hidden_b"))
+                Assert.Equal("Summary text", bench.Groups(0).SummaryText)
+
+                Dim block As GroupBlock = RowBench.Descendants(Of GroupBlock)(bench.Root).First()
+                Assert.Equal(-90.0, block.MarkerAngle)
+
+                block.FlowDirection = FlowDirection.RightToLeft
+                Assert.Equal(90.0, block.MarkerAngle)
+
+                bench.Groups(0).IsOpen = True
+                Assert.Equal(0.0, block.MarkerAngle)
+                Assert.Equal("", bench.Groups(0).SummaryText)
+                bench.Relayout(744.0)
+                Assert.NotNull(bench.Editor("hidden_b"))
+            End Sub)
+    End Sub
+
+End Class

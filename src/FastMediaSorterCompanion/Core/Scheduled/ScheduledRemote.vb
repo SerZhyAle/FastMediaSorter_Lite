@@ -116,11 +116,13 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
 
     Private ReadOnly _engine As ScheduledEngine
     Private ReadOnly _localDeviceId As String
+    Private ReadOnly _installed As Boolean
     Private _consentOverride As Nullable(Of ScheduledRemoteConsent)
 
-    Public Sub New(engine As ScheduledEngine, localDeviceId As String)
+    Public Sub New(engine As ScheduledEngine, localDeviceId As String, Optional installed As Boolean = True)
         _engine = engine
         _localDeviceId = If(localDeviceId, String.Empty)
+        _installed = installed
     End Sub
 
     ''' <summary>Test hook to override consent mode without writing registry.</summary>
@@ -137,6 +139,7 @@ Friend NotInheritable Class ScheduledRemoteDispatcher
     Friend Property ResourceFacts As Func(Of String, ScheduledResourceFacts) = Function(id As String) ScheduledResourceRegistry.Lookup(id)
 
     Private Function EffectiveConsent() As ScheduledRemoteConsent
+        If Not _installed Then Return ScheduledRemoteConsent.Never
         If _consentOverride.HasValue Then Return _consentOverride.Value
         Return ScheduledRemoteSettings.GetConsent()
     End Function

@@ -1,7 +1,7 @@
 ICONOGRAPHY VENDORED ARTIFACT
 Do not hand-edit SVG files in this folder. Regenerate with tools/Sync-IconGlyphs.ps1.
-Catalog versions: ICON-SET 0.43; ICON-RENDER 0.26; ICON-EXTERNAL 0.12
-Vocabulary SHA-256: b3840a357bce0add4117bcbc8451c0ad96a5790374b73425b66235d403857d6d
+Catalog versions: ICON-SET 0.46; ICON-RENDER 0.28; ICON-EXTERNAL 0.12
+Vocabulary SHA-256: 441510d44e9036b06db822103da8552db68d2c4709e56deacf07adcd9bacc548
 
 action.confirm.svg  ca97ceac8371975e7f8d21d26ef404858bb137a0b18d80ed0a64d34a20903f69
 action.cancel.svg  0b2ee602dece67950e801b3df344297e311e8bc33c592c7ae8cc9f5d4195c873
@@ -57,7 +57,7 @@ action.download.svg  fd9096874574d18ff0cac8bcf92df67cf1f5f40ea19dbca3ceea7ea8d69
 action.edit.svg  3207b5e563f00706f06b4fcaf9c15e8e50125054352f8a1fcace660b44bd03da
 action.extract-text.svg  6cd5ba2d1d43c043ab0ab8ccfc64a223428bc387d0dfe31d7e228b10d5171dfd
 action.refresh.svg  b0596bd857534e72010f4efe0c0abfdfa7b7b43f7f2ed8122e197bb1a5fbe22e
-action.rename.svg  e180a890d4069c683c9f9d1ff37416a3886122a2f8b2371b2879522c0e9ba8fd
+action.rename.svg  cc6f12dba65a4659019ebdc444c7fdd673878271a0a21a878451a93ae5e20096
 action.search.svg  e57b0f6083efdd7398cc80a690f953bc2d3f9d8fe388a9bbf5ed330f87223676
 action.send-to.svg  a7a85fb6afb994b9515bd6032ce5cd52e874e41eb4cc0d280ba6afd6ef2b8447
 action.share.svg  bd2d4c1601b79c8069fcc0dfaabed52784489a6783e0d62d950044331cbf9301
@@ -119,6 +119,8 @@ feature.publishing.svg  3b7b250754da7406783ed3cdad776b1d5a34bf00b720a40f719ef316
 content.server-clipboard.svg  81dda5c041403a42c01e081f588e078616b0d602360def3c2d874819ae9524e3
 device.computer.svg  33cbde6b5bd4296cc36aadaa3a586d4def97b2d5e3aca1eceba050656033f233
 feature.transfer-queue.svg  9bc6a36e333d96801c63bb3c7a567d3ae3d0f49af09792eaa3647d2b03681b8a
+feature.remote-admin.svg  1e9f477d43343bac366e7cfaa9264eb994266d32c1ffbc785b3d2ea1b2b5f668
+system.service.svg  540c298118627121efd640f780f234e5328643b4128eb0c02812bc7e1c35ac6b
 status.error.svg  c59d2db08ca690854f3dce659b8d952268c41606dc4e8754cf9059f057e13936
 status.locked.svg  d1c30bdfca72fcc71bb0866c396f640bc5c101ec7c8a3e044f20918c235935f7
 status.ok.svg  0a6b564ace7eb684243fa2f85b1581ee7dd22587fb1e378ee25095a741c6ad16
@@ -130,7 +132,3 @@ tool.brush.svg  2046b203d8d94934b90ebf0998b311afdc7d06e73e28483480a656d748a566a4
 tool.oval.svg  049ae2ef7c99032d1c008b3f02c0ef02875dd03a3f0edd5091c05315c5668a5b
 tool.rectangle.svg  aad62948637923be2fafcda804fd41e16efd19de5288941b9473d1a9d07feb0c
 view.grid.svg  257747bb1ccbbc8189a3c1498ded37576359f812e9529cd3c60687a2d1a33fb5
-
-Redrawn (the catalog holds an older drawing of the id; the product draws the path its filed revision carries and is held to that revision, not to the catalog file):
-system.service.svg  540c298118627121efd640f780f234e5328643b4128eb0c02812bc7e1c35ac6b
-feature.remote-admin.svg  1e9f477d43343bac366e7cfaa9264eb994266d32c1ffbc785b3d2ea1b2b5f668

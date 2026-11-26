@@ -1,0 +1,490 @@
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Media
+Imports System.Windows.Threading
+Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Namespace Rows
+
+    Friend NotInheritable Class SettingsPageBody
+        Implements IPageBody
+
+        Private ReadOnly _page As PageNode
+        Private ReadOnly _content As SettingsPage
+        Private _scope As RowScope
+        Private _stack As GroupStack
+        Private _root As DockPanel
+        Private _strip As KitStateStrip
+        Private _scroll As ScrollViewer
+        Private _groupsPanel As StackPanel
+        Private ReadOnly _groupBlocks As New Dictionary(Of GroupModel, GroupBlock)()
+        Private _restoredState As PageState
+        Private _active As Boolean = True
+        Private _stale As Boolean
+        Private _closed As Boolean
+        Private _suppressStateEvent As Boolean
+
+        Private Sub New(page As PageNode, content As SettingsPage)
+            _page = page
+            _content = content
+        End Sub
+
+        Friend Shared Function Create(page As PageNode, content As SettingsPage, session As IPageSession,
+                                      host As IKitHost) As IPageBody
+            If page Is Nothing Then Throw New ArgumentNullException(NameOf(page))
+            If content Is Nothing Then Throw New ArgumentNullException(NameOf(content))
+            If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
+
+            Dim body As New SettingsPageBody(page, content)
+            Dim scope As New RowScope(host, session, page.Id) With {
+                .AfterCommit = content.AfterCommit,
+                .Reevaluate = AddressOf body.ReevaluateAll,
+                .Reveal = Sub(id) body.Reveal(id),
+                .Container = Function() ModelWalk.Resolve(page.Part, content.State, host.Parts),
+                .CommandContext = Function() New CommandContext(Nothing, Nothing, session)
+            }
+            If content.DraftSets IsNot Nothing AndAlso content.DraftSets.Length > 0 Then
+                scope.Drafts = New DraftSession(content.DraftSets, scope)
+                AddHandler scope.Drafts.Changed, AddressOf body.OnDraftsChanged
+            End If
+
+            body._scope = scope
+            body._stack = New GroupStack(ModelWalk.Groups(content), scope, AddressOf body.Remembered)
+            AddHandler body._stack.GroupStateChanged, AddressOf body.OnGroupStateChanged
+            body.Build()
+            body._stack.Refresh()
+            body._strip.State = scope.Container.Invoke()
+            Return body
+        End Function
+
+        Public ReadOnly Property Root As FrameworkElement Implements IPageBody.Root
+            Get
+                Return _root
+            End Get
+        End Property
+
+        Friend ReadOnly Property Stack As GroupStack
+            Get
+                Return _stack
+            End Get
+        End Property
+
+        Public ReadOnly Property HasCollapsibleGroups As Boolean Implements IPageBody.HasCollapsibleGroups
+            Get
+                If _closed OrElse _stack Is Nothing Then Return False
+                For Each g As GroupModel In _stack.Groups
+                    If g.IsShown AndAlso g.Collapsible AndAlso Not g.IsStateFixed Then Return True
+                Next
+                Return False
+            End Get
+        End Property
+
+        Public ReadOnly Property AllExpanded As Boolean Implements IPageBody.AllExpanded
+            Get
+                If _closed OrElse _stack Is Nothing Then Return True
+                For Each g As GroupModel In _stack.Groups
+                    If g.IsShown AndAlso g.Collapsible AndAlso Not g.IsStateFixed Then
+                        If Not g.IsOpen Then Return False
+                    End If
+                Next
+                Return True
+            End Get
+        End Property
+
+        Public ReadOnly Property AllCollapsed As Boolean Implements IPageBody.AllCollapsed
+            Get
+                If _closed OrElse _stack Is Nothing Then Return True
+                For Each g As GroupModel In _stack.Groups
+                    If g.IsShown AndAlso g.Collapsible AndAlso Not g.IsStateFixed Then
+                        If g.IsOpen Then Return False
+                    End If
+                Next
+                Return True
+            End Get
+        End Property
+
+        Public ReadOnly Property HasPendingDraft As Boolean Implements IPageBody.HasPendingDraft
+            Get
+                If _closed OrElse _scope Is Nothing OrElse _scope.Drafts Is Nothing Then Return False
+                Return _scope.Drafts.HasPending
+            End Get
+        End Property
+
+        Public Event StateChanged As EventHandler Implements IPageBody.StateChanged
+
+        Public Sub SetAllGroups(expanded As Boolean) Implements IPageBody.SetAllGroups
+            If _closed OrElse _stack Is Nothing Then Return
+            Dim changed As Boolean = False
+            _suppressStateEvent = True
+            Try
+                For Each g As GroupModel In _stack.Groups
+                    If g.IsShown AndAlso g.Collapsible AndAlso Not g.IsStateFixed Then
+                        If g.IsOpen <> expanded Then
+                            g.IsOpen = expanded
+                            changed = True
+                        End If
+                    End If
+                Next
+            Finally
+                _suppressStateEvent = False
+            End Try
+            If changed Then RaiseStateChanged()
+        End Sub
+
+        Public Function Reveal(rowId As String) As Boolean Implements IPageBody.Reveal
+            If _closed OrElse _stack Is Nothing OrElse String.IsNullOrEmpty(rowId) Then Return False
+            Dim group As GroupModel = _stack.FindGroup(rowId)
+            Dim row As RowModel = Nothing
+            If group Is Nothing Then
+                row = _stack.FindRow(rowId)
+                If row Is Nothing OrElse Not row.IsShown Then Return False
+                group = _stack.Groups.FirstOrDefault(Function(g) g.Rows.Contains(row))
+            End If
+            If group Is Nothing OrElse Not group.IsShown Then Return False
+
+            group.OpenForVisit()
+            If _root IsNot Nothing Then
+                _root.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, New Action(Sub() ScrollAndFocus(group, row)))
+            End If
+            Return True
+        End Function
+
+        Public Function RefreshInPlace() As Task Implements IPageBody.RefreshInPlace
+            If _closed Then Return Task.CompletedTask
+            If Not _active Then
+                _stale = True
+                Return Task.CompletedTask
+            End If
+            _stale = False
+            If _strip IsNot Nothing AndAlso _scope.Container IsNot Nothing Then
+                _strip.State = _scope.Container.Invoke()
+            End If
+            If _content.GroupOrder IsNot Nothing Then
+                _stack.Reorder(ModelWalk.Groups(_content))
+                SyncGroupBlocks()
+            End If
+            _stack.Refresh()
+            Return Task.CompletedTask
+        End Function
+
+        Public Function CaptureState() As PageState Implements IPageBody.CaptureState
+            Dim groupsDict As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+            If Not _closed AndAlso _stack IsNot Nothing Then
+                For Each g As GroupModel In _stack.Groups
+                    If g.Collapsible AndAlso Not g.IsStateFixed Then
+                        groupsDict(g.Id) = g.CapturedOpen
+                    End If
+                Next
+            End If
+
+            Dim anchorId As String = Nothing
+            Dim anchorOffset As Double = 0.0
+            Dim focusId As String = Nothing
+
+            If Not _closed AndAlso _scroll IsNot Nothing AndAlso _groupsPanel IsNot Nothing Then
+                Dim factor As Double = Math.Max(0.5, If(_scope.Host.Metrics() IsNot Nothing, _scope.Host.Metrics().Factor, 1.0))
+                Dim firstRow As SettingRow = FindFirstVisibleRow(anchorOffset, factor)
+                If firstRow IsNot Nothing AndAlso firstRow.Model IsNot Nothing Then
+                    anchorId = firstRow.Model.Id
+                End If
+
+                Dim focused As DependencyObject = TryCast(Keyboard.FocusedElement, DependencyObject)
+                If focused IsNot Nothing Then
+                    Dim sr As SettingRow = FindAncestor(Of SettingRow)(focused)
+                    If sr IsNot Nothing AndAlso sr.Model IsNot Nothing Then
+                        focusId = sr.Model.Id
+                    End If
+                End If
+            End If
+
+            Return New PageState With {
+                .Groups = groupsDict,
+                .AnchorId = anchorId,
+                .AnchorOffset = anchorOffset,
+                .FocusId = focusId,
+                .View = Nothing
+            }
+        End Function
+
+        Public Sub RestoreState(state As PageState) Implements IPageBody.RestoreState
+            If _closed OrElse _stack Is Nothing Then Return
+            _restoredState = state
+            _suppressStateEvent = True
+            Try
+                For Each g As GroupModel In _stack.Groups
+                    Dim remVal As Boolean? = Remembered(g.Id)
+                    g.ApplyRemembered(remVal)
+                Next
+            Finally
+                _suppressStateEvent = False
+            End Try
+
+            If state IsNot Nothing AndAlso _root IsNot Nothing Then
+                Dim anchorId As String = state.AnchorId
+                Dim anchorOffset As Double = state.AnchorOffset
+                Dim focusId As String = state.FocusId
+                _root.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                    New Action(Sub() ApplyAnchorAndFocus(anchorId, anchorOffset, focusId)))
+            End If
+        End Sub
+
+        Public Sub SetActive(active As Boolean) Implements IPageBody.SetActive
+            If _closed Then Return
+            _active = active
+            If _active AndAlso _stale Then
+                Dim unused = RefreshInPlace()
+            End If
+        End Sub
+
+        Public Function ApplyDraftsAsync() As Task(Of Boolean) Implements IPageBody.ApplyDraftsAsync
+            If _closed OrElse _scope Is Nothing OrElse _scope.Drafts Is Nothing Then Return Task.FromResult(True)
+            Return _scope.Drafts.ApplyAllAsync()
+        End Function
+
+        Public Sub DiscardDrafts() Implements IPageBody.DiscardDrafts
+            If _closed OrElse _scope Is Nothing OrElse _scope.Drafts Is Nothing Then Return
+            _scope.Drafts.RevertAll()
+            RaiseStateChanged()
+        End Sub
+
+        Public Sub Close() Implements IPageBody.Close
+            If _closed Then Return
+            _closed = True
+            If _scope IsNot Nothing AndAlso _scope.Drafts IsNot Nothing Then
+                RemoveHandler _scope.Drafts.Changed, AddressOf OnDraftsChanged
+            End If
+            If _stack IsNot Nothing Then
+                RemoveHandler _stack.GroupStateChanged, AddressOf OnGroupStateChanged
+                _stack.Close()
+            End If
+            If _scroll IsNot Nothing Then
+                RemoveHandler _scroll.SizeChanged, AddressOf OnScrollSizeChanged
+            End If
+            _groupBlocks.Clear()
+            If _root IsNot Nothing Then
+                _root.Children.Clear()
+            End If
+        End Sub
+
+        Private Sub Build()
+            _root = New DockPanel With {.LastChildFill = True}
+            _strip = New KitStateStrip With {
+                .Name = "PART_PageStrip",
+                .HostOverride = _scope.Host,
+                .CommandContext = _scope.CommandContext
+            }
+            DockPanel.SetDock(_strip, Dock.Top)
+            _root.Children.Add(_strip)
+
+            _groupsPanel = New StackPanel With {
+                .Orientation = Orientation.Vertical
+            }
+            Grid.SetIsSharedSizeScope(_groupsPanel, True)
+
+            _scroll = New ScrollViewer With {
+                .HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                .VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                .Focusable = False,
+                .Content = _groupsPanel
+            }
+            AddHandler _scroll.SizeChanged, AddressOf OnScrollSizeChanged
+            _root.Children.Add(_scroll)
+
+            SyncGroupBlocks()
+        End Sub
+
+        Private Sub SyncGroupBlocks()
+            If _groupsPanel Is Nothing OrElse _stack Is Nothing Then Return
+            _groupsPanel.Children.Clear()
+            For Each gm As GroupModel In _stack.Groups
+                Dim block As GroupBlock = Nothing
+                If Not _groupBlocks.TryGetValue(gm, block) Then
+                    block = New GroupBlock With {.Model = gm}
+                    _groupBlocks(gm) = block
+                End If
+                _groupsPanel.Children.Add(block)
+            Next
+        End Sub
+
+        Private Sub OnScrollSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            If _groupsPanel Is Nothing Then Return
+            Dim viewport As Double = If(_scroll.ViewportWidth > 0.0, _scroll.ViewportWidth, e.NewSize.Width)
+            If viewport > 0.0 Then
+                SettingRow.SetCaptionLimit(_groupsPanel, viewport * 0.4)
+            End If
+        End Sub
+
+        Private Function Remembered(groupId As String) As Boolean?
+            If _restoredState Is Nothing OrElse _restoredState.Groups Is Nothing OrElse String.IsNullOrEmpty(groupId) Then Return Nothing
+            Dim open As Boolean
+            If _restoredState.Groups.TryGetValue(groupId, open) Then Return open
+            Return Nothing
+        End Function
+
+        Private Sub ReevaluateAll()
+            If _closed OrElse _stack Is Nothing Then Return
+            Dim focusedRow As SettingRow = Nothing
+            Dim beforeTop As Double = 0.0
+            If _scroll IsNot Nothing Then
+                Dim focused As DependencyObject = TryCast(Keyboard.FocusedElement, DependencyObject)
+                If focused IsNot Nothing Then
+                    focusedRow = FindAncestor(Of SettingRow)(focused)
+                    If focusedRow IsNot Nothing AndAlso focusedRow.IsLoaded AndAlso _groupsPanel.IsLoaded Then
+                        Try
+                            beforeTop = focusedRow.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
+                        Catch
+                            focusedRow = Nothing
+                        End Try
+                    Else
+                        focusedRow = Nothing
+                    End If
+                End If
+            End If
+
+            _stack.Reevaluate()
+
+            If focusedRow IsNot Nothing AndAlso _scroll IsNot Nothing Then
+                _groupsPanel.UpdateLayout()
+                Try
+                    Dim afterTop As Double = focusedRow.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
+                    Dim delta As Double = afterTop - beforeTop
+                    If Math.Abs(delta) > 0.5 Then
+                        _scroll.ScrollToVerticalOffset(Math.Max(0.0, _scroll.VerticalOffset + delta))
+                    End If
+                Catch
+                End Try
+            End If
+        End Sub
+
+        Private Sub OnGroupStateChanged(sender As Object, e As EventArgs)
+            If Not _suppressStateEvent Then RaiseStateChanged()
+        End Sub
+
+        Private Sub OnDraftsChanged(sender As Object, e As EventArgs)
+            RaiseStateChanged()
+        End Sub
+
+        Private Sub RaiseStateChanged()
+            RaiseEvent StateChanged(Me, EventArgs.Empty)
+        End Sub
+
+        Private Sub ScrollAndFocus(group As GroupModel, row As RowModel)
+            If _closed OrElse _groupsPanel Is Nothing Then Return
+            _groupsPanel.UpdateLayout()
+            If row IsNot Nothing Then
+                Dim sr As SettingRow = FindSettingRow(_groupsPanel, row.Id)
+                If sr IsNot Nothing Then
+                    sr.BringIntoView()
+                    Dim focusable As UIElement = FindFirstFocusableEditor(sr)
+                    If focusable IsNot Nothing Then
+                        focusable.Focus()
+                    End If
+                    Return
+                End If
+            End If
+            Dim block As GroupBlock = Nothing
+            If group IsNot Nothing AndAlso _groupBlocks.TryGetValue(group, block) Then
+                block.BringIntoView()
+            End If
+        End Sub
+
+        Private Sub ApplyAnchorAndFocus(anchorId As String, anchorOffset As Double, focusId As String)
+            If _closed OrElse _groupsPanel Is Nothing OrElse _scroll Is Nothing Then Return
+            _groupsPanel.UpdateLayout()
+
+            If Not String.IsNullOrEmpty(anchorId) Then
+                Dim sr As SettingRow = FindSettingRow(_groupsPanel, anchorId)
+                If sr IsNot Nothing Then
+                    Try
+                        Dim factor As Double = Math.Max(0.5, If(_scope.Host.Metrics() IsNot Nothing, _scope.Host.Metrics().Factor, 1.0))
+                        Dim topY As Double = sr.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
+                        Dim targetOffset As Double = Math.Max(0.0, topY - (anchorOffset * factor))
+                        _scroll.ScrollToVerticalOffset(targetOffset)
+                    Catch
+                    End Try
+                End If
+            End If
+
+            If Not String.IsNullOrEmpty(focusId) AndAlso _root.IsKeyboardFocusWithin Then
+                Dim sr As SettingRow = FindSettingRow(_groupsPanel, focusId)
+                If sr IsNot Nothing Then
+                    Dim focusable As UIElement = FindFirstFocusableEditor(sr)
+                    If focusable IsNot Nothing Then focusable.Focus()
+                End If
+            End If
+        End Sub
+
+        Private Function FindFirstVisibleRow(ByRef offsetUnits As Double, factor As Double) As SettingRow
+            offsetUnits = 0.0
+            Dim best As SettingRow = Nothing
+            Dim bestY As Double = Double.PositiveInfinity
+            Dim viewportTop As Double = _scroll.VerticalOffset
+            For Each sr As SettingRow In Descendants(Of SettingRow)(_groupsPanel)
+                If sr.Model Is Nothing OrElse Not sr.Model.IsShown OrElse sr.Visibility <> Visibility.Visible Then Continue For
+                Try
+                    Dim y As Double = sr.TranslatePoint(New Point(0.0, 0.0), _groupsPanel).Y
+                    If y >= viewportTop - 0.5 AndAlso y < bestY Then
+                        bestY = y
+                        best = sr
+                    End If
+                Catch
+                End Try
+            Next
+            If best IsNot Nothing Then
+                offsetUnits = (bestY - viewportTop) / factor
+            End If
+            Return best
+        End Function
+
+        Friend Shared Function FindSettingRow(root As DependencyObject, rowId As String) As SettingRow
+            For Each sr As SettingRow In Descendants(Of SettingRow)(root)
+                If sr.Model IsNot Nothing AndAlso String.Equals(sr.Model.Id, rowId, StringComparison.Ordinal) Then
+                    Return sr
+                End If
+            Next
+            Return Nothing
+        End Function
+
+        Friend Shared Function FindFirstFocusableEditor(root As DependencyObject) As UIElement
+            If root Is Nothing Then Return Nothing
+            Dim editorPart As DependencyObject = TryCast(If(TypeOf root Is Control, DirectCast(root, Control).Template?.FindName("PART_Editor", DirectCast(root, FrameworkElement)), Nothing), DependencyObject)
+            Dim searchRoot As DependencyObject = If(editorPart, root)
+            For Each fe As FrameworkElement In Descendants(Of FrameworkElement)(searchRoot)
+                If fe.Focusable AndAlso fe.IsEnabled AndAlso fe.Visibility = Visibility.Visible Then
+                    Return fe
+                End If
+            Next
+            Return Nothing
+        End Function
+
+        Private Shared Function FindAncestor(Of T As DependencyObject)(start As DependencyObject) As T
+            Dim cur As DependencyObject = start
+            While cur IsNot Nothing
+                Dim match As T = TryCast(cur, T)
+                If match IsNot Nothing Then Return match
+                cur = VisualTreeHelper.GetParent(cur)
+            End While
+            Return Nothing
+        End Function
+
+        Private Shared Iterator Function Descendants(Of T As DependencyObject)(root As DependencyObject) As IEnumerable(Of T)
+            If root Is Nothing Then Return
+            Dim count As Integer = VisualTreeHelper.GetChildrenCount(root)
+            For i As Integer = 0 To count - 1
+                Dim child As DependencyObject = VisualTreeHelper.GetChild(root, i)
+                Dim match As T = TryCast(child, T)
+                If match IsNot Nothing Then Yield match
+                For Each nested As T In Descendants(Of T)(child)
+                    Yield nested
+                Next
+            Next
+        End Function
+
+    End Class
+
+End Namespace

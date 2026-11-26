@@ -1,6 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 
 ''' <summary>
@@ -17,6 +18,7 @@ Friend NotInheritable Class ViewerDialogPrep
     ''' <summary>Installs the viewer's preparation. Idempotent.</summary>
     Friend Shared Sub Install()
         DialogLayer.Preparation = AddressOf Prepare
+        DialogLayer.HandlePreparation = AddressOf PrepareHandle
         DialogLayer.ViewerLocator = AddressOf LocateViewer
         DialogLayout.InterfaceFactorProvider = AddressOf CurrentInterfaceFactor
     End Sub
@@ -70,6 +72,23 @@ Friend NotInheritable Class ViewerDialogPrep
         Dim ask As Ask_Dialog = TryCast(window, Ask_Dialog)
         If ask IsNot Nothing Then ask.ProblemInk = ThemeService.Palette.Danger
         ThemeService.Attach(window)
+    End Sub
+
+    <DllImport("user32.dll", SetLastError:=True)>
+    Private Shared Function SetWindowPos(hWnd As IntPtr, hWndInsertAfter As IntPtr,
+                                         x As Integer, y As Integer, cx As Integer, cy As Integer,
+                                         uFlags As UInteger) As Boolean
+    End Function
+
+    Private Shared Sub PrepareHandle(window As IntPtr, owner As IntPtr)
+        If window = IntPtr.Zero Then Return
+        Dim ownerControl As Control = If(owner = IntPtr.Zero, Nothing, Control.FromHandle(owner))
+        Dim viewer As Main_Form = FindViewer(ownerControl)
+        Dim ownerForm As Form = TryCast(ownerControl, Form)
+        Dim ownerTop As Boolean = ownerForm IsNot Nothing AndAlso ownerForm.TopMost
+        If viewer Is Nothing AndAlso Not ownerTop Then Return
+        Dim top As Boolean = ownerTop OrElse (viewer IsNot Nothing AndAlso viewer.TopMost)
+        SetWindowPos(window, New IntPtr(If(top, -1, -2)), 0, 0, 0, 0, &H13UI)
     End Sub
 
 End Class

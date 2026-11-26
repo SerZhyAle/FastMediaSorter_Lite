@@ -363,11 +363,29 @@ Public Class FmsConfigReaderTests
     ' ----------------------------------------------------------------- fingerprints ----
 
     <Fact>
-    Public Sub A_missing_or_empty_fingerprint_is_unpinned()
+    Public Sub A_missing_null_or_empty_fingerprint_is_unpinned()
         Dim missing As String = Doc().Replace(",""hostKeyFingerprintSha256"":""" & Pin & """", "")
         Dim empty As String = Doc().Replace(Pin, "")
+        Dim nullValue As String = Doc().Replace("""" & Pin & """", "null")
         Assert.False(Read(missing).Plan.IsPinned)
         Assert.False(Read(empty).Plan.IsPinned)
+        Assert.False(Read(nullValue).Plan.IsPinned)
+    End Sub
+
+    <Theory>
+    <InlineData("123")>
+    <InlineData("{}")>
+    <InlineData("[]")>
+    <InlineData("false")>
+    Public Sub A_non_string_fingerprint_reports_the_fingerprint_failure(value As String)
+        Dim json As String = Doc().Replace("""" & Pin & """", value)
+        AssertFails(Read(json), FmsConfigFailure.BadFingerprint, "hostKeyFingerprintSha256")
+    End Sub
+
+    <Fact>
+    Public Sub An_overlong_fingerprint_reports_the_fingerprint_failure()
+        Dim json As String = Doc().Replace(Pin, New String("A"c, FmsConfigReader.MaxStringUnits + 1))
+        AssertFails(Read(json), FmsConfigFailure.BadFingerprint, "hostKeyFingerprintSha256")
     End Sub
 
     <Theory>

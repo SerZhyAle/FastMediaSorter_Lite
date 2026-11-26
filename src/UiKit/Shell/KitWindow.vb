@@ -1,0 +1,644 @@
+Imports System.ComponentModel
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Input
+Imports System.Windows.Interop
+Imports System.Windows.Markup
+Imports System.Windows.Media
+Imports System.Windows.Threading
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
+
+Namespace Shell
+
+    ''' <summary>A top-level kit window built from a WindowSpec. Not inheritable.</summary>
+    Public NotInheritable Class KitWindow
+        Inherits Window
+
+        Private ReadOnly _spec As WindowSpec
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _startTicks As Long
+        Private ReadOnly _sessionImpl As PageSession
+        Private ReadOnly _placer As WindowPlacer
+        Private ReadOnly _hasShell As Boolean
+        Private ReadOnly _view As ShellView
+        Private ReadOnly _rail As NavRail
+        Private ReadOnly _pages As PageHost
+        Private ReadOnly _memory As NavMemory
+        Private ReadOnly _header As PageHeader
+        Private ReadOnly _statusBand As StatusBand
+        Private ReadOnly _searchBox As SearchBox
+        Private ReadOnly _searchIndex As SearchIndex
+
+        Private _ownerHandle As IntPtr = IntPtr.Zero
+        Private _currentPageId As String
+        Private _currentTree As NavTree
+        Private _titleDetail As String
+        Private _firstRendered As Boolean
+        Private _inSearchMode As Boolean
+        Private _subscribedBody As IPageBody
+        Private _pendingLanguageDropBodies As New Dictionary(Of IPageBody, String)()
+
+        Public Sub New(spec As WindowSpec, host As IKitHost)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
+
+            _spec = spec
+            _host = host
+            _startTicks = host.TimingBegin()
+
+            Title = If(spec.Title IsNot Nothing, KitText.PlainText(spec.Title.Invoke()), "")
+            AutomationProperties.SetAutomationId(Me, spec.Id)
+            UseLayoutRounding = True
+            SnapsToDevicePixels = True
+            TextOptions.SetTextFormattingMode(Me, TextFormattingMode.Display)
+
+            ApplyLanguageSurface()
+            SetResourceReference(FontSizeProperty, "Metric.Text")
+            SetResourceReference(BackgroundProperty, "Theme.SurfaceWindow")
+            SetResourceReference(ForegroundProperty, "Theme.TextPrimary")
+
+            Dim m As Double = Math.Max(0.5, host.Metrics().Factor)
+            MinWidth = spec.MinWidth * m
+            MinHeight = spec.MinHeight * m
+            Width = spec.DefaultWidth * m
+            Height = spec.DefaultHeight * m
+
+            _sessionImpl = New PageSession(Me, host)
+            _placer = New WindowPlacer(Me, host)
+            AddHandler ContentRendered, AddressOf OnContentRenderedInternal
+
+            Spike.SpikeWindows.Attach(Me, host)
+            _hasShell = (Content Is Nothing)
+
+            If _hasShell Then
+                Title = ShellRules.ComposeTitle(spec.Kind, Nothing, Nothing, If(spec.Title IsNot Nothing, spec.Title.Invoke(), ""))
+                _view = New ShellView With {
+                    .Kind = spec.Kind,
+                    .RailWidth = host.Metrics().RailDefaultWidth
+                }
+                Content = _view
+
+                _memory = New NavMemory(host, spec.ContextKey)
+                AddHandler _memory.SaveDue, AddressOf OnMemorySaveDue
+
+                _pages = New PageHost(Me, host, _sessionImpl)
+                AddHandler _pages.Leaving, AddressOf OnPageLeaving
+                AddHandler _pages.Shown, AddressOf OnPageShown
+
+                If spec.Kind = WindowKind.Shell Then
+                    _rail = New NavRail()
+                    If host.Strings IsNot Nothing Then
+                        AutomationProperties.SetName(_rail, host.Strings.NavigationName)
+                    End If
+                    AddHandler _rail.PageRequested, AddressOf OnRailPageRequested
+                    AddHandler _rail.JumpRequested, AddressOf OnRailJumpRequested
+                    AddHandler _rail.HitRequested, AddressOf OnRailHitRequested
+                    _view.Rail = _rail
+
+                    If spec.Searchable Then
+                        _searchIndex = New SearchIndex(host, KitApp.Catalog)
+                        _searchBox = New SearchBox()
+                        ApplySearchBoxStrings()
+                        AddHandler _searchBox.QueryChanged, AddressOf OnSearchQueryChanged
+                        AddHandler _searchBox.Committed, AddressOf OnSearchCommitted
+                        AddHandler _searchBox.MoveToResults, AddressOf OnSearchMoveToResults
+                        _view.Search = _searchBox
+                    End If
+
+                    RebuildRail()
+                End If
+
+                If spec.Kind = WindowKind.Shell OrElse spec.Kind = WindowKind.SinglePage Then
+                    _header = New PageHeader()
+                    _view.Header = _header
+                End If
+
+                _statusBand = New StatusBand()
+                _statusBand.Bind(spec, _sessionImpl, host)
+                _view.Status = _statusBand
+            End If
+        End Sub
+
+        Public ReadOnly Property Spec As WindowSpec
+            Get
+                Return _spec
+            End Get
+        End Property
+
+        Public ReadOnly Property Session As IPageSession
+            Get
+                Return _sessionImpl
+            End Get
+        End Property
+
+        Public ReadOnly Property CurrentPageId As String
+            Get
+                Return If(_hasShell, _currentPageId, Nothing)
+            End Get
+        End Property
+
+        Friend ReadOnly Property Host As IKitHost
+            Get
+                Return _host
+            End Get
+        End Property
+
+        Friend ReadOnly Property HasShell As Boolean
+            Get
+                Return _hasShell
+            End Get
+        End Property
+
+        Friend ReadOnly Property View As ShellView
+            Get
+                Return _view
+            End Get
+        End Property
+
+        Friend ReadOnly Property Rail As NavRail
+            Get
+                Return _rail
+            End Get
+        End Property
+
+        Friend ReadOnly Property Pages As PageHost
+            Get
+                Return _pages
+            End Get
+        End Property
+
+        Friend ReadOnly Property Memory As NavMemory
+            Get
+                Return _memory
+            End Get
+        End Property
+
+        Friend ReadOnly Property HeaderControl As PageHeader
+            Get
+                Return _header
+            End Get
+        End Property
+
+        Friend ReadOnly Property StatusBandControl As StatusBand
+            Get
+                Return _statusBand
+            End Get
+        End Property
+
+        Friend ReadOnly Property SearchBoxControl As SearchBox
+            Get
+                Return _searchBox
+            End Get
+        End Property
+
+        Friend ReadOnly Property Placer As WindowPlacer
+            Get
+                Return _placer
+            End Get
+        End Property
+
+        Friend Property OwnerHandle As IntPtr
+            Get
+                Return _ownerHandle
+            End Get
+            Set(value As IntPtr)
+                Dim helper As New WindowInteropHelper(Me)
+                If helper.Handle <> IntPtr.Zero Then
+                    Throw New InvalidOperationException("OwnerHandle cannot be changed after the window handle exists.")
+                End If
+                _ownerHandle = value
+                helper.Owner = value
+            End Set
+        End Property
+
+        Friend Property ModalResult As Object
+
+        ''' <summary>Bare stage only: used by SpikeWindows until slice 02-O removes Spike.</summary>
+        Friend Sub SetBody(element As UIElement)
+            Content = element
+        End Sub
+
+        Public Sub Navigate(pageId As String, Optional rowId As String = Nothing)
+            If Not _hasShell Then Return
+            NavigateInternal(pageId, rowId, force:=False)
+        End Sub
+
+        Friend Sub RebuildRail(Optional forceRows As Boolean = False)
+            If Not _hasShell OrElse _rail Is Nothing Then Return
+            Dim tree As NavTree = If(_spec.Tree IsNot Nothing, _spec.Tree.Invoke(), Nothing)
+            _currentTree = tree
+            Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog)
+            Dim changed As Boolean = Not NavRailBuilder.SameRows(_rail.Rows, built)
+
+            If Not forceRows AndAlso Not changed Then Return
+
+            If Not _inSearchMode OrElse forceRows Then
+                _rail.SetRows(built)
+                _rail.OpenPageId = _currentPageId
+                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+            End If
+
+            If changed AndAlso _searchIndex IsNot Nothing Then
+                _searchIndex.Drop()
+                _searchIndex.Begin(tree, Dispatcher)
+            End If
+
+            If Not String.IsNullOrEmpty(_currentPageId) Then
+                Dim drawn As IReadOnlyList(Of String) = NavRailBuilder.DrawnPageIds(built)
+                If Not ContainsOrdinal(drawn, _currentPageId) Then
+                    NavigateInternal(Nothing, Nothing, force:=False)
+                End If
+            End If
+        End Sub
+
+        Friend Sub RefreshStatus()
+            If Not _hasShell OrElse _statusBand Is Nothing Then Return
+            _statusBand.Refresh()
+        End Sub
+
+        Friend Sub SetTitleDetail(text As String)
+            If Not _hasShell Then Return
+            _titleDetail = text
+            UpdateWindowTitle()
+        End Sub
+
+        Friend Sub ApplyTheme()
+            Dim hwnd As IntPtr = New WindowInteropHelper(Me).Handle
+            If hwnd <> IntPtr.Zero Then
+                _host.ApplyTitleBar(hwnd)
+            End If
+            If Not _hasShell Then Return
+            If _header IsNot Nothing Then
+                _header.RefreshState()
+            End If
+        End Sub
+
+        Friend Sub ApplyScale()
+            Dim f As Double = Math.Max(0.5, _host.Metrics().Factor)
+            MinWidth = _spec.MinWidth * f
+            MinHeight = _spec.MinHeight * f
+            If Not _hasShell Then Return
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                                   New Action(Sub()
+                                                  If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
+                                                      _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+                                                  End If
+                                                  _placer.ClampToWorkArea()
+                                              End Sub))
+        End Sub
+
+        Friend Sub ApplyLanguage()
+            ApplyLanguageSurface()
+            If Not _hasShell Then
+                If _spec.Title IsNot Nothing Then
+                    Title = KitText.PlainText(_spec.Title.Invoke())
+                End If
+                Return
+            End If
+
+            If Not String.IsNullOrEmpty(_currentPageId) AndAlso _pages.CurrentBody IsNot Nothing Then
+                _memory.Capture(_currentPageId, _pages.CurrentBody.CaptureState())
+            End If
+
+            _pendingLanguageDropBodies.Clear()
+            For Each pair In _pages.BodiesWithDraft()
+                _pendingLanguageDropBodies(pair.Value) = pair.Key
+            Next
+            _pages.DropCache(keepPendingDrafts:=True)
+
+            If _searchBox IsNot Nothing Then
+                _inSearchMode = False
+                _searchBox.Clear()
+                ApplySearchBoxStrings()
+            End If
+            If _searchIndex IsNot Nothing Then
+                _searchIndex.Drop()
+            End If
+
+            If _rail IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
+                AutomationProperties.SetName(_rail, _host.Strings.NavigationName)
+            End If
+
+            RebuildRail(forceRows:=True)
+            If _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing Then
+                _searchIndex.Begin(_currentTree, Dispatcher)
+            End If
+
+            Dim target As String = _currentPageId
+            NavigateInternal(target, Nothing, force:=True)
+            UpdateWindowTitle()
+            RefreshStatus()
+        End Sub
+
+        Protected Overrides Sub OnSourceInitialized(e As EventArgs)
+            MyBase.OnSourceInitialized(e)
+            Dim helper As New WindowInteropHelper(Me)
+            Dim hwnd As IntPtr = helper.Handle
+            If hwnd <> IntPtr.Zero Then
+                If helper.Owner <> IntPtr.Zero Then ShowInTaskbar = False
+                KitApp.Register(Me)
+                _placer.ApplyAtSourceInitialized()
+                _host.ApplyTitleBar(hwnd)
+                If _spec.Modal Then
+                    _host.PrepareDialog(hwnd, _ownerHandle)
+                End If
+                If _hasShell AndAlso String.IsNullOrEmpty(_currentPageId) Then
+                    NavigateInternal(Nothing, Nothing, force:=False)
+                End If
+                _placer.Track()
+            End If
+        End Sub
+
+        Protected Overrides Sub OnActivated(e As EventArgs)
+            MyBase.OnActivated(e)
+            If Not _hasShell Then Return
+            _pages.SetWindowActive(WindowState <> WindowState.Minimized)
+            RebuildRail()
+            RefreshStatus()
+        End Sub
+
+        Protected Overrides Sub OnStateChanged(e As EventArgs)
+            MyBase.OnStateChanged(e)
+            If Not _hasShell Then Return
+            _pages.SetWindowActive(WindowState <> WindowState.Minimized)
+        End Sub
+
+        Protected Overrides Sub OnClosing(e As CancelEventArgs)
+            MyBase.OnClosing(e)
+            If e.Cancel Then Return
+
+            If _hasShell AndAlso Not KitApp.IsClosingAll Then
+                Dim drafts = _pages.BodiesWithDraft()
+                If drafts.Count > 0 Then
+                    e.Cancel = True
+                    Dim firstDraftPageId As String = drafts(0).Key
+                    Dispatcher.BeginInvoke(
+                        New Action(Sub()
+                                       Navigate(firstDraftPageId)
+                                       Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.Pending, "Pending")
+                                       _sessionImpl.Notify(msg, Tone.Warning)
+                                   End Sub))
+                    Return
+                End If
+            End If
+
+            If _hasShell Then
+                If Not String.IsNullOrEmpty(_currentPageId) AndAlso _pages.CurrentBody IsNot Nothing Then
+                    _memory.Capture(_currentPageId, _pages.CurrentBody.CaptureState())
+                End If
+                _memory.Flush()
+            End If
+            _placer.SaveNow()
+        End Sub
+
+        Protected Overrides Sub OnClosed(e As EventArgs)
+            _placer.StopTracking()
+            DetachCurrentBodyEvents()
+            _sessionImpl.Close()
+            If _hasShell AndAlso _pages IsNot Nothing Then
+                _pages.Close()
+            End If
+            KitApp.Unregister(Me)
+            MyBase.OnClosed(e)
+        End Sub
+
+        Protected Overrides Sub OnKeyDown(e As KeyEventArgs)
+            If _hasShell AndAlso ShellKeys.Handle(Me, e) Then
+                e.Handled = True
+                Return
+            End If
+            MyBase.OnKeyDown(e)
+        End Sub
+
+        Protected Overrides Sub OnDpiChanged(oldDpi As DpiScale, newDpi As DpiScale)
+            MyBase.OnDpiChanged(oldDpi, newDpi)
+            If Not _hasShell Then Return
+            If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
+                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+            End If
+        End Sub
+
+        Private Sub NavigateInternal(pageId As String, rowId As String, force As Boolean)
+            Dim tree As NavTree = If(_currentTree, If(_spec.Tree IsNot Nothing, _spec.Tree.Invoke(), Nothing))
+            _currentTree = tree
+
+            Dim drawn As IReadOnlyList(Of String)
+            If _rail IsNot Nothing Then
+                Dim rows As IReadOnlyList(Of NavRailRow) = If(_inSearchMode,
+                                                              NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog),
+                                                              _rail.Rows)
+                drawn = NavRailBuilder.DrawnPageIds(rows)
+            Else
+                Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog)
+                drawn = NavRailBuilder.DrawnPageIds(built)
+            End If
+
+            If Not String.IsNullOrEmpty(pageId) AndAlso Not String.IsNullOrEmpty(_currentPageId) AndAlso Not force Then
+                Dim mappedReq As String = ShellRules.[Alias](pageId, _spec.Aliases)
+                If Not ContainsOrdinal(drawn, mappedReq) Then
+                    Return
+                End If
+            End If
+
+            Dim remembered As String = If(String.IsNullOrEmpty(pageId) AndAlso _memory IsNot Nothing, _memory.LastPageId, Nothing)
+            Dim target As String = ShellRules.ResolvePage(pageId, remembered, _spec.FirstPage, drawn, _spec.Aliases)
+            If String.IsNullOrEmpty(target) Then Return
+
+            If force OrElse Not String.Equals(target, _currentPageId, StringComparison.Ordinal) OrElse _pages.CurrentBody Is Nothing Then
+                Dim page As PageNode = NavRailBuilder.FindPage(tree, target)
+                If page Is Nothing Then Return
+                Dim state As PageState = If(_memory IsNot Nothing, _memory.PageStateOf(target), Nothing)
+                Try
+                    _pages.Show(page, state)
+                Catch
+                    Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
+                    _sessionImpl.Notify(msg, Tone.Danger)
+                    Return
+                End Try
+
+                _currentPageId = target
+                If _memory IsNot Nothing Then _memory.LastPageId = target
+                If _rail IsNot Nothing Then _rail.OpenPageId = target
+                UpdateWindowTitle()
+                If Not force Then RebuildRail()
+            End If
+
+            If Not String.IsNullOrEmpty(rowId) AndAlso _pages.CurrentBody IsNot Nothing Then
+                Dim mappedRow As String = ShellRules.[Alias](rowId, _spec.Aliases)
+                _pages.CurrentBody.Reveal(mappedRow)
+            End If
+        End Sub
+
+        Private Sub ApplyLanguageSurface()
+            FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+            If Not String.IsNullOrWhiteSpace(_host.FontFamilyName) Then
+                FontFamily = New FontFamily(_host.FontFamilyName)
+            End If
+            If _host.UiCulture IsNot Nothing Then
+                Language = XmlLanguage.GetLanguage(_host.UiCulture.IetfLanguageTag)
+            End If
+        End Sub
+
+        Private Sub ApplySearchBoxStrings()
+            If _searchBox Is Nothing OrElse _host.Strings Is Nothing Then Return
+            _searchBox.Prompt = _host.Strings.SearchPrompt
+            _searchBox.ClearName = _host.Strings.ClearSearch
+            AutomationProperties.SetName(_searchBox, _host.Strings.Search)
+        End Sub
+
+        Private Sub UpdateWindowTitle()
+            Dim baseTitle As String = If(_spec.Title IsNot Nothing, _spec.Title.Invoke(), "")
+            Dim pageCaption As String = If(_pages IsNot Nothing AndAlso _pages.CurrentPage IsNot Nothing, _pages.CurrentPage.Caption, Nothing)
+            Title = ShellRules.ComposeTitle(_spec.Kind, pageCaption, _titleDetail, baseTitle)
+        End Sub
+
+        Private Sub OnContentRenderedInternal(sender As Object, e As EventArgs)
+            If _firstRendered Then Return
+            _firstRendered = True
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,
+                                   New Action(Sub()
+                                                  _host.TimingComplete(_spec.Id, KitTimingKind.FirstVisit, _startTicks)
+                                                  If _hasShell AndAlso _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing AndAlso Not _searchIndex.IsComplete Then
+                                                      _searchIndex.Begin(_currentTree, Dispatcher)
+                                                  End If
+                                              End Sub))
+        End Sub
+
+        Private Sub OnRailPageRequested(sender As Object, e As NavRailEventArgs)
+            If e IsNot Nothing AndAlso e.Row IsNot Nothing Then
+                Navigate(e.Row.Id)
+            End If
+        End Sub
+
+        Private Sub OnRailJumpRequested(sender As Object, e As NavRailEventArgs)
+            If e Is Nothing OrElse e.Row Is Nothing Then Return
+            Dim jump As JumpNode = TryCast(e.Row.Entry, JumpNode)
+            If jump Is Nothing OrElse jump.Open Is Nothing Then Return
+            Try
+                jump.Open.Invoke(_sessionImpl)
+            Catch
+                Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
+                _sessionImpl.Notify(msg, Tone.Danger)
+            End Try
+        End Sub
+
+        Private Sub OnRailHitRequested(sender As Object, e As NavRailEventArgs)
+            If e Is Nothing OrElse e.Row Is Nothing OrElse e.Row.Hit Is Nothing Then Return
+            Dim hit As SearchHit = e.Row.Hit
+            If hit.Jump IsNot Nothing Then
+                If hit.Jump.Open IsNot Nothing Then
+                    Try
+                        hit.Jump.Open.Invoke(_sessionImpl)
+                    Catch
+                        Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
+                        _sessionImpl.Notify(msg, Tone.Danger)
+                    End Try
+                End If
+            Else
+                Dim targetRow As String = If(Not String.IsNullOrEmpty(hit.RowId), hit.RowId, hit.GroupId)
+                Navigate(hit.PageId, targetRow)
+            End If
+
+            If _searchBox IsNot Nothing Then
+                _searchBox.Clear()
+            End If
+        End Sub
+
+        Private Sub OnSearchQueryChanged(sender As Object, e As EventArgs)
+            If _searchBox Is Nothing OrElse _searchIndex Is Nothing OrElse _rail Is Nothing Then Return
+            Dim q As String = _searchBox.Text
+            If String.IsNullOrWhiteSpace(q) Then
+                _inSearchMode = False
+                RebuildRail(forceRows:=True)
+                _rail.OpenPageId = _currentPageId
+                Return
+            End If
+
+            _inSearchMode = True
+            If Not _searchIndex.IsComplete AndAlso _searchIndex.Count = 0 AndAlso _currentTree IsNot Nothing Then
+                _searchIndex.Begin(_currentTree, Nothing)
+            End If
+            Dim hits As IReadOnlyList(Of SearchHit) = _searchIndex.Find(q, 50)
+            Dim rows As IReadOnlyList(Of NavRailRow) = _searchIndex.ToRows(hits, q)
+            _rail.SetRows(rows)
+            _rail.SelectFirstSelectable()
+        End Sub
+
+        Private Sub OnSearchCommitted(sender As Object, e As EventArgs)
+            If _rail IsNot Nothing AndAlso _inSearchMode Then
+                _rail.ActivateSelectedHit()
+            End If
+        End Sub
+
+        Private Sub OnSearchMoveToResults(sender As Object, e As EventArgs)
+            If _rail IsNot Nothing AndAlso _inSearchMode Then
+                _rail.FocusSelectedRow()
+            End If
+        End Sub
+
+        Private Sub OnPageLeaving(pageId As String, body As IPageBody)
+            DetachCurrentBodyEvents()
+            If _memory IsNot Nothing AndAlso body IsNot Nothing Then
+                _memory.Capture(pageId, body.CaptureState())
+            End If
+        End Sub
+
+        Private Sub OnPageShown(page As PageNode, content As PageContent, body As IPageBody)
+            DetachCurrentBodyEvents()
+            _subscribedBody = body
+            If _subscribedBody IsNot Nothing Then
+                AddHandler _subscribedBody.StateChanged, AddressOf OnCurrentBodyStateChanged
+            End If
+            If _header IsNot Nothing Then
+                _header.SetPage(page, content, body, _sessionImpl, _host, _spec)
+            End If
+            RefreshStatus()
+        End Sub
+
+        Private Sub OnCurrentBodyStateChanged(sender As Object, e As EventArgs)
+            If _header IsNot Nothing Then
+                _header.RefreshState()
+            End If
+            If _memory IsNot Nothing Then
+                _memory.Touch()
+            End If
+
+            Dim body As IPageBody = TryCast(sender, IPageBody)
+            If body IsNot Nothing AndAlso Not body.HasPendingDraft Then
+                Dim deferredPageId As String = Nothing
+                If _pendingLanguageDropBodies.TryGetValue(body, deferredPageId) Then
+                    _pendingLanguageDropBodies.Remove(body)
+                    _pages.DropCachedPage(deferredPageId)
+                    If String.Equals(deferredPageId, _currentPageId, StringComparison.Ordinal) Then
+                        NavigateInternal(deferredPageId, Nothing, force:=True)
+                    End If
+                End If
+            End If
+        End Sub
+
+        Private Sub DetachCurrentBodyEvents()
+            If _subscribedBody IsNot Nothing Then
+                RemoveHandler _subscribedBody.StateChanged, AddressOf OnCurrentBodyStateChanged
+                _subscribedBody = Nothing
+            End If
+        End Sub
+
+        Private Sub OnMemorySaveDue(sender As Object, e As EventArgs)
+            If Not String.IsNullOrEmpty(_currentPageId) AndAlso _pages IsNot Nothing AndAlso _pages.CurrentBody IsNot Nothing Then
+                _memory.Capture(_currentPageId, _pages.CurrentBody.CaptureState())
+            End If
+        End Sub
+
+        Private Shared Function ContainsOrdinal(list As IReadOnlyList(Of String), value As String) As Boolean
+            If list Is Nothing OrElse String.IsNullOrEmpty(value) Then Return False
+            For Each item As String In list
+                If String.Equals(item, value, StringComparison.Ordinal) Then Return True
+            Next
+            Return False
+        End Function
+
+    End Class
+
+End Namespace

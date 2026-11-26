@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `WORKER-IPC` |
-| **Version** | 0.19, draft (read at 0.19 on 2026-11-15, L0323 catch-up, from 0.17 as read on 2026-10-20 with `EXCHANGE-CONTROL.md`; 0.18 items 5 and 6 and 0.19 item 7, the per-grant login, were added in between). Registry row `partial 0.19`: this host does not exercise item 7; the response vectors of item A and the unproven per-grant login surface stay open, ticket L0328. Owner: FMS Companion (the Go worker repository) |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S9):** every registry row of this product named here is at the catalog's current version. `WORKER-IPC` 0.19 - Share Manager row `partial 0.19`: re-read at 0.19; schema 3 and InvalidatePinSessions conform (WorkerIpc.vb). Open: item A response vectors skipped by name; SetExchange not used by design (both recorded exceptions). Earlier reading (as written before 2026-11-26): 0.19, draft (read at 0.19 on 2026-11-15, L0323 catch-up, from 0.17 as read on 2026-10-20 with `EXCHANGE-CONTROL.md`; 0.18 items 5 and 6 and 0.19 item 7, the per-grant login, were added in between). Registry row `partial 0.19`: this host does not exercise item 7; the response vectors of item A and the unproven per-grant login surface stay open, ticket L0328. Owner: FMS Companion (the Go worker repository) |
 | **Home** | `sidecar-control/README.md`, `worker-ipc.md` and `EXCHANGE-CONTROL.md` in the shared contracts catalog |
 | **Role here** | **consumer** - the Share Manager is the host half of the pipe (`src/FastMediaSorterCompanion/Core/WorkerIpc.vb`, `Core/WorkerProcess.vb`; the six `disk-*` requests through `DiskSharing` and `DiskOperations`). The worker is the server half |
 

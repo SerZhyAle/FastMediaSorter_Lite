@@ -29,19 +29,18 @@ Friend Module ExchangeElevation
         Unavailable
     End Enum
 
-    ''' <summary>The launch seam: (file, arguments) to exit code. Throws Win32Exception 1223 on a declined
-    ''' prompt, like Process.Start with Verb = runas does. Only tests replace it.</summary>
-    Friend Launcher As Func(Of String, String, Integer) = AddressOf LaunchElevated
+    ''' <summary>The launch seam: (file, arguments, wait ceiling in ms) to exit code. Throws Win32Exception 1223 on
+    ''' a declined prompt, like Process.Start with Verb = runas does. Only tests replace it.</summary>
+    Friend Launcher As Func(Of String, String, Integer, Integer) = AddressOf LaunchElevated
 
-    Private Function LaunchElevated(file As String, arguments As String) As Integer
+    Private Function LaunchElevated(file As String, arguments As String, ceilingMs As Integer) As Integer
         Dim psi As New ProcessStartInfo(file, arguments) With {
             .UseShellExecute = True,        ' required for Verb = runas
             .Verb = "runas",                ' the single UAC prompt
             .WindowStyle = ProcessWindowStyle.Hidden}
         Using p As Process = Process.Start(psi)
             If p Is Nothing Then Return -1
-            p.WaitForExit()
-            Return p.ExitCode
+            Return ServerFeatures.ExitCodeWithin(p, ceilingMs)
         End Using
     End Function
 
@@ -75,8 +74,18 @@ Friend Module ExchangeElevation
     End Function
 
     ''' <summary>Runs the helper script elevated and maps the result. <paramref name="what"/> is only the
-    ''' companion.log label of the action.</summary>
+    ''' companion.log label of the action. An unended helper is left running and reported as failed.</summary>
     Friend Function RunHelper(what As String, scriptPath As String, ByRef exitCode As Integer, ParamArray pairs As String()) As ElevatedOutcome
+        Return Run(what, scriptPath, ServerFeatures.FirewallHelperCeilingMs, exitCode, pairs)
+    End Function
+
+    ''' <summary>The same for a short helper (APP-BEHAVIOUR rule 3, the firewall rule): the wait ends at
+    ''' <see cref="ServerFeatures.FirewallHelperCeilingMs"/> and a helper that has not ended then is a failure.</summary>
+    Friend Function RunShortHelper(what As String, scriptPath As String, ByRef exitCode As Integer, ParamArray pairs As String()) As ElevatedOutcome
+        Return Run(what, scriptPath, ServerFeatures.FirewallHelperCeilingMs, exitCode, pairs)
+    End Function
+
+    Private Function Run(what As String, scriptPath As String, ceilingMs As Integer, ByRef exitCode As Integer, pairs As String()) As ElevatedOutcome
         exitCode = 0
         If String.IsNullOrEmpty(scriptPath) OrElse Not IO.File.Exists(scriptPath) Then Return ElevatedOutcome.Unavailable
         If Not IsSafeValue(scriptPath) Then Return ElevatedOutcome.Failed
@@ -84,7 +93,7 @@ Friend Module ExchangeElevation
             If Not pairs(i).StartsWith("-", StringComparison.Ordinal) AndAlso Not IsSafeValue(pairs(i)) Then Return ElevatedOutcome.Failed
         Next
         Try
-            exitCode = Launcher("powershell.exe", BuildScriptArguments(scriptPath, pairs))
+            exitCode = Launcher("powershell.exe", BuildScriptArguments(scriptPath, pairs), ceilingMs)
         Catch ex As Win32Exception
             If ex.NativeErrorCode = ErrorCancelled Then Return ElevatedOutcome.Declined
             AppFileLogger.LogException(what, ex)

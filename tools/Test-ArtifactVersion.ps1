@@ -20,6 +20,8 @@
     Runs where the artifacts are produced (build.ps1, on the exes it just built) and in the release
     preflight (tools\Release.ps1, on the staged package and both setup.exe files) - see
     tools\check-placement.jsonl. publishing\msix\build-msix.ps1 runs the -Msix mode on the package it packed.
+    The tag workflow (.github\workflows\release.yml) runs both the resource read-back and -Run on what it
+    rebuilt, before it publishes anything (BUILD-EVIDENCE rule 8).
 
 .PARAMETER Expect
     The stamp the build was given, YY.M.D.HHmm (the tag without its "v"). Also in -Msix mode: the remap
@@ -32,12 +34,19 @@
     Judge each -Path as an MSIX package: its AppxManifest.xml Identity Version must equal the remap of -Expect.
     Identity, signature, notices and the container declarations are tools\Test-WindowsStoreConformance.ps1's.
 
+.PARAMETER Run
+    The smoke run of a rebuilt artifact: start each -Path as `<exe> version --json` and judge the version the
+    program itself reports (data.version) against -Expect. Name only programs that answer `version` without
+    opening a window - the .NET 10 viewer and the Share Manager; never the x86 viewer or a setup.exe.
+
 .NOTES
     Exit codes (CHECK-VERDICT):
-      0 - every file carries -Expect;
+      0 - every file carries (-Run: reports) -Expect;
       1 - a file carries another version, or no version resource at all (or no readable Identity Version);
-      2 - could not verify: -Expect is not a YY.M.D.HHmm stamp, no file was named, or a named file
-          does not exist.
+          -Run: a program did not start, did not answer within 120 s, exited non-zero or reported another
+          version;
+      2 - could not verify: -Expect is not a YY.M.D.HHmm stamp, no file was named, a named file does not
+          exist, or -Run was combined with -Msix.
     The last line is the verdict, `Test-ArtifactVersion: <WORD> (..)`.
 
 .EXAMPLE
@@ -45,15 +54,20 @@
 
 .EXAMPLE
     .\tools\Test-ArtifactVersion.ps1 -Expect 26.9.20.1206 -Msix -Path publishing\msix\dist\FastMediaSorter_LITE-26.920.1206.0-x64.msix
+
+.EXAMPLE
+    .\tools\Test-ArtifactVersion.ps1 -Expect 26.9.25.1700 -Run -Path bin\Release\FastMediaSorter_LITE.exe,bin\Release\FastMediaSorterCompanion.exe
 #>
 [CmdletBinding()]
 param(
     [string]$Expect = '',
     [string[]]$Path = @(),
-    [switch]$Msix
+    [switch]$Msix,
+    [switch]$Run
 )
 
 $ErrorActionPreference = 'Stop'
+$RunTimeoutSeconds = 120
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 
 trap {
@@ -86,10 +100,44 @@ function Get-MsixIdentityParts([string]$PackagePath) {
     @($Matches[1].Split('.') | ForEach-Object { [int]$_ })
 }
 
+# The version a program reports about itself: `<exe> version --json` (APP-COMMANDS). Returns Parts, or a
+# Problem saying why there is no answer.
+function Get-ReportedVersion([string]$ProgramPath) {
+    $out = [System.IO.Path]::GetTempFileName()
+    $errOut = [System.IO.Path]::GetTempFileName()
+    try {
+        try {
+            $process = Start-Process -FilePath (Resolve-Path -LiteralPath $ProgramPath).Path -ArgumentList 'version --json' `
+                -RedirectStandardOutput $out -RedirectStandardError $errOut -PassThru
+        } catch {
+            return @{ Problem = "did not start: $($_.Exception.Message)" }
+        }
+        $null = $process.Handle   # without the handle ExitCode stays empty after the wait
+        if (-not $process.WaitForExit($RunTimeoutSeconds * 1000)) {
+            $process.Kill()
+            return @{ Problem = "did not answer 'version --json' within $RunTimeoutSeconds s and was stopped" }
+        }
+        if ($process.ExitCode -ne 0) { return @{ Problem = "exited $($process.ExitCode) on 'version --json'" } }
+        try { $answer = Get-Content -LiteralPath $out -Raw | ConvertFrom-Json }
+        catch { return @{ Problem = 'printed no JSON answer' } }
+        if ($answer.status -ne 'done' -or "$($answer.data.version)" -notmatch '^\d+(\.\d+){3}$') {
+            return @{ Problem = 'answered without status done and a four-part data.version' }
+        }
+        @{ Parts = ConvertTo-StampParts $answer.data.version }
+    } finally {
+        Remove-Item -LiteralPath $out, $errOut -Force -ErrorAction SilentlyContinue
+    }
+}
+
 $files = @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$kind = if ($Msix) { 'MSIX package(s), Identity Version' } else { 'file(s), version resource' }
+$kind = if ($Msix) { 'MSIX package(s), Identity Version' }
+        elseif ($Run) { "program(s), 'version --json' answer" }
+        else { 'file(s), version resource' }
 Write-Subject 'Test-ArtifactVersion' "$($files.Count) $kind, expected stamp '$Expect'"
 
+if ($Run -and $Msix) {
+    Exit-Verdict 'Test-ArtifactVersion' 2 '-Run starts programs and cannot judge an MSIX package'
+}
 if ($Expect -notmatch '^\d{2}\.\d{1,2}\.\d{1,2}\.\d{4}$') {
     Exit-Verdict 'Test-ArtifactVersion' 2 "-Expect '$Expect' is not a YY.M.D.HHmm stamp"
 }
@@ -114,6 +162,14 @@ foreach ($file in $files) {
             $wrong += $leaf
             continue
         }
+    } elseif ($Run) {
+        $answer = Get-ReportedVersion $file
+        if ($answer.Problem) {
+            Write-Host "  $leaf $($answer.Problem)"
+            $wrong += $leaf
+            continue
+        }
+        $got = $answer.Parts
     } else {
         $info = (Get-Item -LiteralPath $file).VersionInfo
         $got = @($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
@@ -124,12 +180,13 @@ foreach ($file in $files) {
         }
     }
     $gotText = $got -join '.'
+    $verb = if ($Run) { 'reports' } else { 'carries' }
     if ($gotText -ne $wantText) {
         $hint = if ($gotText -eq '1.0.0.0') { ' - the SDK default: the build passed it no version' } else { '' }
-        Write-Host "  $leaf carries $gotText, not $wantText$hint"
+        Write-Host "  $leaf $verb $gotText, not $wantText$hint"
         $wrong += $leaf
     } else {
-        Write-Host "  $leaf carries $wantText"
+        Write-Host "  $leaf $verb $wantText"
     }
 }
 

@@ -81,4 +81,12 @@
     <None Update="TestData\broadcast\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Ticket FMSWIN-0389: the catalog's fixture packet ticket-vector-s0045-a (manifest.json + four payload files, copied byte for
+       byte from vectors/ticket-packet-v1/) is what the ticket receiver tests seal and deposit. -->
+  <ItemGroup>
+    <None Include="TestData\ticket-packet-v1\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

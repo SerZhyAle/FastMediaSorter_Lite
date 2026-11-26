@@ -123,7 +123,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' exists - children inherit both (013_SPECIFICATION_THIRTEEN_UI_LANGUAGES.md block A').
         Me.SuspendLayout()
         UiLanguage.ApplyTo(Me)
-        Me.Text = If(Destination = SettingsDestination.RemoteExchange, DestinationCaption(), ProductNames.ShareManager)
+        Me.Text = DestinationCaption()
         Me.Icon = ShareIcons.CreateIcon(_iconHandle)
         ' The tooltip is disposed with the window (ticket 054 H-20): a live ToolTip keeps
         ' a native window and references to every control it serves, so a closed settings
@@ -166,7 +166,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 _secAccount = CreateAccountSection()
                 If _secAccount IsNot Nothing Then BuildExchangeProducerRows(_secAccount)
                 _secDrive = CreateDriveSection()
-                _secScheduled = CreateScheduledSection()
+                If ScheduledHost.IsOffered() Then _secScheduled = CreateScheduledSection()
                 ' L0332: the live broadcast's standing preferences; Nothing (no page) while the broadcast is not offered.
                 _secLive = CreateLiveSection()
                 _secHelp =CreateSettingsSection("help", Localization.T("Справка"))
@@ -218,19 +218,22 @@ Partial Public NotInheritable Class Share_Settings_Form
         End If
     End Sub
 
-    ''' <summary>The Запуск group: whether the program starts, and whether it shows itself
-    ''' when it does - two different questions, hence two independent checkboxes.</summary>
-    Private Sub BuildStartupSection(sec As CollapsibleSection)
+    Private Sub AddWelcomeReplay(sec As CollapsibleSection)
+        Dim sharingInstalled As Boolean = WorkerProcess.IsAvailable()
+        Dim exchangeInstalled As Boolean = ExchangeFirstRunModel.GateOpen() AndAlso ExchangeProcess.IsAvailable()
+        If Not sharingInstalled AndAlso Not exchangeInstalled Then Return
         Dim welcome As New Button With {.Name = "managerWelcomeReplay", .Text = Localization.T("Приветствие.."),
             .AutoSize = True, .MinimumSize = New Size(0, 44), .Margin = New Padding(0, 8, 0, 4)}
         ButtonGlyphs.Apply(welcome, IconMap.GetMeaning("managerWelcomeReplay").GlyphId)   ' app.tour: replays a setup wizard, not "explain this window"
         AddHandler welcome.Click, Sub()
             Dim menu As New ContextMenuStrip()
-            menu.Items.Add(Localization.T("Повторить настройку папок"), Nothing, Sub()
-                ReplayManagerRequested = True
-                Close()
-            End Sub)
-            If ExchangeFirstRunModel.GateOpen() AndAlso ExchangeProcess.IsAvailable() Then
+            If sharingInstalled Then
+                menu.Items.Add(Localization.T("Повторить настройку папок"), Nothing, Sub()
+                    ReplayManagerRequested = True
+                    Close()
+                End Sub)
+            End If
+            If exchangeInstalled Then
                 menu.Items.Add(Localization.T("Повторить настройку сервера обмена"), Nothing, Sub()
                     ReplayExchangeRequested = True
                     Close()
@@ -243,6 +246,11 @@ Partial Public NotInheritable Class Share_Settings_Form
             menu.Show(welcome, New Point(0, welcome.Height))
         End Sub
         sec.AddBodyRow(welcome)
+    End Sub
+
+    ''' <summary>The startup group owns logon behavior and the welcome replay.</summary>
+    Private Sub BuildStartupSection(sec As CollapsibleSection)
+        AddWelcomeReplay(sec)
         chkAutostart = New CheckBox With {.Name = NameOf(chkAutostart), .AutoSize = True, .Margin = New Padding(0, 2, 0, 2),
             .Text = Localization.T("Запускать при входе в Windows")}
         AddHandler chkAutostart.CheckedChanged, AddressOf OnAutostartChanged
@@ -398,7 +406,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             .WrapContents = False, .Margin = New Padding(0, 8, 0, 0)}
         Dim lblPort As New Label With {.AutoSize = True, .Margin = New Padding(0, 6, 6, 0),
             .Text = Localization.T("Порт:")}
-        numPort = New NumericUpDown With {.Minimum = ShareSettings.MinFixedPort,
+        numPort = New NumericUpDown With {.Name = NameOf(numPort), .Minimum = ShareSettings.MinFixedPort,
             .Maximum = ShareSettings.MaxFixedPort, .Value = ShareSettings.SuggestedFixedPort,
             .Width = 84, .Margin = New Padding(0, 2, 0, 0)}
         ' The escape hatch for the one way a guaranteed port can still fail: somebody else
@@ -486,10 +494,17 @@ Partial Public NotInheritable Class Share_Settings_Form
         Catch ex As Exception
             AppFileLogger.LogException("Withdraw: stopping the server", ex)
         End Try
+        ' APP-BEHAVIOUR rule 3: the window says what it waits for while the helper runs.
+        Dim button As Button = DirectCast(sender, Button)
+        Dim caption As String = button.Text
+        button.Enabled = False
+        button.Text = HostingText.ManageWorking()
         ' Off the UI thread (ticket 054 H-15): the helper blocks on its UAC prompt, and
         ' this window is not the only thing that must stay alive while it does.
         Dim result As ServerFeatures.WithdrawResult = Await Task.Run(Function() ServerFeatures.WithdrawViaElevation())
         If IsDisposed OrElse Disposing Then Return
+        button.Text = caption
+        button.Enabled = True
         Select Case result
             Case ServerFeatures.WithdrawResult.Declined
                 ManagerBox.Show(Me, Localization.T("Ничего не изменено: права администратора не получены. Раздача остановлена - её можно снова включить в главном окне."),
@@ -781,7 +796,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         End If
         AppFileLogger.WriteLine("Share settings: port " & newPort.ToString() & " not served after the push - restarting the service")
         ' The sc.exe calls and the UAC wait both block, so they run off the UI thread.
-        If Not Await Task.Run(Function() ServiceControl.TryRestartWithoutElevation(TimeSpan.FromSeconds(30))) Then
+        Dim restarted As Boolean? = Await Task.Run(Function() ServiceControl.TryRestartWithoutElevation(TimeSpan.FromSeconds(30)))
+        If restarted.HasValue AndAlso Not restarted.Value Then
             ' No grant on this install (or the service refused): the elevated helper, one UAC prompt.
             Dim outcome As ManageResult = Await Task.Run(Function() ServiceControl.Manage(ManageAction.RestartService))
             If outcome <> ManageResult.Succeeded Then

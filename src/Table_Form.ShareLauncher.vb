@@ -15,11 +15,12 @@ Partial Public Class Table_Form
 
     Private btn_Share_Manager As Button
     Private _shareLauncherBuilt As Boolean
+    Private settingsCompanion As InstallComponentSelection
 
     ''' <summary>Adds the button once. Called from PrepareForDisplay.</summary>
     Private Sub BuildShareLauncherButtonIfNeeded()
         If _shareLauncherBuilt Then Return
-        If grp_Integration Is Nothing Then Return
+        If grp_Integration Is Nothing OrElse Not Main_Form.ShareComponentInstalled() Then Return
         _shareLauncherBuilt = True
 
         grp_Integration.Height = 150
@@ -45,16 +46,8 @@ Partial Public Class Table_Form
     ''' LngCh already re-runs on every language switch).</summary>
     Private Sub LocalizeShareLauncherButton()
         If btn_Share_Manager Is Nothing Then Return
-        btn_Share_Manager.Text = Localization.T("Общий доступ, расписание и обмен..")
+        btn_Share_Manager.Text = Localization.T("Открыть менеджер")
     End Sub
-
-    Private Function FitShareLauncherColumn(row As ModernSettingRow, rowWidth As Integer, columnWidth As Integer) As Integer
-        ' The launcher names three destinations. Let its wrapping description use less of the row
-        ' when the translated command needs more room than the shared grid reserves.
-        Const minimumCaptionWidth As Integer = 96
-        Dim spaceForButton As Integer = rowWidth - Sp(SettingsRowGridRules.RowColumnInsets + minimumCaptionWidth)
-        Return Math.Max(columnWidth, Math.Min(MeasureModernEditorControl(row), spaceForButton))
-    End Function
 
 End Class
 #End If

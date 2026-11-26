@@ -136,7 +136,7 @@ Friend Module ExchangeAdminText
             Case ExchangeAdminCodes.BadRequest
                 Return Localization.T("Сервер не принял этот запрос. Проверьте введённое и повторите.")
             Case ExchangeAdminCodes.NoAccount
-                Return Localization.T("Такой учётной записи нет.")
+                Return Localization.T("Такого аккаунта нет.")
             Case ExchangeAdminCodes.Exists
                 Return Localization.T("Это уже есть на сервере.")
             Case ExchangeAdminCodes.BadLogin

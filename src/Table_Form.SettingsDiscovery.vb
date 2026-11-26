@@ -317,7 +317,7 @@ Partial Public Class Table_Form
             If number IsNot Nothing AndAlso row.Description IsNot Nothing Then
                 Dim unit As String = String.Empty
                 Select Case row.Key
-                    Case "recipients_width", "chrome_corners" : unit = " px"
+                    Case "recipients_width", "chrome_corners", "gestures_threshold" : unit = " px"
                     Case "recipients_font" : unit = " pt"
                     Case "recipients_opacity", "chrome_opacity", "video_volume", "ocr_opacity" : unit = " %"
                     Case "slideshow_interval", "video_controls_delay", "video_hide_cursor", "video_seek_short", "video_seek_medium", "video_seek_long" : unit = " s"

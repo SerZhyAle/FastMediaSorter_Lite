@@ -34,8 +34,8 @@
          a file on disk (a path ending in "/" is its index.html), in sitemap.xml when the group
          says so, and - when the address carries a "#anchor" - an id or name on that page. A query
          string is not part of the address;
-      3  the locale-sibling form of each group in use is stated once and holds: a group with a
-         "locale" form has that page for every language of tools/site-copy.json, on disk and in
+      3  the locale-sibling form of each declared group holds: a group with a
+         "locale" form has each page for its declared languages or the full site locale set, on disk and in
          the sitemap;
       4  every holder that is a file exists and carries its address (literal) or its fragment
          (built);
@@ -186,13 +186,26 @@ foreach ($e in $entries) {
 }
 
 # --- 3: the locale sibling of each group in use ---------------------------------------------------
-foreach ($kind in @($entries | ForEach-Object Kind | Sort-Object -Unique)) {
+foreach ($kind in @($groups.Keys | Sort-Object)) {
     $g = $groups[$kind]
-    if (-not $g -or -not $g.locale) { continue }
-    foreach ($code in $codes) {
-        $rel = ([string]$g.locale).Replace('<code>', $code)
-        if (-not (Test-Path -LiteralPath (Get-PageFile $rel) -PathType Leaf)) { Problem "group '$kind': the $code sibling has no page ($rel)"; continue }
-        if ($g.sitemap -and -not $sitemap.ContainsKey((Get-MapUrl $rel))) { Problem "group '$kind': the $code sibling $rel is not in sitemap.xml" }
+    if (-not $g.locale) { continue }
+    $siblingCodes = $codes
+    if ($g.PSObject.Properties['localeCodes']) { $siblingCodes = @($g.localeCodes) }
+    if (-not $siblingCodes.Count -or @($siblingCodes | Where-Object { $_ -cnotin $codes }).Count) {
+        Problem "group '$kind': localeCodes must name published non-English locales"
+        continue
+    }
+    $forms = @([string]$g.locale)
+    if ($g.locale.Contains('<page>')) {
+        if (-not $g.PSObject.Properties['pages'] -or -not @($g.pages).Count) { Problem "group '$kind': no pages for <page>"; continue }
+        $forms = @($g.pages | ForEach-Object { ([string]$g.locale).Replace('<page>', $_) })
+    }
+    foreach ($form in $forms) {
+        foreach ($code in $siblingCodes) {
+            $rel = $form.Replace('<code>', $code)
+            if (-not (Test-Path -LiteralPath (Get-PageFile $rel) -PathType Leaf)) { Problem "group '$kind': the $code sibling has no page ($rel)"; continue }
+            if ($g.sitemap -and -not $sitemap.ContainsKey((Get-MapUrl $rel))) { Problem "group '$kind': the $code sibling $rel is not in sitemap.xml" }
+        }
     }
 }
 

@@ -1,0 +1,147 @@
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Namespace Shell
+
+    ''' <summary>Internal flat command button strip used by PageHeader and StatusBand until 04-E KitCommandBar lands.</summary>
+    Friend NotInheritable Class ShellCommandHost
+        Inherits StackPanel
+
+        Private ReadOnly _commands As KitCommand()
+        Private ReadOnly _contextFactory As Func(Of CommandContext)
+        Private ReadOnly _buttons As New List(Of Tuple(Of KitCommand, Button))()
+
+        Friend Sub New(commands As KitCommand(), contextFactory As Func(Of CommandContext))
+            Orientation = Orientation.Horizontal
+            VerticalAlignment = VerticalAlignment.Center
+            _commands = If(commands, Array.Empty(Of KitCommand)())
+            _contextFactory = contextFactory
+
+            For i As Integer = 0 To _commands.Length - 1
+                Dim cmd As KitCommand = _commands(i)
+                If cmd Is Nothing Then Continue For
+                If i > 0 Then
+                    Dim gap As New Border With {.IsHitTestVisible = False}
+                    gap.SetResourceReference(WidthProperty, "Metric.Hair2")
+                    Children.Add(gap)
+                End If
+
+                Dim btn As Button = CreateButton(cmd)
+                _buttons.Add(Tuple.Create(cmd, btn))
+                Children.Add(btn)
+            Next
+
+            RefreshEnabled()
+        End Sub
+
+        Friend ReadOnly Property Commands As KitCommand()
+            Get
+                Return _commands
+            End Get
+        End Property
+
+        Friend Sub RefreshEnabled()
+            Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+            For Each pair As Tuple(Of KitCommand, Button) In _buttons
+                Dim cmd As KitCommand = pair.Item1
+                Dim btn As Button = pair.Item2
+                Dim enabled As Boolean = True
+                If cmd.CanRun IsNot Nothing Then
+                    Try
+                        enabled = cmd.CanRun.Invoke(ctx)
+                    Catch
+                        enabled = False
+                    End Try
+                End If
+                btn.IsEnabled = enabled
+                If cmd.LiveCaption IsNot Nothing Then
+                    Dim label As String = cmd.LiveCaption.Invoke()
+                    Dim textBlock As AccessText = FindAccessText(btn.Content)
+                    If textBlock IsNot Nothing AndAlso label IsNot Nothing Then
+                        textBlock.Text = KitText.ToAccessText(label)
+                        AutomationProperties.SetName(btn, ShellRules.PlainCaption(label))
+                    End If
+                End If
+            Next
+        End Sub
+
+        Friend Function FocusFirstEnabled() As Boolean
+            For Each pair As Tuple(Of KitCommand, Button) In _buttons
+                If pair.Item2.IsEnabled AndAlso pair.Item2.Focusable Then
+                    Return pair.Item2.Focus()
+                End If
+            Next
+            Return False
+        End Function
+
+        Private Function CreateButton(cmd As KitCommand) As Button
+            Dim contentPanel As New StackPanel With {
+                .Orientation = Orientation.Horizontal,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+
+            If Not String.IsNullOrEmpty(cmd.Glyph) Then
+                Dim glyph As New KitGlyph With {
+                    .GlyphId = cmd.Glyph,
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                contentPanel.Children.Add(glyph)
+
+                If Not String.IsNullOrEmpty(cmd.Caption) Then
+                    Dim sp As New Border With {.IsHitTestVisible = False}
+                    sp.SetResourceReference(WidthProperty, "Metric.RailInset")
+                    contentPanel.Children.Add(sp)
+                End If
+            End If
+
+            If Not String.IsNullOrEmpty(cmd.Caption) Then
+                Dim access As New AccessText With {
+                    .Text = KitText.ToAccessText(cmd.Caption),
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                contentPanel.Children.Add(access)
+            End If
+
+            Dim btn As New Button With {
+                .Content = contentPanel,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            btn.SetResourceReference(StyleProperty, "Shell.CommandButton")
+            AutomationProperties.SetAutomationId(btn, cmd.Id)
+            AutomationProperties.SetName(btn, If(ShellRules.PlainCaption(cmd.Caption), cmd.Id))
+
+            Dim capturedCmd As KitCommand = cmd
+            AddHandler btn.Click,
+                Async Sub(s, e)
+                    If capturedCmd.Run Is Nothing Then Return
+                    Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+                    If capturedCmd.CanRun IsNot Nothing AndAlso Not capturedCmd.CanRun.Invoke(ctx) Then Return
+                    Try
+                        Await capturedCmd.Run.Invoke(ctx)
+                    Catch
+                    Finally
+                        RefreshEnabled()
+                    End Try
+                End Sub
+
+            Return btn
+        End Function
+
+        Private Shared Function FindAccessText(content As Object) As AccessText
+            Dim panel As Panel = TryCast(content, Panel)
+            If panel Is Nothing Then Return Nothing
+            For Each child As UIElement In panel.Children
+                Dim at As AccessText = TryCast(child, AccessText)
+                If at IsNot Nothing Then Return at
+            Next
+            Return Nothing
+        End Function
+
+    End Class
+
+End Namespace

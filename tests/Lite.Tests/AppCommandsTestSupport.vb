@@ -76,6 +76,6 @@ Friend Module ConformanceSupport
     End Function
 
     ''' <summary>Verbs a second process answers by itself, before any first instance is asked.</summary>
-    Friend ReadOnly AnsweredByTheCaller As String() = {"commands", "version"}
+    Friend ReadOnly AnsweredByTheCaller As String() = {"commands", "version", "stream-catalog build", "stream-catalog check"}
 
 End Module

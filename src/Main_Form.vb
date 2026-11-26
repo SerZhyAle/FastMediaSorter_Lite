@@ -181,6 +181,15 @@ Public Class Main_Form
     Private Sub Pending_Single_Click_Timer_Tick(sender As Object, e As EventArgs) Handles pending_Single_Click_Timer.Tick
         pending_Single_Click_Timer.Stop()
 
+#If Not NETFRAMEWORK Then
+        ' The left button is held as a gesture stroke: whether this press was a click is decided at the release
+        ' (a stroke ends the pending click, a plain release lets it run), so wait for it.
+        If gesture_Recognizer.IsTracking Then
+            pending_Single_Click_Timer.Start()
+            Return
+        End If
+#End If
+
         If pending_Single_Click_Event IsNot Nothing Then
             ' Execute the delayed single-click action
             Dim delayed_Event As MouseEventArgs = pending_Single_Click_Event
@@ -911,7 +920,7 @@ Public Class Main_Form
     Private Sub Choose_file()
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2450: btn_choose_file clicked")
         SlideShowStop()
-        Using openFileDialog As New OpenFileDialog()
+        Using openFileDialog As New System.Windows.Forms.OpenFileDialog()
             ' Build video extensions string for filter
             Dim videoExtensions As String = String.Join(";", video_File_Extensions.Select(Function(ext) "*" & ext))
             Dim imageExtensions As String = "*.jpg;*.jpeg;*.png;*.gif;*.bmp;*.webp;*.heic;*.heif;*.avif;*.jxl;*.svg"

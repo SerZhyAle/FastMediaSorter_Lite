@@ -130,6 +130,33 @@ Public Class LiveEndpointDefaultsTests
     End Sub
 
     <Fact>
+    Public Sub AA_Unlabelled_Https_Is_Skipped()
+        AssertFallbackAfterSkipping("https://example.com/live.aac", "")
+    End Sub
+
+    <Fact>
+    Public Sub AA_Unlabelled_Sealed_Http_Is_Skipped()
+        AssertFallbackAfterSkipping("http://example.com/live.aac", ",'seal':{'v':1}")
+    End Sub
+
+    <Fact>
+    Public Sub AA_Explicit_Http_Over_Https_Is_Read_As_Stated()
+        Dim d = Read("{'schemaVersion':1,'url':'https://example.com/live.aac','mode':'AUDIO_ONLY','endpoints':[" &
+                     "{'url':'https://example.com/live.aac','transport':'HTTP'}]}")
+        Dim endpoint = Assert.Single(LiveEndpointSelector.Candidates(d))
+        Assert.Equal("https://example.com/live.aac", endpoint.Url)
+        Assert.Equal("HTTP", endpoint.Transport)
+    End Sub
+
+    Private Shared Sub AssertFallbackAfterSkipping(url As String, members As String)
+        Dim d = Read("{'schemaVersion':1,'url':'http://example.com/next.aac','mode':'AUDIO_ONLY','endpoints':[" &
+                     "{'url':'" & url & "'" & members & "}," &
+                     "{'url':'http://example.com/next.aac'}]}")
+        Assert.Equal(2, d.Endpoints.Count)
+        Assert.Equal("http://example.com/next.aac", Assert.Single(LiveEndpointSelector.Candidates(d)).Url)
+    End Sub
+
+    <Fact>
     Public Sub W_An_Endpoint_With_No_Url_Is_Skipped_And_The_Descriptor_Is_Kept()
         Dim d As LiveBroadcastDescriptor = Read(
             "{'schemaVersion':1,'url':'http://192.168.1.50:8768/live.aac','mode':'AUDIO_ONLY','endpoints':[" &

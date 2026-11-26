@@ -80,7 +80,6 @@ Friend Module LiveEndpointSelector
             Return False
         End If
 
-        ' Transport must be HTTP (or empty if URL scheme is http/https)
         If Not String.IsNullOrEmpty(ep.Transport) AndAlso
            Not String.Equals(ep.Transport, "HTTP", StringComparison.OrdinalIgnoreCase) AndAlso
            Not String.Equals(ep.Transport, "RELAY", StringComparison.OrdinalIgnoreCase) AndAlso
@@ -90,6 +89,7 @@ Friend Module LiveEndpointSelector
 
         Dim uri As Uri = Nothing
         If Not Uri.TryCreate(ep.Url, UriKind.Absolute, uri) OrElse LiveBroadcastReader.IsLoopbackOrUnspecifiedHost(uri.Host) Then Return False
+        If String.IsNullOrEmpty(ep.Transport) Then Return uri.Scheme = Uri.UriSchemeHttp AndAlso Not ep.IsSealed
         If String.Equals(ep.Transport, "TUNNEL", StringComparison.OrdinalIgnoreCase) Then
             Dim inner As Uri = Nothing
             Dim segments As String() = uri.AbsolutePath.Trim("/"c).Split("/"c)
@@ -97,7 +97,7 @@ Friend Module LiveEndpointSelector
                 Uri.TryCreate(ep.Inner, UriKind.Absolute, inner) AndAlso inner.Scheme = "http" AndAlso inner.UserInfo.Length = 0
         End If
         If String.Equals(ep.Transport, "RELAY", StringComparison.OrdinalIgnoreCase) AndAlso uri.Scheme <> "https" Then Return False
-        Return IsHttpUrl(ep.Url)
+        Return uri.Scheme = Uri.UriSchemeHttp OrElse uri.Scheme = Uri.UriSchemeHttps
     End Function
 
     Private Function IsHttpUrl(url As String) As Boolean

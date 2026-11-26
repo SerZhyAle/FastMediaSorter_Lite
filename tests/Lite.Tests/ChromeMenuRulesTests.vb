@@ -307,6 +307,31 @@ Public Class ChromeMenuRulesTests
     End Sub
 
     <Fact>
+    Public Sub The_touch_naming_list_takes_the_commands_a_face_names_by_a_picture_only()
+        Assert.True(ChromeMenuRules.IsTouchProfile("touch"))
+        Assert.False(ChromeMenuRules.IsTouchProfile("large"))
+        Assert.False(ChromeMenuRules.IsTouchProfile(Nothing))
+        Assert.True(ChromeMenuRules.HasNamingMenu("chrome_Row1"))
+        Assert.True(ChromeMenuRules.HasNamingMenu("chrome_Document"))
+        Assert.False(ChromeMenuRules.HasNamingMenu("chrome_Status"))
+        Assert.False(ChromeMenuRules.HasNamingMenu("chrome_WindowControls"))
+
+        Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("glyph", ChromeItemKind.Button) With {.GlyphId = "action.edit"}))
+        Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("shape", ChromeItemKind.Button) With {.CustomGlyph = ChromeCustomGlyph.WindowClose}))
+        Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("pin", ChromeItemKind.Toggle) With {.IsPin = True}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(Nothing))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("words", ChromeItemKind.Button) With {.Caption = "Open"}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("both", ChromeItemKind.Button) With {
+            .GlyphId = "action.edit", .ShowCaptionWithGlyph = True}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("field", ChromeItemKind.Button) With {.PreferredWidth = 200}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("readout", ChromeItemKind.Text) With {.GlyphId = "app.info"}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("handle", ChromeItemKind.Button) With {
+            .GlyphId = "action.reorder", .IsPanelHandle = True}))
+        Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("away", ChromeItemKind.Button) With {
+            .GlyphId = "action.edit", .Visible = False}))
+    End Sub
+
+    <Fact>
     Public Sub Only_a_touch_or_pen_press_may_become_a_long_press()
         ' MI_WP_SIGNATURE 0xFF515700 with the touch bit (0x80) or without: a pen or touch screen.
         Assert.True(ChromeMenuRules.IsTouchOrPenExtraInfo(&HFF515700L))

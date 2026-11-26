@@ -123,6 +123,12 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
+        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, parsed.Spec.Name)
+        If unavailable IsNot Nothing Then
+            exitCode = Emit(unavailable, wantsJson, resultPath)
+            Return True
+        End If
+
         Dim request As New CommandRequest With {
             .Command = parsed.Spec.Name, .WorkingDir = Environment.CurrentDirectory, .Origin = CommandOrigin.Cli,
             .RequestId = requestId, .Wait = parsed.Spec.Wait, .CallerPid = Environment.ProcessId,
@@ -292,8 +298,10 @@ Friend Module ShareManagerCommandClient
     Private Function Deliver(request As CommandRequest) As Delivery
         Dim payload As Byte() = Nothing
         Dim refusal As PayloadRefusal
-        If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then Return Delivery.NoAnswer
         Dim watch As Stopwatch = Stopwatch.StartNew()
+        ' APP-COMMANDS item Y.1: the issue time of this attempt, so a manager that takes it past the bound does not run it.
+        request.IssuedAtMs = CommandRequest.MonotonicMs()
+        If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then Return Delivery.NoAnswer
         Dim sawWindow As Boolean = False
         Do
             Dim remaining As Integer = CommandBounds.DeliveryMs - CInt(watch.ElapsedMilliseconds)
@@ -312,6 +320,7 @@ Friend Module ShareManagerCommandClient
                 End Try
                 Dim answer As Integer = SendOnce(hwnd, payload, remaining)
                 If answer = 1 Then Return Delivery.Delivered
+                If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer
                 If answer = 0 Then Return Delivery.OlderCopy
             End If
             Thread.Sleep(50)
@@ -320,7 +329,8 @@ Friend Module ShareManagerCommandClient
         Return Delivery.NoAnswer
     End Function
 
-    ''' <summary>1 = taken by a manager that knows the tag, 0 = answered by one that does not, -1 = no answer.</summary>
+    ''' <summary>1 = taken by a manager that knows the tag, 0 = answered by one that does not,
+    ''' <c>CommandBounds.LateAnswer</c> = taken too late to run, -1 = no answer.</summary>
     Private Function SendOnce(hwnd As IntPtr, payload As Byte(), timeoutMs As Integer) As Integer
         Dim ptr As IntPtr = Marshal.AllocHGlobal(payload.Length + 1)
         Try
@@ -331,6 +341,7 @@ Friend Module ShareManagerCommandClient
             Dim sent As Boolean = SendMessageTimeoutW(hwnd, Program.WM_COPYDATA, IntPtr.Zero, cds, SMTO_ABORTIFHUNG,
                                                       CUInt(Math.Max(1, timeoutMs)), result) <> IntPtr.Zero
             If Not sent Then Return -1
+            If result.ToInt64() = CommandBounds.LateAnswer Then Return CommandBounds.LateAnswer
             Return If(result.ToInt64() = 1L, 1, 0)
         Catch ex As Exception
             Return -1

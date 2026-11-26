@@ -54,8 +54,7 @@ Partial Friend NotInheritable Class TrayContext
                    Optional addResourceCameraRequested As Boolean = False, Optional broadcastPayload As String = "")
         ' Capture before resume or a window can write any manager settings. Silent/folder launches only leave the pending marker.
         Dim fresh As Boolean = ManagerWelcomeStore.CaptureFreshProfile()
-        Dim welcomeDue As Boolean = ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), fresh,
-            silentLaunch, Not String.IsNullOrEmpty(initialFolder))
+        Dim welcomeDue As Boolean = FolderWelcomeDue(fresh, silentLaunch, Not String.IsNullOrEmpty(initialFolder))
         _lightTaskbar = ShareIcons.IsLightTaskbar()
         _trayIcon = ShareIcons.CreateTrayIcon(_lightTaskbar)
 
@@ -106,6 +105,8 @@ Partial Friend NotInheritable Class TrayContext
         Scheduled_Manager_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
         ' L0332: the live broadcast window's link to its standing preferences ("Live broadcast" page of the Manager settings).
         Live_Broadcast_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
+        ' FMSWIN-0387 P2: the External control window's two T1 actions lead to the Manager settings page of the exchange account.
+        ExternalControlLauncher.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
         Live_Broadcast_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
         Scheduled_Manager_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
         ScheduledHost.Start()
@@ -215,6 +216,7 @@ Partial Friend NotInheritable Class TrayContext
         Dim miShare As New ToolStripMenuItem(Localization.T("Поделиться.."))
         AddHandler miShare.Click, Sub() TrayShare()
         menu.Items.Add(miShare)
+        AddHandler menu.Opening, Sub() miShare.Visible = WorkerProcess.IsAvailable()
 
         ' Broadcasts for StreamsPlayer (spec 159): absent - not disabled - unless this build offers the page
         ' AND the last status the worker gave says it serves the broadcast verbs. Decided on Opening, like the
@@ -246,8 +248,10 @@ Partial Friend NotInheritable Class TrayContext
                                   End Sub
 
         BuildClipboardMenuItems(menu)
-        menu.Items.Add(New ToolStripSeparator())
-        BuildScheduledMenuItems(menu)
+        If ScheduledHost.IsOffered() Then
+            menu.Items.Add(New ToolStripSeparator())
+            BuildScheduledMenuItems(menu)
+        End If
 
         Dim exchangeSeparator As New ToolStripSeparator With {.Available = False}
         menu.Items.Add(exchangeSeparator)
@@ -269,11 +273,13 @@ Partial Friend NotInheritable Class TrayContext
         Dim miDesc As New ToolStripMenuItem(Localization.T("Описание.."))
         AddHandler miDesc.Click, Sub() NetworkInfo.OpenInBrowser(ShareLinks.Localized(ShareGuide.SiteGuideUrl))
         menu.Items.Add(miDesc)
+        AddHandler menu.Opening, Sub() miDesc.Visible = WorkerProcess.IsAvailable()
 
         ' Stop the SFTP server (worker process keeps running).
         Dim miStop As New ToolStripMenuItem(Localization.T("Выключить общий доступ"))
         AddHandler miStop.Click, Sub() TrayStop()
         menu.Items.Add(miStop)
+        AddHandler menu.Opening, Sub() miStop.Visible = WorkerProcess.IsAvailable()
 
         menu.Items.Add(New ToolStripSeparator())
 
@@ -689,12 +695,11 @@ Partial Friend NotInheritable Class TrayContext
     Private Sub OnPayloadReceived(command As CompanionCommand)
         Select Case command.Kind
             Case CompanionCommandKind.ShowWindow
-                ShowMainWindow(Nothing, ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False),
-                               True, overviewRequested:=True)
+                ShowMainWindow(Nothing, FolderWelcomeDue(), True, overviewRequested:=True)
             Case CompanionCommandKind.PlainStart
                 ' The exe was run again with nothing attached - same rule as a first plain
                 ' start, and the running instance is the only one that can show the hint.
-                If ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False) Then
+                If FolderWelcomeDue() Then
                     ShowMainWindow(Nothing, True)
                 ElseIf WantsWindowOnStartup() Then
                     ShowMainWindow(Nothing, False, True)
@@ -718,12 +723,12 @@ Partial Friend NotInheritable Class TrayContext
             Case CompanionCommandKind.AddResource
                 ' Spec 215: the window is shown exactly as a show-window wake shows it; when the manager's own welcome
                 ' is due it greets and the add flow waits for its handover (214 E-3) instead of stacking on it.
-                Dim welcomeDue As Boolean = ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False)
+                Dim welcomeDue As Boolean = FolderWelcomeDue()
                 ShowMainWindow(Nothing, welcomeDue, True)
                 If Not welcomeDue Then BeginOpenAddResource()
             Case CompanionCommandKind.AddResourceCamera
                 ' Spec 227: camera QR scan
-                Dim welcomeDue As Boolean = ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False)
+                Dim welcomeDue As Boolean = FolderWelcomeDue()
                 ShowMainWindow(Nothing, welcomeDue, True)
                 If Not welcomeDue Then BeginOpenAddResource(camera:=True)
             Case CompanionCommandKind.ClipboardSend
@@ -733,6 +738,11 @@ Partial Friend NotInheritable Class TrayContext
                 BeginClipboard(isSend:=False)
         End Select
     End Sub
+
+    Private Shared Function FolderWelcomeDue(Optional fresh As Boolean = False, Optional silent As Boolean = False,
+                                             Optional folderLaunch As Boolean = False) As Boolean
+        Return WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), fresh, silent, folderLaunch)
+    End Function
 
     ' --- spec 230: the clipboard through the server --------------------------------------------------------
 
@@ -996,7 +1006,7 @@ Partial Friend NotInheritable Class TrayContext
         ' The User edition's frozen Inno AppId - the same key its own installer writes
         ' and the Server installer reads to detect it. Per-user installs land in HKCU,
         ' machine-wide ones in HKLM (and under Wow6432Node on some upgrade paths).
-        Const userEditionKey As String = "Software\Microsoft\Windows\CurrentVersion\Uninstall\{7371E7F1-B8A8-4786-8173-5F5B2B6E6AC9}_is1"
+        Const userEditionKey As String = InstallComponentSelection.UserEditionKey
         For Each hive As Microsoft.Win32.RegistryKey In {Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine}
             For Each sub_key As String In {userEditionKey, userEditionKey.Replace("Software\", "Software\WOW6432Node\")}
                 Try
@@ -1236,8 +1246,9 @@ Partial Friend NotInheritable Class TrayContext
             CreateHandle(cp)
         End Sub
 
-        ''' <summary>The transport half of a command request: decode, parse, check the reply path. 1 = taken (the sender
-        ''' then waits for the reply file), 0 = refused here (the sender reads it as a copy that does not understand).</summary>
+        ''' <summary>The transport half of a command request: decode, parse, check the reply path and the age. 1 = taken (the
+        ''' sender then waits for the reply file), 0 = refused here (the sender reads it as a copy that does not understand),
+        ''' <c>CommandBounds.LateAnswer</c> = taken too late to run (the sender reads no answer).</summary>
         Private Function TakeAppCommand(cds As Program.COPYDATASTRUCT) As Integer
             Dim text As String = Nothing
             Dim refusal As PayloadRefusal
@@ -1270,6 +1281,11 @@ Partial Friend NotInheritable Class TrayContext
                 ' Never write a file where a request says: only the one folder of this profile.
                 AppFileLogger.WriteLine("App command: a request with a reply path outside the reply folder - ignored")
                 Return 0
+            End If
+            If AppCommandsLib.CommandDispatch.IsPastDelivery(request, AppCommandsLib.CommandRequest.MonotonicMs()) Then
+                ' APP-COMMANDS item Y.1: this thread was busy past the delivery bound, so the sender has given up.
+                AppFileLogger.WriteLine("App command: a request taken after the delivery bound - not run")
+                Return AppCommandsLib.CommandBounds.LateAnswer
             End If
             _taken.Enqueue(request)
             If Not PostMessageW(Handle, WM_APP_COMMAND, IntPtr.Zero, IntPtr.Zero) Then

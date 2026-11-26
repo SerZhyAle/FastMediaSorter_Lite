@@ -40,8 +40,10 @@ Partial Public NotInheritable Class MainWindow
     Private _fontOverviewTitle As Font
 
     ''' <summary>Opens the live broadcast window the tray owns (set by the tray; Nothing in a window without one).</summary>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Friend Property OpenLiveBroadcastWindow As Action
     ''' <summary>Opens the StreamsPlayer broadcasts window the tray owns.</summary>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Friend Property OpenStreamsBroadcastsWindow As Action
 
     ' --- building --------------------------------------------------------------------------------------
@@ -132,7 +134,8 @@ Partial Public NotInheritable Class MainWindow
                 _overviewRefreshAgain = False
                 Dim inputs As OverviewInputs = ReadOverviewInputsOnUi()
                 Dim exchangeInstalled As Boolean = inputs.ExchangeServerInstalled
-                Dim background = Await Task.Run(Function() ReadOverviewBackground(exchangeInstalled))
+                Dim scheduledInstalled As Boolean = inputs.ScheduledInstalled
+                Dim background = Await Task.Run(Function() ReadOverviewBackground(exchangeInstalled, scheduledInstalled))
                 If IsDisposed Then Return
                 inputs.ServiceHost = background.ServiceHost
                 inputs.AutostartOn = background.Autostart
@@ -140,6 +143,7 @@ Partial Public NotInheritable Class MainWindow
                 inputs.ExchangeServerKind = background.ExchangeKind
                 inputs.Now = DateTime.Now
                 OverviewState.ReadScheduled(background.Operations, inputs.Now, inputs)
+                _lastOverviewInputs = inputs
                 RenderOverview(OverviewState.Build(inputs))
             Loop While _overviewRefreshAgain AndAlso Not IsDisposed
         Catch ex As Exception
@@ -182,6 +186,7 @@ Partial Public NotInheritable Class MainWindow
             If account IsNot Nothing Then inputs.AccountState = account.State
         End If
         inputs.ExchangeServerInstalled = ExchangeProcess.IsAvailable()
+        inputs.ScheduledInstalled = ScheduledHost.IsOffered()
         Return inputs
     End Function
 
@@ -195,7 +200,7 @@ Partial Public NotInheritable Class MainWindow
 
     ''' <summary>The reads that may block for a moment: the service manager, the registry, the operation files and the
     ''' local exchange server's process and service state (the same two reads as the tray's item).</summary>
-    Private Shared Function ReadOverviewBackground(exchangeInstalled As Boolean) As OverviewBackgroundRead
+    Private Shared Function ReadOverviewBackground(exchangeInstalled As Boolean, scheduledInstalled As Boolean) As OverviewBackgroundRead
         Dim result As New OverviewBackgroundRead With {.ExchangeKind = ExchangeRunKind.Unreadable}
         Try
             result.ServiceHost = ServerFeatures.HostMode() = ServerFeatures.ServerHostMode.SystemService
@@ -207,12 +212,14 @@ Partial Public NotInheritable Class MainWindow
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager overview: autostart", ex)
         End Try
-        Try
-            result.Paused = ScheduledSettings.Paused
-            result.Operations = New ScheduledStore(ScheduledStore.DefaultFolder()).LoadAll()
-        Catch ex As Exception
-            AppFileLogger.LogException("Share Manager overview: scheduled operations", ex)
-        End Try
+        If scheduledInstalled Then
+            Try
+                result.Paused = ScheduledSettings.Paused
+                result.Operations = New ScheduledStore(ScheduledStore.DefaultFolder()).LoadAll()
+            Catch ex As Exception
+                AppFileLogger.LogException("Share Manager overview: scheduled operations", ex)
+            End Try
+        End If
         If exchangeInstalled Then
             Try
                 Dim serviceExists As Boolean = ExchangeService.Exists()
@@ -284,6 +291,8 @@ Partial Public NotInheritable Class MainWindow
                 End If
                 AddOverviewRow(BuildCard(card, palette), row)
             Next
+            ' The foot (FMSWIN-0379): the task drop-down and "is everything working" (MainWindow.Diagnostics.vb).
+            AddOverviewRow(BuildOverviewFoot(), row)
         Finally
             _overviewBody.ResumeLayout(True)
             _pnlOverview.ResumeLayout(True)

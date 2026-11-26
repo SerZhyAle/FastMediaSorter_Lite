@@ -143,6 +143,73 @@ Public Class EndpointResolverTests
         End Sub
     End Class
 
+    <Fact>
+    Public Sub Exchange_direct_addresses_start_250_ms_apart_and_expire_independently()
+        Dim clock As New ManualClock()
+        Dim dialer As New ScriptedDialer()
+        Dim task = EndpointResolver.ResolveAsync(Eps("lan-a", "lan-b", "lan-c", "forward"), dialer, clock,
+                                                CancellationToken.None, exchangeTiming:=True)
+
+        clock.Advance(249)
+        Assert.Equal({"lan-a"}, dialer.Started.ToArray())
+        clock.Advance(1)
+        WaitStarted(dialer, 2)
+        Assert.True(SpinWait.SpinUntil(Function() clock.Pending = 4, 2000))
+        clock.Advance(249)
+        Assert.Equal({"lan-a", "lan-b"}, dialer.Started.ToArray())
+        clock.Advance(1)
+        WaitStarted(dialer, 3)
+        Assert.True(SpinWait.SpinUntil(Function() clock.Pending = 4, 2000))
+
+        clock.Advance(2499)
+        Assert.False(dialer.Tokens("lan-a").IsCancellationRequested)
+        clock.Advance(1)
+        Assert.True(SpinWait.SpinUntil(Function() dialer.Tokens("lan-a").IsCancellationRequested, 2000))
+        Assert.False(dialer.Tokens("lan-b").IsCancellationRequested)
+        clock.Advance(250)
+        Assert.True(SpinWait.SpinUntil(Function() dialer.Tokens("lan-b").IsCancellationRequested, 2000))
+        Assert.False(dialer.Tokens("lan-c").IsCancellationRequested)
+        Assert.Equal({"lan-a", "lan-b", "lan-c"}, dialer.Started.ToArray())
+        clock.Advance(250)
+        WaitStarted(dialer, 4)
+        Assert.True(SpinWait.SpinUntil(Function() clock.Pending = 2, 2000))
+        Assert.True(dialer.Tokens("lan-c").IsCancellationRequested)
+        Dim winner = dialer.Session("forward")
+        Assert.Same(winner, Done(task).Session)
+
+        Dim late = dialer.Session("lan-a")
+        Assert.True(SpinWait.SpinUntil(Function() late.Disposed, 2000))
+        dialer.Fail("lan-b", ResourceFailureKind.Transport)
+        dialer.Fail("lan-c", ResourceFailureKind.Transport)
+    End Sub
+
+    <Fact>
+    Public Sub Exchange_port_forward_and_tunnel_keep_their_own_time_windows()
+        Dim clock As New ManualClock()
+        Dim dialer As New ScriptedDialer()
+        Dim tunnel As FmsEndpoint = ExchangeTunnelRules.Candidate()
+        Dim candidates = Eps("forward")
+        candidates.Add(tunnel)
+        Dim task = EndpointResolver.ResolveAsync(candidates, dialer, clock, CancellationToken.None, exchangeTiming:=True)
+
+        clock.Advance(4999)
+        Assert.False(dialer.Tokens("forward").IsCancellationRequested)
+        clock.Advance(1)
+        Assert.True(SpinWait.SpinUntil(Function() dialer.Tokens("forward").IsCancellationRequested, 2000))
+        dialer.Fail("forward", ResourceFailureKind.Transport)
+        WaitStarted(dialer, 2)
+        Assert.True(SpinWait.SpinUntil(Function() clock.Pending = 2, 2000))
+
+        clock.Advance(9999)
+        Assert.False(dialer.Tokens(tunnel.Host).IsCancellationRequested)
+        clock.Advance(1)
+        Assert.True(SpinWait.SpinUntil(Function() dialer.Tokens(tunnel.Host).IsCancellationRequested, 2000))
+        dialer.Fail(tunnel.Host, ResourceFailureKind.Transport)
+        Dim attempts = Done(task).Attempts
+        Assert.Equal(2, attempts.Count)
+        Assert.All(attempts, Sub(a) Assert.Equal(ResourceFailureKind.Timeout, a.Failure.Kind))
+    End Sub
+
     Private Shared Function Eps(ParamArray hosts As String()) As List(Of FmsEndpoint)
         Return hosts.Select(Function(h) New FmsEndpoint With {.Kind = If(h.StartsWith("lan"), "lan", "portforward"), .Host = h, .Port = 22}).ToList()
     End Function

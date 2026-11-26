@@ -55,6 +55,19 @@ Friend NotInheritable Class ExchangeSealedContext
         Return Build("command-result:", requestId)
     End Function
 
+    ''' <summary>Context of a ticket packet box (DEVICE-EXCHANGE 1.20 item GJ): a packet cannot be moved to a verdict or another packet.</summary>
+    Public Shared Function Ticket(packetId As String) As String
+        Return Build("ticket:", packetId)
+    End Function
+
+    ''' <summary>Context of the verdict box of a ticket packet (item GJ), addressed to the sender device alone.</summary>
+    Public Shared Function TicketResult(packetId As String) As String
+        Return Build("ticket-result:", packetId)
+    End Function
+
+    ''' <summary>Context of the `projects.json` box (item GJ), addressed to the devices of the entry that hold `e2e-v1`.</summary>
+    Public Const TicketProjects As String = "ticket-projects"
+
     Private Shared Function Build(prefix As String, id As String) As String
         If String.IsNullOrEmpty(id) Then Throw New ArgumentException("id", NameOf(id))
         Return prefix & id

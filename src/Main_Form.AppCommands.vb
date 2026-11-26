@@ -54,6 +54,13 @@ Partial Public Class Main_Form
             Return True
         End If
 
+        If CommandDispatch.IsPastDelivery(request, CommandRequest.MonotonicMs()) Then
+            ' Item Y.1: this thread was busy past the delivery bound, so the sender has given up: the command is not run.
+            AppFileLogger.WriteLine("App command: a request taken after the delivery bound - not run")
+            m.Result = New IntPtr(CommandBounds.LateAnswer)
+            Return True
+        End If
+
         ' Answer at once and act after (the sender counts a delivery only on 1, rule 8).
         m.Result = New IntPtr(1)
         Dim taken As CommandRequest = request

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `APP-COMMANDS` |
-| **Version** | implements 0.2 in part, read at 0.2 on 2026-11-15 (L0323 catch-up; built against 0.1 under tickets L0315 to L0319, the research behind it is ticket L0314 and the two proposals of 2026-11-14). Ticket L0324 (2026-11-15, compiled by `tools/Build-CliDocs.ps1` for the shared library only, nothing run) built items F and T.1 (the wire `origin` is no longer read, `legacy` carries the shipped spellings), E (the alias object) and C (`forward: never`) and A.2 (`defaultFor`) and N.3 (`cliVersion`) **in the viewer's table and answers** (the Share Manager's table and answers got C and N.3 too, not E), and the CAPTURE-OUTPUT 0.8 line of section 5 (a missing `--out` folder is refused). The second pass of L0324 (2026-11-15, same compile rule: only the shared library was compiled, by `tools/Build-CliDocs.ps1`; the viewer partials, the Share Manager's wiring, both clients and both test projects were not built) built A.1 (the reserved first words win over a path, no disk probe), I.3 (the caller compares `requestId` and exits 2 on an empty or foreign one; both receivers answer a line they cannot read `refused`, `requestId` `""`, into the validated reply file), L (the 64 KiB response bound, `response-too-large`), M (the reasons `error`, `no-space`, `response-too-large`) and N.1 (`quit --stop-jobs`, exit 11 `busy` naming the file operations). The third pass of L0324 (2026-11-15, same compile rule) built H on `open` (the target marked `sensitive`, `--target-file <path>` read once by the sender and carried as the target, never logged) and the R.4 member `oneOf` (`[["target","target-file"]]`, held by the parser). The same pass gave the Share Manager's table its alias objects (item E: `implies` and `answers: false`), with no spelling marked `legacy`. Still open, the exceptions of the registry rows of 2026-11-15 (both `partial`) narrowed to: `legacy: true` on the Share Manager's shipped spellings (item F.1; held back so a `legacy` request lifts the setting for none of its verbs, an owner decision recorded in L0324); an oversized transport payload cannot be answered (the transport refuses it before reading, so no reply path is known). The rows move after the release conformance run, never before it |
+| **Version** | **2026-11-26, FMSWIN-0421:** the open items of the catch-up reading that follows are built, not tested until the release: 0.3 V.3 reason `exists`, Y.1 issue time in both programs, items D and Z (`audience: developer`, `forward: never`) for the two `stream-catalog` verbs, the Y.2 reply-folder sentence of `docs/CLI.md`; viewer `cliVersion` 1.3. The registry rows move after the release run. **2026-11-26, FMSWIN-0415 catch-up (slice S5):** every registry row of this product named here is at the catalog's current version. `APP-COMMANDS` 0.3 - viewer row `partial 0.3`: read 0.1 -> 0.3; 0.2 items F A C E H I L M N conform (FMSWIN-0324, built, untested). Open: 0.3 V.3 reason exists, Y.1 issue time, items D and Z audience and forward never for stream-catalog, Y.2 guide line (FMSWIN-0421). Share Manager row `partial 0.3`: read 0.1 -> 0.3; shared dispatch conforms for 0.2 items F A C E I L M (FMSWIN-0324, built, untested). Open: 0.3 V.3 reason exists, Y.1 issue time (FMSWIN-0421); the Manager receiver is unverified for Y.1 and Y.2. Earlier reading (as written before 2026-11-26): implements 0.2 in part, read at 0.2 on 2026-11-15 (L0323 catch-up; built against 0.1 under tickets L0315 to L0319, the research behind it is ticket L0314 and the two proposals of 2026-11-14). Ticket L0324 (2026-11-15, compiled by `tools/Build-CliDocs.ps1` for the shared library only, nothing run) built items F and T.1 (the wire `origin` is no longer read, `legacy` carries the shipped spellings), E (the alias object) and C (`forward: never`) and A.2 (`defaultFor`) and N.3 (`cliVersion`) **in the viewer's table and answers** (the Share Manager's table and answers got C and N.3 too, not E), and the CAPTURE-OUTPUT 0.8 line of section 5 (a missing `--out` folder is refused). The second pass of L0324 (2026-11-15, same compile rule: only the shared library was compiled, by `tools/Build-CliDocs.ps1`; the viewer partials, the Share Manager's wiring, both clients and both test projects were not built) built A.1 (the reserved first words win over a path, no disk probe), I.3 (the caller compares `requestId` and exits 2 on an empty or foreign one; both receivers answer a line they cannot read `refused`, `requestId` `""`, into the validated reply file), L (the 64 KiB response bound, `response-too-large`), M (the reasons `error`, `no-space`, `response-too-large`) and N.1 (`quit --stop-jobs`, exit 11 `busy` naming the file operations). The third pass of L0324 (2026-11-15, same compile rule) built H on `open` (the target marked `sensitive`, `--target-file <path>` read once by the sender and carried as the target, never logged) and the R.4 member `oneOf` (`[["target","target-file"]]`, held by the parser). The same pass gave the Share Manager's table its alias objects (item E: `implies` and `answers: false`), with no spelling marked `legacy`. Still open, the exceptions of the registry rows of 2026-11-15 (both `partial`) narrowed to: `legacy: true` on the Share Manager's shipped spellings (item F.1; held back so a `legacy` request lifts the setting for none of its verbs, an owner decision recorded in L0324); an oversized transport payload cannot be answered (the transport refuses it before reading, so no reply path is known). The rows move after the release conformance run, never before it |
 | **Home** | `app-commands/README.md` in the shared contracts catalog |
 | **Role here** | implementer - the mainline viewer `FastMediaSorter_LITE.exe` answers the base five verbs (`src/AppCommands/`, `src/Main_Form.AppCommands.vb`, the call in `src/Application_Events.vb`) and, since ticket L0317, `open`, `phone-code receive`, `stream-catalog build` and `stream-catalog check` on its frozen spellings, and, since ticket L0318, the nine drive-and-observe verbs (`file ..`, `slideshow ..`, `screenshot window`; `src/AppCommands/ViewerNavigation.vb`, `src/Main_Form.AppCommandsDrive.vb`); the Share Manager `FastMediaSorterCompanion.exe` answers its own verbs (ticket L0316: `src/AppCommands/ShareManagerCommandTable.vb`, `src/FastMediaSorterCompanion/TrayContext.AppCommands.vb`, `LaunchArguments.vb`, `ShareManagerCommandClient.vb`). The net48 x86 viewer implements nothing of it |
 
@@ -32,9 +32,15 @@
   the first instance writes only there (any other reply path is ignored). Completion is the verb's `timeoutMs`.
   An answer of 0 from every window means an older copy or the x86 build: exit 2 with a sentence, and for `show`
   the old `::fms-show-window::` forward as well.
+- **Issue time (0.3 item Y.1, FMSWIN-0421).** Both clients stamp the request member `issuedAtMs` (a machine-wide
+  monotonic clock) at each delivery attempt. A receiver whose window thread takes the request after the delivery bound
+  does not run it and answers the window message with `CommandBounds.LateAnswer`, which the sender reads as no answer
+  (exit 2 `timeout`). A request without the member is an older sender's and runs. `docs/CLI.md` names the one reply
+  folder of each program (item Y.2).
 - **Gate (rule 13; proposal item 6).** The one setting is `AllowAppCommands` (Settings, Files, Keys
   and associations), off by default, not exported in a settings file, reset by the profile reset, and changed
-  by no command. It gates every request for every class but `safe`. **The wire `origin` is not read** (0.2 items F and
+  by no command. It gates every request for every class but `safe`; a `forward: never` verb is done by the process
+  that received it and is not held (0.3 items C, D and Z, FMSWIN-0421). **The wire `origin` is not read** (0.2 items F and
   T.1: a `WM_COPYDATA` sender cannot be proven, so `CommandRequest.TryParse` drops the member and the log line
   says `origin=cli`). The one lift is the request member `legacy: true` (item F), honoured only for a verb whose
   manifest lists a legacy alias (`CommandSpec.HasLegacyAlias`: `show`, `phone-code receive`, the `stream-catalog`
@@ -69,14 +75,17 @@
   listed as legacy aliases of the verb) is admitted without the setting.
 - **`stream-catalog build` / `check`** share one implementation with the six shipped switch spellings
   (`StreamCatalogCli.BuildCore` / `CheckCore`) and run in the calling process (`oneshot`). Exit codes moved to rule 11:
-  usage 2 to 10, missing input 11 (the modern exe only; the net48 branch still only refuses with 1). The switches
-  stay ungated, the verbs are held by the setting.
+  usage 2 to 10, missing input 11 (the modern exe only; the net48 branch still only refuses with 1). They are developer
+  verbs done by the calling process (`audience: developer`, `forward: never`; 0.3 items C, D and Z, FMSWIN-0421): the
+  setting holds neither the verbs nor the switches, `commands` lists them only with `--developer`, `commands --json`
+  always, and `docs/CLI.md` in its own section. `build` over an existing archive without `--overwrite` is exit 11 with
+  reason `exists` (item V.3).
 - **Cold start** (`ViewerCommandClient`): `open` and `phone-code receive` start the viewer with the target (or the
   code file) as the launch text, so the first window consumes it exactly as a bare launch would.
 
 ## The viewer's drive-and-observe verbs (ticket L0318; rules 1, 4, 8, 9, 13, 14, CAPTURE-OUTPUT, proposal item 5)
 
-- **Nine verbs, `coldStart: refuse`, manifest version 1.1.** `file current`, `file next`, `file previous`,
+- **Nine verbs, `coldStart: refuse`, new in manifest version 1.1.** `file current`, `file next`, `file previous`,
   `file first`, `file last`, `file goto --number <n>`, `slideshow start [--random] [--interval-ms <n>]`,
   `slideshow stop` and `screenshot window --out <png> [--overwrite]`. `file current` and `screenshot window` are
   `reads-user-data` (gated, exit 12 while the setting is off); the other seven are `safe`.
@@ -149,4 +158,5 @@ every spelling of `open`, `phone-code receive` and `stream-catalog` on screen in
 drive-and-observe verbs on a real window (local folder, network share, archive), the Share Manager relay
 against a running and a stopped viewer,
 both programs, the older-copy answer against the x86 exe and a manager without the profile; the two desktop
-shortcuts and the viewer's folder menu against a running and a stopped manager.
+shortcuts and the viewer's folder menu against a running and a stopped manager. Also unverified (FMSWIN-0421): its
+changes under the two filters above, and a request taken late by a real window of both programs.

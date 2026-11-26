@@ -33,7 +33,7 @@ Public Class ShareConfigTunnelPathTests
             .ListenPort = 2222,
             .Username = "fms",
             .Password = "secret",
-            .Fingerprint = "SHA256:abc123",
+            .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Photos", .hostPath = "C:\__fms_test__2_4", .readOnly = False}
             },
@@ -136,7 +136,7 @@ Public Class ShareConfigTunnelPathTests
         Next
         ' The id is not the file-level pin, and the pin stays the share's own host key.
         Using doc As JsonDocument = JsonDocument.Parse(res.ConfigJson)
-            Assert.Equal("SHA256:abc123", doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
+            Assert.Equal("SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
             Assert.Equal(1, doc.RootElement.GetProperty("schemaVersion").GetInt32())   ' the kind needs no schema 3
         End Using
     End Sub

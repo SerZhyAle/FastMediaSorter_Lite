@@ -43,7 +43,6 @@ Friend NotInheritable Class SftpProvider
     Friend Property ReconnectRound As Func(Of CancellationToken, Task(Of ResourceResult(Of SftpProvider)))
     Friend Property ReconnectClock As IResolutionClock
 
-    Private Const ConnectTimeoutSeconds As Integer = 5
     Private Const KeepAliveIntervalSeconds As Integer = 30
     Private Const StallWatchdogSeconds As Integer = 60
     Private Const ListingTimeoutSeconds As Integer = 10
@@ -152,15 +151,15 @@ Friend NotInheritable Class SftpProvider
     End Sub
 
     ''' <summary>One attempt, no backoff: what an endpoint race dials with, so a candidate that
-    ''' runs out of its 5 s budget does not keep a thread reconnecting for another 15 s.</summary>
-    Friend Sub ConnectOnce(Optional ct As CancellationToken = Nothing)
+    ''' runs out of its budget does not keep a thread reconnecting for another 15 s.</summary>
+    Friend Sub ConnectOnce(Optional ct As CancellationToken = Nothing, Optional connectTimeoutMs As Integer = ResolutionLimits.CandidateMs)
         CheckNotDisposed()
         SyncLock gate
-            ConnectLocked(retry:=False, ct:=ct)
+            ConnectLocked(retry:=False, ct:=ct, connectTimeoutMs:=connectTimeoutMs)
         End SyncLock
     End Sub
 
-    Private Sub ConnectLocked(retry As Boolean, ct As CancellationToken)
+    Private Sub ConnectLocked(retry As Boolean, ct As CancellationToken, Optional connectTimeoutMs As Integer = ResolutionLimits.CandidateMs)
         ct.ThrowIfCancellationRequested()
         CheckNotDisposed()
         If hostKeyGate_Value Is Nothing Then
@@ -219,7 +218,7 @@ Friend NotInheritable Class SftpProvider
                     authMethod = New PasswordAuthenticationMethod(user, password_Value)
                 End If
                 Dim connInfo As New ConnectionInfo(host, port, user, authMethod) With {
-                    .Timeout = TimeSpan.FromSeconds(ConnectTimeoutSeconds)
+                    .Timeout = TimeSpan.FromMilliseconds(connectTimeoutMs)
                 }
 
                 client = New SftpClient(connInfo)

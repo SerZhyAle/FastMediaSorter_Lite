@@ -96,6 +96,59 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ' The About group of the "help" page (BuildAboutRows and its rows) lives in Share_Settings_Form.About.vb.
 
+    ''' <summary>The id of every page's "Advanced" group (FMSWIN-0378): the page's last card, folded on first use, holding the rows
+    ''' that matter only when the defaults fail. The rows keep their captions, editors, storage and handlers.</summary>
+    Friend Const AdvancedGroupId As String = "advanced"
+
+    ''' <summary>The group ids an older build stored or linked to whose rows sit in the page's "Advanced" group now: a stored
+    ''' selection, a fold anchor or a deep link that names one of them lands on that group.</summary>
+    Private Shared ReadOnly RetiredAdvancedGroups As New Dictionary(Of String, String())(StringComparer.Ordinal) From {
+        {"network", {"connections"}},
+        {"hosting", {"service"}},
+        {"exchange", {"configuration", "remote-admin", "service"}},
+        {"drive", {"queue"}}}
+
+    ''' <summary>The group a requested or stored id names today: a retired id whose rows moved to "Advanced" answers with that
+    ''' group, every other id with itself.</summary>
+    Friend Shared Function CurrentSettingsGroupId(pageId As String, groupId As String) As String
+        If String.IsNullOrEmpty(pageId) OrElse String.IsNullOrEmpty(groupId) Then Return groupId
+        Dim retired As String() = Nothing
+        If RetiredAdvancedGroups.TryGetValue(pageId, retired) AndAlso Array.IndexOf(retired, groupId) >= 0 Then Return AdvancedGroupId
+        Return groupId
+    End Function
+
+    ''' <summary>Whether a row of a page belongs to its "Advanced" group (FMSWIN-0378 table 3.2): ports and connection limits,
+    ''' service management, the per-device table of the exchange account, the Drive queue and this PC's channel name, the
+    ''' cursor of a broadcast, the welcome replay, and the exchange server's network, remote administration, service and
+    ''' password-retention blocks. Each row moves with its caption, explanations, companion controls and feedback.</summary>
+    Private Function IsAdvancedSettingsRow(pageKey As String, row As Control, rows As Control()) As Boolean
+        Dim at As Integer = Array.IndexOf(rows, row)
+        Select Case pageKey
+            Case "startup"
+                Return row.Name = "managerWelcomeReplay"
+            Case "network"
+                ' Everything before the LAN-only policy: the connection limit, the port, its Apply row and its warnings.
+                Return chkLanOnly IsNot Nothing AndAlso at < Array.IndexOf(rows, PlacedControl(chkLanOnly))
+            Case "hosting"
+                ' From the switch to the service on: the service management, its explanations and feedback, the log actions.
+                Return _btnSwitchToService IsNot Nothing AndAlso at >= Array.IndexOf(rows, DirectCast(_btnSwitchToService, Control))
+            Case "exchange"
+                If row Is _pnlXConfig OrElse row Is _pnlXPasswords OrElse (_pnlXRemoteAdmin IsNot Nothing AndAlso row Is _pnlXRemoteAdmin) Then Return True
+                ' The listen port block: its heading up to the panel of the public address, the port range and the certificate.
+                If _lblXNetworkTitle IsNot Nothing AndAlso at >= Array.IndexOf(rows, DirectCast(_lblXNetworkTitle, Control)) AndAlso
+                   at < Array.IndexOf(rows, DirectCast(_pnlXConfig, Control)) Then Return True
+                ' The firewall and the service, the trust link and the result line under them.
+                Return _lblXServiceTitle IsNot Nothing AndAlso at >= Array.IndexOf(rows, DirectCast(_lblXServiceTitle, Control))
+            Case "exchange-account"
+                Return row Is _accDevicesTitle OrElse row Is _accDevices OrElse row Is _accGrip OrElse row Is _accRevokeRow OrElse row Is _accDevicesResult
+            Case "drive"
+                Return IsDriveQueueRow(row) OrElse Object.ReferenceEquals(row, _drvDevice)
+            Case Live_Broadcast_Form.SettingsPageId
+                Return _chkLiveCursor IsNot Nothing AndAlso row Is PlacedControl(_chkLiveCursor)
+        End Select
+        Return False
+    End Function
+
     ' The page owns the old section's editors; each inner group is one collapsible card
     ' (238 section 2.3): header bar, hairline boundary, fold state of its own. The left
     ' menu names the blocks; the cards give them their bodies and their borders.
@@ -106,6 +159,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         Dim rows = section.Body.Controls.Cast(Of Control)().
             SelectMany(Function(control) If(commandRows.Contains(TryCast(control, FlowLayoutPanel)),
                 control.Controls.Cast(Of Control)(), {control}.AsEnumerable())).ToArray()
+        ' FMSWIN-0378: the everyday rows keep their groups and their order; the "Advanced" rows follow as the page's last group.
+        Dim advanced = rows.Where(Function(row) IsAdvancedSettingsRow(section.Key, row, rows)).ToArray()
+        Dim ordered = rows.Where(Function(row) Not advanced.Contains(row)).Concat(advanced).ToArray()
         Dim groups As New List(Of SettingsNavGroup)()
         section.Body.SuspendLayout()
         section.Body.Controls.Clear()
@@ -113,64 +169,63 @@ Partial Public NotInheritable Class Share_Settings_Form
         DirectCast(section.Body, TableLayoutPanel).RowCount = 0
         Dim current As SettingsNavGroup = Nothing
         Dim groupId As String = Nothing
-        For Each row In rows
+        For Each row In ordered
             Dim nextId = "basic"
             Dim caption As Func(Of String) = Function() section.Title
-            Select Case section.Key
+            ' An "Advanced" row answers for its own group whatever the page; the others are classified by their page.
+            Select Case If(advanced.Contains(row), AdvancedGroupId, section.Key)
+                Case AdvancedGroupId
+                    nextId = AdvancedGroupId
+                    caption = Function() Localization.T("Дополнительно")
                 Case "startup"
                     Dim appearance = row.Contains(cmbTheme) OrElse row.Contains(cmbLanguage)
                     nextId = If(appearance, "appearance", "startup")
                     caption = If(appearance, Function() Localization.T("Тема и язык"), Function() Localization.T("Автозапуск и запуск"))
                 Case "network"
-                    Dim policyIndex = Array.IndexOf(rows, PlacedControl(chkLanOnly))
-                    Dim policy = Array.IndexOf(rows, row) >= policyIndex
-                    nextId = If(policy, "access", "connections")
-                    caption = If(policy, Function() Localization.T("Сетевая политика и Wi-Fi"), Function() Localization.T("Локальные подключения"))
+                    ' The rows before the LAN-only policy are the page's "Advanced" group.
+                    nextId = "access"
+                    caption = Function() Localization.T("Сетевая политика и Wi-Fi")
                 Case "hosting"
-                    Dim actions = Array.IndexOf(rows, row) >= Array.IndexOf(rows, DirectCast(_btnSwitchToService, Control))
-                    nextId = If(actions, "service", "status")
-                    caption = If(actions, Function() Localization.T("Управление службой"), Function() Localization.T("Текущее состояние"))
+                    ' The service management is the page's "Advanced" group.
+                    nextId = "status"
+                    caption = Function() Localization.T("Текущее состояние")
                 Case "exchange"
-                    If row Is _pnlXConfig Then
-                        nextId = "configuration" : caption = Function() Localization.T("Сетевой адрес и порты")
-                    ElseIf row Is _pnlXAccounts Then
+                    If row Is _pnlXAccounts Then
                         nextId = "accounts" : caption = Function() ExchangeAdminText.AccountsTitle()
                     ElseIf row Is _pnlXDevices Then
                         nextId = "devices" : caption = Function() Localization.T("Подключённые устройства")
                     ElseIf row Is _pnlXInvitations Then
                         nextId = "invitations" : caption = Function() Localization.T("Приглашения и регистрация")
-                    ElseIf _pnlXRemoteAdmin IsNot Nothing AndAlso row Is _pnlXRemoteAdmin Then
-                        nextId = "remote-admin" : caption = Function() Localization.T("Удалённое администрирование")
-                    ElseIf _pnlXRemoteAdmin IsNot Nothing AndAlso Array.IndexOf(rows, row) > Array.IndexOf(rows, DirectCast(_pnlXRemoteAdmin, Control)) Then
-                        nextId = "service" : caption = Function() Localization.T("Управление службой")
-                    ElseIf _pnlXInvitations IsNot Nothing AndAlso Array.IndexOf(rows, row) > Array.IndexOf(rows, DirectCast(_pnlXInvitations, Control)) Then
-                        nextId = "service" : caption = Function() Localization.T("Управление службой")
-                    ElseIf _pnlXAccounts IsNot Nothing AndAlso Array.IndexOf(rows, row) > Array.IndexOf(rows, DirectCast(_pnlXAccounts, Control)) Then
-                        nextId = "service" : caption = Function() Localization.T("Управление службой")
+                    ElseIf current IsNot Nothing Then
+                        ' A row after a panel stays in that panel's card: a page never holds two cards of one id.
+                        nextId = groupId : caption = current.CaptionSource
                     Else
                         nextId = "server" : caption = Function() Localization.T("Основные параметры")
                     End If
                 Case "exchange-account"
                     Dim isClipboard = _clipRows.Contains(row)
-                    nextId = If(row Is _pxGroup, "publishing", If(isClipboard, "clipboard", "account"))
-                    caption = If(row Is _pxGroup, Function() ExchangePublishText.GroupTitle(), If(isClipboard, Function() Localization.T("Буфер на сервере"), Function() Localization.T("Основные параметры")))
+                    ' FMSWIN-0387 P4: the two External control rows are a group of their own, titled by the shared words (D5)
+                    Dim isExternal = _extRows.Contains(row)
+                    nextId = If(row Is _pxGroup, "publishing", If(isClipboard, "clipboard", If(isExternal, "external-control", "account")))
+                    caption = If(row Is _pxGroup, Function() ExchangePublishText.GroupTitle(),
+                        If(isClipboard, Function() Localization.T("Буфер на сервере"),
+                            If(isExternal, Function() ExternalControlWords.Text(ExternalControlKeys.Name), Function() Localization.T("Основные параметры"))))
                 Case "remote-exchange"
                     ' One group per card of the remote administration window, in card order (5.6).
                     nextId = RemoteRailId(row)
                     caption = RemoteRailCaptionSource(row)
                 Case "drive"
-                    ' The sign-in and its commands, what the channel holds, then what the app can see and this PC's name in the channel.
+                    ' The sign-in and its commands, then what the app can see; the queue and this PC's channel name are "Advanced".
                     Dim onDevice = IsDriveDeviceRow(row)
-                    Dim onQueue = IsDriveQueueRow(row)
-                    nextId = If(onDevice, "device", If(onQueue, "queue", "account"))
-                    caption = If(onDevice, Function() DriveChannelText.DeviceGroupTitle(), If(onQueue, Function() DriveChannelText.QueueGroupTitle(), Function() DriveChannelText.AccountGroupTitle()))
+                    nextId = If(onDevice, "device", "account")
+                    caption = If(onDevice, Function() DriveChannelText.DeviceGroupTitle(), Function() DriveChannelText.AccountGroupTitle())
                 Case "scheduled"
                     ' The page is one invocation block (L0352): the sentence, the state line and the
                     ' open-window link land in the same group.
                     nextId = "operations"
                     caption = Function() Localization.T("Операции")
                 Case Live_Broadcast_Form.SettingsPageId
-                    ' The two preferences and the note of a refused change are one block (L0332).
+                    ' The viewers' preference and the note of a refused change are one block (L0332); the cursor is "Advanced".
                     nextId = "options"
                     caption = Function() Localization.T("Основные параметры")
                 Case "help"
@@ -468,9 +523,10 @@ Partial Public NotInheritable Class Share_Settings_Form
         page.PerformLayout()
         Dim height = page.Controls(0).PreferredSize.Height + If(_remoteTop IsNot Nothing, _remoteTop.PreferredSize.Height, LogicalToDeviceUnits(52)) + _root.Padding.Vertical
         ' The rail as it will actually show: page rows plus the item lists their saved
-        ' expansion state reveals (210 section 7.4), and the SFTP group heading when the window has one.
+        ' expansion state reveals (210 section 7.4), the offered cross-window actions, and
+        ' the part headings, separators and SFTP sub-heading it draws (FMSWIN-0378).
         Dim rail = SettingsNavRows().Sum(Function(row) row.Height + row.Margin.Vertical) + _root.Padding.Vertical +
-            If(_navSftpHeading IsNot Nothing, _navSftpHeading.Height + _navSftpHeading.Margin.Vertical, 0)
+            DrawnRailHeadings().Sum(Function(heading) heading.Height + heading.Margin.Vertical)
         ClientSize = New Size(ClientSize.Width, Math.Max(height, rail))
         DpiLayout.ClampToWorkingArea(Me)
     End Sub
@@ -502,7 +558,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             ' Every container held while the captions change, laid out once after - see LiveControlLocalization.HoldLayout.
             Using LiveControlLocalization.HoldLayout(Me)
-                If Destination = SettingsDestination.RemoteExchange Then Text = DestinationCaption()
+                Text = DestinationCaption()
+                _navigation.AccessibleName = Text
                 _overviewLink.Text = Localization.T("Обзор")
                 ApplyHostingState(_hostingSnapshot)
                 If _exchangeSnapshot IsNot Nothing Then ApplyExchangeState(_exchangeSnapshot)
@@ -531,10 +588,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                         Next
                     End If
                 Next
-                If _navSftpHeading IsNot Nothing Then
-                    _navSftpHeading.Text = Localization.T("Общий доступ SFTP")
-                    _navSftpHeading.AccessibleName = _navSftpHeading.Text
-                End If
+                RefreshRailLanguage()
                 RefreshAboutTexts()
                 For Each row In Descendants(Me).OfType(Of ManagerSettingRow)()
                     row.Editor.AccessibleName = row.Caption.Text

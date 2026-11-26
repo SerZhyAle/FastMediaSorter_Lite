@@ -80,11 +80,20 @@ Friend NotInheritable Class ExchangeClipboardSeal
     Public Const ValueKeyLength As Integer = 32
 
     Private Shared ReadOnly ValueKeyInfo As Byte() = Encoding.ASCII.GetBytes("fmsx-e2e-v1 clipboard")
+    ''' <summary>DEVICE-EXCHANGE 1.20 item GJ: the bytes of a ticket packet are sealed segment by segment exactly as item DN seals a
+    ''' clipboard value, with this `info` instead.</summary>
+    Public Shared ReadOnly TicketValueKeyInfo As Byte() = Encoding.ASCII.GetBytes("fmsx-e2e-v1 ticket")
 
     ''' <summary>The value key: HKDF-SHA256 with CK as the input key, an empty salt, `fmsx-e2e-v1 clipboard`, 32 bytes.</summary>
     Public Shared Function ValueKey(contentKey As Byte()) As Byte()
+        Return ValueKey(contentKey, ValueKeyInfo)
+    End Function
+
+    ''' <summary>The value key of another sealed byte stream (item GJ's `fmsx-e2e-v1 ticket`): same derivation, its own `info`.</summary>
+    Public Shared Function ValueKey(contentKey As Byte(), info As Byte()) As Byte()
         If contentKey Is Nothing OrElse contentKey.Length = 0 Then Throw New ArgumentException("contentKey", NameOf(contentKey))
-        Return HKDF.DeriveKey(HashAlgorithmName.SHA256, contentKey, ValueKeyLength, Array.Empty(Of Byte)(), ValueKeyInfo)
+        If info Is Nothing OrElse info.Length = 0 Then Throw New ArgumentException("info", NameOf(info))
+        Return HKDF.DeriveKey(HashAlgorithmName.SHA256, contentKey, ValueKeyLength, Array.Empty(Of Byte)(), info)
     End Function
 
     ''' <summary>The 12-byte nonce of segment <paramref name="index"/>: 11 bytes of the index, unsigned big-endian, then 0x01

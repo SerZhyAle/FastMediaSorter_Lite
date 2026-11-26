@@ -58,6 +58,22 @@ if (-not $europeanPortuguese) {
 }
 function Problem([string]$msg) { $problems.Add($msg) }
 
+# CONTEXT-HELP 0.7 section 12 / PRODUCT-IDENTITY 0.8 rule 11: the product picture opens the title; its alt is empty only
+# under a heading that shows the full product name, and is that name otherwise. The favicon is the web.favicon-ico one.
+$productName = 'Fast Media Sorter & Sharing for Windows'
+function Test-ProductHead([string]$html) {
+    $heading = [regex]::Match($html, '<h1\b[^>]*>(.*?)</h1>', 'Singleline')
+    $heads = @([regex]::Matches($html, '<img\b[^>]*class="product-head"[^>]*>'))
+    if ($heads.Count -ne 1 -or -not $heading.Success) { return $false }
+    if ($heading.Groups[1].Value -notmatch '^\s*<img\b[^>]*class="product-head"') { return $false }
+    $headingText = [Net.WebUtility]::HtmlDecode(($heading.Groups[1].Value -replace '<[^>]*>', ''))
+    $expectedAlt = if ($headingText.Contains($productName)) { '' } else { $productName }
+    $alt = [regex]::Match($heads[0].Value, '\balt="([^"]*)"')
+    return $alt.Success -and [Net.WebUtility]::HtmlDecode($alt.Groups[1].Value) -ceq $expectedAlt -and
+        $heads[0].Value -match 'src="\.\./product-icon\.svg"' -and
+        $html -match '<link rel="icon" href="\.\./favicon\.ico" sizes="any">'
+}
+
 $map = $null
 try {
     $map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -240,6 +256,9 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
             }
             # A window help page is app help, not a site page: noindex (DOC-EXTERNAL-QUALITY section 8 item O, CONTEXT-HELP rule 12).
             if ($indexHtml -notmatch '<meta name="robots" content="noindex">') { Problem "docs/help/$locale/index.html is not marked noindex" }
+            if (-not (Test-ProductHead $indexHtml)) {
+                Problem "Product picture (item Q) is missing, misplaced or has the wrong alt or favicon in docs/help/$locale/index.html"
+            }
         }
 
         # Check topic pages
@@ -262,8 +281,14 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
                     }
                 }
             }
-            $surface = $map.surfaces | Where-Object { $_.help -eq $topic -and $_.exchangeMark } | Select-Object -First 1
-            if ($surface) {
+            $surface = $map.surfaces | Where-Object { $_.help -eq $topic -and ($_.exchangeMark -or $_.exchangeServerTitle) } | Select-Object -First 1
+            if ($surface.exchangeServerTitle -and
+                ($html -cnotmatch '<title>Media Exchange Server - ' -or
+                 $html -cnotmatch '<h1 id="title">[^\r\n]*> Media Exchange Server - ' -or
+                 $surface.exchangeMark -cne 'full')) {
+                Problem "Dedicated server help needs the full name in both titles and a full head image in $locale/$topic.html"
+            }
+            if ($surface.exchangeMark) {
                 $expectedAlt = if ($surface.exchangeMark -eq 'full') { 'Media Exchange Server' } else { $exchangeTerms[$locale] }
                 $expectedFile = if ($surface.exchangeMark -eq 'full') { 'full-256.png' } else { 'exchange-mark-small.svg' }
                 $marks = @([regex]::Matches($html, '<img\b[^>]*class="exchange-(?:head|inline)"[^>]*>'))
@@ -288,13 +313,7 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
             }
             if ($html -notmatch '<meta name="robots" content="noindex">') { Problem "docs/help/$locale/$topic.html is not marked noindex" }
 
-            # Item Q (CONTEXT-HELP 0.6) / PRODUCT-IDENTITY rule 8: the help.head rendition opens the title, with an
-            # empty alt (the name stands in the title and the footer); the favicon is the web.favicon-ico rendition.
-            $heading = [regex]::Match($html, '<h1\b[^>]*>(.*?)</h1>', 'Singleline')
-            $heads = @([regex]::Matches($html, '<img\b[^>]*class="product-head"[^>]*>'))
-            if ($heads.Count -ne 1 -or -not $heading.Success -or $heading.Groups[1].Value -notmatch '^\s*<img\b[^>]*class="product-head"' -or
-                $heads[0].Value -notmatch 'src="\.\./product-icon\.svg"' -or $heads[0].Value -notmatch 'alt=""' -or
-                $html -notmatch '<link rel="icon" href="\.\./favicon\.ico" sizes="any">') {
+            if (-not (Test-ProductHead $html)) {
                 Problem "Product picture (item Q) is missing, misplaced or has the wrong alt or favicon in docs/help/$locale/$topic.html"
             }
 

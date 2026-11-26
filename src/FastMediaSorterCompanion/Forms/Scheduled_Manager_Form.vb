@@ -71,6 +71,22 @@ Friend NotInheritable Class Scheduled_Manager_Form
     ''' folder starts a new operation with that source in the editor, once the window is up. Returns
     ''' the window so a caller that must force itself to the foreground (the tray) can reach it.</summary>
     Friend Shared Function OpenScheduledManager(folder As String, owner As IWin32Window) As Scheduled_Manager_Form
+        If Not ScheduledHost.IsOffered() Then
+            ManagerBox.Show(owner, Localization.T("Компонент недоступен. Проверьте установку приложения."),
+                            ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return Nothing
+        End If
+        ' SPIKE S2 (FMSWIN-0393): the kit version of this window behind FMS_UI_KIT=scheduled-manager.
+        If KitSwitch.UseKit("scheduled-manager") AndAlso ScheduledHost.Engine IsNot Nothing Then
+            Dim kit As Fms.UiKit.Shell.KitWindow =
+                KitWindows.Open(owner, ManagerUiCatalog.ScheduledManager(ManagerPageContext.Current))
+            kit.Activate()
+            If folder IsNot Nothing AndAlso folder.Length > 0 Then
+                kit.Dispatcher.BeginInvoke(New Action(
+                    Sub() SpikeScheduled.OpenEditor(kit, ScheduledHost.Engine, Nothing, folder)))
+            End If
+            Return Nothing
+        End If
         If _instance Is Nothing OrElse _instance.IsDisposed Then
             _instance = New Scheduled_Manager_Form()
         End If

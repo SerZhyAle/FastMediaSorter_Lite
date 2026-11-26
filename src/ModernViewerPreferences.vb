@@ -237,6 +237,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
     ''' or full-screen viewing (119 Ф-6, modern only). Zero means never.</summary>
     Public Property HideCursorAfterSec As Integer = 3
 
+    ''' <summary>The folder the user chose for frames saved from a video (CAPTURE-OUTPUT rule 10). Empty means the
+    ''' default, <c>Pictures\Frames</c>.</summary>
+    Public Property VideoFramesFolder As String = ""
+
     ''' <summary>What to do when an audio track finishes (SPECIFICATION_AUDIO_FIRST_CLASS_DOTNET10.md PA-4).
     ''' Default "next" - advancing at the end of a track makes sense in a music folder.</summary>
     Public Property AudioEndAction As String = "next"
@@ -515,6 +519,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.SeekMediumSec = ReadInt("SeekMediumSec", p.SeekMediumSec, 1, 600)
         p.SeekLongSec = ReadInt("SeekLongSec", p.SeekLongSec, 1, 600)
         p.HideCursorAfterSec = ReadInt("HideCursorAfterSec", p.HideCursorAfterSec, 0, 30)
+        p.VideoFramesFolder = ReadString("VideoFramesFolder", p.VideoFramesFolder)
         p.PreferredAudioLanguage = ReadString("PreferredAudioLanguage", p.PreferredAudioLanguage)
         p.PreferredSubtitleLanguage = ReadString("PreferredSubtitleLanguage", p.PreferredSubtitleLanguage)
 
@@ -561,6 +566,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.LoadDocumentPreferences()
         p.LoadHtmlPreferences()
         p.LoadTextPreferences()
+        p.LoadGesturePreferences()
         Return p
     End Function
 
@@ -625,6 +631,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteString("SeekMediumSec", SeekMediumSec.ToString(CultureInfo.InvariantCulture))
         WriteString("SeekLongSec", SeekLongSec.ToString(CultureInfo.InvariantCulture))
         WriteString("HideCursorAfterSec", HideCursorAfterSec.ToString(CultureInfo.InvariantCulture))
+        WriteString("VideoFramesFolder", VideoFramesFolder)
         WriteString("PreferredAudioLanguage", PreferredAudioLanguage)
         WriteString("PreferredSubtitleLanguage", PreferredSubtitleLanguage)
 
@@ -676,6 +683,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         SaveDocumentPreferences()
         SaveHtmlPreferences()
         SaveTextPreferences()
+        SaveGesturePreferences()
     End Sub
 
     Public Function ExportJson(Optional includePersonalData As Boolean = False) As String
@@ -690,6 +698,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
             exported.DocumentBookmarks = "[]"
             exported.DocumentAppearanceHistory = "[]"
             exported.DocumentConverterLocation = ""
+            exported.VideoFramesFolder = ""
             exported.FileManagerPlaceSorts = "{}"
         End If
         Return JsonSerializer.Serialize(New SettingsExport With {.SchemaVersion = 1, .Preferences = exported},
@@ -893,6 +902,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
         SeekMediumSec = Clamp(SeekMediumSec, 1, 600)
         SeekLongSec = Clamp(SeekLongSec, 1, 600)
         HideCursorAfterSec = Clamp(HideCursorAfterSec, 0, 30)
+        VideoFramesFolder = If(VideoFramesFolder, "").Trim()
+        If VideoFramesFolder.Length > 1024 Then VideoFramesFolder = ""
 
         AudioEndAction = Choice(AudioEndAction, "next", "next", "stay", "repeat")
         SleepTimerMinutes = Clamp(SleepTimerMinutes, 0, 180)

@@ -80,6 +80,10 @@ type Backend interface {
 	// 229); they own the stream like the three above.
 	ClipboardPut(st *Stream, sess *Session, e *wire.ClipboardPut)
 	ClipboardGet(st *Stream, sess *Session, e *wire.ClipboardGet)
+	// TicketPut and TicketGet are the data streams of the sealed ticket channel (DEVICE-EXCHANGE 1.21 item GK,
+	// ticket FMSWIN-0389); they own the stream like the ones above.
+	TicketPut(st *Stream, sess *Session, e *wire.TicketPut)
+	TicketGet(st *Stream, sess *Session, e *wire.TicketGet)
 	// Listen serves GET /v2/b/<broadcastId>/stream inside TLS and owns the stream like the three above.
 	Listen(st *Stream, broadcastID string)
 	// Sweep runs every SweepInterval with the server's clock: keepalive windows, tombstones, codes.
@@ -362,6 +366,12 @@ func (s *Server) serveStream(st *Stream, operatorOrigin bool) {
 	case *wire.ClipboardGet:
 		owned = true
 		s.cfg.Backend.ClipboardGet(st, res.Session, e)
+	case *wire.TicketPut:
+		owned = true
+		s.cfg.Backend.TicketPut(st, res.Session, e)
+	case *wire.TicketGet:
+		owned = true
+		s.cfg.Backend.TicketGet(st, res.Session, e)
 	default:
 		cs := newControl(st, res.Session)
 		defer cs.Close()

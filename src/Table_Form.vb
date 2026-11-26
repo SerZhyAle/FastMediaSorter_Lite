@@ -130,7 +130,7 @@ Public Class Table_Form
 
 #If Not NETFRAMEWORK Then
         If btn_Share_Manager IsNot Nothing Then
-            toolTip.SetToolTip(btn_Share_Manager, Localization.T("Открыть обзор общего доступа, расписания и обмена."))
+            toolTip.SetToolTip(btn_Share_Manager, Localization.T("Открывает обзор установленных компонентов."))
         End If
 #End If
 

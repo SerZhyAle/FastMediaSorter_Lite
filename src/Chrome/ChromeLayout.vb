@@ -53,7 +53,8 @@ Friend NotInheritable Class ChromeRowLayout
     ''' <summary>Per input slot: True when it collapsed into the row's menu.</summary>
     Public ReadOnly Property Overflowed As Boolean()
 
-    ''' <summary>Where the "more" button goes; <see cref="Rectangle.Empty"/> when nothing overflowed.</summary>
+    ''' <summary>Where the "more" button goes; <see cref="Rectangle.Empty"/> when nothing overflowed and the
+    ''' caller did not ask for a standing button.</summary>
     Public ReadOnly Property OverflowButton As Rectangle
 
     Public ReadOnly Property HasOverflow As Boolean
@@ -95,9 +96,12 @@ Friend NotInheritable Class ChromeLayout
     ''' <param name="gap">Space between neighbours.</param>
     ''' <param name="overflowButtonWidth">Width of the "more" button, reserved only when needed.</param>
     ''' <param name="rightToLeft">Mirror the finished row.</param>
+    ''' <param name="alwaysShowMore">The "more" button stands at the end of the row even when everything fits: its
+    ''' room is reserved from the start. The touch profile's naming route (<c>BUTTONS</c> 2.3 section 11).</param>
     Public Shared Function ArrangeRow(slots As IList(Of ChromeSlot), availableWidth As Integer, rowHeight As Integer,
                                       gap As Integer, overflowButtonWidth As Integer,
-                                      Optional rightToLeft As Boolean = False) As ChromeRowLayout
+                                      Optional rightToLeft As Boolean = False,
+                                      Optional alwaysShowMore As Boolean = False) As ChromeRowLayout
         If slots Is Nothing Then Throw New ArgumentNullException(NameOf(slots))
         If gap < 0 Then gap = 0
         If availableWidth < 0 Then availableWidth = 0
@@ -117,15 +121,16 @@ Friend NotInheritable Class ChromeLayout
         ' 1b. Kept-empty places (a conditional button that is away) are air: the last of them goes first, one by
         '     one, until the row fits - the path box keeps its width and nothing is sent to the menu for them.
         '     A dropped place is neither placed nor overflowed.
-        If Not Fits(widths, kept, gap, availableWidth, 0) Then
+        Dim standing As Integer = If(alwaysShowMore AndAlso count > 0, overflowButtonWidth + gap, 0)
+        If Not Fits(widths, kept, gap, availableWidth, standing) Then
             For k As Integer = kept.Count - 1 To 0 Step -1
                 If Not slots(kept(k)).Soft Then Continue For
                 kept.RemoveAt(k)
-                If Fits(widths, kept, gap, availableWidth, 0) Then Exit For
+                If Fits(widths, kept, gap, availableWidth, standing) Then Exit For
             Next
         End If
 
-        If Not Fits(widths, kept, gap, availableWidth, 0) Then
+        If Not Fits(widths, kept, gap, availableWidth, standing) Then
             ' 2. The flexible items give up width first, down to their minimum.
             For i As Integer = 0 To count - 1
                 If slots(i).IsFlexible Then widths(i) = slots(i).MinWidth
@@ -133,7 +138,7 @@ Friend NotInheritable Class ChromeLayout
 
             ' 3. Still too wide: drop the last non-pinned item, again and again, with the "more"
             '    button's room reserved the moment the first one goes.
-            Dim reserve As Integer = 0
+            Dim reserve As Integer = standing
             While Not Fits(widths, kept, gap, availableWidth, reserve)
                 Dim drop As Integer = LastDroppable(slots, kept)
                 If drop < 0 Then Exit While   ' only the pinned core is left: it stays, clipped by the caller
@@ -155,6 +160,8 @@ Friend NotInheritable Class ChromeLayout
             Next
         End If
 
+        Dim showMore As Boolean = hasOverflow OrElse standing > 0
+
         ' Positions, left to right.
         Dim rects(count - 1) As Rectangle
         Dim x As Integer = 0
@@ -164,7 +171,7 @@ Friend NotInheritable Class ChromeLayout
         Next
 
         Dim moreRect As Rectangle = Rectangle.Empty
-        If hasOverflow Then
+        If showMore Then
             moreRect = New Rectangle(If(kept.Count > 0, x, 0), 0, overflowButtonWidth, rowHeight)
         End If
 
@@ -172,7 +179,7 @@ Friend NotInheritable Class ChromeLayout
             For Each i As Integer In kept
                 rects(i) = Mirror(rects(i), availableWidth)
             Next
-            If hasOverflow Then moreRect = Mirror(moreRect, availableWidth)
+            If showMore Then moreRect = Mirror(moreRect, availableWidth)
         End If
 
         Return New ChromeRowLayout(rects, overflowed, moreRect)
@@ -191,9 +198,11 @@ Friend NotInheritable Class ChromeLayout
     ''' <summary>The floor of <see cref="ArrangeRow"/>: the flexible items at their minimum, only the
     ''' pinned core kept, and the "more" button's room reserved the moment anything has collapsed
     ''' (which it has, or the caller would not be asking). A row given less width than this has lost
-    ''' priority content - the caller must find room another way, not shrink further (188 §3.5).</summary>
+    ''' priority content - the caller must find room another way, not shrink further (188 §3.5).
+    ''' <paramref name="alwaysShowMore"/>: the button stands even when nothing can collapse, so its room counts.</summary>
     Public Shared Function PinnedCoreWidth(slots As IList(Of ChromeSlot), gap As Integer,
-                                           overflowButtonWidth As Integer) As Integer
+                                           overflowButtonWidth As Integer,
+                                           Optional alwaysShowMore As Boolean = False) As Integer
         If slots Is Nothing OrElse slots.Count = 0 Then Return 0
         Dim gapValue As Integer = Math.Max(0, gap)
         Dim total As Integer = 0
@@ -209,7 +218,7 @@ Friend NotInheritable Class ChromeLayout
                 droppable = True
             End If
         Next
-        If Not droppable Then Return total
+        If Not droppable AndAlso Not alwaysShowMore Then Return total
         Return total + overflowButtonWidth + If(pinnedCount > 0, gapValue, 0)
     End Function
 

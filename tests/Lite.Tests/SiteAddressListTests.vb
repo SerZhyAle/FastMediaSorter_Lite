@@ -53,13 +53,25 @@ Public Class SiteAddressListTests
     End Sub
 
     <Fact>
-    Public Sub AGuidePageGetsTheQueryTheSiteReadsForRussianAndUkrainianOnly()
-        Dim guide As String = SitePages.SiteRoot & "publish-folders-android.html"
-        Assert.Equal(guide & "?lang=ru", SitePages.ForLanguage(guide, "ru"))
-        Assert.Equal(guide & "?lang=uk", SitePages.ForLanguage(guide, "uk"))
-        Assert.Equal(guide, SitePages.ForLanguage(guide, "en"))
-        Assert.Equal(guide, SitePages.ForLanguage(guide, "de"))
-        Assert.Equal(SitePages.PrivacyPageUrl & "?lang=ru", SitePages.ForLanguage(SitePages.PrivacyPageUrl, "ru"))
+    Public Sub TaskGuidesResolveToListedLocaleSiblingsAndFallBackToEnglish()
+        Dim guides As String() = {ProductLinks.AndroidSharingGuide, ProductLinks.ArchivesGuide, ProductLinks.EditorGuide,
+            ProductLinks.FileDoGuide, ProductLinks.KeysGuide, ProductLinks.OcrGuide, ProductLinks.ResourcesGuide,
+            ProductLinks.SetupGuide, ProductLinks.ViewerGuide}
+        Dim form As String = SiteAddressList.LocaleForm("guide")
+        Dim listed As ISet(Of String) = SiteAddressList.ListedFor(Holder)
+        For Each guide As String In guides
+            Dim english As String = SitePages.SiteRoot & guide
+            Assert.Contains(english, listed)
+            Assert.Equal(english, ProductLinks.Url(guide, "en"))
+            Assert.Equal(english, ProductLinks.Url(guide, "de"))
+            For Each language As String In {"ru", "uk"}
+                Dim page As String = IO.Path.GetFileNameWithoutExtension(guide)
+                Dim sibling As String = SitePages.SiteRoot & form.Replace("<code>", language).Replace("<page>", page)
+                Assert.Equal(sibling, ProductLinks.Url(guide, language))
+                Assert.Contains(sibling, listed)
+            Next
+        Next
+        Assert.Equal(SitePages.SiteRoot & "lang/ru/privacy.html", SitePages.ForLanguage(SitePages.PrivacyPageUrl, "ru"))
     End Sub
 
     <Fact>

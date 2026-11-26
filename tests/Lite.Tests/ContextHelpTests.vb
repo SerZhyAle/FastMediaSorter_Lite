@@ -96,6 +96,28 @@ Public Class ContextHelpTests
         Next
     End Sub
 
+    <Fact>
+    Public Sub TheExternalControlRowsNameControlsTheSourcesCreate()
+        ' FMSWIN-0387: the window's five sections and the two Settings rows of both programs open the External control section.
+        Dim root As String = RepositoryRoot()
+        Dim window As String = File.ReadAllText(Path.Combine(root, "src", "ExternalControl", "ExternalControlForm.vb"))
+        For Each id In {"viewer-external-control", "manager-external-control"}
+            Dim row = ContextHelp.Inventory.surfaces.Single(Function(s) s.id = id)
+            For Each element In row.elements
+                Assert.Equal("external-control", element.anchor)
+                Assert.Contains("New ExternalControlGroup(""" & element.control & """", window)
+            Next
+        Next
+        Dim viewerSettings As String = File.ReadAllText(Path.Combine(root, "src", "Table_Form.RemoteControl.vb"))
+        Dim managerSettings As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "Forms", "Share_Settings_Form.ExternalControl.vb"))
+        For Each name In {"settingsExternalControlSwitch", "settingsExternalControlOpen"}
+            Assert.Equal("external-control", ContextHelp.ElementFor(ContextHelp.Inventory, "settings", {name}))
+            Assert.Equal("external-control", ContextHelp.ElementFor(ContextHelp.Inventory, "share-settings", {name}))
+            Assert.Contains("Name = """ & name & """", viewerSettings)
+            Assert.Contains("Name = """ & name & """", managerSettings)
+        Next
+    End Sub
+
     Private Shared Function RepositoryRoot() As String
         Dim dir As String = AppContext.BaseDirectory
         Do While dir IsNot Nothing AndAlso Not File.Exists(Path.Combine(dir, "help-map.json"))

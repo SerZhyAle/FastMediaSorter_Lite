@@ -20,6 +20,8 @@ Partial Public Class Main_Form
         ChromeLeaveKeyboardMode()
         If e.Button = MouseButtons.Left AndAlso TryHandlePdfIndicatorClick(TryCast(sender, PictureBox), e.Location) Then Return
         If PdfReaderMouseDown(TryCast(sender, PictureBox), e) Then Return
+        ' Starts tracking a stroke when the button is the trigger and no modifier is held (FMSWIN-0386).
+        TryHandleGestureMouseDown(sender, e)
 #End If
         ' Store the initial mouse position for drag detection
         mouse_Down_Start_Point = e.Location
@@ -155,6 +157,9 @@ Partial Public Class Main_Form
         Else
             ' Right-click, middle-click, or zoomed - execute immediately
             If MediaIsAtFit() OrElse e.Button <> MouseButtons.Left Then
+#If Not NETFRAMEWORK Then
+                If gesture_Recognizer.IsTracking Then Return
+#End If
                 MouseUse(e)
             End If
         End If
@@ -435,6 +440,17 @@ Partial Public Class Main_Form
     Private Sub Picture_Box_MouseUp(sender As Object, e As MouseEventArgs) Handles Picture_Box_1.MouseUp, Picture_Box_2.MouseUp
 #If Not NETFRAMEWORK Then
         If PdfReaderMouseUp(TryCast(sender, PictureBox), e) Then Return
+        Dim trackingWasActive As Boolean = gesture_Recognizer.IsTracking
+        If TryHandleGestureMouseUp(sender, e) Then
+            EndPan()
+            Return
+        End If
+        ' A press of the trigger button that did not become a stroke is the plain click it was
+        ' held back as (MouseDown skips MouseUse while a stroke may start). A left press is not
+        ' held back that way: its click waits on pending_Single_Click_Timer.
+        If trackingWasActive AndAlso e.Button = gesture_Recognizer.TriggerButton AndAlso e.Button <> MouseButtons.Left Then
+            MouseUse(e)
+        End If
 #End If
         EndPan()
 #If Not NETFRAMEWORK Then
@@ -445,6 +461,7 @@ Partial Public Class Main_Form
     Private Sub Pic_MouseMove(sender As Object, e As MouseEventArgs)
 #If Not NETFRAMEWORK Then
         If PdfReaderMouseMove(TryCast(sender, PictureBox), e) Then Return
+        If TryHandleGestureMouseMove(sender, e) Then Return
 #End If
         ' Moving the mouse is how a slideshow with hidden chrome is asked to show it
         ' again for a moment - without stopping the slideshow, which any key would.

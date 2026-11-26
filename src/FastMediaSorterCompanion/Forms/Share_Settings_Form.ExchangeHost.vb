@@ -124,7 +124,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 End If
             End If
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeAdminText.ConfigResult(outcome, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера.")), outcome = ExchangeProcess.ConfigOutcome.Saved)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeAdminText.ConfigResult(outcome, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера.")), outcome = ExchangeProcess.ConfigOutcome.Saved)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: host settings", ex)

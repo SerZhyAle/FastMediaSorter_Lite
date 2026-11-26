@@ -1,0 +1,64 @@
+<#
+Checks registry versions against contract pointer Version cells and index rows.
+Exit codes: 0 pass, 1 mismatch, 2 could not verify.
+#>
+[CmdletBinding()]
+param(
+    [string]$PointersRoot = (Join-Path (Split-Path $PSScriptRoot -Parent) 'docs/contracts'),
+    [string]$LagScript,
+    [string]$CatalogRoot
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib/Verdict.ps1')
+try {
+    if (-not $LagScript) {
+        if ($env:SZA_HARNESS_ROOT) { $LagScript = Join-Path (Split-Path (Split-Path $env:SZA_HARNESS_ROOT -Parent) -Parent) 'tools/contract-lag.ps1' }
+        else {
+            $candidates = @(Get-ChildItem (Join-Path $HOME '.codex/plugins/cache') -Filter contract-lag.ps1 -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+            if ($candidates.Count -eq 1) { $LagScript = $candidates[0] }
+        }
+    }
+    if (-not $LagScript -or -not (Test-Path -LiteralPath $LagScript -PathType Leaf)) { throw 'canon contract-lag.ps1 not found; supply -LagScript' }
+    if (-not (Test-Path -LiteralPath (Join-Path $PointersRoot 'README.md') -PathType Leaf)) { throw 'pointer index not found' }
+    $argsList = @('-NoProfile', '-File', $LagScript, '-Product', 'fms-lite', '-Json')
+    if ($CatalogRoot) { $argsList += @('-CatalogRoot', $CatalogRoot) }
+    $json = & (Get-Process -Id $PID).Path @argsList
+    if ($LASTEXITCODE -ne 0) { throw "contract-lag failed with exit $LASTEXITCODE" }
+    $rows = @((($json -join "`n") | ConvertFrom-Json).rows)
+    if (-not $rows.Count) { throw 'registry returned no rows' }
+    $index = @(Get-Content -LiteralPath (Join-Path $PointersRoot 'README.md') -Encoding UTF8)
+    $map = @{}
+    foreach ($file in Get-ChildItem -LiteralPath $PointersRoot -Filter '*.md' -File) {
+        if ($file.Name -in @('README.md', 'NO-ROLE.md')) { continue }
+        $lines = @(Get-Content -LiteralPath $file.FullName -Encoding UTF8)
+        $idLine = @($lines | Where-Object { $_ -match '^\|\s*\*\*Ids?\*\*\s*\|' })
+        if ($idLine.Count -ne 1) { continue }
+        foreach ($match in [regex]::Matches($idLine[0], '`([^`]+)`')) {
+            $id = $match.Groups[1].Value
+            if ($map.ContainsKey($id)) { throw "duplicate pointer for $id" }
+            $map[$id] = @{ File = $file.Name; Lines = $lines }
+        }
+    }
+    $issues = [Collections.Generic.List[string]]::new()
+    foreach ($row in $rows) {
+        $id = [string]$row.contract
+        $version = [string]$row.synced
+        if (-not $id -or $version -notmatch '^\d+\.\d+(\.\d+)?$') { $issues.Add("unreadable registry version for $id"); continue }
+        $entry = $map[$id]
+        if (-not $entry) {
+            $noRole = @($index | Where-Object { $_ -match '^\|.*\]\(NO-ROLE\.md\)' -and $_.Contains('`' + $id + '`') })
+            if ($noRole.Count -eq 1) { $entry = @{ File = 'NO-ROLE.md'; Lines = @() } }
+            else { $issues.Add("missing pointer for $id"); continue }
+        }
+        $pattern = '(?<![\d.])' + [regex]::Escape($version) + '(?![\d.])'
+        $escaped = [regex]::Escape($entry.File)
+        $indexRows = @($index | Where-Object { $_ -match ("^\|.*\]\($escaped\)") })
+        if ($indexRows.Count -ne 1 -or $indexRows[0] -notmatch $pattern) { $issues.Add("$id $version absent from index row $($entry.File)") }
+        if ($entry.File -ne 'NO-ROLE.md') {
+            $versions = @($entry.Lines | Where-Object { $_ -match '^\|\s*\*\*Version\*\*\s*\|' })
+            if ($versions.Count -ne 1 -or $versions[0] -notmatch $pattern) { $issues.Add("$id $version absent from Version cell $($entry.File)") }
+        }
+    }
+    if ($issues.Count) { $issues | ForEach-Object { Write-Host "  $_" }; Exit-Verdict 'Test-ContractPointers' 1 "$($issues.Count) mismatches" }
+    Exit-Verdict 'Test-ContractPointers' 0 "$($rows.Count) registry rows checked"
+} catch { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-ContractPointers' 2 'inputs unavailable or unreadable' }

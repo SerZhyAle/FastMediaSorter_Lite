@@ -77,6 +77,7 @@ Public Class ResourceUiTests
         Assert.NotEqual(tooNew, broken)
         Assert.NotEqual(ResourceMessages.ForImportFailure(FmsConfigFailure.UnsupportedProtocol), broken)
         Assert.NotEqual(ResourceMessages.ForImportFailure(FmsConfigFailure.TooLarge), broken)
+        Assert.NotEqual(ResourceMessages.ForImportFailure(FmsConfigFailure.BadFingerprint), broken)
         ' Every class of refusal has a sentence, not an empty string or an enum name.
         For Each failure As FmsConfigFailure In [Enum].GetValues(GetType(FmsConfigFailure)).Cast(Of FmsConfigFailure)().Where(Function(f) f <> FmsConfigFailure.None)
             Assert.False(String.IsNullOrWhiteSpace(ResourceMessages.ForImportFailure(failure)))
@@ -84,6 +85,20 @@ Public Class ResourceUiTests
     End Sub
 
     ' ----------------------------------------------------------------------------- probe ----
+
+    <Fact>
+    Public Sub Bad_fingerprint_explains_the_problem_and_next_step()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "en"
+            Dim message As String = ResourceMessages.ForImportFailure(FmsConfigFailure.BadFingerprint)
+            Assert.Contains("fingerprint", message)
+            Assert.Contains("missing or invalid", message)
+            Assert.Contains("Export a new configuration", message)
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
 
     ''' <summary>A one-shot loopback server that says <paramref name="greeting"/> (or nothing) to the first client.</summary>
     Private Shared Function Serve(greeting As String, ByRef port As Integer) As TcpListener

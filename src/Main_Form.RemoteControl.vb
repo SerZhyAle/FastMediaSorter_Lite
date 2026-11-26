@@ -16,8 +16,7 @@ Partial Public Class Main_Form
         If Not ExchangeFeatures.IsEnabled() Then Return
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         ExchangeViewerCommands.Start(RemoteVerbCatalogue.Build(manifest), New ViewerRemoteCommandRunner(Me, manifest),
-            New RemoteConsentPrompt(ProductNames.Compact, AddressOf PostRemoteCommand,
-                Sub(dialog) DialogLayer.ShowViewerDialog(dialog, Me)),
+            New RemoteConsentPrompt(ProductNames.Compact, AddressOf PostRemoteCommand, Function() Me),
             Sub(line) AppFileLogger.WriteLine(line))
     End Sub
 

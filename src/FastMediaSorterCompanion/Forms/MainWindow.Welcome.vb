@@ -36,7 +36,7 @@ Partial Public NotInheritable Class MainWindow
     End Sub
 
     Private Async Function OpenManagerWelcomeAsync(Optional replay As Boolean = False) As Task(Of Boolean)
-        If _managerWelcomeOpen OrElse IsDisposed Then Return False
+        If _managerWelcomeOpen OrElse IsDisposed OrElse Not WorkerProcess.IsAvailable() Then Return False
         If Not replay AndAlso (Not _managerWelcomeRequested OrElse
                 Not ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), False, False, False)) Then Return False
         _managerWelcomeRequested = False
@@ -116,7 +116,10 @@ Partial Public NotInheritable Class MainWindow
         Dim config As ShareConfigResult = ShareConfigBuilder.Build(_status, Not settings.LanOnlyExport,
             includePassword:=Not settings.ExcludePasswordFromExport)
         If config?.QrPng Is Nothing Then
-            ManagerBox.Show(owner, Localization.T("QR-код сейчас недоступен."), ProductNames.ShareManager,
+            Dim reason As String = If(ShareConfigBuilder.HasInvalidFingerprint(_status),
+                Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."),
+                Localization.T("QR-код сейчас недоступен."))
+            ManagerBox.Show(owner, reason, ProductNames.ShareManager,
                 MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If

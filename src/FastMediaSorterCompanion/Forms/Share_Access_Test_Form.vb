@@ -44,6 +44,10 @@ Public NotInheritable Class Share_Access_Test_Form
         End Get
     End Property
 
+    ''' <summary>The probe's own answer once it finished; Nothing while it runs, when the window closed early or the
+    ''' probe failed unexpectedly (FMSWIN-0379: the diagnostics window turns it into a verdict).</summary>
+    Friend ReadOnly Property Outcome As SftpProbe.ProbeResult?
+
     Public Sub New(host As String, port As Integer)
         _host = If(host, "")
         _port = port
@@ -134,6 +138,7 @@ Public NotInheritable Class Share_Access_Test_Form
         End Try
 
         If Me.IsDisposed Then Return   ' closed while probing - nothing to report to
+        _Outcome = res
         _resultLine = ShareText.AccessTestResultLine(res, _endpoint)
         _headline.ForeColor = HeadlineColor(res)
         _headline.Text = _resultLine

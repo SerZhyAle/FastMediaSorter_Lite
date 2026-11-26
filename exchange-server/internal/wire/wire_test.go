@@ -160,6 +160,11 @@ func TestEverySampleCoversATypeAndEveryTypeHasASample(t *testing.T) {
 	for _, s := range samples() {
 		seen[s.e.TypeName()] = true
 	}
+	// the ticket channel (1.21) keeps its samples in tickets_test.go, outside the golden file: its transcripts
+	// are generated at the release under proposed-vectors/, never written by hand.
+	for _, s := range ticketSamples() {
+		seen[s.e.TypeName()] = true
+	}
 	for _, typ := range Types() {
 		if !seen[typ] {
 			t.Errorf("no sample for type %q", typ)
@@ -447,13 +452,13 @@ func TestVersionRefusalCarriesTheServersOwnSchemaVersion(t *testing.T) {
 	}
 }
 
-func TestReasonsAreTheTwentyThreeOfTheContract(t *testing.T) {
+func TestReasonsAreTheTwentyFiveOfTheContract(t *testing.T) {
 	want := []string{"bad-credentials", "device-revoked", "version-unsupported", "tls-required", "id-collision",
 		"capacity", "port-unavailable", "unavailable", "rate-limited", "protection-unsupported",
 		"invitation-invalid", "login-taken", "password-policy", "limit-reached", "not-permitted", "signed-out",
 		"admin-disabled", "not-found", "invalid-payload", "app-id-mismatch", "version-incompatible",
-		"note-conflict", "ended"}
-	if len(AllReasons) != 23 {
+		"note-conflict", "ended", "no-receiver", "duplicate"}
+	if len(AllReasons) != 25 {
 		t.Fatalf("%d reasons", len(AllReasons))
 	}
 	for i, r := range AllReasons {
@@ -466,7 +471,7 @@ func TestReasonsAreTheTwentyThreeOfTheContract(t *testing.T) {
 	}
 	defer func() {
 		if recover() == nil {
-			t.Error("Refuse accepted a reason outside the twenty-three")
+			t.Error("Refuse accepted a reason outside the twenty-five")
 		}
 	}()
 	Refuse(Reason("nope"))

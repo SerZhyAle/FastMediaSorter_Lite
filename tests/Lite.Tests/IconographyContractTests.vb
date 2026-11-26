@@ -116,14 +116,29 @@ Public Class IconographyContractTests
 
     <Fact>
     Public Sub The_brush_tool_is_not_drawn_as_the_edit_pencil()
-        ' ICON-SET 0.28 item A: tool.brush is the Material brush, never the pencil that
-        ' action.edit and action.rename share; the editor's brush button and the toolbar's edit
-        ' button sit one window apart.
+        ' ICON-SET 0.28 item A: tool.brush is the Material brush, never the pencil of
+        ' action.edit; the editor's brush button and the toolbar's edit button sit one window apart.
         Dim brush As String = Regex.Match(File.ReadAllText(Path.Combine(GlyphDir, "tool.brush.svg")), "\bd=""([^""]+)""").Groups(1).Value
         Dim pencil As String = Regex.Match(File.ReadAllText(Path.Combine(GlyphDir, "action.edit.svg")), "\bd=""([^""]+)""").Groups(1).Value
         Assert.NotEmpty(brush)
         Assert.NotEmpty(pencil)
         Assert.NotEqual(pencil, brush)
+    End Sub
+
+    <Fact>
+    Public Sub The_rename_action_is_the_caret_text_field_and_not_the_edit_pencil()
+        ' ICON-SET 0.45 section 33: action.rename is a text field with an I-beam caret, never the pencil of action.edit.
+        Dim renameFile As String = Path.Combine(GlyphDir, "action.rename.svg")
+        Dim bytes As Byte() = File.ReadAllBytes(renameFile)
+        Assert.Equal(197, bytes.Length)
+        Using sha As System.Security.Cryptography.SHA256 = System.Security.Cryptography.SHA256.Create()
+            Dim hash As String = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant()
+            Assert.Equal("cc6f12dba65a4659019ebdc444c7fdd673878271a0a21a878451a93ae5e20096", hash)
+        End Using
+        Dim renamePath As String = Regex.Match(System.Text.Encoding.UTF8.GetString(bytes), "\bd=""([^""]+)""").Groups(1).Value
+        Dim pencilPath As String = Regex.Match(File.ReadAllText(Path.Combine(GlyphDir, "action.edit.svg")), "\bd=""([^""]+)""").Groups(1).Value
+        Assert.NotEmpty(renamePath)
+        Assert.NotEqual(pencilPath, renamePath)
     End Sub
 
     <Fact>
@@ -189,8 +204,7 @@ Public Class IconographyContractTests
     Public Sub Every_vendored_glyph_keeps_its_ink_inside_the_live_area()
         ' ICON-RENDER item A: ink inside 1..23 of the 24-unit grid (half a unit of slack
         ' for curve extrema that GetBounds reports exactly).
-        ' Measured AFTER the group transforms: action.rename draws its underline at y 23..25
-        ' and relies on its <g transform> to lift it into the grid.
+        ' Measured AFTER group transforms (such as action.paste scaling into rows 1..23).
         For Each filePath As String In Directory.GetFiles(GlyphDir, "*.svg")
             Dim name As String = Path.GetFileName(filePath)
             ' No allowance: ICON-SET 0.34/0.36 turned action.paste active with a 1 px inset <g transform>, so it holds
@@ -226,14 +240,25 @@ Public Class IconographyContractTests
 
     <Fact>
     Public Sub A_group_transform_is_applied()
-        ' Without the transform the underline of action.rename lies at y 23..25 and the
-        ' 24 px bitmap loses it; with it, the underline sits inside rows 20..23.
-        Using bmp As Bitmap = GlyphRenderer.RenderSvg(File.ReadAllText(Path.Combine(GlyphDir, "action.rename.svg")), 24, Color.Black)
-            Dim bottomRowInk As Integer = 0
+        ' action.paste scales and translates by (1, 1) so row 0 stays empty; an untransformed
+        ' bar at y=2 with translate(0 18) must land on row 20 and leave row 2 empty.
+        Using bmp As Bitmap = GlyphRenderer.RenderSvg(File.ReadAllText(Path.Combine(GlyphDir, "action.paste.svg")), 24, Color.Black)
+            Dim topRowInk As Integer = 0
             For x As Integer = 0 To 23
-                If bmp.GetPixel(x, 22).A > 128 Then bottomRowInk += 1
+                If bmp.GetPixel(x, 0).A > 128 Then topRowInk += 1
             Next
-            Assert.True(bottomRowInk >= 12, "the rename underline is missing from row 22 (" & bottomRowInk & " px)")
+            Assert.Equal(0, topRowInk)
+        End Using
+        Const shiftedSvg As String = "<svg xmlns=""http://www.w3.org/2000/svg"" width=""24"" height=""24"" viewBox=""0 0 24 24""><g transform=""translate(0 18)""><path d=""M2 2h20v2H2z"" fill=""currentColor""/></g></svg>"
+        Using bmp As Bitmap = GlyphRenderer.RenderSvg(shiftedSvg, 24, Color.Black)
+            Dim movedRowInk As Integer = 0
+            Dim originRowInk As Integer = 0
+            For x As Integer = 0 To 23
+                If bmp.GetPixel(x, 20).A > 128 Then movedRowInk += 1
+                If bmp.GetPixel(x, 2).A > 128 Then originRowInk += 1
+            Next
+            Assert.True(movedRowInk >= 18, "group translate did not move bar to row 20 (" & movedRowInk & " px)")
+            Assert.Equal(0, originRowInk)
         End Using
     End Sub
 

@@ -77,7 +77,27 @@ type Limits struct {
 	WebSocketMessageBytes int   `json:"webSocketMessageBytes"`
 	NotesPerAccount       int   `json:"notesPerAccount"`
 	NotesMaxBytes         int64 `json:"notesMaxBytes"`
+	// The sealed ticket channel (DEVICE-EXCHANGE 1.21 item GI, ticket FMSWIN-0389). A packet waits on this
+	// server's disk for a receiving PC: TicketBytes is the sealed size of one packet, TicketsPerAccount and
+	// TicketBytesPerAccount cap what one account may have waiting, TicketBytesTotal caps the disk the channel may
+	// use for every account together (a put beyond it is `capacity`), and TicketRetentionSeconds is how long after
+	// its `storedAt` a packet and its records are kept. A 0 in the first four is a value that refuses every put.
+	TicketBytes            int64 `json:"ticketBytes"`
+	TicketsPerAccount      int   `json:"ticketsPerAccount"`
+	TicketBytesPerAccount  int64 `json:"ticketBytesPerAccount"`
+	TicketBytesTotal       int64 `json:"ticketBytesTotal"`
+	TicketRetentionSeconds int   `json:"ticketRetentionSeconds"`
 }
+
+// The defaults of the ticket limits (item GI). This package imports nothing of the server, so the numbers are spelt
+// here once more, as the notes and clipboard defaults are; the accounts package holds the same ones for the policy.
+const (
+	DefaultTicketBytes            int64 = 220200960
+	DefaultTicketsPerAccount            = 64
+	DefaultTicketBytesPerAccount  int64 = 1 << 30
+	DefaultTicketBytesTotal       int64 = 8 << 30
+	DefaultTicketRetentionSeconds       = 604800
+)
 
 // Keepalive is the presence lifetime (DEVICE-EXCHANGE 7.3).
 type Keepalive struct {
@@ -208,6 +228,12 @@ func Default() Config {
 
 			NotesPerAccount: DefaultNotesPerAccount,
 			NotesMaxBytes:   256 << 20,
+
+			TicketBytes:            DefaultTicketBytes,
+			TicketsPerAccount:      DefaultTicketsPerAccount,
+			TicketBytesPerAccount:  DefaultTicketBytesPerAccount,
+			TicketBytesTotal:       DefaultTicketBytesTotal,
+			TicketRetentionSeconds: DefaultTicketRetentionSeconds,
 		},
 		Keepalive: Keepalive{
 			Comment:          "A device proposes an interval; the server clamps it to min..max and takes it offline after windowMultiplier missed intervals.",
@@ -311,6 +337,12 @@ func (c Config) Validate() error {
 	}
 	if l.NotesMaxBytes < 0 {
 		return errors.New("limits.notesMaxBytes: must be 0 or more")
+	}
+	if l.TicketBytes < 0 || l.TicketsPerAccount < 0 || l.TicketBytesPerAccount < 0 || l.TicketBytesTotal < 0 {
+		return errors.New("limits.ticketBytes, ticketsPerAccount, ticketBytesPerAccount and ticketBytesTotal: each must be 0 or more")
+	}
+	if l.TicketRetentionSeconds < 1 {
+		return errors.New("limits.ticketRetentionSeconds: must be at least 1")
 	}
 	if n := l.WebSocketMessageBytes; n != 0 && (n < MinWebSocketMessage || n > MaxWebSocketMessage) {
 		return fmt.Errorf("limits.webSocketMessageBytes: must be 0 (the default, %d) or %d..%d bytes", DefaultWebSocketMessage, MinWebSocketMessage, MaxWebSocketMessage)

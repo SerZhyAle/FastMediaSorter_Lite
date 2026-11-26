@@ -281,11 +281,11 @@ Partial Public NotInheritable Class Localization
             "এই অ্যাপকে ডিফল্ট ভিডিও প্লেয়ার করুন - প্রতি ব্যবহারকারীর জন্য, প্রশাসক অধিকারের ঝামেলা ছাড়াই।",
             "اس ایپ کو ڈیفالٹ ویڈیو پلیئر بنائیں - فی صارف، ایڈمن حقوق کے جھنجھٹ کے بغیر۔",
             "把本程序设为默认视频播放器 - 按用户设置，不用折腾管理员权限。")
-        Add("Открыть обзор общего доступа, расписания и обмена.",
-            "Open the sharing, scheduling and exchange overview.", "Відкрити огляд спільного доступу, розкладу й обміну.", "Die Übersicht für Freigabe, Zeitplan und Austausch öffnen.",
-            "Apri la panoramica di condivisione, pianificazione e scambio.", "Abrir el resumen de uso compartido, programación e intercambio.", "Ouvrir la vue d'ensemble du partage, de la planification et de l'échange.",
-            "Abrir a visão geral de compartilhamento, agendamento e troca.", "فتح نظرة عامة على المشاركة والجدولة والتبادل.", "साझाकरण, शेड्यूल और आदान-प्रदान का अवलोकन खोलें।",
-            "শেয়ারিং, সময়সূচি ও বিনিময়ের সারসংক্ষেপ খুলুন।", "شیئرنگ، شیڈول اور تبادلے کا جائزہ کھولیں۔", "打开共享、计划任务与交换概览。")
+        Add("Открывает обзор установленных компонентов.",
+            "Opens the overview of installed components.", "Відкриває огляд установлених компонентів.", "Öffnet die Übersicht der installierten Komponenten.",
+            "Apre la panoramica dei componenti installati.", "Abre el resumen de los componentes instalados.", "Ouvre la vue d'ensemble des composants installés.",
+            "Abre a visão geral dos componentes instalados.", "يفتح نظرة عامة على المكوّنات المثبّتة.", "इंस्टॉल किए गए घटकों का अवलोकन खोलता है।",
+            "ইনস্টল করা উপাদানগুলোর সারসংক্ষেপ খোলে।", "نصب شدہ اجزا کا جائزہ کھولتا ہے۔", "打开已安装组件的概览。")
         Add("Версия программы и адрес автора.", "Application version and the author's email address.",
             "Версія програми та адреса автора.", "Programmversion und E-Mail-Adresse des Autors.",
             "Versione dell'applicazione e indirizzo e-mail dell'autore.",

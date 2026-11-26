@@ -235,8 +235,9 @@ Public Class ExchangeGroupTests
                                      Using form As New Share_Settings_Form()
                                          Assert.Null(SectionField(form, "_secExchange"))
                                          Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                         ' the CLIENT page is there on every install since ticket 223 T-3; the administration page is not
-                                         Assert.Equal({"startup", "scheduled", "live", "exchange-account", "drive", "help"}, keys)
+                                         ' the CLIENT page is there on every install since ticket 223 T-3; the administration page is not.
+                                         ' The pages follow the POSITIONING order of the components (FMSWIN-0378).
+                                         Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, keys)
                                          Assert.Equal(keys, SettingsSections(form).Select(Function(s) s.Key).ToArray())
                                          Assert.DoesNotContain("exchange", keys)
                                      End Using
@@ -324,7 +325,7 @@ Public Class ExchangeGroupTests
         Dim byFile As New Dictionary(Of String, Integer)()
         For Each p As String In ExchangeTestSupport.CompanionSources()
             Dim code As String = ExchangeTestSupport.CodeOnly(File.ReadAllText(p))
-            Dim n As Integer = Regex.Matches(code, "ExchangeFirewall\.(Enable|Withdraw)ViaElevation\(|ExchangeService\.(Manage|StartOrStop)\(|ExchangeElevation\.RunHelper\(").Count
+            Dim n As Integer = Regex.Matches(code, "ExchangeFirewall\.(Enable|Withdraw)ViaElevation\(|ExchangeService\.(Manage|StartOrStop)\(|ExchangeElevation\.Run(Short)?Helper\(").Count
             If n > 0 Then byFile(Path.GetFileName(p)) = n
         Next
         ' The form calls them; the Core modules call each other (service -> elevation, firewall -> elevation).

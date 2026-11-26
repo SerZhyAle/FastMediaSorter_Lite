@@ -19,6 +19,7 @@ import (
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/settings"
+	"fms/exchange-server/internal/tickets"
 	"fms/exchange-server/internal/wire"
 )
 
@@ -56,6 +57,12 @@ type Ops struct {
 	// server keeps none. The notes are erased with the account (item AU) and when its kind becomes guest (item
 	// AO), the same code path for the holder's own deletion, the operator's removal and the offline command line.
 	Notes *notes.Store
+	// Tickets is the store of the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389); nil when the
+	// server keeps none. Its packets, stage records and project box are erased with the account (item AU) and when
+	// its kind becomes guest (item AO), on the same two code paths as the notes - the holder's own deletion, the
+	// operator's removal and the offline command line all pass through them. The operator sees the count and the
+	// metadata of item GL (ListTickets), never a box.
+	Tickets *tickets.Store
 	// Audit is the in-memory audit tracker for admin sessions and change history (spec 246 Group D).
 	Audit    *AuditTracker
 	AuditLog *logx.Audit
@@ -173,6 +180,10 @@ func (o *Ops) SetKind(login, kind string) (changed bool, err error) {
 		if nerr := o.eraseNotes(l, true); nerr != nil {
 			err = nerr
 		}
+		// nor does it keep ticket packets: erased when the kind becomes guest (item GL)
+		if terr := o.eraseTickets(l); terr != nil && err == nil {
+			err = terr
+		}
 	}
 	for _, g := range received {
 		o.Dir.GrantRemoved(DirectoryGrant(g), true)
@@ -202,6 +213,25 @@ func (o *Ops) eraseNotes(l string, keepCounter bool) error {
 	}
 	if n > 0 {
 		o.Log.State("notes-erased", logx.Login(l), logx.Int("records", n))
+	}
+	return nil
+}
+
+// eraseTickets removes everything the ticket store holds of an account - the packets, their sealed bytes and stage
+// records, and the project box (item GL: erased with the account, item AU, and when it becomes a guest, item AO). A
+// nil store is nothing to erase and an account the store does not hold is a no-op. The log gets the number of
+// packets removed and never a packetId or a member of a box.
+func (o *Ops) eraseTickets(l string) error {
+	if o.Tickets == nil {
+		return nil
+	}
+	n, err := o.Tickets.Erase(l)
+	if err != nil {
+		o.Log.Error("tickets-erase-failed", logx.Login(l))
+		return err
+	}
+	if n > 0 {
+		o.Log.State("tickets-erased", logx.Login(l), logx.Int("packets", n))
 	}
 	return nil
 }
@@ -267,6 +297,9 @@ func (o *Ops) removeAccount(login string, reply directory.Sink) error {
 	}
 	if err := o.eraseNotes(l, false); err != nil {
 		errs = append(errs, fmt.Errorf("erase account notes: %w", err))
+	}
+	if err := o.eraseTickets(l); err != nil {
+		errs = append(errs, fmt.Errorf("erase account tickets: %w", err))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -389,6 +422,11 @@ type Status struct {
 	KeepAwake        bool   `json:"keepAwake"`
 	LogRetentionDays int    `json:"logRetentionDays"`
 	Sealed           bool   `json:"sealed"` // the server advertises `sealed`: the honest statement applies (ticket 234)
+	// Tickets and TicketBytes are the stored packets no receiver acknowledged, and their sealed size, for every
+	// account together (DEVICE-EXCHANGE 1.21 item GL). Left out while the server holds none, so a server without the
+	// channel answers as it did before it existed.
+	Tickets     int   `json:"tickets,omitempty"`
+	TicketBytes int64 `json:"ticketBytes,omitempty"`
 }
 
 // Status returns the totals.
@@ -400,10 +438,43 @@ func (o *Ops) Status() Status {
 	if o.Clipboard != nil {
 		s.Clipboards, s.ClipboardBytes = o.Clipboard.Counts()
 	}
+	if o.Tickets != nil {
+		s.Tickets, s.TicketBytes = o.Tickets.Held()
+	}
 	if o.ReadHostSettings != nil {
 		s.KeepAwake, s.LogRetentionDays = o.ReadHostSettings()
 	}
 	return s
+}
+
+// TicketView is what the operator sees of one ticket packet (DEVICE-EXCHANGE 1.21 item GL): the packetId, the sealed
+// size, `storedAt`, the sending device, the stage and the size of the box. Never the box, a verdict, a byte of the
+// packet, a file name, a project, a role or a ticket id - the server holds none of those in the clear.
+type TicketView struct {
+	PacketID       string `json:"packetId"`
+	Size           int64  `json:"size"`
+	StoredAt       string `json:"storedAt"`
+	SourceDeviceID string `json:"sourceDeviceId"`
+	Stage          string `json:"stage"`
+	BoxSize        int    `json:"boxSize"`
+}
+
+// ListTickets lists an account's ticket packets, oldest first: metadata only (item GL). An account that holds none,
+// or a server that keeps no ticket store, lists none.
+func (o *Ops) ListTickets(login string) ([]TicketView, error) {
+	l, ok := accounts.NormalizeLogin(login)
+	if !ok || !o.Accounts.Exists(l) {
+		return nil, accounts.ErrNoAccount
+	}
+	out := []TicketView{}
+	if o.Tickets == nil {
+		return out, nil
+	}
+	for _, m := range o.Tickets.Metas(l) {
+		out = append(out, TicketView{PacketID: m.PacketID, Size: m.Size, StoredAt: m.StoredAt,
+			SourceDeviceID: m.SourceDeviceID, Stage: m.Stage, BoxSize: m.BoxBytes})
+	}
+	return out, nil
 }
 
 // DeviceIDOK reports whether s has the form of a deviceId (the CLI checks it before asking).

@@ -58,6 +58,7 @@ type sealedCase struct {
 	Payload    json.RawMessage `json:"payload"`
 	Box        json.RawMessage `json:"box"`
 	Clipboard  *sealedClip     `json:"clipboard,omitempty"`
+	Ticket     *sealedTicket   `json:"ticket,omitempty"`
 }
 
 // sealedDevice is a device key as it appears in the directory.

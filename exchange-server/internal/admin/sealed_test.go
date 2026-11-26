@@ -27,6 +27,7 @@ func reportTypes() []reflect.Type {
 		reflect.TypeOf(Status{}), reflect.TypeOf(AccountView{}), reflect.TypeOf(DeviceView{}),
 		reflect.TypeOf(InvitationView{}), reflect.TypeOf(CreateInvitationResult{}), reflect.TypeOf(SharedInvitationView{}),
 		reflect.TypeOf(PairingCodeView{}), reflect.TypeOf(LimitsView{}), reflect.TypeOf(PolicyView{}), reflect.TypeOf(GrantView{}),
+		reflect.TypeOf(TicketView{}),
 	}
 }
 

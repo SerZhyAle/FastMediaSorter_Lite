@@ -57,7 +57,13 @@ Public NotInheritable Class SettingsRoutes
     ''' <summary>Whether a page can be shown: availability is decided by the component that owns the page, not by the window
     ''' that holds it (253 R-4). An empty page asks for the window itself.</summary>
     Public Shared Function PageAvailable(page As String, sftpInstalled As Boolean, exchangeInstalled As Boolean) As Boolean
+        Return PageAvailable(page, sftpInstalled, exchangeInstalled, schedulingInstalled:=True)
+    End Function
+
+    Friend Shared Function PageAvailable(page As String, sftpInstalled As Boolean, exchangeInstalled As Boolean,
+                                         schedulingInstalled As Boolean) As Boolean
         If IsSftpPage(page) Then Return sftpInstalled
+        If page = "scheduled" Then Return schedulingInstalled
         Return Available(Destination(page), exchangeInstalled)
     End Function
 

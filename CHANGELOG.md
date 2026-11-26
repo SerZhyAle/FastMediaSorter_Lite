@@ -10,17 +10,33 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ### Added
 
+- **Choose a task or check that everything works from the Share Manager overview (FMSWIN-0379).** At the foot of the overview, "What do you want to do?.." lists tasks that start the flows Share Manager already has: open a folder on the phone, copy, move or archive a folder on a schedule, connect this PC to an exchange server, set up your own exchange server, broadcast the screen or sound, repeat the first-time setup, and "The phone cannot connect". A task whose component is not installed or offered is not listed. "Check that everything works" opens the Health check window: for each installed component it lists every check (background start at sign-in, the folder-sharing server, its port and firewall, scheduled operations, the exchange account, the local exchange server) with the verdict Works, Does not work or Could not check, the reason in words and one button that opens the exact setting or the existing repair. The run changes nothing by itself. "Test internet access" is its own button and the only check that contacts a third party (check-host.net); it runs only when you click it. "Copy for support" puts the result on the clipboard as readable JSON without PIN, password, login, fingerprint, folder names or error texts, and "Send the logs to the author" adds it to the archive as diagnostics.json when the check ran in the session.
 - **Delete an exchange account from Share Manager (FMSWIN-0381).** Open the exchange account page and confirm deletion with the account password. Use the portal instructions or contact the server operator if you cannot sign in.
+- **Tickets from your phone arrive in this PC's inbox through your exchange account (FMSWIN-0389).** In Share Manager's exchange account settings, turn on receiving tickets and choose the inbox folder. The Media Exchange Server keeps each sealed ticket until this PC collects it and cannot read it; the PC checks every file before it places the ticket in the inbox and sends the result back to the phone.
 - **Commands from my other devices (FMSWIN-0373).** In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.
+- **Choose where saved video frames go (FMSWIN-0418).** In the 64-bit viewer, Settings, Video page, pick a folder for the frames the "Save the video frame" gesture action saves, or return to the default `Pictures\Frames`.
 
 ### Changed
 
+- **Find task guides from the corresponding window help and in the website's language.** The guides show requirements, package availability and the result of each task.
+
+- **Live broadcast links start with a generated password (FMSWIN-0423).** Keep it, enter your own or choose No password in Share Manager.
+
+- **Saved video frames (FMSWIN-0418).** A frame is a JPEG named `video_frame_<yyMMdd>_<HHmmss>.jpg` that carries its capture time; a second frame of the same second gets ` (2)`, and no file is overwritten. It goes to your folder, else `Pictures\Frames`, else `Downloads`; the message names the saved path and says when another folder was used or when saving failed. Frames are not saved from protected `.fd-sec` content.
+- **Website icons (FMSWIN-0418).** The landing, trust, support and what's-new pages have a vector favicon and a touch icon for phone home screens.
+- **Button names on a touch screen (FMSWIN-0420).** With the toolbar size set to "Large targets (touch)" in the 64-bit viewer, the "»" button stays at the end of the toolbar rows and the document panel. Its list shows the picture and the name of each button that has no words; the first row's list includes the window buttons, the panel pins and the play and mute buttons.
 - **FastMediaSorter family mark (FMSWIN-0380).** The new four-arrow mark identifies the Windows viewer, Share Manager and Server edition. The Share Manager's tray icon follows the taskbar's light or dark theme.
 
-- **Find sharing, schedules and exchange from the Share Manager overview (FMSWIN-0377).** Open it from the viewer's **Sharing, scheduling and exchange..** settings button or the first item in the tray menu. The tray groups commands by task, and the settings, schedule and broadcast windows show your location and link back to the overview.
+- **Find sharing, schedules and exchange from the Share Manager overview (FMSWIN-0377).** Open it from the viewer's **Server and resources** settings page or the first item in the tray menu. The tray groups commands by task, and the settings, schedule and broadcast windows show your location and link back to the overview.
+- **Settings follow the installed components (FMSWIN-0384).** The Share Manager shows folder sharing, scheduled operations and the local exchange server when those components are installed. **Exchange account** connects this PC to a server elsewhere. Viewer settings fit longer captions and selection choices as the window is resized.
 
 ### Fixed
 
+- **Typing in the folder box (FMSWIN-0421).** In the 64-bit and the 32-bit viewer a held `Delete` or move key repeats in the box as in any text field, and a server folder that is still connecting no longer takes the keys typed there; `Enter` drops that connection and opens what you typed.
+- **Commands that arrive too late (FMSWIN-0421).** A program that is too busy to take a command within the one second its sender waits no longer runs it afterwards.
+- **Developer commands (FMSWIN-0421).** `stream-catalog build` and `stream-catalog check` work without "Allow commands from other programs", like the older switches. `commands --developer` lists them, and `docs/CLI.md` documents them apart. `build` over an existing archive without `--overwrite` now answers the reason `exists`.
+- **The firewall step of folder sharing and of the exchange server (FMSWIN-0421).** After you allow it, Share Manager waits at most 10 seconds for the step and reports a failure if it has not ended. The port repair of the main window, the first run of the exchange server and "Switch off server features" now say that they are waiting.
+- **Screen readers on help pages (FMSWIN-0421).** The product mark of a help page names the product when the heading does not.
 - **Cyrillic text on the website (FMSWIN-0252).** The Russian and Ukrainian landings and guides load web fonts with Cyrillic headings and body text.
 - **Exchange account deletion (FMSWIN-0383).** The Media Exchange Server confirms deletion after it erases the account's stored data. It reports storage errors and resumes interrupted deletions at startup before accepting connections.
 

@@ -110,6 +110,7 @@ Friend Module ExchangeProcess
     ''' Share Manager - the settings group, the tray item - exists only while this is true: without the
     ''' component the program is exactly what it was.</summary>
     Friend Function IsAvailable() As Boolean
+        If String.IsNullOrEmpty(ExeDirectoryOverride) AndAlso Not InstallComponentSelection.Current.ExchangeServer Then Return False
         Dim p As String = ExePath()
         Return p.Length > 0 AndAlso File.Exists(p)
     End Function

@@ -335,7 +335,7 @@ Partial Public Class Table_Form
     Private Sub StyleModernComboBox(combo As ComboBox)
         ' Idempotent: it runs again after every DPI change (the pixel font and the item height are scale
         ' dependent) and for the combos that were added to a row after the first styling pass.
-        combo.Font = SettingsPixelFont("Segoe UI", 12, owner:=combo)
+        combo.Font = SettingsPixelFont("Segoe UI", SettingsComboFontPixels, owner:=combo)
         TrackSettingsFonts(combo)
         If Not styledSettingsCombos.Contains(combo) Then
             styledSettingsCombos.Add(combo)
@@ -343,19 +343,23 @@ Partial Public Class Table_Form
                 combo.DrawMode = DrawMode.OwnerDrawFixed
                 AddHandler combo.DrawItem, AddressOf ModernComboBox_DrawItem
             End If
-            If combo.DropDownStyle = ComboBoxStyle.DropDownList Then HookModernComboField(combo)
+            If combo.DropDownStyle = ComboBoxStyle.DropDownList Then
+                HookModernComboField(combo)
+                AddHandler combo.DropDown, AddressOf SizeModernComboPopup
+            End If
         End If
         If combo.DrawMode = DrawMode.OwnerDrawFixed Then
             ' The closed field is this height plus the control's own 6 px frame: >= 36 logical px, comfortable to hit.
             ' The height of the font the field will show at THIS window's dpi (owner:=Me), whether the combo is in
             ' the window yet or still loose and about to be rescaled to it.
-            combo.ItemHeight = Math.Max(Sp(SettingsComboItemHeight), SettingsPixelFont("Segoe UI", 12, owner:=Me).Height + Sp(8))
-            combo.MaxDropDownItems = 16
+            combo.ItemHeight = Math.Max(Sp(SettingsComboItemHeight), SettingsPixelFont("Segoe UI", SettingsComboFontPixels, owner:=Me).Height + Sp(8))
+            combo.MaxDropDownItems = 8
         End If
     End Sub
 
     ''' <summary>Logical item height of every list row and (plus the control's 6 px frame) of the closed field.</summary>
-    Private Const SettingsComboItemHeight As Integer = 38
+    Private Const SettingsComboItemHeight As Integer = 32
+    Private Const SettingsComboFontPixels As Integer = 14
     Private ReadOnly styledSettingsCombos As New HashSet(Of ComboBox)()
 
     ''' <summary>Re-applies the combo look to EVERY drop-down of the window - the General page's rows are added
@@ -425,11 +429,11 @@ Partial Public Class Table_Form
 
         Dim item As Object = combo.SelectedItem
         If item IsNot Nothing Then
-            Dim text As String = If(TypeOf item Is LanguageEntry, DirectCast(item, LanguageEntry).DisplayName(), combo.GetItemText(item))
+            Dim text As String = ModernComboItemText(combo, item)
             Dim pad As Integer = Sp(10)
             Dim area As New RectangleF(If(rtl, zone.Right + pad, bounds.X + pad), bounds.Y, Math.Max(0, bounds.Width - zoneWidth - 2 * pad), bounds.Height)
             ' DrawString: a pixel font is drawn in pixels there, exactly as in the list rows (see ModernComboBox_DrawItem).
-            Using sf As New StringFormat(StringFormatFlags.NoWrap)
+            Using sf As New StringFormat(StringFormatFlags.LineLimit)
                 sf.LineAlignment = StringAlignment.Center
                 sf.Trimming = StringTrimming.EllipsisCharacter
                 sf.HotkeyPrefix = Drawing.Text.HotkeyPrefix.None
@@ -474,7 +478,7 @@ Partial Public Class Table_Form
                 Using textBrush As New SolidBrush(fore)
                     ' combo.Font, not a font rebuilt from the layout scale: the control's own font is the one
                     ' WinForms rescales when the window changes monitor, so the list and the field agree.
-                    e.Graphics.DrawString(If(TypeOf combo.Items(e.Index) Is LanguageEntry, DirectCast(combo.Items(e.Index), LanguageEntry).DisplayName(), combo.GetItemText(combo.Items(e.Index))), combo.Font, textBrush, area, sf)
+                    e.Graphics.DrawString(ModernComboItemText(combo, combo.Items(e.Index)), combo.Font, textBrush, area, sf)
                 End Using
             End Using
         End If
@@ -1006,6 +1010,10 @@ Partial Public Class Table_Form
             pendingOpenAtLiveCast = False
             RevealModernSetting("live_auto_cast")
         End If
+        If pendingOpenAtResources Then
+            pendingOpenAtResources = False
+            RevealModernSetting("external_control_switch")
+        End If
         QueueRestoreSettingsContext()
     End Sub
 
@@ -1184,7 +1192,7 @@ Partial Public Class Table_Form
              Localization.T("Настройки чтения не изменяют исходный файл. Сброс оформления сохраняет закладки."),
              Localization.T("Операции с файлами") & ". " & Localization.T("Типы файлов") & ".",
              Localization.T("Вид, фильтры содержимого и открытие файлов."),
-             Localization.T("Серверы и сетевые папки") & ". " & Localization.T("SFTP-сервер и приложение Android."),
+             Localization.T("Серверы и сетевые папки") & ".",
              Localization.T("Распознавание текста на изображениях и параметры OCR."),
              Localization.T("Сервис и параметры перевода распознанного текста."),
              Localization.T("Управление кэшем"),
@@ -1414,6 +1422,12 @@ Partial Public Class Table_Form
             Case "slideshow_random_order" : Return Localization.T("Порядок показа")
             Case "stop_slideshow_manual" : Return Localization.T("Останавливать при ручной навигации")
             Case "slideshow_ui" : Return Localization.T("Интерфейс во время слайд-шоу")
+            Case "gestures_enabled" : Return Localization.T("Жесты мыши по полю медиа")
+            Case "gestures_button" : Return Localization.T("Кнопка активации жестов")
+            Case "gestures_threshold" : Return Localization.T("Чувствительность (порог хода, пикселей)")
+            Case "gestures_show_hud" : Return Localization.T("Экранная подсказка жеста (HUD)")
+            Case "gestures_show_trail" : Return Localization.T("Шлейф движения курсора")
+            Case "gestures_customize" : Return Localization.T("Настроить действия жестов..")
             Case "exif_rotate" : Return Localization.T("Автоповорот по EXIF")
             Case "hq_scaling" : Return Localization.T("Качественное масштабирование")
             Case "video_loop" : Return Localization.T("Повторять видео")
@@ -1431,6 +1445,7 @@ Partial Public Class Table_Form
             Case "video_seek_short" : Return Localization.T("Короткий шаг перемотки, с")
             Case "video_seek_medium" : Return Localization.T("Средний шаг перемотки, с")
             Case "video_seek_long" : Return Localization.T("Длинный шаг перемотки, с")
+            Case "video_frames_folder" : Return Localization.T("Папка для сохранённых кадров")
             Case "video_hide_cursor" : Return Localization.T("Скрывать указатель мыши через, с (0 - не скрывать)")
             Case "section_audio_behavior" : Return Localization.T("Поведение аудио")
             Case "include_audio_navigation" : Return Localization.T("Учитывать аудио при пролистывании файлов")
@@ -1447,6 +1462,8 @@ Partial Public Class Table_Form
             Case "image_associations" : Return Localization.T("Форматы изображений")
             Case "video_associations" : Return Localization.T("Форматы видео")
             Case "app_commands" : Return Localization.T("Разрешить команды от других программ")
+            Case "external_control_switch" : Return ExternalControlWords.Text(ExternalControlKeys.Switch)
+            Case "external_control_open" : Return ExternalControlWords.Text(ExternalControlKeys.Open)
             Case "interface_language" : Return Localization.T("Язык интерфейса")
             Case "section_file_behavior" : Return Localization.T("Поведение файлов")
             Case "name_collision" : Return Localization.T("Совпадение имён")
@@ -1515,7 +1532,7 @@ Partial Public Class Table_Form
             Case "thumb_cache_limit" : Return Localization.T("Кэш миниатюр панели, МБ")
             Case "sftp_intro" : Return Localization.T("Доступ к медиатеке с телефона")
             Case "resources_intro" : Return Localization.T("Серверы и сетевые папки")
-            Case "sftp_manager" : Return Localization.T("Обзор общего доступа")
+            Case "sftp_manager" : Return ProductNames.ShareManagerForLabel
             Case "sftp_guide" : Return Localization.T("Инструкция по подключению")
             Case "android_app" : Return Localization.T("Приложение для Android")
             Case "exchange_portal" : Return Localization.T("Доступ из дома и из других сетей")
@@ -1587,6 +1604,12 @@ Partial Public Class Table_Form
             Case "slideshow_random_order" : Return Localization.T("Выберите обычный, случайный или перемешанный порядок.")
             Case "stop_slideshow_manual" : Return Localization.T("Ручной переход останавливает таймер слайд-шоу.")
             Case "slideshow_ui" : Return Localization.T("Управление и статус можно временно скрывать для просмотра.")
+            Case "gestures_enabled" : Return Localization.T("Включает распознавание жестов мыши поверх изображения или видео.")
+            Case "gestures_button" : Return Localization.T("Кнопка, при зажатии которой выполняется жест (рекомендуется ПКМ).")
+            Case "gestures_threshold" : Return Localization.T("Минимальное расстояние смещения курсора для распознавания шага.")
+            Case "gestures_show_hud" : Return Localization.T("Показывать карточку со стрелками и названием действия по центру экрана.")
+            Case "gestures_show_trail" : Return Localization.T("Отображать траекторию движения при выполнении жеста.")
+            Case "gestures_customize" : Return Localization.T("Переназначение действий для одношаговых и двухшаговых жестов из каталога.")
             Case "exif_rotate" : Return Localization.T("Учитывает ориентацию, записанную камерой или телефоном.")
             Case "hq_scaling" : Return Localization.T("Делает уменьшенные изображения резче, используя качественную интерполяцию.")
             Case "video_loop" : Return Localization.T("После окончания видео запускается снова.")
@@ -1606,6 +1629,7 @@ Partial Public Class Table_Form
             Case "video_seek_short" : Return Localization.T("Прыжок назад или вперёд по Shift+стрелкам, от 1 до 600 секунд.")
             Case "video_seek_medium" : Return Localization.T("Прыжок назад или вперёд по Alt+стрелкам.")
             Case "video_seek_long" : Return Localization.T("Прыжок назад или вперёд по Ctrl+стрелкам.")
+            Case "video_frames_folder" : Return Localization.TF("Кадр из видео сохраняется сюда: {0}", Localization.LtrValue(VideoFramesFolderInForce()))
             Case "video_hide_cursor" : Return Localization.T("Скрывает указатель после стольких секунд неподвижности во время слайд-шоу и полноэкранного просмотра. 0 - не скрывать.")
             Case "audio_end_action" : Return Localization.T("Что делать, когда аудиодорожка достигла конца.")
             Case "audio_controls_visible" : Return Localization.T("Оставляет транспортную панель видимой во время аудио.")
@@ -1669,12 +1693,13 @@ Partial Public Class Table_Form
             Case "decode_cache_clear" : Return Localization.T("Сколько места занимают сохранённые результаты декодирования. Очистка не меняет сами изображения - они декодируются заново.")
             Case "settings_defaults" : Return Localization.T("Файл содержит только дополнительные настройки. Получатели, язык, тема, звук и OCR не включаются.")
             Case "welcome_replay" : Return Localization.T("Открывает пошаговую настройку: язык, фон, сортировка, удаление и связи файлов.")
+            Case "external_control_switch" : Return ExternalControlWords.Text(ExternalControlKeys.SwitchNote)
             Case "remote_cache_limit" : Return Localization.T("Ограничивает временные копии файлов сетевых ресурсов.")
             Case "thumb_cache_clear" : Return Localization.T("Сколько места занимают сохранённые миниатюры. Очистка не удаляет исходные файлы - миниатюры строятся заново.")
             Case "thumb_cache_limit" : Return Localization.T("Ускоряет повторное открытие панели F3. 0 отключает кэш.")
             Case "sftp_intro" : Return Localization.T("Опубликуйте выбранные папки встроенным SFTP-сервером и открывайте их в приложении Android.")
             Case "resources_intro" : Return Localization.T("Сохранённые серверы SFTP и сетевые папки с паролем: открываются как обычные папки.")
-            Case "sftp_manager" : Return Localization.T("Открыть обзор общего доступа, расписания и обмена.")
+            Case "sftp_manager" : Return Localization.T("Открывает обзор установленных компонентов.")
             Case "sftp_guide" : Return Localization.T("Пошаговая настройка сервера, сети и подключения клиента Android.")
             Case "android_app" : Return Localization.T("Страница приложения для Android.")
             Case "exchange_portal" : Return Localization.T("Как открыть папки ПК и телефона на других устройствах: домашняя сеть, проброс порта, постоянный сервер.")
@@ -2081,7 +2106,6 @@ Partial Public Class Table_Form
             ' property the host only learns once it sits in the window, hence the handler.
             ConfigureModernCheckbox(check, row)
             SettingsCheckBox.BindCaption(title, check)
-            AddHandler host.RightToLeftChanged, Sub() SizeModernSettingRow(row)
         ElseIf numeric IsNot Nothing Then
             AddModernNumericUnit(row, key)
         ElseIf TypeOf editor Is Button Then
@@ -2103,6 +2127,7 @@ Partial Public Class Table_Form
         title.BringToFront()
         description.BringToFront()
         AddHandler host.Resize, Sub() SizeModernSettingRow(row)
+        AddHandler host.RightToLeftChanged, Sub() SizeModernSettingRow(row)
         AddHandler editor.EnabledChanged, Sub() RefreshSettingsDependencies()
         flow.Controls.Add(host)
         modernSettingsRows.Add(row)
@@ -2214,39 +2239,57 @@ Partial Public Class Table_Form
     ''' <summary>A closed drop-down field is sized for its longest localized item plus the
     ''' chevron zone, clamped to the §3.2 bounds.</summary>
     Private Function MeasureModernComboWidth(combo As ComboBox) As Integer
-        Dim font As Font = SettingsPixelFont("Segoe UI", 12, owner:=Me)
-        Dim widest As Integer = 0
-        For Each item As Object In combo.Items
-            Dim text As String = If(TypeOf item Is LanguageEntry, DirectCast(item, LanguageEntry).DisplayName(), combo.GetItemText(item))
-            If String.IsNullOrEmpty(text) Then Continue For
-            widest = Math.Max(widest, TextRenderer.MeasureText(text, font, New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width)
-        Next
-        Dim field As Integer = widest + Sp(10) * 2 + Sp(36) + Sp(6)
-        Return Math.Max(Sp(160), Math.Min(Sp(340), field))
+        Dim paintedChrome As Integer = Math.Max(Sp(36), combo.Height) + Sp(24)
+        Return Math.Clamp(MeasureModernComboItemsWidth(combo) + paintedChrome, Sp(160), Sp(340))
     End Function
+
+    Private Shared Function ModernComboItemText(combo As ComboBox, item As Object) As String
+        Dim language As LanguageEntry = TryCast(item, LanguageEntry)
+        Return If(language Is Nothing, combo.GetItemText(item), language.DisplayName())
+    End Function
+
+    Private Shared Function MeasureModernComboItemsWidth(combo As ComboBox) As Integer
+        Dim widest As Integer = 0
+        Using measurement As Graphics = Graphics.FromHwnd(IntPtr.Zero)
+            measurement.TextRenderingHint = Drawing.Text.TextRenderingHint.ClearTypeGridFit
+            For Each item As Object In combo.Items
+                Dim text As String = ModernComboItemText(combo, item)
+                widest = Math.Max(widest, CInt(Math.Ceiling(measurement.MeasureString(text, combo.Font).Width)))
+            Next
+        End Using
+        Return widest
+    End Function
+
+    Private Sub SizeModernComboPopup(sender As Object, e As EventArgs)
+        Dim combo As ComboBox = DirectCast(sender, ComboBox)
+        Dim popupChrome As Integer = Sp(20) + UiSizing.VerticalScrollBarWidthForDpi(combo.DeviceDpi)
+        Dim preferredWidth As Integer = Math.Max(combo.Width, MeasureModernComboItemsWidth(combo) + popupChrome)
+        combo.DropDownWidth = Math.Min(preferredWidth, Math.Max(1, Screen.FromControl(combo).WorkingArea.Width))
+    End Sub
 
     ''' <summary>A command button fits its text with 16 logical px of horizontal padding
     ''' (127 §3.2) - never docked, never stretched.</summary>
     Private Sub StyleModernCommandButton(button As Button)
         button.Dock = DockStyle.None
         button.AutoSize = False
-        button.Height = Sp(SettingsRowGridRules.ButtonHeight)
         button.TextAlign = ContentAlignment.MiddleCenter
     End Sub
 
     Private Function MeasureModernCommandButtonWidth(button As Button) As Integer
         Dim text As String = button.Text
         If String.IsNullOrEmpty(text) Then Return Sp(96)
-        Dim textWidth As Integer = TextRenderer.MeasureText(text, SettingsFont("Segoe UI Semibold", Sf(9.0F), FontStyle.Regular, Me),
+        Dim textWidth As Integer = TextRenderer.MeasureText(text, button.Font,
             New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width
         ' WINDOWS-UI section 11 item 3: the verb's glyph and its gap come on top of the caption, never out of it.
         ' The picture holds its own gap; the settings scale (which already includes the monitor's DPI) is the
         ' floor, because the bitmap may have been drawn before the window knew its final monitor.
-        Dim glyphWidth As Integer = 0
-        If ButtonGlyphs.CarriesGlyph(button) Then
-            glyphWidth = Math.Max(Sp(ButtonGlyphs.GlyphLogicalSize + ButtonGlyphs.GapLogicalSize), ButtonGlyphs.ExtraWidth(button))
-        End If
-        Return Math.Max(Sp(64), textWidth + glyphWidth + 2 * Sp(SettingsRowGridRules.ButtonHorizontalPadding))
+        Dim textFit As Integer = textWidth + ModernCommandGlyphWidth(button) + 2 * Sp(SettingsRowGridRules.ButtonHorizontalPadding)
+        Return Math.Max(Sp(64), Math.Max(textFit, button.GetPreferredSize(Size.Empty).Width))
+    End Function
+
+    Private Function ModernCommandGlyphWidth(button As Button) As Integer
+        If Not ButtonGlyphs.CarriesGlyph(button) Then Return 0
+        Return Math.Max(Sp(ButtonGlyphs.GlyphLogicalSize + ButtonGlyphs.GapLogicalSize), ButtonGlyphs.ExtraWidth(button))
     End Function
 
     ''' <summary>The ONE table from a settings command to its verb's glyph (WINDOWS-UI section 11): the id is
@@ -2258,7 +2301,7 @@ Partial Public Class Table_Form
             Case "image_associations", "video_associations"
                 Return If(AssociationUx.ModeFor(Main_Form.IsPackagedApp()) = AssociationMode.OpenWindowsSettings,
                           "nav.open-external", "action.install")
-            Case "included_extensions", "document_extensions", "other_extensions", "custom_hotkeys", "shared_audio_settings"
+            Case "included_extensions", "document_extensions", "other_extensions", "custom_hotkeys", "shared_audio_settings", "external_control_open"
                 Return "action.adjust"
             Case "recent_history"
                 Return "nav.open-external"
@@ -2266,7 +2309,8 @@ Partial Public Class Table_Form
                 Return "action.export"
             Case "settings_import"
                 Return "action.import"
-            Case "settings_defaults", "profile_reset_all", "recipients_position_reset", "chrome_reset_places", "html_reset_appearance"
+            Case "settings_defaults", "profile_reset_all", "recipients_position_reset", "chrome_reset_places", "html_reset_appearance",
+                 "videoFramesFolderDefault"
                 Return "action.reset"
             Case "html_clear_history", "html_clear_runtime"
                 Return "action.clear-all"
@@ -2290,7 +2334,7 @@ Partial Public Class Table_Form
                 Return "action.refresh"
             Case "settingsCacheClear"
                 Return "action.clear-all"
-            Case "settingsSlotBrowse"
+            Case "settingsSlotBrowse", "videoFramesFolderChoose"
                 Return "action.choose-folder"
             Case "settingsSlotResources"
                 Return "source.resource"
@@ -2351,16 +2395,31 @@ Partial Public Class Table_Form
                 Return
             End If
             Dim hostWidth As Integer = host.ClientSize.Width
+            Dim rtl As Boolean = host.RightToLeft = RightToLeft.Yes
             Dim valueColumn As Integer = Sp(SettingsRowGridRules.FitValueColumn(
                 ToLogicalPx(hostWidth), ToLogicalPx(PageValueColumnWidth(row.PageFlow))))
-            If row.Key = "sftp_manager" Then valueColumn = FitShareLauncherColumn(row, hostWidth, valueColumn)
-            Dim twoColumn As Boolean = row.Editor IsNot Nothing
+            Dim editor As Control = row.Editor
+            Dim twoColumn As Boolean = editor IsNot Nothing
 
-            ' The shared label column: everything left of the page's value column.
-            Dim labelLeft As Integer = Sp(14)
+            ' The shared label column at the reading start.
             Dim labelWidth As Integer = If(twoColumn,
                 Math.Max(Sp(40), Sp(SettingsRowGridRules.LabelColumnWidth(ToLogicalPx(hostWidth), ToLogicalPx(valueColumn)))),
-                Math.Max(Sp(40), hostWidth - labelLeft - Sp(14)))
+                Math.Max(Sp(40), hostWidth - Sp(28)))
+            Dim labelLeft As Integer = If(rtl, hostWidth - Sp(14) - labelWidth, Sp(14))
+
+            If twoColumn Then
+                Dim unitWidth As Integer = 0
+                If row.UnitLabel IsNot Nothing Then
+                    row.UnitLabel.Width = Math.Max(Sp(20), TextRenderer.MeasureText(row.UnitLabel.Text, row.UnitLabel.Font,
+                        New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width + Sp(12))
+                    unitWidth = row.UnitLabel.Width + Sp(4)
+                End If
+                Dim available As Integer = Math.Max(Sp(24), valueColumn - unitWidth)
+                editor.Width = If(RowEditorFillsColumn(row), available,
+                    Math.Min(available, Math.Max(Sp(24), MeasureModernEditorControl(row))))
+                Dim button As Button = TryCast(editor, Button)
+                If button IsNot Nothing Then FitModernCommandHeight(button)
+            End If
 
             ' Heights come from the fonts, so they follow the interface scale on their own.
             Dim hasTitle As Boolean = Not String.IsNullOrEmpty(row.Title.Text)
@@ -2403,40 +2462,23 @@ Partial Public Class Table_Form
                 row.Description.SetBounds(labelLeft, descTop, labelWidth, descriptionHeight)
             End If
 
-            Dim editor As Control = row.Editor
             If editor Is Nothing Then
                 Dim contentBottom As Integer = If(hasDesc, row.Description.Bottom, If(hasTitle, row.Title.Bottom, Sp(18)))
                 host.Height = Math.Max(Sp(24), contentBottom + Sp(5))
                 Return
             End If
 
-            Dim unitWidth As Integer = 0
+            editor.Left = If(rtl, Sp(12), hostWidth - Sp(12) - editor.Width)
+            editor.Top = If(hasTitle, row.Title.Top + (row.Title.Height - editor.Height) \ 2, Sp(4))
             If row.UnitLabel IsNot Nothing Then
-                ' The generous slack: GDI+ measures a pixel font tighter than the label
-                ' draws it, and a clipped unit ("p" for "px") reads as a typo.
-                row.UnitLabel.Width = Math.Max(Sp(20), TextRenderer.MeasureText(row.UnitLabel.Text, row.UnitLabel.Font,
-                    New Size(Integer.MaxValue, Integer.MaxValue), TextFormatFlags.NoPadding).Width + Sp(12))
-                unitWidth = row.UnitLabel.Width + Sp(4)
+                row.UnitLabel.Height = editor.Height
+                row.UnitLabel.Left = If(rtl, editor.Right + Sp(4), editor.Left - Sp(4) - row.UnitLabel.Width)
+                row.UnitLabel.Top = editor.Top
+                row.UnitLabel.TextAlign = If(rtl, ContentAlignment.MiddleLeft, ContentAlignment.MiddleRight)
+                row.UnitLabel.BringToFront()
             End If
-
-            Dim controlWidth As Integer = Math.Max(Sp(24), MeasureModernEditorControl(row))
-            If twoColumn Then
-                controlWidth = If(RowEditorFillsColumn(row), Math.Max(Sp(24), valueColumn - unitWidth),
-                                  Math.Min(controlWidth, Math.Max(Sp(24), valueColumn - unitWidth)))
-                editor.Width = controlWidth
-                editor.Left = hostWidth - Sp(12) - controlWidth
-                ' The editor is centred on the CAPTION line, not on the whole row (§3.1.4):
-                ' a two-line hint never pushes its control off its caption.
-                editor.Top = If(hasTitle, row.Title.Top + (row.Title.Height - editor.Height) \ 2, Sp(4))
-                If row.UnitLabel IsNot Nothing Then
-                    row.UnitLabel.Height = editor.Height
-                    row.UnitLabel.Left = editor.Left - Sp(4) - row.UnitLabel.Width
-                    row.UnitLabel.Top = editor.Top
-                    row.UnitLabel.BringToFront()
-                End If
-                Dim contentBottom As Integer = If(hasDesc, row.Description.Bottom, If(hasTitle, row.Title.Bottom, editor.Bottom))
-                host.Height = Math.Max(contentBottom + Sp(5), editor.Top + editor.Height + Sp(5))
-            End If
+            Dim rowBottom As Integer = If(hasDesc, row.Description.Bottom, If(hasTitle, row.Title.Bottom, editor.Bottom))
+            host.Height = Math.Max(rowBottom, editor.Bottom) + Sp(5)
         Finally
             row.Host.ResumeLayout(False)
             row.Arranging = False
@@ -2452,7 +2494,7 @@ Partial Public Class Table_Form
     ''' position belong to the row grid alone.</summary>
     Private Function MakeModernControlStrip(controls As Control(), width As Integer) As FlowLayoutPanel
         Dim strip As New FlowLayoutPanel With {.Width = Sp(width), .Height = Sp(40), .FlowDirection = FlowDirection.LeftToRight,
-                                               .WrapContents = False, .Margin = Padding.Empty, .Padding = Padding.Empty,
+                                               .WrapContents = True, .Margin = Padding.Empty, .Padding = Padding.Empty,
                                                .BackColor = SettingsSurface}
         For index As Integer = 0 To controls.Length - 1
             Dim control As Control = controls(index)
@@ -2480,17 +2522,19 @@ Partial Public Class Table_Form
     ''' <summary>Buttons keep their text-fitted width; only an editable field beside a
     ''' command (model field + Pull) flexes to the strip's width.</summary>
     Private Sub LayoutModernControlStrip(strip As FlowLayoutPanel)
+        Dim room As Integer = Math.Max(1, strip.ClientSize.Width)
         Dim fixedTotal As Integer = 0
         Dim field As Control = Nothing
         For Each child As Control In strip.Controls
             Dim button As Button = TryCast(child, Button)
             If button IsNot Nothing Then
                 StyleModernCommandButton(button)
-                button.Width = MeasureModernCommandButtonWidth(button)
+                button.Width = Math.Min(MeasureModernCommandButtonWidth(button), Math.Max(1, room - child.Margin.Horizontal))
+                FitModernCommandHeight(button)
                 fixedTotal += button.Width + child.Margin.Horizontal
             ElseIf TypeOf child Is ComboBox AndAlso DirectCast(child, ComboBox).DropDownStyle = ComboBoxStyle.DropDownList Then
                 Dim list As ComboBox = DirectCast(child, ComboBox)
-                list.Width = MeasureModernComboWidth(list)
+                list.Width = Math.Min(MeasureModernComboWidth(list), Math.Max(1, room - child.Margin.Horizontal))
                 fixedTotal += list.Width + child.Margin.Horizontal
             ElseIf TypeOf child Is TextBox OrElse TypeOf child Is ComboBox Then
                 field = child
@@ -2499,13 +2543,17 @@ Partial Public Class Table_Form
             End If
         Next
         If field IsNot Nothing Then
-            field.Width = Math.Max(Sp(120), strip.ClientSize.Width - fixedTotal - field.Margin.Horizontal)
+            Dim fieldRoom As Integer = Math.Max(1, room - field.Margin.Horizontal)
+            field.Width = Math.Min(fieldRoom, Math.Max(Sp(120), fieldRoom - fixedTotal))
         End If
-        Dim requiredHeight As Integer = Sp(SettingsRowGridRules.ButtonHeight)
-        For Each child As Control In strip.Controls
-            requiredHeight = Math.Max(requiredHeight, child.Height + child.Margin.Vertical)
-        Next
-        strip.Height = requiredHeight
+        strip.Height = Math.Max(Sp(SettingsRowGridRules.ButtonHeight), strip.GetPreferredSize(New Size(room, 0)).Height)
+    End Sub
+
+    Private Sub FitModernCommandHeight(button As Button)
+        Dim textWidth As Integer = Math.Max(1, button.Width - button.Padding.Horizontal - ModernCommandGlyphWidth(button) - Sp(12))
+        Dim textHeight As Integer = TextRenderer.MeasureText(button.Text, button.Font,
+            New Size(textWidth, Integer.MaxValue), TextFormatFlags.WordBreak).Height
+        button.Height = Math.Max(Sp(SettingsRowGridRules.ButtonHeight), textHeight + Sp(12))
     End Sub
 
     Private Function MakeModernOpacityStrip() As Panel
@@ -2682,10 +2730,16 @@ Partial Public Class Table_Form
 
     Private Sub BuildModernSftpPage()
         Dim flow As FlowLayoutPanel = PageFlow(modernResourcesPage)
-        AddInformationBlock(flow, "sftp_intro")
-        If btn_Share_Manager IsNot Nothing Then AddSettingRow(flow, "sftp_manager", btn_Share_Manager, 230, True)
-        AddProjectLinkRow(flow, "sftp_guide", ModernLinkAddress("sftp_guide"))
-        AddProjectLinkRow(flow, "android_app", ModernLinkAddress("android_app"))
+        ' FMSWIN-0387 P4: the group "external-control" (Table_Form.RemoteControl.vb), the one door to the External control window.
+        AddExternalControlRows(flow)
+        If settingsCompanion IsNot Nothing Then
+            If btn_Share_Manager IsNot Nothing Then AddSettingRow(flow, "sftp_manager", btn_Share_Manager, 230, True)
+            If settingsCompanion.Sharing Then
+                AddInformationBlock(flow, "sftp_intro")
+                AddProjectLinkRow(flow, "sftp_guide", ModernLinkAddress("sftp_guide"))
+                AddProjectLinkRow(flow, "android_app", ModernLinkAddress("android_app"))
+            End If
+        End If
         ' The portal is the shared "media exchange" section of the product family, on the Android
         ' app's site: the page about reaching folders from home and from other networks.
         AddProjectLinkRow(flow, "exchange_portal", ModernLinkAddress("exchange_portal"))

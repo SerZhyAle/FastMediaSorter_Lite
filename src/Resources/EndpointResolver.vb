@@ -93,12 +93,12 @@ Friend NotInheritable Class ResolutionOutcome
 End Class
 
 ''' <summary>
-''' One resolution round (100 §15.3 / §14.1): the recognised candidates, tried in the
-''' producer's order in at most two lanes, inside one 45 s deadline with a 5 s budget per
-''' candidate. The first VERIFIED session wins and every other attempt is cancelled and
+''' One resolution round inside a 45 s deadline. Ordinary resources use the limits of
+''' specification 100. Exchange resources use the attempt windows of item BB. The first
+''' VERIFIED session wins and every other attempt is cancelled and
 ''' disposed; a host-key mismatch or an auth refusal ends the whole round and nothing else
-''' is dialled. A call that ignores cancellation keeps its lane until it returns - expiry
-''' only suppresses its late result - so a hung library never causes unbounded new dials.
+''' is dialled. A call that ignores cancellation keeps its lane until it returns. The
+''' staggered direct attempts are bounded by the number of candidates in the round.
 ''' Time a user spends answering a trust prompt is excluded from both budgets.
 ''' </summary>
 Friend Module EndpointResolver
@@ -270,7 +270,8 @@ Friend Module EndpointResolver
     End Sub
 
     Private Async Function AttemptAsync(round As Round, endpoint As FmsEndpoint, dialer As IEndpointDialer,
-                                        clock As IResolutionClock, consentMs As Func(Of Long)) As Task
+                                        clock As IResolutionClock, consentMs As Func(Of Long),
+                                        budgetMs As Integer, waitForLateDial As Boolean) As Task
         Dim dialCts As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(round.Cts.Token)
         Dim dialTask As Task(Of DialResult)
         Try
@@ -281,7 +282,7 @@ Friend Module EndpointResolver
             Return
         End Try
 
-        Dim budget As Task = BudgetSpentAsync(clock, ResolutionLimits.CandidateMs, consentMs, dialCts.Token)
+        Dim budget As Task = BudgetSpentAsync(clock, budgetMs, consentMs, dialCts.Token)
         Dim first As Task = Await Task.WhenAny(dialTask, budget).ConfigureAwait(False)
         If ReferenceEquals(first, dialTask) Then
             Dim result As DialResult = Await ObserveAsync(dialTask).ConfigureAwait(False)
@@ -295,13 +296,12 @@ Friend Module EndpointResolver
         DisposeWhenItArrives(dialTask)
         If round.Cts.IsCancellationRequested Then Return
         round.Record(endpoint, New ResourceFailure(ResourceFailureKind.Timeout))
-        ' The lane stays this call's until it returns - or the round is over - so a library
-        ' that ignores cancellation cannot cause a stream of replacement dials.
-        Await Task.WhenAny(dialTask, round.Decision.Task).ConfigureAwait(False)
+        ' A serial lane stays occupied until the call returns or the round settles.
+        If waitForLateDial Then Await Task.WhenAny(dialTask, round.Decision.Task).ConfigureAwait(False)
     End Function
 
     Private Async Function LaneAsync(round As Round, dialer As IEndpointDialer, clock As IResolutionClock,
-                                     consentMs As Func(Of Long)) As Task
+                                     consentMs As Func(Of Long), exchangeTiming As Boolean) As Task
         Do
             Dim endpoint As FmsEndpoint = round.TakeNext()
             If endpoint Is Nothing Then Return
@@ -309,7 +309,8 @@ Friend Module EndpointResolver
                 Await WaitForStaggerAsync(round, endpoint, clock).ConfigureAwait(False)
                 If round.Decided OrElse round.Cts.IsCancellationRequested Then Return
             End If
-            Await AttemptAsync(round, endpoint, dialer, clock, consentMs).ConfigureAwait(False)
+            Dim budgetMs As Integer = If(exchangeTiming, ChannelPriorityRules.ExchangeAttemptMs(endpoint), ResolutionLimits.CandidateMs)
+            Await AttemptAsync(round, endpoint, dialer, clock, consentMs, budgetMs, waitForLateDial:=True).ConfigureAwait(False)
         Loop
     End Function
 
@@ -329,14 +330,45 @@ Friend Module EndpointResolver
         Loop
     End Function
 
-    ''' <summary>Runs one round. <paramref name="lanes"/> is clamped to 1..2; an UNPINNED server
-    ''' passes 1, so only one handshake - and so one trust prompt - is ever in flight.</summary>
+    Private Async Function RunCandidatesAsync(round As Round, dialer As IEndpointDialer, clock As IResolutionClock,
+                                              consentMs As Func(Of Long), lanes As Integer, exchangeTiming As Boolean) As Task
+        If exchangeTiming AndAlso lanes > 1 Then
+            Dim directs = round.Candidates.TakeWhile(AddressOf ChannelPriorityRules.IsDirect).ToList()
+            round.NextIndex = directs.Count
+            Dim runningDirects As New List(Of Task)(directs.Count)
+            For i As Integer = 0 To directs.Count - 1
+                If round.Decision.Task.IsCompleted Then Exit For
+                Dim endpoint As FmsEndpoint = directs(i)
+                runningDirects.Add(AttemptAsync(round, endpoint, dialer, clock, consentMs,
+                                                ChannelPriorityRules.ExchangeAttemptMs(endpoint), waitForLateDial:=False))
+                If i = directs.Count - 1 Then Exit For
+                Try
+                    Await clock.Delay(ChannelPriorityRules.ExchangeDirectStaggerMs, round.Cts.Token).ConfigureAwait(False)
+                Catch ex As OperationCanceledException
+                    Exit For
+                End Try
+            Next
+            Await Task.WhenAll(runningDirects).ConfigureAwait(False)
+            lanes = 1
+        End If
+
+        Dim laneCount As Integer = Math.Max(1, Math.Min(Math.Min(lanes, ResolutionLimits.MaxLanes), round.Candidates.Count))
+        Dim running As New List(Of Task)(laneCount)
+        For i As Integer = 1 To laneCount
+            running.Add(LaneAsync(round, dialer, clock, consentMs, exchangeTiming))
+        Next
+        Await Task.WhenAll(running).ConfigureAwait(False)
+    End Function
+
+    ''' <summary>Runs one round. Ordinary resources use up to two lanes. Exchange resources with
+    ''' parallel authentication start direct addresses on their own schedule, then try fallbacks in order.</summary>
     ''' <param name="consentMs">Consent time so far (see <see cref="HostKeyGate.ConsentMsSoFar"/>);
     ''' Nothing when there is no prompt to exclude.</param>
     Friend Async Function ResolveAsync(candidates As IReadOnlyList(Of FmsEndpoint), dialer As IEndpointDialer,
                                        clock As IResolutionClock, ct As CancellationToken,
                                        Optional lanes As Integer = 2,
-                                       Optional consentMs As Func(Of Long) = Nothing) As Task(Of ResolutionOutcome)
+                                       Optional consentMs As Func(Of Long) = Nothing,
+                                       Optional exchangeTiming As Boolean = False) As Task(Of ResolutionOutcome)
         Dim list As IReadOnlyList(Of FmsEndpoint) = If(candidates, CType(New List(Of FmsEndpoint)(), IReadOnlyList(Of FmsEndpoint)))
         If list.Count > ResolutionLimits.MaxCandidates Then list = list.Take(ResolutionLimits.MaxCandidates).ToList()
         Dim consent As Func(Of Long) = If(consentMs, Function() 0L)
@@ -357,12 +389,7 @@ Friend Module EndpointResolver
                     End If
                 End Sub, TaskScheduler.Default)
 
-            Dim laneCount As Integer = Math.Max(1, Math.Min(Math.Min(lanes, ResolutionLimits.MaxLanes), list.Count))
-            Dim running As New List(Of Task)()
-            For i As Integer = 1 To laneCount
-                running.Add(LaneAsync(round, dialer, clock, consent))
-            Next
-            Dim allLanes As Task = Task.WhenAll(running)
+            Dim allLanes As Task = RunCandidatesAsync(round, dialer, clock, consent, lanes, exchangeTiming)
             Await Task.WhenAny(round.Decision.Task, allLanes).ConfigureAwait(False)
             If Not round.Decided Then round.Settle(Nothing, Nothing, round.LastFailure())
             Await round.Decision.Task.ConfigureAwait(False)

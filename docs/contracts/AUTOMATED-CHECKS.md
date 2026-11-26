@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Ids** | `CHECK-VERDICT`, `CHECK-BASELINE`, `CHECK-PLACEMENT`, `BUILD-EVIDENCE` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at `CHECK-VERDICT` 0.14, `CHECK-PLACEMENT` 0.11 and `BUILD-EVIDENCE` 0.11 (`CHECK-BASELINE` has no registry row of this product, no role, and stays as read, 0.11); `CHECK-VERDICT` conforms in substance, `CHECK-PLACEMENT` and `BUILD-EVIDENCE` are partial on one script: `tools/Build-LibWebpDecoder.ps1 -Check` prints a verdict without `tools/lib/Verdict.ps1` and has no placement record, plus the CI half of `BUILD-EVIDENCE` rule 8 (ticket L0331, dated 2026-11-15 in the registry). Earlier reading: 0.13 / 0.11 / 0.11 / 0.10, draft (read 2026-10-20, specification 244; read at 0.12 on 2026-10-07: 0.12 adds the verdict word `NOT APPLICABLE`, `CHECK-BASELINE` 0.11 puts metric bounds out of scope, the other two are unchanged since the 2026-10-02 reading). 0.13 (2026-10-17, additive, plus a clarification of 2026-10-18) gives a test verdict line that reports counts the grammar `run=N skipped=M` and says a zero-test input is no pass unless it is `NOT APPLICABLE`; `CHECK-BASELINE`, `CHECK-PLACEMENT` and `BUILD-EVIDENCE` did not move. Owner: FastMediaSorter Android |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S1):** every registry row of this product named here is at the catalog's current version. `CHECK-VERDICT` 0.15 - row `0.15`: read 0.14 -> 0.15; item E (bare or parenthesized run/skipped tokens) obliges nothing: Invoke-Tests writes run=N skipped=M in parentheses and no reader here depends on the form. Nothing open. `CHECK-BASELINE` 0.12 - row reads `0.12`, unchanged since 2026-11-15. `CHECK-PLACEMENT` 0.11 - row `0.11`: no log entry since 0.11; named gaps re-read: Build-LibWebpDecoder, CollectHostState and Invoke-Tests have records, placement check PASS (87 records, exit 0), per-change none declared. Nothing open. `BUILD-EVIDENCE` 0.12 - row `partial 0.12`: read 0.11 -> 0.12; item D (disclosed UI-flow repeat) obliges nothing, no end-to-end flow retry here; rule 1 banners hold, Build-LibWebpDecoder -Check is on the helper. **FMSWIN-0417 (2026-11-26):** the rule 8 binding is written into the tag workflow (below); the row stays `partial 0.12` until a tag run has passed that step. Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at `CHECK-VERDICT` 0.14, `CHECK-PLACEMENT` 0.11 and `BUILD-EVIDENCE` 0.11 (`CHECK-BASELINE` has no registry row of this product, no role, and stays as read, 0.11); `CHECK-VERDICT` conforms in substance, `CHECK-PLACEMENT` and `BUILD-EVIDENCE` are partial on one script: `tools/Build-LibWebpDecoder.ps1 -Check` prints a verdict without `tools/lib/Verdict.ps1` and has no placement record, plus the CI half of `BUILD-EVIDENCE` rule 8 (ticket L0331, dated 2026-11-15 in the registry). Earlier reading: 0.13 / 0.11 / 0.11 / 0.10, draft (read 2026-10-20, specification 244; read at 0.12 on 2026-10-07: 0.12 adds the verdict word `NOT APPLICABLE`, `CHECK-BASELINE` 0.11 puts metric bounds out of scope, the other two are unchanged since the 2026-10-02 reading). 0.13 (2026-10-17, additive, plus a clarification of 2026-10-18) gives a test verdict line that reports counts the grammar `run=N skipped=M` and says a zero-test input is no pass unless it is `NOT APPLICABLE`; `CHECK-BASELINE`, `CHECK-PLACEMENT` and `BUILD-EVIDENCE` did not move. Owner: FastMediaSorter Android |
 | **Home** | `automated-checks/README.md` in the shared contracts catalog |
 | **Role here** | `CHECK-VERDICT`, `CHECK-PLACEMENT`, `BUILD-EVIDENCE`: producer and consumer - every check script under `tools/` and `tests/Integration/`, the runner `tools/Run-AllTests.ps1`, the release preflight in `tools/Release.ps1`, and `build.ps1`. `CHECK-BASELINE`: no role - no accepted debt exists |
 
@@ -46,14 +46,22 @@
   parts are compared, never the file-version string (`0108` is read as `108`), a comma-joined `-Path` is split,
   and a missing file or a malformed stamp is exit 2. It was **restored on 2026-10-07**: the script that stood
   there from 2026-10-03 compared the string, printed no verdict line and could not take the preflight's list.
+  `-Run` (since 2026-11-26, FMSWIN-0417) is the smoke run: it starts each program with `version --json` and
+  judges the answer - exit code 0, a `done` status and a version equal to the tag; a program that does not start,
+  hangs past the timeout or answers something else is a failure, and `-Run` on an MSIX package is exit 2.
   `tests/Integration/ArtifactVersion.ps1` is the fixture self-test (real executables with a stamp whose `HHmm`
-  is below 1000, MSIX-shaped archives). Both generated artifacts have a check mode against their source - the
-  site (`Build-SitePages.ps1 -Check`) and the glyph import (`Sync-IconGlyphs.ps1 -Check`) - run before every tag.
+  is below 1000, programs that print a fixed answer, MSIX-shaped archives). Both generated artifacts have a check
+  mode against their source - the site (`Build-SitePages.ps1 -Check`) and the glyph import
+  (`Sync-IconGlyphs.ps1 -Check`) - run before every tag.
+- **The rebuilt artifact (`BUILD-EVIDENCE` rule 8, binding 1: a smoke run in the publishing job).** The tag workflow
+  checks out the tag, proves `HEAD` is its commit, rebuilds, and then - as its last step before publication - runs
+  `Test-ArtifactVersion.ps1` over the staged programs, the Server edition's Share Manager and both `setup.exe`
+  files, and `-Run` over the .NET 10 programs. A failure publishes nothing. What this does not prove: no test suite
+  runs in that job, and the x86 fallback and the two installers are read, not executed.
+  `tools/Release.ps1` refuses `-Push` on a dirty tree, so the tag carries the files the preflight judged.
 - **Not held, recorded in the registry:** `BUILD-EVIDENCE` rules 4-6 need execution telemetry and none
-  exists, so no run-time figure is stated in prose; rule 8 (the rebuilt artifact) - the tag workflow checks out
-  the tag and proves `HEAD` is its commit, then rebuilds with no test step and no version read-back, and
-  `Release.ps1 -AllowDirty -Push` still tags `HEAD` after judging a dirty tree. Rule 2.13 holds for the .NET
-  suites since 2026-10-07 - the `Skipped:` figure of each `dotnet test` summary rides on the `Run-AllTests` line -
+  exists, so no run-time figure is stated in prose; rule 8 is written (above) and has not yet been executed by a
+  tag run. Rule 2.13 holds for the .NET suites since 2026-10-07 - the `Skipped:` figure of each `dotnet test` summary rides on the `Run-AllTests` line -
   and, since the same day (specification 183), for the two Go suites too: both run with `-v` and count their
   `--- SKIP:` lines (`PASS (11 passed, 33 tests skipped (viewer 28, share-manager 1, worker-go 4))`). The
   registry exception for the Go suites is closed.

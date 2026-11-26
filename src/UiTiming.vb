@@ -52,6 +52,14 @@ Friend NotInheritable Class UiTiming
         ArmIdle(name, kind, startTicks)
     End Sub
 
+    ''' <summary>Reports <paramref name="name"/> immediately for callers already at their toolkit's idle point
+    ''' (such as WPF DispatcherPriority.ContextIdle inside a modal WPF ShowDialog loop where WinForms Application.Idle
+    ''' does not fire until the dialog closes).</summary>
+    Friend Shared Sub CompleteNow(name As String, kind As UiTimingKind, startTicks As Long)
+        If Not Enabled OrElse startTicks = 0 Then Return
+        Report(name, kind, ElapsedMs(startTicks))
+    End Sub
+
     ''' <summary>Times a window from <paramref name="startTicks"/> to the first idle moment after it is shown.
     ''' The window is named by its type, which is the same in every language.</summary>
     Friend Shared Sub WatchWindow(window As Form, startTicks As Long)

@@ -7,7 +7,7 @@
     "svg": "assets/identity/master/mark.svg",
     "small": "assets/identity/master/mark-small.svg",
     "mono": "assets/identity/family/fastmediasorter/masters/mark-mono.svg",
-    "background": "#112239",
+    "background": "#EFF6FF",
     "sha256": "469b9b65dc270a2bb19d6e4240371e5e830baaf36cc0c959e9570b93082a96fe"
   },
   "generator": "pwsh -NoProfile -File tools/Build-ProductIdentity.ps1",
@@ -109,14 +109,6 @@
       "sha256": "8dceecbd99a470eccca93eda65b01a3631f5f98c639d5c815b9afd9fa62fa845"
     },
     {
-      "surface": "web.apple-touch",
-      "path": "assets/icons/store-icon-256.png",
-      "format": "png",
-      "width": 256,
-      "height": 256,
-      "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
-    },
-    {
       "surface": "hub.card",
       "path": "assets/icons/store-icon-256.png",
       "format": "png",
@@ -131,6 +123,22 @@
       "width": 256,
       "height": 256,
       "sha256": "68d364fae16a086f9476051284903da0bf62a7502fcabd6a7ad32287594003df"
+    },
+    {
+      "surface": "web.apple-touch",
+      "path": "assets/icons/apple-touch-180.png",
+      "format": "png",
+      "width": 180,
+      "height": 180,
+      "sha256": "e7bd47b6d4e972f223589d3665540ac1a72547ea6d842ad7dc6f1f0df9981927"
+    },
+    {
+      "surface": "web.favicon-svg",
+      "path": "assets/icons/favicon.svg",
+      "format": "svg",
+      "width": 40,
+      "height": 40,
+      "sha256": "c11b2c564542956bd46dc9086341339daa032b2cdbf4bf99a8200b6e38578801"
     },
     {
       "surface": "winget.icon",

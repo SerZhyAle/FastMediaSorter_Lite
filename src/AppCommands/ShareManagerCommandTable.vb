@@ -472,7 +472,7 @@ Namespace AppCommands
 
         ''' <summary>The Share Manager section of docs/CLI.md, rendered from the manifest and nothing else.</summary>
         Friend Function ToMarkdownSection() As String
-            Return CommandDocs.ToMarkdownSection(Build(), SettingLabelEnglish, SettingPlaceEnglish, "share-manager-")
+            Return CommandDocs.ToMarkdownSection(Build(), SettingLabelEnglish, SettingPlaceEnglish, ReplyFolder, "share-manager-")
         End Function
 
         ''' <summary>

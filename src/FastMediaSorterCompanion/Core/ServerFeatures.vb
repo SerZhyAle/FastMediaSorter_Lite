@@ -76,6 +76,7 @@ Public Module ServerFeatures
     End Function
 
     Private Function ComputeEnabled() As Boolean
+        If Not InstallComponentSelection.Current.Sharing Then Return False
         Try
             If AutostartManager.IsPackaged() Then Return True
         Catch
@@ -197,6 +198,25 @@ Public Module ServerFeatures
         Refresh()
     End Sub
 
+    ''' <summary>APP-BEHAVIOUR rule 3: a short helper behind the consent prompt is written to end inside ten seconds,
+    ''' and the program stops waiting for it at that same ceiling. The firewall helpers of both servers share it.</summary>
+    Friend Const FirewallHelperCeilingMs As Integer = 10000
+
+    ''' <summary>The answer for a helper that had not ended at the ceiling. It is left running (never stopped
+    ''' half-way) and counts as a failure.</summary>
+    Friend Const HelperNotEnded As Integer = Integer.MinValue
+
+    ''' <summary>The exit code of an elevated helper, waited for at most <paramref name="ceilingMs"/>
+    ''' (<see cref="Threading.Timeout.Infinite"/> for a helper that is not a short one).</summary>
+    Friend Function ExitCodeWithin(helper As Process, ceilingMs As Integer) As Integer
+        If Not helper.WaitForExit(ceilingMs) Then
+            AppFileLogger.WriteLine("Elevated helper: not ended within " & ceilingMs.ToString(Globalization.CultureInfo.InvariantCulture) &
+                                    " ms - left running and counted as failed")
+            Return HelperNotEnded
+        End If
+        Return helper.ExitCode
+    End Function
+
     ''' <summary>Outcome of the elevated enable attempt.</summary>
     Public Enum EnableResult
         Enabled       ' firewall rule added (or already present), consent recorded
@@ -210,7 +230,8 @@ Public Module ServerFeatures
     ''' adds the program-scoped inbound firewall allow for the worker exe, via one
     ''' elevated (UAC) helper. On success records this user's consent and refreshes
     ''' the gate. The app itself stays non-elevated - only the short-lived helper
-    ''' elevates. Blocks on the UAC prompt; call it from a modal so the wait reads.
+    ''' elevates. Blocks on the UAC prompt and then on the helper for at most
+    ''' <see cref="FirewallHelperCeilingMs"/>; call it from a modal so the wait reads.
     ''' </summary>
     Public Function EnableViaElevation() As EnableResult
         If Not CanEnable() Then Return EnableResult.Unavailable
@@ -321,8 +342,7 @@ Public Module ServerFeatures
         psi.WindowStyle = ProcessWindowStyle.Hidden
         Using p As Process = Process.Start(psi)
             If p Is Nothing Then Return -1
-            p.WaitForExit()
-            Return p.ExitCode
+            Return ExitCodeWithin(p, FirewallHelperCeilingMs)
         End Using
     End Function
 

@@ -1176,5 +1176,29 @@ Partial Public NotInheritable Class Localization
             "Scheduled operations", "Операції за розкладом", "Geplante Vorgänge", "Operazioni pianificate",
             "Operaciones programadas", "Opérations planifiées", "Operações agendadas", "العمليات المجدولة",
             "शेड्यूल किए गए ऑपरेशन", "নির্ধারিত অপারেশন", "شیڈولڈ آپریشنز", "计划操作")
+        Add("Включена",
+            "Enabled", "Увімкнено", "Aktiviert", "Attiva",
+            "Activada", "Activée", "Ativada", "مفعّلة",
+            "सक्रिय", "সক্রিয়", "فعال", "已启用")
+        Add("Журнал",
+            "History", "Журнал", "Verlauf", "Cronologia",
+            "Historial", "Historique", "Histórico", "السجل",
+            "इतिहास", "ইতিহাস", "تاریخچہ", "历史记录")
+        Add("Операций по расписанию пока нет.",
+            "No scheduled operations yet.", "Операцій за розкладом поки немає.", "Noch keine geplanten Vorgänge.", "Nessuna operazione pianificata.",
+            "Aún no hay operaciones programadas.", "Aucune opération planifiée pour le moment.", "Ainda não há operações agendadas.", "لا توجد عمليات مجدولة بعد.",
+            "अभी कोई शेड्यूल किया गया ऑपरेशन नहीं है।", "এখনও কোনো নির্ধারিত অপারেশন নেই।", "ابھی تک کوئی شیڈولڈ آپریشن نہیں ہے۔", "尚无计划操作。")
+        Add("Создайте первую: что копировать, куда и когда.",
+            "Create the first one: what to copy, where to and when.", "Створіть першу: що копіювати, куди й коли.", "Erstellen Sie den ersten: was, wohin und wann kopiert werden soll.", "Crea la prima: cosa copiare, dove e quando.",
+            "Cree la primera: qué copiar, dónde y cuándo.", "Créez la première : quoi copier, où et quand.", "Crie a primeira: o que copiar, para onde e quando.", "أنشئ العملية الأولى: ماذا تنسخ، وإلى أين، ومتى.",
+            "पहला बनाएँ: क्या कॉपी करना है, कहाँ और कब।", "প্রথমটি তৈরি করুন: কী কপি করবেন, কোথায় এবং কখন।", "پہلا بنائیں: کیا کاپی کرنا ہے، کہاں اور کب۔", "创建第一个操作：复制什么、复制到哪里以及何时运行。")
+        Add("Выполнить сейчас все включённые операции?",
+            "Run all enabled operations now?", "Виконати зараз усі ввімкнені операції?", "Alle aktivierten Vorgänge jetzt ausführen?", "Eseguire ora tutte le operazioni attive?",
+            "¿Ejecutar ahora todas las operaciones activadas?", "Exécuter maintenant toutes les opérations activées ?", "Executar agora todas as operações ativadas?", "هل تريد تشغيل جميع العمليات المفعّلة الآن؟",
+            "क्या सभी सक्रिय ऑपरेशन अभी चलाएँ?", "সব সক্রিয় অপারেশন কি এখনই চালাবেন?", "کیا تمام فعال آپریشنز ابھی چلائیں؟", "立即运行所有已启用的操作吗？")
+        Add("Копирование, перенос и резервные копии, которые программа выполняет сама по расписанию.",
+            "Copying, moving and backups the program runs by itself on a schedule.", "Копіювання, перенесення та резервні копії, які програма виконує сама за розкладом.", "Kopieren, Verschieben und Sicherungen, die das Programm selbstständig nach Zeitplan ausführt.", "Copia, spostamento e backup eseguiti automaticamente dal programma secondo una pianificazione.",
+            "Copia, traslado y copias de seguridad que el programa ejecuta automáticamente según un horario.", "Copie, déplacement et sauvegardes que le programme exécute automatiquement selon un calendrier.", "Cópia, movimentação e backups que o programa executa sozinho conforme um agendamento.", "عمليات النسخ والنقل والنسخ الاحتياطي التي ينفذها البرنامج تلقائيًا وفق جدول زمني.",
+            "कॉपी, मूव और बैकअप जिन्हें प्रोग्राम शेड्यूल के अनुसार स्वयं चलाता है।", "কপি, সরানো এবং ব্যাকআপ যা প্রোগ্রাম সময়সূচী অনুযায়ী নিজেই চালায়।", "کاپی، منتقلی اور بیک اپ جو پروگرام شیڈول کے مطابق خود چلاتا ہے۔", "程序按计划自动执行的复制、移动和备份操作。")
     End Sub
 End Class

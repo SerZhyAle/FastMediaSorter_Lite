@@ -52,6 +52,7 @@
     UI form checks are NOT part of this run (owner decision 2026-11-13). A test that judges how a form or
     control looks or behaves on screen - layout, scale factors, clicks, keys, focus, painted pixels - carries
     the xUnit traits Kind=UiForm and Form=<type>, and both .NET suites run with --filter "Kind!=UiForm".
+    The UI kit suite also runs without Kind=UiLayout and Kind=UiTiming.
     They run per change instead, only for the forms a change creates or edits:
     the per-change script tools/Test-UiForms with -Forms <type>[,<type>..]. -UiAll brings every one of them back into this run.
 
@@ -164,7 +165,7 @@ function Add-Result([string]$id, [string]$name, $code, [string]$detail, [int]$sk
     $results.Add([pscustomobject]@{ Id = $id; Suite = $name; Code = $code; Detail = $detail; SkippedTests = $skippedTests; NotApplicable = $notApplicable })
 }
 
-function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj) {
+function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj, [string]$extraFilter = '') {
     Write-Host "`n=== $name ($proj) ===" -ForegroundColor Cyan
     if (-not (Test-Path $proj)) { Add-Result $id $name 2 'project not found'; return }
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Add-Result $id $name 2 'dotnet not found'; return }
@@ -172,7 +173,10 @@ function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj) {
     $ErrorActionPreference = 'Continue'   # dotnet writes warnings to stderr; they are output here
     try {
         # UI form checks run per change (the per-change UI form script), not here, unless -UiAll asks for them.
-        $filterArgs = if ($UiAll) { @() } else { @('--filter', 'Kind!=UiForm') }
+        $filterParts = @()
+        if (-not $UiAll) { $filterParts += 'Kind!=UiForm' }
+        if ($extraFilter) { $filterParts += $extraFilter }
+        $filterArgs = if ($filterParts.Count -gt 0) { @('--filter', ($filterParts -join '&')) } else { @() }
         $log = @(& dotnet test $proj -v minimal --nologo @filterArgs 2>&1 | ForEach-Object { $t = "$_"; Write-Host $t; $t })
         $exit = $LASTEXITCODE
     } finally {
@@ -212,6 +216,7 @@ function Invoke-ScriptSuite([string]$id, [string]$name, [string]$script, [string
 # shipped runtimes (net48 = FastMediaSorter_x86.exe, net10 = the x64 mainline).
 Invoke-DotnetTest 'viewer'        'Viewer (net48 + net10)' (Join-Path $root 'tests\Lite.Tests\Lite.Tests.vbproj')
 Invoke-DotnetTest 'share-manager' 'Share Manager (net10)'  (Join-Path $root 'tests\Companion.Tests\Companion.Tests.vbproj')
+Invoke-DotnetTest 'ui-kit'        'UI kit (net10)'         (Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj') 'Kind!=UiLayout&Kind!=UiTiming'
 
 # --- 2b: malformed images through the real decoder (specification 270 section 5) ---------
 # Loads the Lite.Tests build the viewer suite just made; each crafted file runs in its own child process,

@@ -3,16 +3,16 @@
 | | |
 | --- | --- |
 | **Id** | `SITE-EXPERIENCE` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.6, draft, the current catalog version; partial, no new divergence: the standing rows stay (rules 4, 7, 10, 15 to 17 and the measurements not run, `-Live` not run; the 15 `lang/ru` and `lang/uk` pages were not re-searched for rules 4 and 7), dated in the registry. Item E and F of 0.6 (release facts at build time) are met. Earlier reading: 0.4 (read 2026-10-20, specification 244; written 2026-10-06 by FastMediaSorter Android, ticket S4096; 0.2 added rule 20 and 0.3 made the portal language picker conforming, both read 2026-10-07). 0.4 carries the 2026-10-17 amendment of the domain's README, whose additions are the Support page type and the rendering of a release history; no rule text of this contract changed between 0.3 and 0.4 |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S10):** every registry row of this product named here is at the catalog's current version. `SITE-EXPERIENCE` 0.6 - site row `partial 0.6`: read 0.6 -> 0.6; kit byte-equal, rules 1, 4, 7, 13-16, 20 conform on 71 pages, landings use the segmented control. Open: rule 10 trust-page language control (FMSWIN-0426); rule 17 and 360 px not measured. Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at 0.6, draft, the current catalog version; partial, no new divergence: the standing rows stay (rules 4, 7, 10, 15 to 17 and the measurements not run, `-Live` not run; the 15 `lang/ru` and `lang/uk` pages were not re-searched for rules 4 and 7), dated in the registry. Item E and F of 0.6 (release facts at build time) are met. Earlier reading: 0.4 (read 2026-10-20, specification 244; written 2026-10-06 by FastMediaSorter Android, ticket S4096; 0.2 added rule 20 and 0.3 made the portal language picker conforming, both read 2026-10-07). 0.4 carries the 2026-10-17 amendment of the domain's README, whose additions are the Support page type and the rendering of a release history; no rule text of this contract changed between 0.3 and 0.4 |
 | **Home** | `product-site/SITE-EXPERIENCE.md` and the run-list `product-site/SITE-CHECKLIST.md` in the shared contracts catalog |
 | **Role here** | consumer, opted in by the owner on 2026-10-06 (specification 147, D1); guide tier. Rules 1, 4, 7, 8, 10, 13-19 are read; the portal-component rules (2, 3, 5, 6, 9, 11, 12) are not bound at this tier |
 
 ## What this repository must do
 
 1. **Serve the kit as the catalog's file, first** (rule 1): `assets/sza-kit.css` is vendored and linked before
-   `assets/fms-site.css` on every page. The vendored copy is the `PAGE-STYLE` 3.8 file, byte for byte the catalog's
-   current kit (30698 bytes; marked `-text`, so the working-tree bytes are LF; re-vendored 2026-11-15, ticket L0331,
-   see the [PAGE pointer](PAGE.md)).
+   `assets/fms-site.css` on every page. The vendored copy is the `PAGE-STYLE` 3.13 file, byte for byte the catalog's
+   current kit (31950 bytes, the catalog's SHA-256 on 2026-11-26, FMSWIN-0415 slice S10; marked `-text`, so the
+   working-tree bytes are LF; re-vendored 2026-11-22, ticket FMSWIN-0252, see the [PAGE pointer](PAGE.md)).
    `Build-SitePages.ps1 -Check` pins the vendored SHA-256.
 2. **Keep layout out of `style` attributes** (rule 4) and the pre-paint theme resolver before the first
    stylesheet (rule 7). Both are open exceptions.

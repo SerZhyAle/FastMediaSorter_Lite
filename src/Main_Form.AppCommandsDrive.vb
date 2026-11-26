@@ -303,9 +303,8 @@ Partial Public Class Main_Form
             Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
         End If
         Dim overwrite As Boolean = parsed.Flag("overwrite")
-        Dim existsAnswer As New CommandResponse With {
-            .RequestId = request.RequestId, .Status = CommandStatus.Failed, .ExitCode = CommandExit.NotReady,
-            .Message = Localization.TF("Файл уже существует; чтобы заменить его, добавьте параметр «{0}».", "--overwrite")}
+        Dim existsAnswer As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.Exists,
+                                                                        AppCommandsText.ForReason(CommandReasons.Exists))
         If Not overwrite AndAlso File.Exists(target) Then Return existsAnswer
 
         If WindowState = FormWindowState.Minimized OrElse Not Visible OrElse Not IsHandleCreated Then Return DriveBusyAnswer(request.RequestId)

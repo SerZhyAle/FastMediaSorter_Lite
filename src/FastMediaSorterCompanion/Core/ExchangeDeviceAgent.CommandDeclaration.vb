@@ -47,9 +47,12 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     ''' <summary>True when what this device declared at its last `enroll` differs from what its switch and key say it should: a refresh is owed.
     ''' Local only - no connection and no frame; with the switch off and nothing declared it reads no key.</summary>
-    Friend Function IsCommandDeclarationDue() As Boolean
+    ''' <param name="session">The live connection, when the caller has one: the role `ticket-inbox` (FMSWIN-0389 R2a, ExchangeDeviceAgent.Tickets.vb) is
+    ''' owed only on a server whose welcome lists `tickets`; a declared role is owed its withdrawal on any.</param>
+    Friend Function IsCommandDeclarationDue(Optional session As ExchangeControlSession = Nothing) As Boolean
         Dim account As ExchangeAccount = _ports.Accounts.Load()
         If account Is Nothing Then Return False
+        If IsTicketRoleDue(account.DeviceId, session) Then Return True     ' FMSWIN-0389 R2a: the receiver's role is declared or withdrawn by the same refresh
         Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
         Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
         Dim declared As Boolean = store IsNot Nothing AndAlso store.IsDeclared(account.DeviceId)
@@ -62,7 +65,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>The refresh starts by itself when it is owed and the live stream can carry it. Not while a live broadcast or a cast runs on the
     ''' stream (the swap would cut it) and never faster than the gate allows. Called wherever the agent considers the first-key upgrade.</summary>
     Private Sub ConsiderCommandDeclaration(session As ExchangeControlSession)
-        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue() Then Return
+        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue(session) Then Return
         SyncLock _gate
             If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return
             If Not _declarationGate.TryBegin(Environment.TickCount64) Then Return
@@ -75,7 +78,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim done As Boolean = False
         Try
             Await PresentDeviceKeyAsync(session, refresh:=True).ConfigureAwait(False)
-            done = Not IsCommandDeclarationDue()
+            done = Not IsCommandDeclarationDue(session)
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
             _ports.Log.Invoke("Exchange agent: presenting the declaration did not finish: " & ex.GetType().Name)
         Finally
@@ -88,11 +91,11 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' False when it could not be done now (no session, not online, a stream that carries a broadcast or a cast, the pause of the gate): the switch
     ''' stays as set and the next session start asks again.</summary>
     Friend Async Function RefreshDeclarationAsync() As Task(Of Boolean)
-        If Not IsCommandDeclarationDue() Then Return True
         Dim session As ExchangeControlSession
         SyncLock _gate
             session = _session
         End SyncLock
+        If Not IsCommandDeclarationDue(session) Then Return True
         If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) Then Return False
         SyncLock _gate
             If _disposed OrElse Not ReferenceEquals(session, _session) OrElse StreamCarriesSomethingLocked() Then Return False

@@ -40,10 +40,19 @@ Friend Module SendLogsFlow
                 command.Enabled = False
                 command.Text = Localization.T("Сбор журналов..")
             End If
+            ' The last "Проверить, всё ли работает" result rides along as diagnostics.json, but only when that check ran
+            ' in this session (ticket FMSWIN-0379 Q379-5): the bundle never starts a run itself. Read on the UI thread,
+            ' where the window sets it; the archive redacts it like every other entry and the consent list names it.
+            Dim extraEntries As List(Of KeyValuePair(Of String, String)) = Nothing
+            Dim diagnosticsJson As String = DiagnosticsModel.LastEnvelopeJson
+            If Not String.IsNullOrWhiteSpace(diagnosticsJson) Then
+                extraEntries = New List(Of KeyValuePair(Of String, String)) From {
+                    New KeyValuePair(Of String, String)("diagnostics.json", diagnosticsJson)}
+            End If
             Dim result As LogPackage.LogPackageResult =
                 Await Task.Run(Function()
                                    LogPackage.SweepOldPackages()
-                                   Return LogPackage.BuildServerLogs()
+                                   Return LogPackage.BuildServerLogs(extraEntries)
                                End Function).ConfigureAwait(True)
 
             If String.IsNullOrEmpty(result.Path) Then

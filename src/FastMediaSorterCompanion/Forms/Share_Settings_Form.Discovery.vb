@@ -101,6 +101,15 @@ Partial Public NotInheritable Class Share_Settings_Form
             entries.Add(New SearchEntry With {.PageId = "scheduled", .Group = _pageGroups("scheduled")(0), .Editor = _schedOpenWindow,
                 .Title = ScheduledPageCaption(), .Hint = _schedOpenWindow.Text, .PageTitle = SettingsPageTitle(_secScheduled)})
         End If
+        ' FMSWIN-0387 P4: the External control group's switch is found by the option-row path above; its button sits in a plain
+        ' flow row, so it is a search entry of its own - a search for the feature still finds the door to the window.
+        If _secAccount IsNot Nothing AndAlso _btnExternalControlOpen IsNot Nothing AndAlso _pageGroups.ContainsKey(_secAccount.Key) Then
+            Dim externalGroup As SettingsNavGroup = _pageGroups(_secAccount.Key).FirstOrDefault(Function(g) g.Id = "external-control")
+            If externalGroup IsNot Nothing Then
+                entries.Add(New SearchEntry With {.PageId = _secAccount.Key, .Group = externalGroup, .Editor = _btnExternalControlOpen,
+                    .Title = _btnExternalControlOpen.Text, .Hint = ExternalControlWords.Text(ExternalControlKeys.Name), .PageTitle = SettingsPageTitle(_secAccount)})
+            End If
+        End If
         Return entries
     End Function
 

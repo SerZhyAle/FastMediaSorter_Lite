@@ -2,9 +2,11 @@
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.2, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.3, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
+
+The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
 ## Commands
 
@@ -17,8 +19,6 @@ A command is handed to the copy that is already running; that copy does the work
 | [`quit`](#quit) | Close the running program. | `safe` | answers by itself, starts no window | 10000 ms |
 | [`open`](#open) | Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb. | `safe` | starts the program | 60000 ms |
 | [`phone-code receive`](#phone-code-receive) | Take the connection code a phone showed (relayed by the Share Manager) into the Resources panel's import dialog; nothing is added until the person confirms. | `writes-user-data` | starts the program | 20000 ms |
-| [`stream-catalog build`](#stream-catalog-build) | Build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists. | `writes-user-data` | answers by itself, starts no window | 600000 ms |
-| [`stream-catalog check`](#stream-catalog-check) | Run the catalog checks V1 to V12 on an existing stream-catalog.zip and write the report beside it. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`file current`](#file-current) | Say which file the viewer shows now. | `reads-user-data` | exit 11, not running | 2000 ms |
 | [`file next`](#file-next) | Show the next file of the listing, as the right arrow does; on the last file it stays there, where the arrow key wraps to the first. | `safe` | exit 11, not running | 5000 ms |
 | [`file previous`](#file-previous) | Show the previous file of the listing; on the first file it stays there. | `safe` | exit 11, not running | 5000 ms |
@@ -56,7 +56,7 @@ A command marked **Remote** may also be asked from another device of the same ex
 List the commands this program accepts.
 
 ```
-commands [--json]
+commands [--json] [--developer]
 ```
 
 - Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
@@ -64,7 +64,8 @@ commands [--json]
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--json` | bool | no | print the manifest (docs/cli-commands.json) instead of the readable list |
+| `--json` | bool | no | print the manifest (docs/cli-commands.json) instead of the readable list; it carries every command |
+| `--developer` | bool | no | list the developer commands in the readable list too |
 
 | Exit | Meaning |
 | --- | --- |
@@ -274,81 +275,6 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'phone-code receive --sec
 ```
 
 Expect: exit 0; the import dialog shows what would be added.
-
-## stream-catalog build
-
-Build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists.
-
-```
-stream-catalog build <input> [--out <zip>] [--overwrite] [--force] [--json] [--result <path>]
-```
-
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 600000 ms; idempotent: yes; since 1.0.
-- Also reached by: `--build-stream-catalog`, `-build-stream-catalog`, `/build-stream-catalog`, `--build-catalog`, `-build-catalog`, `/build-catalog`.
-
-| Option | Kind | Required | Meaning |
-| --- | --- | --- | --- |
-| `<input>` | path | yes | The playlist file or the folder that holds playlists. |
-| `--out` | path | no | The archive to write; stream-catalog.zip in the input folder (or beside the input file) when absent. The shipped option spellings -o, /o, --output and /output are accepted after a shipped verb spelling. |
-| `--overwrite` | bool | no | Replace an existing archive, under the churn guard. The shipped verb spellings imply it, because they always replaced. |
-| `--force` | bool | no | Bypass the churn guard that refuses a replacement losing more than 20 percent of the previous identities. The shipped spellings -f, /f, --force and /force are accepted. |
-| `--json` | bool | no | print the response line instead of a sentence |
-| `--result` | path | no | write the returned data to this file, whole |
-
-| Returned | Kind | Meaning |
-| --- | --- | --- |
-| `rows` | int | rows written |
-| `passed` | bool | whether the built archive passed its own checks |
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | built and checked |
-| 1 | the build failed or the churn guard refused |
-| 10 | usage |
-| 11 | the input does not exist |
-| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
-
-```powershell
-Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'stream-catalog build D:\lists --out D:\lists\stream-catalog.zip --overwrite' -Wait -PassThru
-```
-
-Expect: exit 0; the archive exists.
-
-## stream-catalog check
-
-Run the catalog checks V1 to V12 on an existing stream-catalog.zip and write the report beside it.
-
-```
-stream-catalog check <archive> [--json] [--result <path>]
-```
-
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 120000 ms; idempotent: yes; since 1.0.
-- Also reached by: `--check-stream-catalog`, `-check-stream-catalog`, `/check-stream-catalog`, `--check-catalog`, `-check-catalog`, `/check-catalog`.
-
-| Option | Kind | Required | Meaning |
-| --- | --- | --- | --- |
-| `<archive>` | path | yes | The stream-catalog.zip to check. |
-| `--json` | bool | no | print the response line instead of a sentence |
-| `--result` | path | no | write the returned data to this file, whole |
-
-| Returned | Kind | Meaning |
-| --- | --- | --- |
-| `passed` | bool | whether every check passed |
-| `failedChecks` | int | how many checks failed |
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | every check passed |
-| 1 | a check failed |
-| 10 | usage |
-| 11 | the archive does not exist |
-| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
-
-```bat
-start /wait FastMediaSorter_LITE.exe stream-catalog check D:\lists\stream-catalog.zip
-```
-
-Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 ## file current
 
@@ -624,7 +550,7 @@ screenshot window --out <png> [--overwrite] [--json] [--result <path>]
 | --- | --- |
 | 0 | saved |
 | 10 | no --out given |
-| 11 | not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent |
+| 11 | not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent (reason exists) |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
 | 13 | not enough space for the file |
 
@@ -634,6 +560,88 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'screenshot window --out 
 
 Expect: exit 0; C:\temp\viewer.png is the window as drawn.
 
+## Developer commands
+
+These are for whoever builds the data the product reads. The program you start does the work itself and hands nothing to a running copy, so the setting above does not hold them. The readable list shows them with `commands --developer`; `commands --json` always carries them.
+
+| Command | What it does | Risk | With nothing running | Bound |
+| --- | --- | --- | --- | --- |
+| [`stream-catalog build`](#stream-catalog-build) | Developer command: build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists, and write a report beside it, named after the archive and ending in -report.txt. | `writes-user-data` | answers by itself, starts no window | 600000 ms |
+| [`stream-catalog check`](#stream-catalog-check) | Developer command: run the catalog checks V1 to V12 on an existing stream-catalog.zip and write a report beside it, named after the archive and ending in -report.txt. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
+
+### stream-catalog build
+
+Developer command: build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists, and write a report beside it, named after the archive and ending in -report.txt.
+
+```
+stream-catalog build <input> [--out <zip>] [--overwrite] [--force] [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 600000 ms; idempotent: yes; since 1.0.
+- Also reached by: `--build-stream-catalog`, `-build-stream-catalog`, `/build-stream-catalog`, `--build-catalog`, `-build-catalog`, `/build-catalog`.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<input>` | path | yes | The playlist file or the folder that holds playlists. |
+| `--out` | path | no | The archive to write; stream-catalog.zip in the input folder (or beside the input file) when absent. The shipped option spellings -o, /o, --output and /output are accepted after a shipped verb spelling. |
+| `--overwrite` | bool | no | Replace an existing archive, under the churn guard. The shipped verb spellings imply it, because they always replaced. |
+| `--force` | bool | no | Bypass the churn guard that refuses a replacement losing more than 20 percent of the previous identities. The shipped spellings -f, /f, --force and /force are accepted. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `rows` | int | rows written |
+| `passed` | bool | whether the built archive passed its own checks |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | built and checked |
+| 1 | the build failed or the churn guard refused |
+| 10 | usage |
+| 11 | the input does not exist, or the archive exists and --overwrite is absent (reason exists) |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'stream-catalog build D:\lists --out D:\lists\stream-catalog.zip --overwrite' -Wait -PassThru
+```
+
+Expect: exit 0; the archive exists.
+
+### stream-catalog check
+
+Developer command: run the catalog checks V1 to V12 on an existing stream-catalog.zip and write a report beside it, named after the archive and ending in -report.txt.
+
+```
+stream-catalog check <archive> [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 120000 ms; idempotent: yes; since 1.0.
+- Also reached by: `--check-stream-catalog`, `-check-stream-catalog`, `/check-stream-catalog`, `--check-catalog`, `-check-catalog`, `/check-catalog`.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<archive>` | path | yes | The stream-catalog.zip to check. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `passed` | bool | whether every check passed |
+| `failedChecks` | int | how many checks failed |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | every check passed |
+| 1 | a check failed |
+| 10 | usage |
+| 11 | the archive does not exist |
+
+```bat
+start /wait FastMediaSorter_LITE.exe stream-catalog check D:\lists\stream-catalog.zip
+```
+
+Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
+
 ## Command line of FastMediaSorterCompanion.exe
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
@@ -641,6 +649,8 @@ Expect: exit 0; C:\temp\viewer.png is the window as drawn.
 Share Manager - Fast Media Sorter & Sharing, command set 1.4, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
+
+The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-share-manager-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
 ### Commands
 

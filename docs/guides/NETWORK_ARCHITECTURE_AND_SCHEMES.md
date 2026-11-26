@@ -93,13 +93,21 @@ a physical test host has not happened.
   certificate, the "use this PC as my server" wizard, the Windows service).
 - **Device agent.** A Windows PC enrols into an account, publishes its shares and lists and opens the folders of
   other devices.
+- **Ticket inbox (`DEVICE-EXCHANGE` 1.20 section 44 and 1.21 section 45, local specification FMSWIN-0389).** A phone
+  seals a ticket packet to the account's receiving PC and puts it on the server, which holds the sealed bytes
+  while the PC is offline, never opens them and drops them after the PC acknowledges (the record for seven days).
+  The receiving PC is a Share Manager with the switch "Receive tickets from my phone" on and an inbox folder set
+  (off by default): it lists on connect and every 60 seconds, checks every segment before it places anything,
+  deposits `new/<packetId>/` for the existing inbox listener, and returns the listener's verdict sealed to the
+  sender. Built in `exchange-server/` and the Share Manager, not compiled or run; no replay with the Android
+  sender has run. Not a public claim while the shipping gate is shut.
 - **What may be said as "will", because the contract fixes it.** Accounts with a salted password hash
   (Argon2id); device tokens stored only as SHA-256; a directory of folders and broadcasts; one port with three
   openings; TLS with a pinned self-signed identity; tunnels joined without reading the bytes; third-party SFTP
   clients reaching a published folder through a per-resource port; a fan-out relay (one upload, many
   listeners, a window of two seconds, a slow listener skips ahead); Cast as offer and answer, where the receiver
   asks before it plays; a user log with hashed identifiers and no secrets; a statement of what the operator can
-  see. Anything else is not said on a surface at all (canon invariant 17: a surface describes only what works);
+  see. Anything else is not said on a surface at all (canon `DOCUMENTATION_CONCEPT` section 5: a surface describes only what works);
   in a developer document write "not built" or "gated".
 
 ## 4. Live broadcast

@@ -423,6 +423,33 @@ jobs:
           Write-Host "Server installer: $setupName"
           Write-Host "SHA256:           $hash"
 
+      # BUILD-EVIDENCE rule 8: everything above is a rebuild of the tagged tree, so the evidence is re-established
+      # here, before anything is published - the version is read back from every rebuilt artifact, and the .NET 10
+      # programs of both packages are started and asked for it. The binding is this smoke run on the rebuilt
+      # programs: the test suites do not run in this job, and the x86 viewer and the two setup.exe files are read,
+      # not executed. Last on purpose, so a started program cannot write into a stage that is still to be packed.
+      - name: Prove the rebuilt artifacts (version read-back and smoke run)
+        shell: pwsh
+        run: |
+          $version = '${{ steps.ver.outputs.version }}'
+          $stage   = '${{ steps.stage.outputs.stage }}'
+          $server  = "stage/FastMediaSorter-$version-windows-x64-server"
+          $built = @(
+            "$stage/FastMediaSorter_LITE.exe",
+            "$stage/FastMediaSorter_x86.exe",
+            "$stage/FastMediaSorterCompanion.exe",
+            "$server/FastMediaSorterCompanion.exe",
+            'dist/${{ steps.setup.outputs.name }}',
+            'dist/${{ steps.serversetup.outputs.name }}')
+          pwsh -NoProfile -File tools/Test-ArtifactVersion.ps1 -Expect $version -Path ($built -join ',')
+          if ($LASTEXITCODE -ne 0) { throw "A rebuilt artifact does not carry $version; no release is published." }
+          $programs = @(
+            "$stage/FastMediaSorter_LITE.exe",
+            "$stage/FastMediaSorterCompanion.exe",
+            "$server/FastMediaSorterCompanion.exe")
+          pwsh -NoProfile -File tools/Test-ArtifactVersion.ps1 -Expect $version -Run -Path ($programs -join ',')
+          if ($LASTEXITCODE -ne 0) { throw "A rebuilt program does not start and report $version; no release is published." }
+
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
         with:
           tag_name: ${{ steps.ver.outputs.tag }}

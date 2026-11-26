@@ -1,0 +1,277 @@
+Option Strict On
+
+Imports System.IO
+Imports System.Linq
+Imports System.Windows
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Media
+Imports System.Windows.Media.Imaging
+Imports System.Windows.Threading
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Shell
+Imports Ui.Tests.Fixtures
+Imports Xunit
+
+<Trait("Kind", "UiKit")>
+<Collection("UiSerial")>
+Public NotInheritable Class NavRailFacts
+
+    Private Shared Sub PumpFor(ms As Integer)
+        Dim stopAt As Long = Environment.TickCount64 + ms
+        While Environment.TickCount64 < stopAt
+            Sta.PumpDispatcher()
+            System.Threading.Thread.Sleep(10)
+        End While
+    End Sub
+
+    Private Shared Function RenderElement(el As FrameworkElement) As Byte()
+        Dim w As Integer = Math.Max(1, CInt(Math.Ceiling(el.ActualWidth)))
+        Dim h As Integer = Math.Max(1, CInt(Math.Ceiling(el.ActualHeight)))
+        Dim bmp As New RenderTargetBitmap(w, h, 96.0, 96.0, PixelFormats.Pbgra32)
+        bmp.Render(el)
+        Dim pixels(w * h * 4 - 1) As Byte
+        bmp.CopyPixels(pixels, w * 4, 0)
+        Return pixels
+    End Function
+
+    Private Shared Function PixelAt(pixels As Byte(), width As Integer, x As Integer, y As Integer) As Color
+        Dim idx As Integer = (y * width + x) * 4
+        Return Color.FromArgb(pixels(idx + 3), pixels(idx + 2), pixels(idx + 1), pixels(idx))
+    End Function
+
+    <Fact>
+    Public Sub Template_HasNoSelectionOrActivationTrigger()
+        Dim root As String = HostTypeFacts.FindRepoRoot()
+        Dim xaml As String = File.ReadAllText(Path.Combine(root, "src", "UiKit", "Themes", "Generic.xaml"))
+        Dim startIdx As Integer = xaml.IndexOf("<!-- 02-B begin: NavRailItem -->", StringComparison.Ordinal)
+        Dim endIdx As Integer = xaml.IndexOf("<!-- 02-B end: NavRailItem -->", StringComparison.Ordinal)
+        Assert.True(startIdx >= 0 AndAlso endIdx > startIdx, "NavRailItem region markers missing.")
+        Dim region As String = xaml.Substring(startIdx, endIdx - startIdx)
+        For Each forbidden As String In {"IsSelected", "IsSelectionActive", "IsKeyboardFocusWithin", "IsActive"}
+            Assert.DoesNotContain(forbidden, region, StringComparison.Ordinal)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub K1_OpenRowIsPixelIdentical()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim rail As New NavRail()
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Page, "overview", "Overview") With {.Glyph = "app.info"},
+                    New NavRailRow(RailRowKind.Page, "folders", "Folders") With {.Glyph = "content.folder"}
+                }
+                rail.SetRows(rows)
+                rail.OpenPageId = "overview"
+
+                Dim tb As New TextBox()
+                Dim panel As New DockPanel()
+                DockPanel.SetDock(tb, Dock.Bottom)
+                panel.Children.Add(tb)
+                panel.Children.Add(rail)
+
+                Dim win1 As New Window With {
+                    .WindowStyle = WindowStyle.None,
+                    .ShowInTaskbar = False,
+                    .Left = -32000,
+                    .Top = 0,
+                    .Width = 240,
+                    .Height = 200,
+                    .Content = panel
+                }
+                Dim win2 As New Window With {
+                    .WindowStyle = WindowStyle.None,
+                    .ShowInTaskbar = False,
+                    .Left = -32000,
+                    .Top = 220,
+                    .Width = 100,
+                    .Height = 100
+                }
+                Try
+                    win1.Show()
+                    Sta.PumpDispatcher()
+                    If Not win1.Activate() Then
+                        Assert.Fail("K1: no interactive desktop (Activate returned False)")
+                    End If
+                    tb.Focus()
+                    Sta.PumpDispatcher()
+
+                    Dim item As NavRailItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(rows(0)), NavRailItem)
+                    Assert.NotNull(item)
+                    Dim w As Integer = Math.Max(1, CInt(Math.Ceiling(item.ActualWidth)))
+                    Dim b1 As Byte() = RenderElement(item)
+                    Dim expectedFill As Color = host.Palette().ColorOf("SelectionFill")
+                    Dim sampleX As Integer = CInt(host.Metrics().RailInset) + 1
+                    Dim px1 As Color = PixelAt(b1, w, sampleX, 1)
+                    If px1.A = 0 AndAlso px1.R = 0 AndAlso px1.G = 0 AndAlso px1.B = 0 Then
+                        Assert.Fail("K1: no interactive desktop (WPF RenderTargetBitmap blank in disconnected session)")
+                    End If
+                    Assert.Equal(expectedFill, px1)
+
+                    win2.Show()
+                    win2.Activate()
+                    Sta.PumpDispatcher()
+                    Dim b2 As Byte() = RenderElement(item)
+                    Assert.Equal(b1, b2)
+
+                    Keyboard.ClearFocus()
+                    Sta.PumpDispatcher()
+                    Dim b3 As Byte() = RenderElement(item)
+                    Assert.Equal(b1, b3)
+                Finally
+                    win2.Close()
+                    win1.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub OpenRow_WithFocus_AddsOnlyTheRectangle()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim rail As New NavRail()
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Page, "overview", "Overview") With {.Glyph = "app.info"}
+                }
+                rail.SetRows(rows)
+                rail.OpenPageId = "overview"
+
+                Dim win As New Window With {
+                    .WindowStyle = WindowStyle.None,
+                    .ShowInTaskbar = False,
+                    .Left = -32000,
+                    .Top = 0,
+                    .Width = 240,
+                    .Height = 120,
+                    .Content = rail
+                }
+                Try
+                    win.Show()
+                    Sta.PumpDispatcher()
+                    Dim item As NavRailItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(rows(0)), NavRailItem)
+                    Assert.NotNull(item)
+                    item.Focus()
+                    Sta.PumpDispatcher()
+
+                    Dim w As Integer = Math.Max(1, CInt(Math.Ceiling(item.ActualWidth)))
+                    Dim h As Integer = Math.Max(1, CInt(Math.Ceiling(item.ActualHeight)))
+                    Dim b As Byte() = RenderElement(item)
+                    Dim px As Color = PixelAt(b, w, CInt(host.Metrics().RailInset) + 1, h \ 2)
+                    If px.A = 0 AndAlso px.R = 0 AndAlso px.G = 0 AndAlso px.B = 0 Then
+                        Assert.Fail("OpenRow_WithFocus_AddsOnlyTheRectangle: no interactive desktop")
+                    End If
+                    Assert.Equal(host.Palette().ColorOf("SelectionFill"), px)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub KeyBurst_ReportsOnePage()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim rail As New NavRail With {.CoalesceDelay = TimeSpan.FromMilliseconds(50)}
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info"},
+                    New NavRailRow(RailRowKind.Page, "p2", "P2") With {.Glyph = "app.info"},
+                    New NavRailRow(RailRowKind.Page, "p3", "P3") With {.Glyph = "app.info"}
+                }
+                rail.SetRows(rows)
+                Dim requested As New List(Of String)()
+                AddHandler rail.PageRequested, Sub(s, e) requested.Add(e.Row.Id)
+
+                rail.SelectedIndex = 0
+                rail.SelectedIndex = 1
+                rail.SelectedIndex = 2
+                Assert.Equal("p3", rail.OpenPageId)
+                PumpFor(200)
+                Assert.Single(requested)
+                Assert.Equal("p3", requested(0))
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub JumpRow_TakesTheCursorNotTheMark()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim rail As New NavRail With {.CoalesceDelay = TimeSpan.FromMilliseconds(30)}
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info"},
+                    New NavRailRow(RailRowKind.Jump, "j1", "Jump") With {.Glyph = "app.schedule"}
+                }
+                rail.SetRows(rows)
+                rail.OpenPageId = "p1"
+                Dim pageEvents As Integer = 0
+                Dim jumpEvents As Integer = 0
+                AddHandler rail.PageRequested, Sub(s, e) pageEvents += 1
+                AddHandler rail.JumpRequested, Sub(s, e) jumpEvents += 1
+
+                rail.SelectedItem = rows(1)
+                PumpFor(100)
+                Assert.Equal("p1", rail.OpenPageId)
+                Assert.Equal(0, pageEvents)
+                Assert.Equal(0, jumpEvents)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Activate_Jump_ReportsOnce()
+        Sta.Run(
+            Sub()
+                Dim rail As New NavRail()
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info"},
+                    New NavRailRow(RailRowKind.Jump, "j1", "Jump") With {.Glyph = "app.schedule"}
+                }
+                rail.SetRows(rows)
+                rail.OpenPageId = "p1"
+                Dim jumps As Integer = 0
+                AddHandler rail.JumpRequested, Sub(s, e) jumps += 1
+
+                rail.Activate(rows(1))
+                Assert.Equal(1, jumps)
+                Assert.Equal("p1", rail.OpenPageId)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Heading_IsStepped()
+        Sta.Run(
+            Sub()
+                Dim rail As New NavRail()
+                Dim rows As NavRailRow() = {
+                    New NavRailRow(RailRowKind.Heading, "h1", "Head"),
+                    New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info"}
+                }
+                rail.SetRows(rows)
+                rail.SelectedItem = rows(0)
+                Assert.Same(rows(1), rail.SelectedItem)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub SetRows_KeepsTheMark()
+        Sta.Run(
+            Sub()
+                Dim rail As New NavRail()
+                Dim r1 As NavRailRow() = {New NavRailRow(RailRowKind.Page, "folders", "Folders") With {.Glyph = "content.folder"}}
+                rail.SetRows(r1)
+                rail.OpenPageId = "folders"
+
+                Dim r2 As NavRailRow() = {New NavRailRow(RailRowKind.Page, "folders", "Folders 2") With {.Glyph = "content.folder"}}
+                rail.SetRows(r2)
+                Assert.True(r2(0).IsOpen)
+            End Sub)
+    End Sub
+
+End Class

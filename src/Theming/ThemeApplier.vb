@@ -144,10 +144,15 @@ Friend NotInheritable Class ThemeApplier
     ''' <summary>The native caption: DWM attribute 20 on Windows 10 2004+ and 11, 19 before that.</summary>
     Friend Shared Sub ApplyTitleBar(form As Form, dark As Boolean)
         If form Is Nothing OrElse Not form.IsHandleCreated Then Return
+        ApplyTitleBar(form.Handle, dark)
+    End Sub
+
+    Friend Shared Sub ApplyTitleBar(hwnd As IntPtr, dark As Boolean)
+        If hwnd = IntPtr.Zero Then Return
         Try
             Dim flag As Integer = If(dark, 1, 0)
-            If DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkMode, flag, 4) <> 0 Then
-                DwmSetWindowAttribute(form.Handle, DwmwaUseImmersiveDarkModeOld, flag, 4)
+            If DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, flag, 4) <> 0 Then
+                DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkModeOld, flag, 4)
             End If
         Catch
             ' Windows builds without the attribute keep the system caption.

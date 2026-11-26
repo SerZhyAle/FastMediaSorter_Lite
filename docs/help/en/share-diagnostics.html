@@ -1,0 +1,47 @@
+﻿<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Health check - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="stylesheet" href="../help.css">
+</head>
+<body>
+<main>
+  
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt="Fast Media Sorter &amp; Sharing for Windows"> Health check</h1>
+  <section id="purpose">
+    <h2>What this is for</h2>
+    <p>The window of the Share Manager that says, for every installed part, whether it works. Each line is one check with a verdict (&#39;Works&#39;, &#39;Does not work&#39; or &#39;Could not check&#39;), the reason in words and, when something is wrong, one button that opens the exact setting or the existing repair. It opens from &#39;Check that everything works&#39; at the foot of the main window&#39;s overview, or from the task &#39;The phone cannot connect&#39;. The run only reads and changes nothing by itself. The same foot carries &#39;What do you want to do?..&#39;, a list of tasks that start the flows the Manager already has; both commands are described here.</p>
+  </section>
+  <figure id="capture">
+    <img class="shot light" src="share-diagnostics-light.png" alt="Health check">
+    <img class="shot dark" src="share-diagnostics-dark.png" alt="Health check">
+  </figure>
+  <section id="order">
+    <h2>In this order</h2>
+    <ol class="order"><li>At the foot of the overview press &#39;What do you want to do?..&#39; and choose a task, or press &#39;Check that everything works&#39;.</li><li>Wait while the lines appear one by one; at the end the headline changes to &#39;The check is complete.&#39;</li><li>Read the verdict and the reason of every line that is not &#39;Works&#39;.</li><li>Press the button under such a line to open the setting or the repair.</li><li>Press &#39;Check again&#39; to see the result of the fix.</li><li>To ask for help, press &#39;Copy for support&#39; and paste the text into your message.</li></ol>
+  </section>
+  <section id="elements">
+    <h2>The elements</h2>
+<details id="tasks"><summary>The task list</summary><p>&#39;What do you want to do?..&#39; at the foot of the overview opens a list of tasks, and each task starts a flow the Manager already has. &#39;Open a folder on the phone&#39; starts the access-code wizard, or the guided adding of the first resource while no folder is shared; with the server features off it starts by turning them on. &#39;Copy, move or archive a folder on a schedule&#39; opens a new scheduled operation. &#39;Connect this PC to an exchange server&#39; opens the exchange account page of the settings, where this PC signs in or takes a connection string. &#39;Set up your own exchange server&#39; starts the server wizard. &#39;Broadcast the screen or sound&#39; opens the live broadcast window. &#39;Run the first-time setup again&#39; offers the folder setup and the exchange server setup once more. &#39;The phone cannot connect&#39; opens this window and scrolls to the folders for the phone. A task whose part is not installed or not offered is not in the list; with nothing to offer, the button is not shown.</p></details>
+<details id="checks"><summary>What is checked</summary><p>A part is listed only when it is installed. Background operation: the Manager starts at Windows sign-in; this is a fault only when scheduled operations exist, because they run only while the Manager runs. Folders for the phone (SFTP): the server features are on, the sharing service is present and its version fits, the server runs on its port, and the Windows Firewall lets connections in. Scheduled operations: the schedule is not paused, the last run of each operation has no failure, and FileDO is found when an operation fills free space or makes a backup. Exchange account: this PC is signed in and the exchange server answers; the line reads the state the overview already shows and sends no new request. Exchange server on this PC: its process or service is running.</p></details>
+<details id="verdicts"><summary>Verdicts and repairs</summary><p>Every line ends in one of three verdicts: &#39;Works&#39;, &#39;Does not work&#39; or &#39;Could not check&#39;. &#39;Could not check&#39; is never counted as &#39;Works&#39;: a value could not be read, and the reason says which one. Under a line that is not in order there is one button that opens the exact setting or the existing repair: the network settings for the port, the repair that opens the port in the firewall, the journal of the scheduled operations, the button that resumes a paused schedule, the exchange account page. Each repair is a button of its own and the run itself changes nothing. Where a repair needs administrator rights, Windows shows its one usual prompt. &#39;Check again&#39; repeats the run.</p></details>
+<details id="internet"><summary>Access from the internet</summary><p>&#39;Test internet access&#39; is a button of its own, shown only when the sharing server runs and has an external address. It is the one check that contacts a third party: the external service check-host.net connects back to the address and port of the server. It runs only when you press it, never as part of the list, and its result appears in the list as the line &#39;Server access from the internet&#39;. When the server is not visible, the line has a button that opens the port-forwarding instructions.</p></details>
+<details id="support"><summary>Copy for support and the logs</summary><p>&#39;Copy for support&#39; puts the result on the clipboard as readable JSON text in the interface language, ready to paste into a message. It names each check, its verdict and the reason in words, and holds no PIN, password, login, fingerprint, folder name or error text. When the check has run in this session, &#39;Send the logs to the author&#39; adds the same result to the archive as the file diagnostics.json and lists it in the consent window like every other entry. A session without a run adds nothing, and sending the logs never starts a run.</p></details>
+    <p><a href="share-settings.html">Manager settings</a> · <a href="sftp-settings.html">SFTP sharing settings</a> · <a href="exchange-server-settings.html">Exchange server settings</a></p>
+  </section>
+  <nav id="related">
+    <h2>Related</h2>
+    <a href="index.html">Help</a><ul><li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-filedo-disks.html" hreflang="en"><span lang="en">Share a FileDO disk</span></a></li><li><a href="https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html" hreflang="en"><span lang="en">Share a folder with Android</span></a></li></ul>
+  </nav>
+  <footer id="footer">
+    Fast Media Sorter &amp; Sharing for Windows · <a href="index.html">Help</a> · <a href="mailto:sza@ukr.net">Support</a>
+  </footer>
+</main>
+</body>
+</html>

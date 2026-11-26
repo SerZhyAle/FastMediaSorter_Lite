@@ -8,8 +8,9 @@
     version resource of the stamp it is given), and throw-away MSIX-shaped ZIP files, then runs the check
     against them as a child process and expects an exit code and a message per case. The case this exists
     for is a stamp whose HHmm is below 1000: the resource keeps 26.7.30.0108 as 26.7.30.108, and a textual
-    compare of the file-version string is what regressed on 2026-10-03. Nothing in the repository is read
-    or written. About a dozen child processes; run it after a change to the check, not at every closure.
+    compare of the file-version string is what regressed on 2026-10-03. The -Run cases use throw-away
+    programs that print one fixed answer. Nothing in the repository is read or written. About twenty child
+    processes; run it after a change to the check, not at every closure.
 
     Ends in the shared one-line verdict (CHECK-VERDICT).
 #>
@@ -57,6 +58,17 @@ function New-Msix([string]$name, [string]$identityVersion, [bool]$withManifest =
     $path
 }
 
+# A program that prints this one line on stdout and exits with this code, whatever it is asked.
+function New-Reporter([string]$name, [string]$line, [int]$exitCode = 0) {
+    $src = Join-Path $work "$name.cs"
+    $literal = $line.Replace('"', '""')
+    [IO.File]::WriteAllText($src, "class P { static int Main() { System.Console.WriteLine(@`"$literal`"); return $exitCode; } }`n")
+    $exe = Join-Path $work "$name.exe"
+    $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "csc failed for ${name}: $out" }
+    $exe
+}
+
 $failures = [Collections.Generic.List[string]]::new()
 $cases = 0
 function Expect([string]$name, [int]$code, [string]$message, [string[]]$arguments) {
@@ -99,6 +111,19 @@ try {
     Expect 'the remap carries M*100+D for a two-digit month' 0 'carries 26.1002.59.0' @('-Expect', '26.10.2.0059', '-Msix', '-Path', $msixOct)
     Expect 'an MSIX of the previous build fails' 1 'carries 26.729.2359.0, not 26.730.108.0' @('-Expect', '26.7.30.0108', '-Msix', '-Path', $msixOld)
     Expect 'an archive with no manifest fails' 1 'no readable AppxManifest.xml' @('-Expect', '26.7.30.0108', '-Msix', '-Path', $msixEmpty)
+
+    # -Run: the smoke run the tag workflow makes on what it rebuilt (BUILD-EVIDENCE rule 8).
+    $answersOk    = New-Reporter 'answers'  '{"status":"done","data":{"version":"26.7.30.108"}}'
+    $answersOld   = New-Reporter 'answold'  '{"status":"done","data":{"version":"26.7.29.2359"}}'
+    $answersFail  = New-Reporter 'answfail' '{"status":"done","data":{"version":"26.7.30.108"}}' 3
+    $answersText  = New-Reporter 'answtext' 'hello'
+    $answersEmpty = New-Reporter 'answnone' '{"status":"done","data":{}}'
+    Expect '-Run passes a program that reports the stamp' 0 'answers.exe reports 26.7.30.108' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersOk)
+    Expect '-Run fails a program that reports another version' 1 'reports 26.7.29.2359, not 26.7.30.108' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersOld)
+    Expect '-Run fails a program that exits non-zero' 1 'answfail.exe exited 3' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersFail)
+    Expect '-Run fails a program that prints no JSON' 1 'printed no JSON answer' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersText)
+    Expect '-Run fails an answer without a version' 1 'without status done and a four-part data.version' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersEmpty)
+    Expect '-Run with -Msix is could-not-verify' 2 'cannot judge an MSIX package' @('-Expect', '26.7.30.0108', '-Run', '-Msix', '-Path', $msixOk)
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

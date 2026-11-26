@@ -12,6 +12,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
     <DocnetRuntime>win-x64</DocnetRuntime>
     <RootNamespace>fmsl</RootNamespace>
@@ -98,7 +99,7 @@
     <!-- The shared tree (one directory up). Divergent files compile to nothing
          here via whole-file #If NETFRAMEWORK blocks, so no per-file excludes
          beyond the sibling projects and the attribute files the SDK replaces. -->
-    <Compile Include="..\**\*.vb" Exclude="..\Modern\**;..\FastMediaSorterCompanion\**;..\AppCommands\ShareManagerCommandTable.vb;..\AppCommands\CliDocument.vb;..\AppCommands\CliRecipes.vb;..\obj\**;..\bin\**;..\My Project\AssemblyInfo.vb;..\My Project\VersionInfo.vb" />
+    <Compile Include="..\**\*.vb" Exclude="..\UiKit\**;..\Modern\**;..\FastMediaSorterCompanion\**;..\AppCommands\ShareManagerCommandTable.vb;..\AppCommands\CliDocument.vb;..\AppCommands\CliRecipes.vb;..\obj\**;..\bin\**;..\My Project\AssemblyInfo.vb;..\My Project\VersionInfo.vb" />
     <Compile Include="ModernAssemblyInfo.vb" />
   </ItemGroup>
 
@@ -206,6 +207,11 @@
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
     <PackageReference Include="QRCoder" Version="1.4.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UiKit\Fms.UiKit.vbproj" />
+    <InternalsVisibleTo Include="Ui.Tests" />
   </ItemGroup>
 
   <Target Name="RemoveUnusedWebViewWpfReference" BeforeTargets="ResolveAssemblyReferences">

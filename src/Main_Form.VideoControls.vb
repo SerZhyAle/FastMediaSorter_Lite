@@ -477,11 +477,24 @@ Partial Public Class Main_Form
     ''' <summary>Hooked onto the VLC surface: moving the mouse over the picture is what
     ''' summons the bar, exactly as it did in the IE player.</summary>
     Private Sub Vlc_Video_View_MouseMove(sender As Object, e As MouseEventArgs)
+#If Not NETFRAMEWORK Then
+        If TryHandleGestureMouseMove(sender, e) Then Return
+#End If
         If Not VideoPointerMoved() Then Return
         OnPlaybackPointerActivity(e.X, e.Y)
         RevealSlideshowChromeTemporarily()
         ShowVideoControls()
     End Sub
+
+#If Not NETFRAMEWORK Then
+    Private Sub Vlc_Video_View_MouseDown(sender As Object, e As MouseEventArgs)
+        If TryHandleGestureMouseDown(sender, e) Then Return
+    End Sub
+
+    Private Sub Vlc_Video_View_MouseUp(sender As Object, e As MouseEventArgs)
+        If TryHandleGestureMouseUp(sender, e) Then Return
+    End Sub
+#End If
 
     ''' <summary>Keeps the speed button's caption on the user's rate (119 Ф-1). The
     ''' button shows what the user ASKED for - never libVLC's own Rate, which the XML

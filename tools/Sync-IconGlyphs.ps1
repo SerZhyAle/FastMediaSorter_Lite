@@ -85,12 +85,12 @@ $glyphIds = @(
     'content.person', 'app.schedule',
     # L0358: the rail's live-broadcast child row (managerSettingsNav_live, L0351) draws the catalog record.
     'feature.live-broadcast',
-    # ICON-SET 0.42 (section 29): the twelve meanings the settings destinations of the Share Manager draw are records now and
-    # the catalog's exporter has run (fms-a:S4691), so the product takes the catalog's files (section 15 step 4). The two
-    # cogs of that set are declared in $redrawnGlyphs instead; device.computer is a record with a declared share (item K),
-    # its file is the catalog's copy of the picture of view.screen.
+    # ICON-SET 0.42 / 0.45: the twelve meanings the settings destinations of the Share Manager draw plus the two
+    # cogs (`system.service`, `feature.remote-admin` absorbed into the catalog) and `action.rename` (redrawn in
+    # ICON-SET 0.45 as text field with I-beam caret); `device.computer` is a record with a declared share (item K).
     'action.autostart', 'system.local-network', 'system.network-policy', 'system.address-ports', 'feature.hosting-status',
     'content.devices', 'feature.publishing', 'content.server-clipboard', 'device.computer', 'feature.transfer-queue',
+    'feature.remote-admin', 'system.service',
     'status.error', 'status.locked', 'status.ok', 'status.unknown', 'status.warning',
     'system.internet', 'system.wifi', 'tool.brush', 'tool.oval', 'tool.rectangle', 'view.grid'
 )
@@ -103,16 +103,9 @@ $glyphIds = @(
 # them to $glyphIds, device.computer too, and the two cogs to $redrawnGlyphs). The mechanism stays for the next section 15 case.
 $productGlyphs = @()
 
-# ICON-SET section 15 step 4: a record the catalog holds whose drawing this product replaced and filed as a revision of
-# its proposal; the catalog has not folded the revision in yet. The vendored file is the product's redraw, not the
-# catalog's file (the catalog entered both cogs as filed on 2026-11-18, overlapping themselves: items D and H), so it is
-# NOT compared with the catalog's drawing - it is held to the revision instead: the path it draws must be the one the
-# filed revision carries. The script fails the day the catalog's file equals the vendored one (the catalog took the
-# redraw): move the id to $glyphIds then.
-$redrawnGlyphs = [ordered]@{
-    'system.service'       = 'PROPOSAL-2026-11-19-fms-settings-cogs-redraw.md'
-    'feature.remote-admin' = 'PROPOSAL-2026-11-19-fms-settings-cogs-redraw.md'
-}
+# ICON-SET section 15 step 4: none at present (`system.service` and `feature.remote-admin` were absorbed into
+# the catalog; kept empty so any future filed redraw drops cleanly into place).
+$redrawnGlyphs = [ordered]@{}
 $redrawnIds = @($redrawnGlyphs.Keys)
 
 $subject = 'Sync-IconGlyphs'
@@ -292,12 +285,14 @@ foreach ($id in $glyphIds) {
     $provenance.Add("$id.svg  $(Get-Sha256 $target)")
 }
 
-$provenance.Add('')
-$provenance.Add('Redrawn (the catalog holds an older drawing of the id; the product draws the path its filed revision carries and is held to that revision, not to the catalog file):')
-foreach ($id in $redrawnIds) {
-    $target = Join-Path $destination ($id + '.svg')
-    if (-not (Test-Path -LiteralPath $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the redrawn glyph '$id' has no file in assets/glyphs") }
-    $provenance.Add("$id.svg  $(Get-Sha256 $target)")
+if ($redrawnIds.Count -gt 0) {
+    $provenance.Add('')
+    $provenance.Add('Redrawn (the catalog holds an older drawing of the id; the product draws the path its filed revision carries and is held to that revision, not to the catalog file):')
+    foreach ($id in $redrawnIds) {
+        $target = Join-Path $destination ($id + '.svg')
+        if (-not (Test-Path -LiteralPath $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the redrawn glyph '$id' has no file in assets/glyphs") }
+        $provenance.Add("$id.svg  $(Get-Sha256 $target)")
+    }
 }
 if ($productGlyphs.Count -gt 0) {
     $provenance.Add('')

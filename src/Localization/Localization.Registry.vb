@@ -48,6 +48,9 @@ Partial Public NotInheritable Class Localization
         AddExchangeEntryStrings()       ' 187 T-4: the viewer's own exchange entries - the add dialog, the groups per server, signing out
         AddAppCommandStrings()          ' L0315: the command line (APP-COMMANDS) - its setting and its answers
         AddRemoteControlStrings()
+        AddExternalControlStrings()     ' FMSWIN-0387 P1: the External control window and its confirmation (WINDOW.md section 6; modern only)
+        AddGestureStrings()            ' FMSWIN-0386: mouse gestures - direction names, action catalog, assignment window, settings rows (modern only: the net48 project lists no gesture file)
+        AddUiKitStrings()              ' shared WPF UI kit strings (modern only)
 #End If
         AddFileManagerSettingsStrings()
         AddProfileResetStrings()        ' 169: Reset all viewer settings on the About page

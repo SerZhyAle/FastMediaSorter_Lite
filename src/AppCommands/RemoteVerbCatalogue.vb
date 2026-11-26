@@ -39,10 +39,10 @@ Namespace AppCommands
     Friend Module RemoteVerbCatalogue
 
         ''' <summary>The options of the local command line that no remote request carries (see the header).</summary>
-        Friend ReadOnly LocalOnlyArgs As String() = {"json", "result", "stop-jobs", "path"}
+        Friend ReadOnly LocalOnlyArgs As String() = {"json", "result", "stop-jobs", "path", "developer"}
 
-        ''' <summary>False for the options that stay on the local command line: <c>json</c> and <c>result</c> shape or redirect the
-        ''' local process's output, <c>stop-jobs</c> ends running file operations (rule 7: work with data loss is never asked for
+        ''' <summary>False for the options that stay on the local command line: <c>json</c>, <c>result</c> and <c>developer</c>
+        ''' shape or redirect the local process's output, <c>stop-jobs</c> ends running file operations (rule 7: work with data loss is never asked for
         ''' under a grant - a remote quit answers busy while they run, which is the clean quit rule 10 wants), and <c>path</c>
         ''' names a location on this machine (rule 6: the controller never names a path of the target).</summary>
         Friend Function IsRemoteArg(argName As String) As Boolean
@@ -94,7 +94,7 @@ Namespace AppCommands
         ''' removed from args[], from oneOf[] and from the synopsis. The entry in the table is not changed.</summary>
         Friend Function RemoteEntry(spec As CommandSpec) As CommandSpec
             Dim copy As New CommandSpec With {
-                .Name = spec.Name, .Forward = spec.Forward, .DefaultFor = spec.DefaultFor, .Summary = spec.Summary,
+                .Name = spec.Name, .Forward = spec.Forward, .Audience = spec.Audience, .DefaultFor = spec.DefaultFor, .Summary = spec.Summary,
                 .Synopsis = LocalOptionTokens.Replace(If(spec.Synopsis, String.Empty), String.Empty),
                 .Risk = spec.Risk, .ColdStart = spec.ColdStart, .Wait = spec.Wait, .TimeoutMs = spec.TimeoutMs,
                 .Interactive = spec.Interactive, .Idempotent = spec.Idempotent, .Since = spec.Since, .Remote = spec.Remote}
@@ -119,7 +119,7 @@ Namespace AppCommands
             Return copy
         End Function
 
-        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path|developer)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
         ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
         ''' <c>commands</c> request.</summary>

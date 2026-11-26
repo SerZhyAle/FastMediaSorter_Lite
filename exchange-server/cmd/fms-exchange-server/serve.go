@@ -22,6 +22,7 @@ import (
 	"fms/exchange-server/internal/ports"
 	"fms/exchange-server/internal/rendezvous"
 	"fms/exchange-server/internal/settings"
+	"fms/exchange-server/internal/tickets"
 	"fms/exchange-server/internal/tlsid"
 )
 
@@ -95,6 +96,15 @@ func (l *serviceLog) logf(format string, a ...any) {
 const noAccountMessage = "no account exists, so there is nobody the server could serve. Add one first: " +
 	"fms-exchange-server account add <login> --generate\n"
 
+// openTickets opens the store of the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389) of a data
+// directory with the deployment's retention and server-wide byte bound. The server and the offline account commands
+// open it the same way, so a removal made offline erases the packets as one made by the running server does.
+func openTickets(dir string, l config.Limits) (*tickets.Store, error) {
+	return tickets.Open(dir, nil, tickets.Options{
+		Retention:  time.Duration(l.TicketRetentionSeconds) * time.Second,
+		TotalBytes: l.TicketBytesTotal})
+}
+
 // serveCore is the server itself. console is true for a console run: only then does it refuse to
 // start beside the service (133 section 6.1) and listen for the stop event. It refuses to start
 // with no account (Q161-1), never regenerates a TLS identity, and holds the data directory's lock for
@@ -159,6 +169,14 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		printf(stderr, "cannot open the notes: %v\n", err)
 		return exitConfig
 	}
+	// the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389): <data dir>/tickets, created at the first
+	// accepted put, so opening it in a fresh data directory writes nothing. Opened exactly where the notes are, so
+	// the feature is listed in the same cases (the engine lists `tickets` only together with `sealed`).
+	ticketStore, err := openTickets(paths.Dir, cfg.Limits)
+	if err != nil {
+		printf(stderr, "cannot open the tickets: %v\n", err)
+		return exitConfig
+	}
 
 	if console {
 		// Created here so a stop that arrives while the identity is still being loaded is honoured:
@@ -202,6 +220,9 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	logger.State("start", logx.Text("version", version))
 	// counts only: how many notes the store holds and for how many accounts, never a note member
 	logger.Info("notes-open", logx.Int("records", noteStore.Count()), logx.Int("accounts", noteStore.Accounts()))
+	// counts only: the records of every stage, the stored packets and the bytes they hold; never a packetId
+	heldPackets, heldBytes := ticketStore.Held()
+	logger.Info("tickets-open", logx.Int("records", ticketStore.Records()), logx.Int("stored", heldPackets), logx.Int("bytes", int(heldBytes)))
 	if cfg.ObsoletePasswordHash {
 		logger.Warn("obsolete", logx.Text("member", "the server-wide credential of the superseded design is ignored; it is removed when the config is next saved"))
 	}
@@ -247,6 +268,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	params.CastPerAccount = l.CastPendingPerAccount
 	params.MaxAccounts, params.ClipboardBytes = l.MaxAccounts, l.ClipboardBytes
 	params.NotesPerAccount, params.NotesMaxBytes = l.NotesPerAccount, l.NotesMaxBytes
+	params.TicketBytes, params.TicketsPerAccount, params.TicketBytesPerAccount = l.TicketBytes, l.TicketsPerAccount, l.TicketBytesPerAccount
 
 	// the relay of ticket 165: it shares the engine's per-address limiter and the directory
 	relayHandler := rendezvous.NewRelay(rendezvous.RelayConfig{Dir: dir, Log: logger, Limiter: limiter,
@@ -257,7 +279,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		Verifier: limits.NewVerifier(nil, l.VerifierConcurrency, 2*time.Second),
 		Limiter:  limiter, LoginLimiter: loginLimiter, Log: logger, Audit: audit,
 		PublicEndpoint: cfg.PublicEndpoint, ServerVersion: version,
-		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore,
+		Features: rendezvous.Features{Cast: true, Sealed: true, Schedule: false, Command: true}, Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore,
 	})
 	if err := engine.Ops().ResumeAccountRemovals(); err != nil {
 		printf(stderr, "cannot finish account removal: %v\n", err)

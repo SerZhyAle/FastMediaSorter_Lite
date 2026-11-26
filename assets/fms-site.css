@@ -8,11 +8,11 @@
    so the Test-SiteQuality rule 8 guard on this file keeps reading it. */
 :root{--wide:100%}
 .container{max-width:none;width:100%;padding-inline:var(--gutter)}
-.site-header{max-width:none;margin:14px var(--gutter)}
+/* PAGE-STYLE 3.12 section 1: the header keeps the kit's margin above 480 px and adapts the same formula to the 12 px
+   phone gutter under 481 px, so its border and inner padding stand outside the content edge and the brand sits on it. */
+.site-header{max-width:none}
 .hero h1,.hero .lead,.lead,.lead-narrow,.sec-head,.section-desc,.get,.callout,.note{max-width:none}
 .site-header>.brand{margin-right:auto}
-.brand-mark{display:inline-flex;align-items:center;gap:.5rem}
-.brand-mark img{width:24px;height:24px;filter:grayscale(1) contrast(2)}
 .hero{text-align:left;padding:1.2rem 0}
 .hero .lead,.lead-narrow,.section-desc{max-width:none}
 .button-group,.hero-actions{justify-content:flex-start}
@@ -33,7 +33,7 @@
 [dir="rtl"] .quickstart li::before{left:auto;right:0}
 [dir="rtl"] .note{border-left:1px solid var(--border);border-right:3px solid var(--gold)}
 @media(min-width:1300px){.grid{grid-template-columns:repeat(4,1fr)}.tools-grid{grid-template-columns:repeat(6,1fr)}}
-@media(max-width:480px){.container{width:100%;max-width:100%;padding:0 12px}.site-header{max-width:calc(100% - 24px);min-width:0;padding:8px 10px;gap:6px}.brand-mark{flex:1 1 0;min-width:0}.brand{min-width:0;font-size:13px;line-height:1.2;white-space:normal}.hero .lead,.sec-head p,.scenarios .card p{overflow-wrap:anywhere}}
+@media(max-width:480px){.container{width:100%;max-width:100%;padding:0 12px}.site-header{margin:14px max(4px,calc(12px - 1px - 7px * var(--ui-scale)));max-width:none;min-width:0;padding:calc(8px * var(--ui-scale)) calc(7px * var(--ui-scale));gap:6px}.brand{min-width:0;font-size:13px;line-height:1.2;white-space:normal;justify-content:flex-start}.hero .lead,.sec-head p,.scenarios .card p{overflow-wrap:anywhere}}
 
 /* First screen (owner request 2026-10-06: the recognisable program icon next to the full name): the kit's identity block,
    PAGE-STYLE 4.1b - the application icon and the full name in display type (.identity, .product-icon, .product-name, all
@@ -68,9 +68,8 @@
    row that cannot hold them wraps whole codes). Scoped to the landing header, other pages keep theirs. */
 @media(max-width:480px){
   .site-header-landing .brand-os{display:none}
-  .site-header-landing .brand{flex:1 1 10rem;min-width:0;margin-right:0;padding-inline:4px}
-  [dir="rtl"] .site-header-landing .brand{margin-left:0}
-  .site-header-landing .nav-doc{flex:0 1 9rem;justify-content:center;white-space:normal;text-align:center;line-height:1.2}
+  .site-header-landing .brand{flex:1 1 8rem;min-width:0;justify-content:flex-start;margin-inline:0;padding-inline:0 calc(8px * var(--ui-scale))}
+  .site-header-landing .site-nav .nav-doc{flex:0 1 9rem;justify-content:center;white-space:normal;text-align:center;line-height:1.2}
   .language-row{gap:0}
   .language-row a{flex:1 1 0;min-width:24px;min-height:max(44px,var(--btn-min))}
 }
@@ -131,7 +130,7 @@ html[data-theme="light"]{--gold:#7e560f;--gold-strong:#6b4709}
    family grid, which are links and cards and keep their own geometry. */
 .brand,.lang-pop a,.footer-bottom a,.footer-langs a,.link-row a,.author-card a,.xlinks a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 .lang-pop a{display:flex}
-.xlinks a{justify-content:flex-start}
+.brand,.xlinks a{justify-content:flex-start}
 .tools-grid a{min-height:44px}
 
 /* 360 px (SITE-EXPERIENCE rule 17, ticket 152 T-5): a grid or flex child may be narrower than its content, so a long

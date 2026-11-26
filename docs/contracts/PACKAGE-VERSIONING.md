@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `PACKAGE-VERSIONING` |
-| **Version** | 0.8, draft (read at 0.8 on 2026-11-15, L0323 catch-up, from 0.5 as read 2026-10-07; first read 2026-10-02 against 0.2). The registry row records every entry as conforming or not applicable. Owner: FastMediaSorter Android |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S2):** every registry row of this product named here is at the catalog's current version. `PACKAGE-VERSIONING` 0.10 - row `0.10`: read 0.8 -> 0.10; 0.9 offset family and edition label and 0.10 IP Manager do not apply, Windows profile W1-W5 still holds (Release.ps1, build-msix.ps1, release.yml). Nothing open. Earlier reading (as written before 2026-11-26): 0.8, draft (read at 0.8 on 2026-11-15, L0323 catch-up, from 0.5 as read 2026-10-07; first read 2026-10-02 against 0.2). The registry row records every entry as conforming or not applicable. Owner: FastMediaSorter Android |
 | **Home** | `package-versioning/README.md` in the shared contracts catalog |
 | **Role here** | consumer, **Windows desktop profile** (W1-W5): every shippable package of this product - both viewer exes, the Share Manager, the installer, the Server installer, the portable ZIP, the winget manifests and the Store MSIX - carries one mechanical stamp. Registered rendering: `dotted-loose` (0.4), the historical scheme of this product |
 

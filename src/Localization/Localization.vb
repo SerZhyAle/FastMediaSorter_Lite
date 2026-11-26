@@ -84,6 +84,10 @@ Partial Public NotInheritable Class Localization
         End Get
     End Property
 
+#If Not NETFRAMEWORK Then
+    Public Shared Event CodeChanged As EventHandler
+#End If
+
     ''' <summary>
     ''' The active UI language as an ISO code. Setting it to something this build does
     ''' not ship falls back to English rather than throwing - a registry value written
@@ -94,7 +98,15 @@ Partial Public NotInheritable Class Localization
             Return _currentCode
         End Get
         Set(value As String)
+#If NETFRAMEWORK Then
             _currentCode = Normalize(value)
+#Else
+            Dim before As String = _currentCode
+            _currentCode = Normalize(value)
+            If Not String.Equals(before, _currentCode, StringComparison.Ordinal) Then
+                RaiseEvent CodeChanged(Nothing, EventArgs.Empty)
+            End If
+#End If
         End Set
     End Property
 

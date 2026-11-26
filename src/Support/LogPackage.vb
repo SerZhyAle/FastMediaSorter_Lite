@@ -9,6 +9,8 @@ Imports System.IO.Compression
 Imports System.Linq
 Imports System.Runtime.InteropServices
 Imports System.Text
+Imports System.Text.Encodings.Web
+Imports System.Text.Json
 Imports System.Windows.Forms
 Imports Microsoft.Win32
 
@@ -201,9 +203,12 @@ Public Module LogPackage
     End Function
 
     ''' <summary>All retained local server logs, without launching or controlling a server (specification 272).</summary>
-    Public Function BuildServerLogs() As LogPackageResult
+    ''' <param name="extraTextEntries">Optional text entries the caller adds beside the logs (archive entry name +
+    ''' text; ticket FMSWIN-0379 P3: the Share Manager's last diagnostics result). The full Build overload
+    ''' says what each one goes through.</param>
+    Public Function BuildServerLogs(Optional extraTextEntries As IReadOnlyList(Of KeyValuePair(Of String, String)) = Nothing) As LogPackageResult
         Dim roots As LogSourceRoots = CurrentLogRoots()
-        Return Build(AddressOf ReadRegistrySettings, Nothing, Nothing, roots:=roots, allServerLogs:=True)
+        Return Build(AddressOf ReadRegistrySettings, Nothing, Nothing, roots:=roots, allServerLogs:=True, extraTextEntries:=extraTextEntries)
     End Function
 
     ''' <summary>
@@ -222,6 +227,12 @@ Public Module LogPackage
     ''' <param name="roots">Where the logs are (default: this machine, this process). A test seeds a whole layout.</param>
     ''' <param name="openSource">How a log is opened (default: shared read of a live file). A test makes one fail.</param>
     ''' <param name="hostingProbes">What the [hosting] block asks (default: the live probes). A test hands stubs.</param>
+    ''' <param name="extraTextEntries">Text entries the caller adds (archive entry name + text), written after
+    ''' environment.txt and listed in <see cref="LogPackageResult.Entries"/> by name. Each text goes through the
+    ''' redaction report.txt takes (<see cref="RedactExtraEntryText"/>). An entry is refused - skipped, with the
+    ''' reason and its position logged, never its name or text - when the name is empty, has a path separator, a
+    ''' drive colon, <c>..</c> or a control character, is already used in the archive, or the text is over the
+    ''' per-entry ceiling. A redaction that fails drops the entry: the raw text is never written.</param>
     Friend Function Build(settingsSource As Func(Of List(Of KeyValuePair(Of String, Object))),
                           now As DateTime?,
                           destinationDirectory As String,
@@ -230,7 +241,8 @@ Public Module LogPackage
                           Optional openSource As Func(Of String, Stream) = Nothing,
                           Optional hostingProbes As HostingProbes = Nothing,
                           Optional allServerLogs As Boolean = False,
-                          Optional enumerateSources As Func(Of String, IEnumerable(Of String)) = Nothing) As LogPackageResult
+                          Optional enumerateSources As Func(Of String, IEnumerable(Of String)) = Nothing,
+                          Optional extraTextEntries As IReadOnlyList(Of KeyValuePair(Of String, String)) = Nothing) As LogPackageResult
         Dim result As New LogPackageResult With {.Path = "", .Entries = New List(Of String)(), .Sources = New List(Of LogEntryOutcome)()}
         Dim reservedPath As String = Nothing
         Dim pendingPath As String = Nothing
@@ -319,13 +331,14 @@ Public Module LogPackage
                             "remote_logs=not collected" & Environment.NewLine
                     End If
 
-                    WriteTextEntry(archive, "report.txt", RedactUserProfile(New DiagnosticRedactor().Redact(reportText)))
+                    WriteTextEntry(archive, "report.txt", RedactText(reportText))
                     result.Entries.Insert(0, "report.txt")
 
                     ' The machine-readable summary a parser reads (the report above is for a person):
                     ' KEY=value, UTC, schema_version first. Facts and counts only (DIAGNOSTIC-REPORT rule 2).
                     WriteTextEntry(archive, "environment.txt", BuildEnvironment(currentTime.ToUniversalTime()))
                     result.Entries.Insert(1, "environment.txt")
+                    WriteExtraTextEntries(archive, extraTextEntries, reads, result.Entries)
                     If Not allServerLogs Then
                         For Each read As LogSourceRead In reads
                             Dim outcome As LogEntryOutcome = WriteLogSource(archive, read)
@@ -994,6 +1007,122 @@ Public Module LogPackage
         End Using
     End Sub
 
+    ' --- extra text entries the caller adds (ticket FMSWIN-0379 P3) --------------------------------------
+
+    ''' <summary>The redaction every text of the archive that is not a log takes (report.txt, the extra entries):
+    ''' the line redactor first, then the user-profile prefix.</summary>
+    Private Function RedactText(text As String) As String
+        Return RedactUserProfile(New DiagnosticRedactor().Redact(text))
+    End Function
+
+    ''' <summary>Why an extra entry is refused, or "" when it can be written. The names an archive already holds
+    ''' are in <paramref name="usedNames"/> (compared without case: the file system the archive is unpacked on
+    ''' does not tell them apart).</summary>
+    Friend Function ExtraEntryRefusal(entryName As String, text As String, usedNames As ISet(Of String)) As String
+        If String.IsNullOrWhiteSpace(entryName) Then Return "empty-name"
+        If entryName.IndexOfAny({"/"c, "\"c, ":"c}) >= 0 OrElse entryName.Contains("..") OrElse
+           entryName.Any(Function(c) Char.IsControl(c)) Then Return "unsafe-name"
+        If usedNames.Contains(entryName) Then Return "name-in-use"
+        If text IsNot Nothing AndAlso Encoding.UTF8.GetByteCount(text) > MaxEntryBytes Then Return "too-large"
+        Return ""
+    End Function
+
+    ''' <summary>Writes the caller's extra text entries right after environment.txt and lists each by name in
+    ''' <paramref name="entries"/> (after report.txt and environment.txt, before the logs), for the consent list.
+    ''' A refused or unredactable entry is skipped and logged with its position and reason only: the name is the
+    ''' caller's and the text is never logged.</summary>
+    Private Sub WriteExtraTextEntries(archive As ZipArchive, extras As IReadOnlyList(Of KeyValuePair(Of String, String)),
+                                      reads As List(Of LogSourceRead), entries As List(Of String))
+        If extras Is Nothing OrElse extras.Count = 0 Then Return
+        Dim used As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"report.txt", "environment.txt"}
+        For Each read As LogSourceRead In reads
+            used.Add(read.EntryName)
+        Next
+        Dim insertAt As Integer = 2
+        For index As Integer = 0 To extras.Count - 1
+            Dim extra As KeyValuePair(Of String, String) = extras(index)
+            Dim refusal As String = ExtraEntryRefusal(extra.Key, extra.Value, used)
+            Dim redacted As String = Nothing
+            If refusal.Length = 0 Then
+                Try
+                    redacted = RedactExtraEntryText(extra.Key, extra.Value)
+                Catch ex As Exception
+                    refusal = "redaction-failed"
+                End Try
+            End If
+            If refusal.Length > 0 Then
+                AppFileLogger.WriteLine("LogPackage: extra entry #" & index.ToString(CultureInfo.InvariantCulture) & " refused; reason=" & refusal)
+                Continue For
+            End If
+            WriteTextEntry(archive, extra.Key, redacted)
+            used.Add(extra.Key)
+            entries.Insert(Math.Min(insertAt, entries.Count), extra.Key)
+            insertAt += 1
+        Next
+    End Sub
+
+    ''' <summary>The text of an extra entry through the redaction report.txt takes (<see cref="RedactText"/>).
+    ''' A ".json" entry that parses is redacted by its decoded string values first (a path inside a JSON string
+    ''' has doubled backslashes the path pattern would not match) and then as ONE line, the form the redactor's
+    ''' JSON branch reads: a line-by-line pass over an indented document turns every bare "{" line into the
+    ''' marker and leaves a file nobody can parse. What still parses afterwards is indented again. Secret-shaped
+    ''' content makes the redactor mark the value or, for a secret-named property or a "name=[" shape, the whole
+    ''' line, and the entry is then just "[REDACTED]": it fails closed and never ships half-redacted.</summary>
+    Friend Function RedactExtraEntryText(entryName As String, text As String) As String
+        Dim source As String = If(text, "")
+        If Not entryName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) Then Return RedactText(source)
+        Dim compact As String = Nothing
+        Try
+            compact = RewriteJson(source, False, AddressOf RedactText)
+        Catch ex As JsonException
+            Return RedactText(source)
+        End Try
+        Dim redacted As String = RedactText(compact)
+        Try
+            Return RewriteJson(redacted, True, Nothing)
+        Catch ex As JsonException
+            Return redacted
+        End Try
+    End Function
+
+    ''' <summary>The document again, indented or on one line, every string value through <paramref name="transform"/>
+    ''' (or as it is when that is Nothing). The readable form keeps the UI language unescaped. Throws
+    ''' <see cref="JsonException"/> for text that is not JSON.</summary>
+    Private Function RewriteJson(json As String, indented As Boolean, transform As Func(Of String, String)) As String
+        Using document As JsonDocument = JsonDocument.Parse(json)
+            Using stream As New MemoryStream()
+                Dim options As New JsonWriterOptions With {.Indented = indented, .Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping}
+                Using writer As New Utf8JsonWriter(stream, options)
+                    WriteJsonElement(writer, document.RootElement, transform)
+                End Using
+                Return Encoding.UTF8.GetString(stream.ToArray())
+            End Using
+        End Using
+    End Function
+
+    Private Sub WriteJsonElement(writer As Utf8JsonWriter, element As JsonElement, transform As Func(Of String, String))
+        Select Case element.ValueKind
+            Case JsonValueKind.Object
+                writer.WriteStartObject()
+                For Each member As JsonProperty In element.EnumerateObject()
+                    writer.WritePropertyName(member.Name)
+                    WriteJsonElement(writer, member.Value, transform)
+                Next
+                writer.WriteEndObject()
+            Case JsonValueKind.Array
+                writer.WriteStartArray()
+                For Each item As JsonElement In element.EnumerateArray()
+                    WriteJsonElement(writer, item, transform)
+                Next
+                writer.WriteEndArray()
+            Case JsonValueKind.String
+                Dim value As String = If(element.GetString(), "")
+                writer.WriteStringValue(If(transform Is Nothing, value, transform(value)))
+            Case Else
+                element.WriteTo(writer)
+        End Select
+    End Sub
+
     ''' <summary>
     ''' The diagnostic sheet. English on purpose - the author reads it, not the user.
     ''' </summary>
@@ -1201,6 +1330,7 @@ Public Module LogPackage
         "SlideshowRandomOrder", "StopSlideshowOnManualNavigation", "SlideshowUiMode", "VideoAutoplay",
         "IncludeVideoInNavigation", "RememberVideoPosition", "VideoControlsHideDelaySec",
         "SeekShortSec", "SeekMediumSec", "SeekLongSec", "HideCursorAfterSec",
+        "GesturesEnabled", "GesturesTriggerButton", "GesturesThreshold", "GesturesShowHud", "GesturesShowTrail",
         "ShowVideoControlsWhenPaused", "VideoSingleClickAction", "VideoEndAction", "PreferredAudioLanguage",
         "PreferredSubtitleLanguage", "AudioEndAction", "IncludeAudioInNavigation", "IncludeDocumentInNavigation",
         "AudioControlsAlwaysVisible", "AudioVisualiser", "SleepTimerMinutes", "StartupOpenMode",

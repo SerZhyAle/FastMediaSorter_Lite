@@ -47,6 +47,32 @@ taken on a real screen (section 8); until they exist no adoption row advances on
 | Text enlargement | independent of the interface scale; Windows Text size is composed once into `UiSizing` and reaches the dialogs through `DialogLayout.ApplyAutoScale` and the Settings window through its rebuild (L0279 T-2) |
 | Resolver | `src/Chrome/UiSizing.vb` (pure, linked into the Share Manager): tokens per profile and density, `DevicePx`, `TargetPx`, `GlyphPx`, `SystemTextScale()`. `ButtonGlyphs`, `SettingsCheckBox`, `SettingsCollapsibleGroup` and the Share Manager group headers take their literals from it; the chrome keeps `UiScale` + `ChromeMetrics`, pinned equal by `UiSizingTests` |
 
+### WPF kit profile (FMSWIN-0411, 2026-11-25)
+
+The `ICON-RENDER` registry declares the modern viewer and Share Manager pointer-first. The permanent compact-default design under `UI-SIZING` 1.5 section 10 covers the WPF kit windows of FMSWIN-0393, including the Scheduled operations and Hotkeys spikes, the Share Manager work and settings windows, the modern viewer settings and file panel, and their kit dialogs. The ordinary pointer range has 32-unit targets and remains a visible choice that applies to the open window after active interaction ends. The touch profile keeps its 48-unit targets, and uncovered touch controls follow the 44-unit floor of `ICON-RENDER` section 36. Text enlargement, keyboard access and screen-reader access apply in every profile.
+
+The kit retains 90% as its lowest interface scale. These nominal logical sizes use base Windows text size and precede display rounding. Publish the smallest measured target for each control at that scale after the release walk. Interim rows I-1 through I-6 and the current adoption versions continue to carry the gap until the built windows supply that evidence.
+
+| Component | Compact target or metric at 100% interface scale | Nominal at 90% |
+| --- | --- | --- |
+| List, table and data-tree row, including check-box and radio selection rows | 20 minimum activation height | 18 |
+| Tree expander | 20 × 20 target, 16 × 16 visual slot | 18 × 18 target, 14.4 × 14.4 slot |
+| Column and list header, menu row, tab and button | 24 minimum activation height | 21.6 |
+| Text, choice, key, search and numeric editor | 24 minimum height; editor setting row 28 | 21.6 and 25.2 |
+| Numeric editor and spin half | 72 × 24 editor; 16 × 11 spin half | 64.8 × 21.6 editor; 14.4 × 9.9 spin half |
+| Scroll-bar arrows | platform-sized subparts; measure their separate hit bounds | measured with keyboard and wheel paths |
+| Group header and sibling group gap | 24 and 4 | 21.6 and 3.6 |
+| Button padding and flat toolbar padding | 8 and 6 | 7.2 and 5.4 |
+| Glyph-only group header command and search clear button | 22-unit face inside a 24-unit target | 19.8-unit face inside a 21.6-unit target |
+| Boolean option activation height, square, square-to-caption gap and caption-to-explanation gap | 20, 14, 8 and 2 | 18, 12.6, 7.2 and 1.8 |
+| Toolbar gap, radius, dialog answer minimum and default ring | 2, 2, 72 and 2 | 1.8, 1.8, 64.8 and 1.8 |
+
+Under `BOOLEAN-OPTION` 2.3 section 9, the square, caption and heading glyph make up the activation region. The explanation sits below the caption in muted ink and uses the same 12-unit text size. The explanation and gaps are inert. The release walk records every state and verifies the 3:1 component contrast requirements. The number editor must fit its text at the actual DPI and text scale. Record subtarget spin and scroll-arrow bounds and the equivalent keyboard and wheel paths.
+
+Under `BUTTONS` 2.4 section 12, the 72-unit minimum applies to dialog answers and scales in each profile. The modern viewer and Share Manager use the same inside accent ring on kit dialogs with an Enter default in every profile. The focus cue stays separate. In a destructive confirmation, the safe answer carries the ring and the acting answer uses danger ink and frame on a neutral face. Check ring and frame contrast and use system roles under high contrast. At 90%, flat-toolbar captions must be at least 12 units apart and glyph-only glyphs at least 10. The mockup's two 24-unit buttons around 16-unit glyphs with a 2-unit gap yield 9 units at that scale. Where a built toolbar uses that narrow geometry, widen glyph-only targets to at least 26 units at 100% and remeasure at 90%. Keep the 2-unit gutter and verify that hover, pressed and focus treatments stay within each button.
+
+The navigation inventory is in FMSWIN-0393 `STRUCTURE_SM.md` sections 2 to 5. Under `SETTINGS-NAVIGATION` 2.5 items I to K, the Share Manager opens on Overview and keeps theme and language in the first always-present application settings destination. Work pages link to the one editor for each setting. About stays last. The separate Exchange Server window keeps the settings of that part and gives access to the main window through its return action. The remote-only build design uses its header return command. FMSWIN-0393 `ICON_MAP.md` holds the desktop header ink assignments. The release walk checks each page that has a destination glyph against its actual light and dark header background and captures its high-contrast system ink.
+
 ## 3. Permanent variants to record (not expiring exceptions)
 
 - The viewer chrome is one semantic toolbar reached through F10 (ring mode) rather than ordinary Tab stops
@@ -63,8 +89,10 @@ taken on a real screen (section 8); until they exist no adoption row advances on
   547 and 561); Share Manager settings window 740 x 360 (raised from 640 on 2026-10-20; worst case Russian, 483 at both scales).
   Pinned by `SettingsRailTests` in both test projects.
 - Rail glyph treatment: identity-coloured destinations with the monochrome ink only in the selected and high-contrast states
-  (state, not a mixed level); the Manager's child destinations draw no glyph on any row
-  (`SETTINGS-NAVIGATION` 2.2 items D and E, `ICON-RENDER` 0.25 section 25; ticket L0325, 2026-11-15), pinned by `SettingsRailTests`.
+  (state, not a mixed level); every row of the Share Manager rail draws a glyph, the child destinations included
+  (`SETTINGS-NAVIGATION` 2.2 items D and E, `ICON-RENDER` 0.25 section 25; owner order of 2026-11-18, ticket L0351, which
+  replaces the glyph-free child rows of ticket L0325), pinned by `SettingsRailTests`; the child rows' pictures are the
+  `managerSettingsNavItem_*` rows of the `IconMap` table.
 - **Chrome panel overflow policy** (`BUTTONS` section 4 rule 3: the "More" menu exists under a documented policy; recorded
   2026-10-21, ticket 243 T-9 slice 6; source of truth `ChromeLayout.ArrangeRow`, `ChromeSurface.BuildSlots`,
   `Main_Form.ToolbarOverflow.vb`). The floating panels do **not wrap rows**; a row that does not fit gives up room in this order,
@@ -90,6 +118,15 @@ taken on a real screen (section 8); until they exist no adoption row advances on
      find box of an HTML page; its conditional items (the blocked-resources menu and Source text of an HTML page, the editing half
      of a text) keep a soft slot while they are away. It stands as a third top row under the lowest anchored row, is not movable
      and has no stored place, and is in the chrome's list of panels only while a document is on screen.
+  8. **The touch profile's naming route** (`BUTTONS` 2.3 section 11, `ChromeSize = touch`; ticket FMSWIN-0420, 2026-11-26):
+     the "»" button of the two rows and of the document panel stands at the end of the row even when everything fits, with
+     its room reserved (`ChromeLayout.ArrangeRow`, `alwaysShowMore`). Its list names, with the picture beside the caption,
+     every command of that panel that shows no words, whatever collapsed, and the panel's pin. The first row's list goes on
+     with the window commands, the pins of the status strip and the window-commands panel, the edit and pin buttons of the
+     destination table and the play and mute buttons of the transport bar. Not listed: a move handle (a tap opens its own
+     menu), the window drag grip and the "»" button itself; each keeps its accessible name. The pointer profile is
+     unchanged. Source of truth `ChromeMenuRules.IsGlyphOnlyCommand`, `Main_Form.ChromeAddNamingEntries`. Not built, not
+     tested on screen.
   **Decided by the owner on 2026-10-27 (Q-9): the menu is the permanent policy.** `BUTTONS` section 3 rule 4 and section 4 rule 2 ask a
   whole button to wrap to the next row before a caption wraps and a command caption never to be ellipsized; wrapping rows would grow
   a floating panel over the picture, so the floating panels keep the "»" menu and `ChromeSurface` keeps `TextFormatFlags.EndEllipsis`
@@ -253,6 +290,7 @@ for the matrices of `BUTTONS` section 5, `BOOLEAN-OPTION` section 5, `COLLAPSIBL
 | 2026-11-15 | Ticket L0325, pass 3: the Share Manager tray menu is glyph-free (section 10.4); `ManagerArchiveForm` moved onto an option row (10.2); the scheduled operations window links to its rail page instead of editing the feature switch (10.3); the two live broadcast moves went to ticket L0332. Not built, not tested until the release. |
 | 2026-11-15 | Ticket L0332: the two live broadcast moves of section 10.3 are built - the Manager settings page "Live broadcast" (viewers on my network, the cursor) and the viewer Settings row `live_auto_cast` (accept broadcasts automatically); both windows keep one link. Not built, not tested until the release. |
 | 2026-11-18 | Ticket L0351: every settings destination of the Share Manager carries its glyph (the owner order of 2026-11-18, the second exit of `SETTINGS-NAVIGATION` 2.2 item E). The rail child level draws one on every row (section 10.4), the flat rails of the server and remote administration windows draw theirs, the live page row takes `feature.live-broadcast` instead of the exchange identity, and the twelve meanings the vocabulary lacked ship provisionally under the ids of `PROPOSAL-2026-11-18-fms-settings-destination-glyphs.md` (ICON-SET section 15), declared in `tools/Sync-IconGlyphs.ps1`'s product-drawn list; `Sync-IconGlyphs.ps1 -Check` exits 0. Not built, not tested until the release. |
+| 2026-11-26 | Ticket FMSWIN-0420: the touch profile of the viewer chrome gained its naming route (`BUTTONS` 2.3 section 11, section 3 overflow policy item 8; sibling-set row in 10.4), and the stale sentence about glyph-free Share Manager child rows in section 3 was corrected. The late-page font scene of the Share Manager settings window was not run and no font heal was added there: ticket FMSWIN-0393 rebuilds that window on the WPF kit. Not built, not tested until the release. |
 
 
 ## 10. Inventories of ticket L0325 (2026-11-15)
@@ -307,16 +345,20 @@ The two "move" verdicts were carried by ticket L0332 and are built (2026-11-15);
 
 | Program | Set | Glyphs | Plan |
 | --- | --- | --- | --- |
-| Viewer | context menus of a picture, a video, a folder, an image, an address (`Main_Form.*Menu.vb`), the "»" overflow menu, sort menu, panel handle menu | none | conforming (none) |
+| Viewer | context menus of a picture, a video, a folder, an image, an address (`Main_Form.*Menu.vb`), the "»" overflow menu of the pointer profile, sort menu, panel handle menu | none | conforming (none) |
+| Viewer | the "»" naming list of the touch profile (FMSWIN-0420) | every command with a picture; the random slideshow row (listed because its face is a symbol) and a collapsed Translate row have none | conforming (all but the two of row 2); static read, runtime evidence not taken |
 | Viewer | document result menu (`Main_Form.DocumentConvert.vb`) | all five | conforming (all) |
 | Viewer | Settings rail (11 pages) | all, identity inks | conforming (all) |
-| Viewer | chrome toolbar rows | glyph-led buttons drawn by `ChromeSurface`; the path box is a text field, not a member of the set | not re-measured in this pass: the per-row count is part of the runtime evidence pass (T-14) |
+| Viewer | chrome row 1 (12 items) | 9 of 9 commands drawn (on top is a line-painted glyph); not members: sort select, path box, slideshow time readout | conforming (all); static read of `Main_Form.Chrome.vb` 2026-11-26 (FMSWIN-0419), runtime evidence pass (T-14) not run |
+| Viewer | chrome row 2 (16 items, shown by media kind) | 11 vocabulary glyphs and the converter's picture on "in browser" (a text caption only when that picture is missing); without a glyph: random slideshow (symbol caption) and Translate (target-language caption); not members: file counter, zoom readout | conforming (all but two): random slideshow is a dated registry exception, Translate is a toolbar text action (section 28 item I); static read, as row 1 |
+| Viewer | chrome status strip (2 items) | none: the file name (a click copies the path) and the status line are readouts | conforming (none); static read, as row 1 |
+| Viewer | window commands panel | 3 of 3 commands drawn (line-painted); the drag grip is an empty slot, not a command | conforming (all); static read, as row 1 |
 | Share Manager | settings rail, parent level | all | conforming (all) |
 | Share Manager | settings rail, child level (Manager and Media Exchange Server windows) | all (L0351, the owner order of 2026-11-18: a glyph on every child row) | conforming (all), held by `SettingsRailTests` |
 | Share Manager | remote administration window, flat rail (six cards) | all (L0351) | conforming (all) |
 | Share Manager | disk menu (`MainWindow.ResourceMenu.vb`, 13 items) | all | conforming (all) |
 | Share Manager | tray menu (`TrayContext.vb`) | none (L0325 pass 3: the glyph came off the exchange item and the two clipboard items; the mark stays on titles and the tray icon) | conforming (none), held by `ExchangeGroupTests.No_tray_menu_item_draws_a_glyph` |
-| Site | header navigation (`index.html` and the generated pages) | **mixed**: the theme toggle carries `app.theme`, the documentation link and the install link carry none | migrate: the theme toggle is a state control, not a destination; give it a text-only face or put the glyphs on all three, decided in the site slice of T-10 |
+| Site | header navigation (`index.html` and the generated pages) | all (FMSWIN-0419, 2026-11-26): theme `app.theme`, documentation `app.help`, install and download `action.download`, back `nav.back` (mirrored right to left), GitHub `nav.open-external` | conforming (all) |
 | Site | language selector, section groups (`details.sec`) | none | conforming (none) |
 
 The caution glyph pair is re-recorded on the neutral face on the catalog side at the release boundary (ticket L0325 D-11).

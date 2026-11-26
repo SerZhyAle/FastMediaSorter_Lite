@@ -36,10 +36,20 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _pageHost As Panel
     Private _pageViewportHost As Panel
     Private _navigation As FlowLayoutPanel
-    ''' <summary>The heading of the SFTP sharing group of the Manager window's rail (253 R-3): it names the component that owns
-    ''' the Network and Hosting rows under it, so a port or a stop action is never read as the exchange server's. Not a row of the
-    ''' tree: it takes no focus, selects nothing and is not a tab stop. Nothing when the component is not installed.</summary>
+    ''' <summary>The sub-heading of the SFTP sharing pages inside the "Sharing" part of the Manager window's rail (253 R-3,
+    ''' FMSWIN-0378): "Phone folders (SFTP)" names the component that owns the Network and Hosting rows under it, so a port or a
+    ''' stop action is never read as the exchange server's. Not a row of the tree: it takes no focus, selects nothing and is not
+    ''' a tab stop. Nothing when the component is not installed.</summary>
     Private _navSftpHeading As Label
+    ''' <summary>The headings and separators of the rail's parts, in display order (FMSWIN-0378, SETTINGS-NAVIGATION 2.4
+    ''' item G): static and localized, never focused, never a tab stop, never the selection. Each carries its
+    ''' <see cref="RailPart"/> in <c>Tag</c>. A part none of whose pages is installed draws none.</summary>
+    Private ReadOnly _navHeadings As New List(Of Label)()
+    ''' <summary>The rail's cross-window actions (SETTINGS-NAVIGATION 2.4 item H), one per other settings window the rail
+    ''' reaches.</summary>
+    Private ReadOnly _navActions As New List(Of SettingsNavActionButton)()
+    ''' <summary>The first part of <see cref="RailParts"/> whose heading has not been considered yet while the rail is built.</summary>
+    Private _railPartCursor As Integer
     ' The big title label of each page: a scoped title is composed with TF, so a live language switch refreshes it by hand.
     Private ReadOnly _pageTitles As New Dictionary(Of String, Label)()
     Private ReadOnly _pageLocations As New Dictionary(Of String, Label)()
@@ -77,16 +87,18 @@ Partial Public NotInheritable Class Share_Settings_Form
         _pageHost.Controls.Add(_pageViewportHost)
         _root.Controls.Add(_navigation, 0, 0)
         _root.Controls.Add(_pageHost, 1, 0)
+        ' The rail's parts (FMSWIN-0378): every page lands under the heading of its part, and an action part takes its place
+        ' in the order between the pages around it.
+        Dim parts As RailPart() = RailParts()
+        _railPartCursor = 0
         For Each sec As CollapsibleSection In AllSettingsSections()
             sec.Width = Math.Max(1, ClientSize.Width - 300)
             BuildContractGroups(sec)
             Dim id = sec.Key
             _selectedItem(id) = String.Empty
-            If id = "network" Then
-                _navSftpHeading = New Label With {.Name = "managerSettingsNavHeading_sftp", .Text = Localization.T("Общий доступ SFTP"),
-                    .AccessibleName = Localization.T("Общий доступ SFTP"), .AccessibleRole = AccessibleRole.StaticText,
-                    .AutoSize = False, .UseMnemonic = False, .TabStop = False, .Margin = New Padding(0, 6, 0, 2),
-                    .TextAlign = ContentAlignment.MiddleLeft}
+            AddRailPartsThrough(parts, id)
+            If SettingsRoutes.IsSftpPage(id) AndAlso _navSftpHeading Is Nothing Then
+                _navSftpHeading = NewRailHeading("managerSettingsNavHeading_sftp", Localization.T("Папки для телефона (SFTP)"), False)
                 _navigation.Controls.Add(_navSftpHeading)
             End If
             Dim button As New SettingsNavigationButton With {.Text = SettingsPageCaption(sec), .Name = "managerSettingsNav_" & id,
@@ -175,6 +187,8 @@ Partial Public NotInheritable Class Share_Settings_Form
             content.ResumeLayout(False)
             viewport.ResumeLayout(False)
         Next
+        ' The action parts after the last page: the exchange server window's way back to the Manager window.
+        AddRailPartsThrough(parts, Nothing)
         If _navButtons.Count = 1 AndAlso _navItems.Values.First().Count > 0 Then
             _flatRail = True
             Dim onlyRow = DirectCast(_navButtons.Values.First(), SettingsNavRowButton)
@@ -184,12 +198,18 @@ Partial Public NotInheritable Class Share_Settings_Form
                 item.Visible = True
             Next
         End If
+        ' After the flat-rail decision: the tab stop it may move must not land on a page row that is never shown.
+        RefreshRailActions()
         BuildSettingsHeader()
         AddHandler _navigation.SizeChanged, Sub() ArrangeSettingsNavigation()
         ' The rail is limited to a share of the client (rule 5), so a window resize re-measures it.
         AddHandler _root.SizeChanged, Sub() ArrangeSettingsNavigation()
         ' One tab stop for the whole rail, and it returns to the selected row when the focus leaves (rule 7).
         AddHandler _navigation.Leave, Sub() ResetNavTabStop()
+        ' An action follows its payload (item H): a component installed or removed while the window stays open.
+        AddHandler Activated, Sub()
+                                  If RefreshRailActions() Then ArrangeSettingsNavigation()
+                              End Sub
         _pageHost.ResumeLayout(False)
         _navigation.ResumeLayout(True)
         _root.ResumeLayout(False)
@@ -212,6 +232,221 @@ Partial Public NotInheritable Class Share_Settings_Form
             Case Live_Broadcast_Form.SettingsPageId : Return Localization.T("Доступ зрителей в локальной сети и показ курсора в живой трансляции.")
             Case Else : Return Localization.T("Версия, лицензия, документация и помощь.")
         End Select
+    End Function
+
+    ' --- the rail's parts (FMSWIN-0378, SETTINGS-NAVIGATION 2.4 items G and H) ------------------------------------------
+
+    ''' <summary>What leads a part of the rail: nothing (the first part), a localized caption, or a hairline separator - the
+    ''' last for a part of one row whose caption would only repeat the heading (the other window's action, About).</summary>
+    Private Enum RailHeadingStyle
+        None
+        Caption
+        Separator
+    End Enum
+
+    ''' <summary>One part of a window's rail: its pages in display order, or the one other settings window it opens.</summary>
+    Private NotInheritable Class RailPart
+        Friend ReadOnly Key As String
+        Friend ReadOnly Style As RailHeadingStyle
+        Friend ReadOnly Caption As Func(Of String)
+        Friend ReadOnly Pages As String()
+        Friend ReadOnly Opens As SettingsDestination?
+
+        Friend Sub New(key As String, style As RailHeadingStyle, caption As Func(Of String), pages As String(),
+                       Optional opens As SettingsDestination? = Nothing)
+            Me.Key = key
+            Me.Style = style
+            Me.Caption = caption
+            Me.Pages = pages
+            Me.Opens = opens
+        End Sub
+    End Class
+
+    ''' <summary>The parts of this window's rail in display order. The Manager window follows the POSITIONING order: the common
+    ''' preferences, local sharing, scheduled file operations, the local exchange server's own window, and About last
+    ''' (SETTINGS-NAVIGATION: theme and language first, a complete About last). The exchange server window holds its one page
+    ''' and the way back to the Manager window. The remote administration window has none: it keeps its own link.</summary>
+    Private Function RailParts() As RailPart()
+        Select Case Destination
+            Case SettingsDestination.Manager
+                Return {
+                    New RailPart("general", RailHeadingStyle.None, Nothing, {"startup"}),
+                    New RailPart("sharing", RailHeadingStyle.Caption, Function() OverviewState.GroupTitle(OverviewGroup.LocalSharing),
+                                 {"network", "hosting", "exchange-account", "drive", Live_Broadcast_Form.SettingsPageId}),
+                    New RailPart("scheduled", RailHeadingStyle.Caption, Function() OverviewState.GroupTitle(OverviewGroup.ScheduledOperations),
+                                 {"scheduled"}),
+                    New RailPart("exchange", RailHeadingStyle.Separator, Nothing, Array.Empty(Of String)(), SettingsDestination.ExchangeServer),
+                    New RailPart("help", RailHeadingStyle.Separator, Nothing, {"help"})}
+            Case SettingsDestination.ExchangeServer
+                Return {
+                    New RailPart("exchange", RailHeadingStyle.None, Nothing, {"exchange"}),
+                    New RailPart("manager", RailHeadingStyle.Separator, Nothing, Array.Empty(Of String)(), SettingsDestination.Manager)}
+            Case Else
+                Return Array.Empty(Of RailPart)()
+        End Select
+    End Function
+
+    ''' <summary>The other settings windows this window's rail opens; their lower-left links are not drawn (FMSWIN-0378).</summary>
+    Private Function RailActionTargets() As SettingsDestination()
+        Return RailParts().Where(Function(part) part.Opens.HasValue).Select(Function(part) part.Opens.Value).ToArray()
+    End Function
+
+    ''' <summary>Adds, in display order, the heading of the part that holds <paramref name="pageId"/> and every action part that
+    ''' stands before it; a part none of whose pages is installed is passed over and draws nothing. Nothing as the page adds
+    ''' the action parts left after the last page.</summary>
+    Private Sub AddRailPartsThrough(parts As RailPart(), pageId As String)
+        Dim target As Integer = If(pageId Is Nothing, parts.Length,
+            Array.FindIndex(parts, Function(part) Array.IndexOf(part.Pages, pageId) >= 0))
+        If target < 0 Then Return
+        For index As Integer = _railPartCursor To Math.Min(target, parts.Length - 1)
+            Dim part As RailPart = parts(index)
+            If part.Opens.HasValue Then
+                AddRailAction(part.Opens.Value, AddRailHeading(part))
+            ElseIf index = target Then
+                AddRailHeading(part)
+            End If
+        Next
+        _railPartCursor = Math.Max(_railPartCursor, target + 1)
+    End Sub
+
+    ''' <summary>The heading or separator that leads <paramref name="part"/>, added to the rail; Nothing for a part without one.</summary>
+    Private Function AddRailHeading(part As RailPart) As Label
+        Dim heading As Label = Nothing
+        Select Case part.Style
+            Case RailHeadingStyle.Caption
+                heading = NewRailHeading("managerSettingsNavHeading_" & part.Key, part.Caption(), True)
+            Case RailHeadingStyle.Separator
+                heading = New Label With {.Name = "managerSettingsNavHeading_" & part.Key, .Text = String.Empty,
+                    .AccessibleRole = AccessibleRole.Separator, .AutoSize = False, .UseMnemonic = False, .TabStop = False,
+                    .Height = 1, .Margin = New Padding(0, 6, 0, 6)}
+            Case Else
+                Return Nothing
+        End Select
+        heading.Tag = part
+        _navHeadings.Add(heading)
+        _navigation.Controls.Add(heading)
+        Return heading
+    End Function
+
+    ''' <summary>A static caption of the rail (item G): localized, muted, wraps and grows like a row, never a row of the tree.
+    ''' A part heading is bold; the SFTP sub-heading inside the "Sharing" part is not.</summary>
+    Private Function NewRailHeading(controlName As String, caption As String, bold As Boolean) As Label
+        Dim heading As New Label With {.Name = controlName, .Text = caption, .AccessibleName = caption,
+            .AccessibleRole = AccessibleRole.StaticText, .AutoSize = False, .UseMnemonic = False, .TabStop = False,
+            .Margin = New Padding(0, 6, 0, 2), .TextAlign = ContentAlignment.MiddleLeft}
+        If bold Then
+            heading.Font = New Font(_navigation.Font, FontStyle.Bold)
+            AddHandler heading.Disposed, Sub() heading.Font.Dispose()
+        End If
+        Return heading
+    End Function
+
+    ''' <summary>The row that opens or raises the <paramref name="target"/> settings window (item H): the rail's caption, glyph,
+    ''' keyboard and focus rules, an accessible name that names the other window, and no selection of its own.</summary>
+    Private Sub AddRailAction(target As SettingsDestination, heading As Label)
+        Dim row As New SettingsNavActionButton With {.Target = target, .Heading = heading, .PageId = String.Empty,
+            .Name = "managerSettingsNavAction_" & RailActionKey(target), .Text = RailActionCaption(target),
+            .AccessibleName = RailActionName(target), .AccessibleDescription = Localization.T("Открывает отдельное окно настроек"),
+            .FlatStyle = FlatStyle.Flat, .UseVisualStyleBackColor = False, .Width = 240,
+            .Height = SettingsRailRules.RowTargetPx(RailFactor()),
+            .Padding = New Padding(10, 0, 8, 0), .Margin = New Padding(0, 0, 0, 2),
+            .TextAlign = ContentAlignment.MiddleLeft, .ImageAlign = ContentAlignment.MiddleLeft,
+            .TextImageRelation = TextImageRelation.ImageBeforeText, .AutoEllipsis = False, .TabStop = False, .Visible = False}
+        AddHandler row.Disposed, Sub() row.Image?.Dispose()
+        row.FlatAppearance.BorderSize = 0
+        ' Opening or raising the other window starts no service, opens no port and asks for no elevation: the route only
+        ' shows a window (SettingsRoutes), and this window keeps its page, its group, its scroll position and its drafts.
+        AddHandler row.Click, Sub() RaiseEvent NavigateRequested(target)
+        AddHandler row.KeyDown, AddressOf OnSettingsNavigationKeyDown
+        AddHandler row.Paint, AddressOf PaintSettingsNavigation
+        AddHandler row.GotFocus, Sub()
+                                     NoteNavFocus(row)
+                                     row.Invalidate()
+                                 End Sub
+        AddHandler row.LostFocus, Sub() row.Invalidate()
+        _navActions.Add(row)
+        _navigation.Controls.Add(row)
+        toolTip.SetToolTip(row, row.AccessibleName)
+    End Sub
+
+    Private Shared Function RailActionKey(target As SettingsDestination) As String
+        Return If(target = SettingsDestination.ExchangeServer, "exchange", "manager")
+    End Function
+
+    ''' <summary>The accessible name of an action row: the other window's own caption, without the mark.</summary>
+    Private Shared Function RailActionName(target As SettingsDestination) As String
+        Return If(target = SettingsDestination.ExchangeServer, Localization.T("Сервер обмена на этом ПК"), Localization.T("Настройки менеджера"))
+    End Function
+
+    ''' <summary>The visible caption of an action row: the other window's caption with the mark of a window that opens apart. The
+    ''' arrow points to the reading end of the line, so a right-to-left language has its own.</summary>
+    Private Shared Function RailActionCaption(target As SettingsDestination) As String
+        Return If(target = SettingsDestination.ExchangeServer, Localization.T("Сервер обмена на этом ПК ↗"), Localization.T("Настройки менеджера ↗"))
+    End Function
+
+    ''' <summary>Shows each cross-window action, with the separator that leads it, exactly while its window can open here (item
+    ''' H: omitted when the payload is absent, reachable when it is installed but stopped - availability reads the payload,
+    ''' never the running state, and starts nothing). True when a row came or went.</summary>
+    Private Function RefreshRailActions() As Boolean
+        Dim changed As Boolean = False
+        Dim exchangeInstalled As Boolean = ExchangeProcess.IsAvailable()
+        For Each action In _navActions
+            Dim offered As Boolean = SettingsRoutes.Available(action.Target, exchangeInstalled)
+            If action.Offered <> offered Then changed = True
+            action.Offered = offered
+            action.Visible = offered
+            If action.Heading IsNot Nothing Then action.Heading.Visible = offered
+            If Not offered AndAlso action.TabStop Then action.TabStop = False
+        Next
+        If changed AndAlso Not _navigation.ContainsFocus Then ResetNavTabStop()
+        Return changed
+    End Function
+
+    ''' <summary>The headings, separators and the SFTP sub-heading the rail draws: an action's separator only while the action
+    ''' is offered.</summary>
+    Private Function DrawnRailHeadings() As IEnumerable(Of Label)
+        Dim hidden As Label() = _navActions.Where(Function(action) Not action.Offered AndAlso action.Heading IsNot Nothing).
+            Select(Function(action) action.Heading).ToArray()
+        Dim drawn As IEnumerable(Of Label) = _navHeadings.Where(Function(heading) Array.IndexOf(hidden, heading) < 0)
+        Return If(_navSftpHeading Is Nothing, drawn, drawn.Concat({_navSftpHeading}))
+    End Function
+
+    ''' <summary>The rail's own words in the current language: the part headings, the SFTP sub-heading and the action rows.</summary>
+    Private Sub RefreshRailLanguage()
+        For Each heading In _navHeadings
+            Dim part = DirectCast(heading.Tag, RailPart)
+            If part.Caption Is Nothing Then Continue For
+            heading.Text = part.Caption()
+            heading.AccessibleName = heading.Text
+        Next
+        If _navSftpHeading IsNot Nothing Then
+            _navSftpHeading.Text = Localization.T("Папки для телефона (SFTP)")
+            _navSftpHeading.AccessibleName = _navSftpHeading.Text
+        End If
+        For Each action In _navActions
+            action.Text = RailActionCaption(action.Target)
+            action.AccessibleName = RailActionName(action.Target)
+            action.AccessibleDescription = Localization.T("Открывает отдельное окно настроек")
+            toolTip.SetToolTip(action, action.AccessibleName)
+        Next
+    End Sub
+
+    ''' <summary>The page-and-row reveal (FMSWIN-0378, the deep link of FMSWIN-0379): selects <paramref name="pageId"/>, opens the
+    ''' group card that holds the control named <paramref name="rowName"/> - an "Advanced" card included - scrolls to it and
+    ''' focuses it, through the path a settings search hit takes. False, with nothing changed, when the page is not in this
+    ''' window or none of its rows has that name.</summary>
+    Friend Function RevealSettingsRow(pageId As String, rowName As String) As Boolean
+        Dim groups As List(Of SettingsNavGroup) = Nothing
+        If String.IsNullOrEmpty(pageId) OrElse String.IsNullOrEmpty(rowName) OrElse Not _pageGroups.TryGetValue(pageId, groups) Then Return False
+        For Each group In groups
+            For Each row In group.Rows
+                Dim found As Control = If(row.Name = rowName, row, row.Controls.Find(rowName, True).FirstOrDefault())
+                If found Is Nothing Then Continue For
+                RevealSettingsBlock(pageId, group, found)
+                Return True
+            Next
+        Next
+        Return False
     End Function
 
     ' --- sizes (SETTINGS-NAVIGATION 2.0 section 2 rule 5; the glyph, the gap and the row are SettingsRailRules') ---
@@ -303,10 +538,12 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim anyItems As Boolean = _navItems.Values.Any(Function(list) list.Count > 0)
             Dim itemCaptions As IEnumerable(Of String) = _navItems.Values.SelectMany(Function(list) list).Select(Function(i) i.Text)
             Dim railFont As Font = _navButtons.Values.First().Font
+            ' An offered cross-window action is a top-level row: its caption sizes the rail like a page row's (FMSWIN-0378).
+            Dim actionCaptions As IEnumerable(Of String) = _navActions.Where(Function(row) row.Offered).Select(Function(row) row.Text)
             ' A flat rail has no page rows: its items are the top-level captions, with no chevron zone and no child indent.
             Dim column As Integer = If(_flatRail,
-                RailColumnPx(itemCaptions, Enumerable.Empty(Of String)(), False, railFont, factor, ClientSize.Width, scrollBar),
-                RailColumnPx(_navButtons.Values.Select(Function(b) b.Text), itemCaptions, anyItems, railFont, factor, ClientSize.Width, scrollBar))
+                RailColumnPx(itemCaptions.Concat(actionCaptions), Enumerable.Empty(Of String)(), False, railFont, factor, ClientSize.Width, scrollBar),
+                RailColumnPx(_navButtons.Values.Select(Function(b) b.Text).Concat(actionCaptions), itemCaptions, anyItems, railFont, factor, ClientSize.Width, scrollBar))
             If CInt(_railColumn.Width) <> column Then _railColumn.Width = column
             Dim rowWidth As Integer = Math.Max(1, column - UiSizing.DevicePx(NavEdgeLogical + NavColumnGapLogical, factor) - scrollBar)
             Dim start As Integer = UiSizing.DevicePx(NavPaddingStartLogical, factor)
@@ -322,14 +559,32 @@ Partial Public NotInheritable Class Share_Settings_Form
                 row.Height = SettingsRailRules.RowHeightPx(factor, TextRenderer.MeasureText(row.Text, row.Font,
                     New Size(room, Integer.MaxValue), TextFormatFlags.WordBreak).Height)
             Next
-            ' The group heading wraps and grows like a row (rule 2) and never widens the rail: only the rows' captions size it.
+            ' The part headings (item G) wrap and grow like a row (rule 2) and never widen the rail: only the rows' captions size
+            ' it. A separator is one hairline with the rhythm of a heading around it.
+            For Each heading In _navHeadings
+                If DirectCast(heading.Tag, RailPart).Style = RailHeadingStyle.Separator Then
+                    Dim edge As Integer = UiSizing.DevicePx(6, factor)
+                    heading.Margin = New Padding(0, edge, 0, edge)
+                    heading.Width = rowWidth
+                    heading.Height = Math.Max(1, UiSizing.DevicePx(1, factor))
+                Else
+                    FollowRailFont(heading)
+                    FitRailHeading(heading, rowWidth, start, finish, slack, rtl, factor)
+                End If
+            Next
+            ' The SFTP sub-heading names a group inside the "Sharing" part, so it starts one child indent further in.
             If _navSftpHeading IsNot Nothing Then
-                _navSftpHeading.Padding = If(rtl, New Padding(finish, 0, start, 0), New Padding(start, 0, finish, 0))
-                _navSftpHeading.Width = rowWidth
-                Dim headingRoom As Integer = Math.Max(1, rowWidth - _navSftpHeading.Padding.Horizontal - slack)
-                _navSftpHeading.Height = TextRenderer.MeasureText(_navSftpHeading.Text, _navSftpHeading.Font,
-                    New Size(headingRoom, Integer.MaxValue), TextFormatFlags.WordBreak).Height + UiSizing.DevicePx(4, factor)
+                FitRailHeading(_navSftpHeading, rowWidth, UiSizing.DevicePx(NavPaddingStartLogical + NavChildIndentLogical, factor),
+                               finish, slack, rtl, factor)
             End If
+            ' The cross-window actions (item H): a page row's padding and glyph column, no chevron zone.
+            For Each action In _navActions
+                action.Padding = If(rtl, New Padding(finish, 0, start, 0), New Padding(start, 0, finish, 0))
+                action.Width = rowWidth
+                Dim actionRoom As Integer = Math.Max(1, rowWidth - action.Padding.Horizontal - glyph - gap - slack)
+                action.Height = SettingsRailRules.RowHeightPx(factor, TextRenderer.MeasureText(action.Text, action.Font,
+                    New Size(actionRoom, Integer.MaxValue), TextFormatFlags.WordBreak).Height)
+            Next
             ' The subordinate indent: one shared token (rule 4), mirrored in RTL (210 section 4.2). The caption starts
             ' where an icon-bearing child's caption would, so a glyph can be added without moving the text.
             Dim childStart As Integer = UiSizing.DevicePx(NavPaddingStartLogical + If(_flatRail, 0, NavChildIndentLogical), factor)
@@ -351,18 +606,36 @@ Partial Public NotInheritable Class Share_Settings_Form
         End Try
     End Sub
 
+    ''' <summary>A heading's padding from the reading start, the row width, and the height its caption needs when it wraps.</summary>
+    Private Shared Sub FitRailHeading(heading As Label, rowWidth As Integer, start As Integer, finish As Integer, slack As Integer,
+                                      rtl As Boolean, factor As Single)
+        heading.Padding = If(rtl, New Padding(finish, 0, start, 0), New Padding(start, 0, finish, 0))
+        heading.Width = rowWidth
+        Dim room As Integer = Math.Max(1, rowWidth - heading.Padding.Horizontal - slack)
+        heading.Height = TextRenderer.MeasureText(heading.Text, heading.Font, New Size(room, Integer.MaxValue),
+            TextFormatFlags.WordBreak).Height + UiSizing.DevicePx(4, factor)
+    End Sub
+
+    ''' <summary>A bold part heading follows the rail's own font, which a dpi, text-size or script change replaces; the bold copy
+    ''' is the heading's own and is disposed when it is replaced.</summary>
+    Private Sub FollowRailFont(heading As Label)
+        Dim railFont As Font = _navigation.Font
+        If heading.Font.Size = railFont.Size AndAlso heading.Font.FontFamily.Equals(railFont.FontFamily) Then Return
+        Dim previous As Font = heading.Font
+        heading.Font = New Font(railFont, FontStyle.Bold)
+        previous.Dispose()
+    End Sub
+
     ' --- the roving tab stop (rule 7) ---------------------------------------------------------------
 
-    ''' <summary>Every row of the tree, visible or not, in display order.</summary>
+    ''' <summary>Every row of the tree, visible or not, in display order: the page rows (none on a flat rail), their items and the
+    ''' offered cross-window actions (FMSWIN-0378). Headings and separators are not rows.</summary>
     Private Iterator Function AllNavRows() As IEnumerable(Of Button)
-        For Each id As String In _pages.Keys
-            If Not _flatRail Then Yield _navButtons(id)
-            Dim items As List(Of SettingsNavItemButton) = Nothing
-            If _navItems.TryGetValue(id, items) Then
-                For Each item In items
-                    Yield item
-                Next
-            End If
+        For Each row As SettingsNavRowButton In _navigation.Controls.OfType(Of SettingsNavRowButton)()
+            If _flatRail AndAlso TypeOf row Is SettingsNavigationButton Then Continue For
+            Dim action = TryCast(row, SettingsNavActionButton)
+            If action IsNot Nothing AndAlso Not action.Offered Then Continue For
+            Yield row
         Next
     End Function
 
@@ -429,11 +702,16 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' pages selected while the window opens are part of the window's own line (MainWindow.OpenSettings).
         Dim pageStarted As Long = If(settingsWasPresented, UiTiming.Begin(), 0L)
         Dim groups = _pageGroups(id)
-        Dim requestedGroup = If(groupId, SelectedItemId(id))
+        ' A group id an older build stored or linked to lands on the group that holds its rows now (FMSWIN-0378).
+        Dim requestedGroup = CurrentSettingsGroupId(id, If(groupId, SelectedItemId(id)))
         Dim selectedGroup = groups.FirstOrDefault(Function(group) group.Id = requestedGroup)
         If selectedGroup Is Nothing Then
+            ' The stored anchor is "<page>/<card name>" and the card name ends in the group id.
             Dim anchor = managerSettingsContext.Page(id).AnchorId
-            selectedGroup = groups.FirstOrDefault(Function(group) anchor = id & "/" & group.Card.Name)
+            Dim anchorPrefix = id & "/managerSettingsCard_" & id & "_"
+            Dim anchorGroup = If(anchor IsNot Nothing AndAlso anchor.StartsWith(anchorPrefix, StringComparison.Ordinal),
+                CurrentSettingsGroupId(id, anchor.Substring(anchorPrefix.Length)), Nothing)
+            selectedGroup = groups.FirstOrDefault(Function(group) group.Id = anchorGroup)
         End If
         If selectedGroup Is Nothing Then selectedGroup = groups.First()
         If id = _selectedPage AndAlso selectedGroup.Id = SelectedItemId(id) Then
@@ -554,17 +832,14 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Function
 
     ''' <summary>The flattened tree in display order: each page row, then its items while
-    ''' they are revealed (210 section 4.5). Expansion flags, not control visibility, so
-    ''' the walk is correct before the window is shown as well.</summary>
+    ''' they are revealed (210 section 4.5), and the offered cross-window actions in their
+    ''' places. Expansion flags, not control visibility, so the walk is correct before the
+    ''' window is shown as well.</summary>
     Private Iterator Function SettingsNavRows() As IEnumerable(Of Control)
-        For Each id As String In _pages.Keys
-            If Not _flatRail Then Yield _navButtons(id)
-            Dim items As List(Of SettingsNavItemButton) = Nothing
-            If _navItems.TryGetValue(id, items) AndAlso NavExpanded(id) Then
-                For Each item In items
-                    Yield item
-                Next
-            End If
+        For Each row As Button In AllNavRows()
+            Dim item = TryCast(row, SettingsNavItemButton)
+            If item IsNot Nothing AndAlso Not NavExpanded(item.PageId) Then Continue For
+            Yield row
         Next
     End Function
 
@@ -651,16 +926,44 @@ Partial Public NotInheritable Class Share_Settings_Form
                 If grp.Card IsNot Nothing Then grp.Card.ApplyPalette(palette)
             Next
         Next
+        ' The cross-window actions (item H) never read selected; each draws the open-elsewhere glyph in the identity ink of the
+        ' window it opens, pointing to the reading end like the arrow of its caption.
+        For Each action In _navActions
+            action.SetSelected(False)
+            StyleSettingsNavRow(action, False, False, fill, palette)
+            Dim meaning As IconMap.IconMeaning = IconMap.GetMeaning(action.Name)
+            Dim previousImage = action.Image
+            action.Image = RenderNavGlyph(If(meaning Is Nothing, "nav.open-external", meaning.GlyphId),
+                SettingsNavIconPalette.ResolveInk(RailActionIdentity(action.Target), palette.IsDark,
+                    {action.BackColor, action.FlatAppearance.MouseOverBackColor, action.FlatAppearance.MouseDownBackColor},
+                    action.ForeColor, SystemInformation.HighContrast), True)
+            previousImage?.Dispose()
+        Next
+        ' A heading is static text in the muted ink (item G); a separator is a hairline in the border ink.
+        For Each heading In _navHeadings
+            If DirectCast(heading.Tag, RailPart).Style = RailHeadingStyle.Separator Then
+                heading.BackColor = If(SystemInformation.HighContrast, SystemColors.ControlDark, palette.Border)
+            Else
+                heading.ForeColor = palette.TextMuted
+            End If
+        Next
         If _navSftpHeading IsNot Nothing Then _navSftpHeading.ForeColor = palette.TextMuted
         ' The selection may have moved to another row: the one tab stop follows it while the focus is elsewhere.
         If Not _navigation.ContainsFocus Then ResetNavTabStop()
     End Sub
 
+    ''' <summary>The rail row whose identity ink an action wears: the first page of the window it opens.</summary>
+    Private Shared Function RailActionIdentity(target As SettingsDestination) As String
+        Return If(target = SettingsDestination.ExchangeServer, "managerSettingsNav_exchange", "managerSettingsNav_startup")
+    End Function
+
     ''' <summary>The vocabulary glyph at the rail's glyph size (16 logical, <see cref="SettingsRailRules.GlyphPx"/>), padded
     ''' on the side that faces the caption (the right in left-to-right, the left in right-to-left, where the button puts
     ''' the picture at the right edge) by the 8 logical px glyph-to-caption gap, so the gap is the rail's own and not the
-    ''' button layout's. Re-rendered whenever the ink or the direction changes.</summary>
-    Private Function RenderNavGlyph(glyphId As String, ink As Color) As Bitmap
+    ''' button layout's. Re-rendered whenever the ink or the direction changes. A directional glyph (<paramref name="mirror"/>,
+    ''' the open-elsewhere arrow of a cross-window action) is drawn mirrored in right-to-left, the way the viewer's chrome draws
+    ''' its directions.</summary>
+    Private Function RenderNavGlyph(glyphId As String, ink As Color, Optional mirror As Boolean = False) As Bitmap
         Dim factor As Single = RailFactor()
         Dim tier As Integer = SettingsRailRules.GlyphPx(factor)
         Dim gap As Integer = SettingsRailRules.GlyphGapPx(factor)
@@ -669,6 +972,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             padded.SetResolution(96.0F, 96.0F)
             Using glyph As Bitmap = GlyphRenderer.Render(glyphId, tier, ink, AddressOf CompanionAssets.OpenBundledAsset)
+                If mirror AndAlso rtl Then glyph.RotateFlip(RotateFlipType.RotateNoneFlipX)
                 Using g As Graphics = Graphics.FromImage(padded)
                     g.DrawImageUnscaled(glyph, If(rtl, gap, 0), 0)
                 End Using
@@ -1084,6 +1388,93 @@ Partial Public NotInheritable Class Share_Settings_Form
         Inherits SettingsNavRowButton
 
         Friend Group As SettingsNavGroup
+    End Class
+
+    ''' <summary>A cross-window action of the rail (FMSWIN-0378, SETTINGS-NAVIGATION 2.4 item H): opens or raises another
+    ''' settings window and is never a page, never the selection. Enter, Space, a click and the accessible default action run
+    ''' it. A mouse press moves the focus to the row, so the control that had the focus is noted when the button is pressed and
+    ''' gets it back BEFORE the other window is raised: this window keeps its focus with its selection, scroll position and
+    ''' drafts, and handing the focus back afterwards would bring this window to the front again. A keyboard or accessibility
+    ''' click leaves the focus on the row, where the user put it.</summary>
+    Friend NotInheritable Class SettingsNavActionButton
+        Inherits SettingsNavRowButton
+
+        Private Const WM_LBUTTONDOWN As Integer = &H201
+
+        Friend Target As SettingsDestination
+        ''' <summary>Whether the target window can open here; an action whose payload is absent is not shown.</summary>
+        Friend Offered As Boolean
+        ''' <summary>The separator that leads the action's part, shown exactly while the action is.</summary>
+        Friend Heading As Label
+        Private focusBeforePress As Control
+
+        Protected Overrides Sub WndProc(ByRef m As Message)
+            If m.Msg = WM_LBUTTONDOWN Then
+                Dim owner As Form = FindForm()
+                Dim active As Control = If(owner Is Nothing, Nothing, owner.ActiveControl)
+                focusBeforePress = If(active Is Me, Nothing, active)
+            End If
+            MyBase.WndProc(m)
+        End Sub
+
+        Protected Overrides Sub OnMouseUp(mevent As MouseEventArgs)
+            MyBase.OnMouseUp(mevent)
+            ' The click of this press is raised inside the same message. A press released elsewhere never became a click, and
+            ' a later keyboard click must not move the focus, so the note is dropped once the message is done.
+            If IsHandleCreated Then BeginInvoke(New Action(Sub() focusBeforePress = Nothing))
+        End Sub
+
+        Protected Overrides Sub OnKeyDown(e As KeyEventArgs)
+            focusBeforePress = Nothing
+            MyBase.OnKeyDown(e)
+        End Sub
+
+        Protected Overrides Sub OnClick(e As EventArgs)
+            Dim previous As Control = focusBeforePress
+            focusBeforePress = Nothing
+            If previous IsNot Nothing AndAlso Not previous.IsDisposed AndAlso previous.CanFocus Then previous.Focus()
+            MyBase.OnClick(e)
+        End Sub
+
+        Protected Overrides Function CreateAccessibilityInstance() As AccessibleObject
+            Return New NavActionAccessibleObject(Me)
+        End Function
+    End Class
+
+    ''' <summary>The action row's face for assistive technology (item H): a PushButton named after the other window, whose
+    ''' default action opens it and whose description says it is a separate window. It is focusable and never Selectable or
+    ''' Selected, so a reader never announces it as the chosen page.</summary>
+    Private NotInheritable Class NavActionAccessibleObject
+        Inherits Control.ControlAccessibleObject
+
+        Private ReadOnly row As SettingsNavActionButton
+
+        Public Sub New(owner As SettingsNavActionButton)
+            MyBase.New(owner)
+            row = owner
+        End Sub
+
+        Public Overrides ReadOnly Property Role As AccessibleRole
+            Get
+                Return AccessibleRole.PushButton
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property DefaultAction As String
+            Get
+                Return Localization.T("Открыть")
+            End Get
+        End Property
+
+        Public Overrides Sub DoDefaultAction()
+            row.PerformClick()
+        End Sub
+
+        Public Overrides ReadOnly Property State As AccessibleStates
+            Get
+                Return (MyBase.State Or AccessibleStates.Focusable) And Not (AccessibleStates.Selectable Or AccessibleStates.Selected)
+            End Get
+        End Property
     End Class
 
 End Class

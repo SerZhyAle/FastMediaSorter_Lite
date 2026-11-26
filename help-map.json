@@ -26,7 +26,8 @@
       "form": "page",
       "help": "settings",
       "elements": [
-        { "control": "settingsRemoteControl", "anchor": "remote-control" }
+        { "control": "settingsExternalControlSwitch", "anchor": "external-control" },
+        { "control": "settingsExternalControlOpen", "anchor": "external-control" }
       ],
       "pages": [
         {
@@ -228,6 +229,7 @@
     },
     {
       "id": "exchange-password-change",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "fmsl.Exchange_Password_Change_Form",
       "name": "Change Exchange Password",
@@ -243,12 +245,36 @@
       "reason": "Subordinate confirmation of 'Save as STANDARD..' and 'Read STANDARD..' on the Server and resources page; the Settings help of that page explains the groups, what stays on this computer and that the server operator can read a standard."
     },
     {
-      "id": "viewer-remote-control-settings",
-      "type": "fmsl.RemoteControlSettingsForm",
-      "name": "Commands from my other devices",
+      "id": "viewer-external-control",
+      "type": "fmsl.ExternalControlForm",
+      "name": "External control",
+      "form": "page",
+      "help": "settings",
+      "reason": "A window of its own, opened from the group External control on the Server and resources page of Settings, which is where the topic explains it. An inherit row would open only the top of the Settings topic, so this row is a page row of the same topic: F1 with the focus in any of its five sections opens the section External control, and the help button opens the top of the topic (CONTEXT-HELP 0.3 item K).",
+      "elements": [
+        { "control": "externalControlT1", "anchor": "external-control" },
+        { "control": "externalControlT2", "anchor": "external-control" },
+        { "control": "externalControlT3", "anchor": "external-control" },
+        { "control": "externalControlT4", "anchor": "external-control" },
+        { "control": "externalControlT5", "anchor": "external-control" }
+      ]
+    },
+    {
+      "id": "viewer-external-control-log",
+      "type": "fmsl.ExternalControlLogForm",
+      "name": "External control log",
       "form": "inherit",
-      "parent": "settings",
-      "reason": "Opened from the viewer's Server and resources page, which explains listening, permissions and recent commands."
+      "parent": "viewer-external-control",
+      "reason": "The read-only full log, opened from the last section of the External control window by the button Open the full log; the window it belongs to explains the log."
+    },
+    {
+      "id": "viewer-remote-consent",
+      "type": "fmsl.RemoteConsentWindow",
+      "name": "External control request",
+      "form": "inherit",
+      "parent": "viewer-external-control",
+      "ask": "off",
+      "reason": "A small topmost question that waits 60 seconds for Allow or Decline and is declined if nothing is chosen; a help button or an F1 key would take the focus of a question the person has to answer at once, and the group External control in Settings explains the request (CONTEXT-HELP 0.2 section 7 item B)."
     },
     {
       "id": "connection-diagnosis",
@@ -373,6 +399,13 @@
       "help": "share-main"
     },
     {
+      "id": "share-diagnostics",
+      "type": "FastMediaSorterCompanion.Diagnostics_Form",
+      "name": "Share Manager Health Check",
+      "form": "page",
+      "help": "share-diagnostics"
+    },
+    {
       "id": "share-settings",
       "exchangeMark": "inline",
       "type": "FastMediaSorterCompanion.Share_Settings_Form",
@@ -380,7 +413,8 @@
       "form": "page",
       "help": "share-settings",
       "elements": [
-        { "control": "settingsRemoteControl", "anchor": "remote-control" }
+        { "control": "settingsExternalControlSwitch", "anchor": "external-control" },
+        { "control": "settingsExternalControlOpen", "anchor": "external-control" }
       ],
       "pages": [
         {
@@ -411,15 +445,40 @@
       ]
     },
     {
-      "id": "manager-remote-control-settings",
-      "type": "FastMediaSorterCompanion.RemoteControlSettingsForm",
-      "name": "Commands from my other devices",
+      "id": "manager-external-control",
+      "type": "FastMediaSorterCompanion.ExternalControlForm",
+      "name": "External control",
+      "form": "page",
+      "help": "share-settings",
+      "reason": "A window of its own, opened from the group External control on the Exchange account page of the Share Manager settings, which is where the topic explains it. An inherit row would open only the top of the settings topic, so this row is a page row of the same topic: F1 with the focus in any of its five sections opens the section External control, and the help button opens the top of the topic (CONTEXT-HELP 0.3 item K).",
+      "elements": [
+        { "control": "externalControlT1", "anchor": "external-control" },
+        { "control": "externalControlT2", "anchor": "external-control" },
+        { "control": "externalControlT3", "anchor": "external-control" },
+        { "control": "externalControlT4", "anchor": "external-control" },
+        { "control": "externalControlT5", "anchor": "external-control" }
+      ]
+    },
+    {
+      "id": "manager-external-control-log",
+      "type": "FastMediaSorterCompanion.ExternalControlLogForm",
+      "name": "External control log",
       "form": "inherit",
-      "parent": "share-settings",
-      "reason": "Opened from the Share Manager's Exchange account page, which explains listening, permissions and recent commands."
+      "parent": "manager-external-control",
+      "reason": "The read-only full log, opened from the last section of the External control window by the button Open the full log; the window it belongs to explains the log."
+    },
+    {
+      "id": "manager-remote-consent",
+      "type": "FastMediaSorterCompanion.RemoteConsentWindow",
+      "name": "External control request",
+      "form": "inherit",
+      "parent": "manager-external-control",
+      "ask": "off",
+      "reason": "A small topmost question that waits 60 seconds for Allow or Decline and is declined if nothing is chosen; a help button or an F1 key would take the focus of a question the person has to answer at once, and the group External control in the settings explains the request (CONTEXT-HELP 0.2 section 7 item B)."
     },
     {
       "id": "server-welcome",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Server_Welcome_Form",
       "name": "Media Exchange Server Welcome",
@@ -442,6 +501,7 @@
     },
     {
       "id": "exchange-server-wizard",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Server_Wizard_Form",
       "name": "Media Exchange Server Setup Wizard",
@@ -588,6 +648,7 @@
     },
     {
       "id": "exchange-account-admin",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Account_Admin_Form",
       "name": "Exchange Accounts Administration",
@@ -596,6 +657,7 @@
     },
     {
       "id": "exchange-account-limits",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Account_Limits_Form",
       "name": "Exchange Account Limits",
@@ -604,6 +666,7 @@
     },
     {
       "id": "exchange-connection-string",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Connection_String_Form",
       "name": "Connection String",
@@ -612,6 +675,7 @@
     },
     {
       "id": "exchange-invitation-create",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Invitation_Create_Form",
       "name": "Create Exchange Invitation",
@@ -620,6 +684,7 @@
     },
     {
       "id": "exchange-invitation-created",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Invitation_Created_Form",
       "name": "Invitation Created",
@@ -628,6 +693,7 @@
     },
     {
       "id": "exchange-shared-invitation",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Shared_Invitation_Form",
       "name": "Shared Invitation",
@@ -653,6 +719,7 @@
     },
     {
       "id": "exchange-password",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Password_Form",
       "name": "Exchange Password",
@@ -661,6 +728,7 @@
     },
     {
       "id": "share-exchange-password-change",
+      "exchangeServerTitle": true,
       "exchangeMark": "full",
       "type": "FastMediaSorterCompanion.Exchange_Password_Change_Form",
       "name": "Change Account Password",
@@ -804,6 +872,7 @@
     },
     {
       "id": "exchange-server-settings",
+      "exchangeServerTitle": true,
       "name": "Exchange server settings",
       "exchangeMark": "full",
       "form": "page",

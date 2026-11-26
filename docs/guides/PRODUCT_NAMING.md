@@ -149,5 +149,5 @@ a window already names the concept, so a surface and a window say the same thing
 | A document shown in the sorting loop | **preview** (text as text, PDF pages, an EPUB cover, a card) | предпросмотр | попередній перегляд | "reader", "reading" - reading is planned, and a planned capability is named on no surface ([POSITIONING](POSITIONING.md) section 2.2) |
 
 No promise marker belongs to this vocabulary in any language: a surface states what works, in the present tense
-(canon invariant 17). The words that were used for that, and the definitions the product outgrew, are the
+(canon `DOCUMENTATION_CONCEPT` section 5). The words that were used for that, and the definitions the product outgrew, are the
 `retiredPhrases` of `tools/site-facts.json`, held by `tools/Test-SitePositioning.ps1`.

@@ -50,7 +50,9 @@
 .btn-sm{padding:.3125rem var(--btn-pad);font-size:var(--btn-font);border-radius:var(--btn-radius)}   /* the kit's size class gets no size of its own here: one density per panel, and no page markup uses it (Test-SiteQuality rule 12) */
 
 /* a glyph beside a caption: the flex gap is the only space (the page layer's inline-end margin would add a second one) */
-.btn .glyph,.theme-btn .glyph,.copybox .copy .glyph{margin-inline-end:0;width:var(--btn-glyph);height:var(--btn-glyph);flex:none}
+.btn .glyph,.theme-btn .glyph,.nav-doc .glyph,.copybox .copy .glyph{margin-inline-end:0;width:var(--btn-glyph);height:var(--btn-glyph);flex:none}
+/* nav.back mirrors with the reading direction (the vocabulary's rtl "mirror") */
+[dir="rtl"] .glyph[data-glyph="nav.back"]{transform:scaleX(-1)}
 .to-top .glyph{margin:0;width:var(--btn-glyph);height:var(--btn-glyph)}
 
 /* ---------- ranks ---------- */

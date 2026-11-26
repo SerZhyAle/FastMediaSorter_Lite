@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | **Id** | `SITE-REPRESENTATION` |
-| **Version** | read on 2026-11-15 (L0323 catch-up) at 0.2, draft, the current catalog version; partial, no new divergence. The earlier permanent exception for rule 4 is closed: the catalog adopted it as rule 4a (0.2 item B). Open: rules 5 to 10 and 12 on the ten function pages (not re-read; ticket 157 follow-ups), dated in the registry. Earlier reading: 0.1 (written 2026-10-06 by FastMediaSorter Android, ticket S4096; unchanged on 2026-10-07, re-read that day) |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S10):** every registry row of this product named here is at the catalog's current version. `SITE-REPRESENTATION` 0.2 - site row `partial 0.2`: read 0.2 -> 0.2; rules 1-4a conform (positioning gate PASS), SFTP flow now one page, UPnP and firewall claims match privacy. Open: rules 7, 9, 10 on the nine function pages (FMSWIN-0426). Earlier reading (as written before 2026-11-26): read on 2026-11-15 (L0323 catch-up) at 0.2, draft, the current catalog version; partial, no new divergence. The earlier permanent exception for rule 4 is closed: the catalog adopted it as rule 4a (0.2 item B). Open: rules 5 to 10 and 12 on the ten function pages (not re-read; ticket 157 follow-ups), dated in the registry. Earlier reading: 0.1 (written 2026-10-06 by FastMediaSorter Android, ticket S4096; unchanged on 2026-10-07, re-read that day) |
 | **Home** | `product-site/SITE-REPRESENTATION.md` and the run-list `product-site/SITE-CHECKLIST.md` in the shared contracts catalog |
-| **Role here** | consumer, opted in by the owner on 2026-10-06 (specification 147, D1); guide tier: rules 1-4 held by the positioning gate (ticket 155); rules 5-10 and 12 were run on the ten function pages on 2026-10-06 (specification 156) and fail on all ten (ticket 157) |
+| **Role here** | consumer, opted in by the owner on 2026-10-06 (specification 147, D1); guide tier: rules 1-4 held by the positioning gate (ticket 155); rules 5-10 and 12 were run on the ten function pages on 2026-10-06 (specification 156) and fail on all ten (ticket 157); since the SFTP flow became one page (`how-to-sftp.html` forwards to `publish-folders-android.html`) there are nine, and on 2026-11-26 rules 7, 9 and 10 stay open on them (FMSWIN-0415 slice S10, ticket FMSWIN-0426) |
 
 ## What this repository must do
 
@@ -32,7 +32,7 @@
    so the exception recorded here since 2026-10-21 (specification 251 T-6, owner decision 2026-10-26,
    specification 273 Q273-4) is closed and the proposal that carried it is folded in. How the product follows it:
    the server is named wherever the components are listed, in the present tense, as what it does,
-   with no promise marker at all (canon invariant 17: no surface carries one in any language - the list is
+   with no promise marker at all (canon `DOCUMENTATION_CONCEPT` section 5: no surface carries one in any language - the list is
    `retiredPhrases` in `tools/site-facts.json`), never inside a link to a download, an installer, a release, a store or a winget
    command, never with a date, and its door carries no call to action; the availability matrix says "Not in this
    package" for it, never a promise, and the Microsoft Store listing does not name it at all.

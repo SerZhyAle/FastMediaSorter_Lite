@@ -71,6 +71,7 @@ Public Class Live_Broadcast_Form
     Private _settingsLink As LinkLabel
     Private _txtTitle As TextBox
     Private _txtPassword As TextBox
+    Private _chkNoPassword As CheckBox
     Private _lblPasswordHint As Label
     Private _btnGenPassword As Button
     Private _btnNewLinkPassword As Button
@@ -265,17 +266,20 @@ Public Class Live_Broadcast_Form
 
         rows.Controls.Add(New Label With {.AutoSize = True, .Text = Localization.T("Пароль:")}, 0, 4)
         Dim pwdFlow As New FlowLayoutPanel With {.AutoSize = True, .FlowDirection = FlowDirection.LeftToRight}
-        _txtPassword = New TextBox With {.Width = 140}
+        _txtPassword = New TextBox With {.Width = 180, .Text = LiveProducerTokens.NewId()}
         _btnGenPassword = New Button With {.AutoSize = True, .Text = Localization.T("Случайный")}
         AddHandler _btnGenPassword.Click, Sub()
-            _txtPassword.Text = LiveProducerTokens.NewId().Substring(0, 8)
+            _txtPassword.Text = LiveProducerTokens.NewId()
         End Sub
+        _chkNoPassword = New CheckBox With {.AutoSize = True, .Text = Localization.T("Без пароля")}
+        AddHandler _chkNoPassword.CheckedChanged, Sub() UpdatePasswordControls()
         ' Ticket 263 Q263-5: on air "Random" gives way to this one change the locked password allows - a new link password.
         _btnNewLinkPassword = New Button With {.AutoSize = True, .Text = Localization.T("Новый пароль ссылки"), .Visible = False}
         AddHandler _btnNewLinkPassword.Click, AddressOf OnNewLinkPassword
         pwdFlow.Controls.Add(_txtPassword)
         pwdFlow.Controls.Add(_btnGenPassword)
         pwdFlow.Controls.Add(_btnNewLinkPassword)
+        pwdFlow.Controls.Add(_chkNoPassword)
         rows.Controls.Add(pwdFlow, 1, 4)
         ' Ticket 239 CR-15 (LIVE-BROADCAST item M): what the password does for the hand-off, said where it is typed.
         _lblPasswordHint = New Label With {
@@ -286,6 +290,7 @@ Public Class Live_Broadcast_Form
             .Text = Localization.T("Без пароля ссылка, код и файл содержат только адрес в вашей сети. Чтобы передать трансляцию за пределы сети, задайте пароль.")
         }
         rows.Controls.Add(_lblPasswordHint, 1, 5)
+        RefreshPasswordHint()
         pnl.Controls.Add(rows, 0, 2)
 
         ' --- the video rows (B2 screen, B3 camera): the pickers and the no-sound tick (the cursor toggle is a
@@ -680,9 +685,27 @@ Public Class Live_Broadcast_Form
 
     ' --- start and stop ------------------------------------------------------------------------
 
-    Private Sub OnStart(sender As Object, e As EventArgs)
+    Private Sub UpdatePasswordControls()
+        _txtPassword.Enabled = Not _chkNoPassword.Checked
+        _btnGenPassword.Enabled = Not _chkNoPassword.Checked
+        RefreshPasswordHint()
+    End Sub
+
+    Private Sub RefreshPasswordHint()
         Dim agent = ExchangeDeviceHost.Current
-        If _txtPassword.Text.Length = 0 AndAlso agent IsNot Nothing AndAlso agent.CanSealBroadcast() Then
+        _lblPasswordHint.Visible = agent Is Nothing OrElse Not agent.CanSealBroadcast()
+    End Sub
+
+    Private Sub OnStart(sender As Object, e As EventArgs)
+        RefreshPasswordHint()
+        Dim password As String = If(_chkNoPassword.Checked, "", _txtPassword.Text)
+        If Not _chkNoPassword.Checked AndAlso Not LiveBroadcastController.IsValidLinkPassword(password) Then
+            ShowRefusal(LiveStartResult.Failed(LiveStartRefusal.InvalidLinkPassword))
+            _txtPassword.Focus()
+            Return
+        End If
+        Dim agent = ExchangeDeviceHost.Current
+        If _chkNoPassword.Checked AndAlso agent IsNot Nothing AndAlso agent.CanSealBroadcast() Then
             Dim status = agent.GetStatus()
             If Not ExchangeRelayConsent.Accept(status.PublicEndpoint, status.Fingerprint,
                 Function(key) GetSetting(App_name, Second_App_Name, key, ""),
@@ -714,7 +737,7 @@ Public Class Live_Broadcast_Form
             .Kind = kind,
             .Mode = mode,
             .Title = If(_txtTitle.Text.Trim(), ""),
-            .Password = If(_txtPassword IsNot Nothing, _txtPassword.Text.Trim(), "")
+            .Password = password
         }
 
         Dim result As LiveStartResult = _controller.Start(request)
@@ -736,7 +759,8 @@ Public Class Live_Broadcast_Form
         _cboCameraMode.Enabled = False
         _numPort.Enabled = False
         _numBitrate.Enabled = False
-        If _txtPassword IsNot Nothing Then _txtPassword.Enabled = False
+        _txtPassword.Enabled = False
+        _chkNoPassword.Enabled = False
         Dim canRotate As Boolean = _controller.CanRotateLinkPassword
         If _btnGenPassword IsNot Nothing Then
             _btnGenPassword.Enabled = False
@@ -846,9 +870,9 @@ Public Class Live_Broadcast_Form
         _cboCameraMode.Enabled = True
         _numPort.Enabled = True
         _numBitrate.Enabled = True
-        If _txtPassword IsNot Nothing Then _txtPassword.Enabled = True
+        _chkNoPassword.Enabled = True
+        UpdatePasswordControls()
         If _btnGenPassword IsNot Nothing Then
-            _btnGenPassword.Enabled = True
             _btnGenPassword.Visible = True
         End If
         If _btnNewLinkPassword IsNot Nothing Then _btnNewLinkPassword.Visible = False
@@ -895,6 +919,8 @@ Public Class Live_Broadcast_Form
                 Return Localization.T("Кодировщик недоступен. Скачайте FFmpeg из программы и начните снова.")
             Case LiveStartRefusal.SourceUnavailable
                 Return Localization.T("Windows не дала доступ к устройству.")
+            Case LiveStartRefusal.InvalidLinkPassword
+                Return Localization.T("Введите пароль от 1 до 64 символов без управляющих знаков или выберите «Без пароля».")
             Case Else
                 Return Localization.T("Трансляция не начата.")
         End Select
@@ -948,7 +974,7 @@ Public Class Live_Broadcast_Form
     ''' holds only the old one can no longer open the broadcast, streams already playing go on, the account's own devices keep watching.
     ''' The link text itself carries no password, so the same link works again together with the new password.</summary>
     Private Sub OnNewLinkPassword(sender As Object, e As EventArgs)
-        Dim fresh As String = LiveProducerTokens.NewId().Substring(0, 8)
+        Dim fresh As String = LiveProducerTokens.NewId()
         If Not _controller.RotateLinkPassword(fresh) Then
             _lblState.Text = Localization.T("Не удалось сменить пароль ссылки.")
             Return

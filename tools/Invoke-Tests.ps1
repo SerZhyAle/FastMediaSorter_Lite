@@ -9,7 +9,7 @@
     message line, the totals, the elapsed time and the log path. Grep the log for more; do not
     re-run to see more.
 
-    The engineering fast tier checks placement and the document registry without compiling. Other areas without a measured
+    The engineering fast tier checks placement, documentation and contract pointers without compiling. Other areas without a measured
     fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
 
 .PARAMETER Fast
@@ -21,13 +21,18 @@
 .PARAMETER Build
     modern    src\Modern\FastMediaSorter.Modern.vbproj  (the net10 x64 mainline, Debug)
     companion src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj
+    uikit     src\UiKit\Fms.UiKit.vbproj
 
 .PARAMETER Suite
     lite       tests\Lite.Tests\Lite.Tests.vbproj       (multi-targeted net48 + net10)
     companion  tests\Companion.Tests\Companion.Tests.vbproj
+    ui         tests\Ui.Tests\Ui.Tests.vbproj           (net10 WPF kit facts and scans)
 
 .PARAMETER Filter
     One or more test-name fragments separated by '|' (matched with FullyQualifiedName~).
+
+.PARAMETER Trait
+    One or more xUnit traits as name=value separated by '|' (passed to dotnet test as written; joined with -Filter by '&').
 
 .PARAMETER Tfm
     net10 (default), net48 or both - the viewer suite only; the Companion suite has one target.
@@ -48,9 +53,10 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('modern', 'companion')][string]$Build,
-    [ValidateSet('lite', 'companion')][string]$Suite,
+    [ValidateSet('modern', 'companion', 'uikit')][string]$Build,
+    [ValidateSet('lite', 'companion', 'ui')][string]$Suite,
     [string]$Filter = '',
+    [string]$Trait = '',
     [ValidateSet('net10', 'net48', 'both')][string]$Tfm = 'net10',
     [switch]$NoRestore,
     [int]$MaxLines = 40,
@@ -77,25 +83,37 @@ if ($Fast) {
     if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -ne 'engineering') {
         Stop-Run 2 'fast checks require -Area engineering alone; other areas have no measured fast check'
     }
-    Write-Subject 'Invoke-Tests' "fast engineering placement and documentation; $(Get-TreeLabel $root)"
+    Write-Subject 'Invoke-Tests' "fast engineering placement, documentation and contract pointers; $(Get-TreeLabel $root)"
     $checks = @(
         Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-CheckPlacement.ps1')
         Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-DocRegistry.ps1')
+        Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-ContractPointers.ps1')
     )
     $code = if (@($checks | Where-Object { $_.Code -eq 1 }).Count) { 1 } elseif (@($checks | Where-Object { $_.Code -ne 0 }).Count) { 2 } else { 0 }
     Stop-Run $code (($checks | ForEach-Object { $_.Verdict }) -join '; ')
 }
 if ($Area) { Stop-Run 2 '-Area requires -Fast' }
+if ($Trait -and -not $Suite) { Stop-Run 2 '-Trait requires -Suite' }
+if ($Trait) {
+    foreach ($el in ($Trait -split '\|')) {
+        $trimmed = $el.Trim()
+        if ($trimmed -and $trimmed -notmatch '^[A-Za-z]+=[A-Za-z0-9_.]+$') {
+            Stop-Run 2 "-Trait element '$trimmed' is not name=value"
+        }
+    }
+}
 
 if (-not $Build -and -not $Suite) {
-    Stop-Run 2 'pass -Build modern|companion or -Suite lite|companion'
+    Stop-Run 2 'pass -Build modern|companion|uikit or -Suite lite|companion|ui'
 }
 
 $projects = @{
     'build:modern'    = 'src\Modern\FastMediaSorter.Modern.vbproj'
     'build:companion' = 'src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj'
+    'build:uikit'     = 'src\UiKit\Fms.UiKit.vbproj'
     'test:lite'       = 'tests\Lite.Tests\Lite.Tests.vbproj'
     'test:companion'  = 'tests\Companion.Tests\Companion.Tests.vbproj'
+    'test:ui'         = 'tests\Ui.Tests\Ui.Tests.vbproj'
 }
 $kind = if ($Build) { 'build' } else { 'test' }
 $name = if ($Build) { $Build } else { $Suite }
@@ -118,6 +136,7 @@ $tfms = @($null)
 if ($kind -eq 'test' -and $name -eq 'lite') {
     $tfms = switch ($Tfm) { 'net10' { @('net10.0-windows') } 'net48' { @('net48') } default { @('net10.0-windows', 'net48') } }
 }
+if ($kind -eq 'test' -and $name -eq 'ui' -and $Tfm -ne 'net10') { Stop-Run 2 '-Suite ui runs on net10 only' }
 
 function Invoke-One([string]$framework) {
     $label = if ($framework) { "$name $framework" } else { $name }
@@ -130,8 +149,10 @@ function Invoke-One([string]$framework) {
     if ($framework) { $a.Add('-f'); $a.Add($framework) }
     $a.Add('--nologo'); $a.Add('-v'); $a.Add('q'); $a.Add('-p:NuGetAudit=false')
     if ($NoRestore) { $a.Add('--no-restore') }
-    if ($kind -eq 'test' -and $Filter) {
-        $f = ($Filter -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { 'FullyQualifiedName~' + $_.Trim() }) -join '|'
+    if ($kind -eq 'test' -and ($Filter -or $Trait)) {
+        $nameFilter = if ($Filter) { ($Filter -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { 'FullyQualifiedName~' + $_.Trim() }) -join '|' } else { '' }
+        $traitFilter = if ($Trait) { (@($Trait -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })) -join '|' } else { '' }
+        $f = if ($nameFilter -and $traitFilter) { "($nameFilter)&($traitFilter)" } elseif ($nameFilter) { $nameFilter } else { $traitFilter }
         $a.Add('--filter'); $a.Add($f)
     }
 

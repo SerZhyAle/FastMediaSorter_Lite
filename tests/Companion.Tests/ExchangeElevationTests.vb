@@ -35,18 +35,41 @@ Public Class ExchangeElevationTests
         ExchangeTestSupport.DeleteQuietly(_dir)
     End Sub
 
+    Private ReadOnly _ceilings As New List(Of Integer)()
+
     Private Sub LaunchReturns(code As Integer)
-        ExchangeElevation.Launcher = Function(file, args)
+        ExchangeElevation.Launcher = Function(file, args, ceilingMs)
                                          _calls.Add(Tuple.Create(file, args))
+                                         _ceilings.Add(ceilingMs)
                                          Return code
                                      End Function
     End Sub
 
     Private Sub LaunchThrows(nativeCode As Integer)
-        ExchangeElevation.Launcher = Function(file, args)
+        ExchangeElevation.Launcher = Function(file, args, ceilingMs)
                                          _calls.Add(Tuple.Create(file, args))
                                          Throw New Win32Exception(nativeCode)
                                      End Function
+    End Sub
+
+    ''' <summary>APP-BEHAVIOUR rule 3: both firewall paths wait for their helper at most ten seconds; a helper that has
+    ''' not ended then is a failure. Service helpers use the same ceiling.</summary>
+    <Fact>
+    Public Sub The_firewall_helper_is_waited_for_at_most_ten_seconds_and_an_unended_one_is_a_failure()
+        Assert.Equal(10000, ServerFeatures.FirewallHelperCeilingMs)
+        LaunchReturns(0)
+        ExchangeFirewall.EnableViaElevation()
+        ExchangeFirewall.WithdrawViaElevation()
+        ExchangeService.Manage(ExchangeService.Verb.Install)
+        Assert.Equal({10000, 10000, 10000}, _ceilings.ToArray())
+        LaunchReturns(ServerFeatures.HelperNotEnded)
+        Assert.Equal(ExchangeElevation.ElevatedOutcome.Failed, ExchangeFirewall.EnableViaElevation())
+        Assert.Equal(ServiceControl.ManageResult.TimedOut, ExchangeService.Manage(ExchangeService.Verb.Install))
+        ' The same-user server's helper reads the same ceiling, and neither path waits without one.
+        Dim direct As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\ServerFeatures.vb"))
+        Assert.Contains("ExitCodeWithin(p, FirewallHelperCeilingMs)", direct)
+        Assert.DoesNotContain(".WaitForExit()", direct)
+        Assert.DoesNotContain(".WaitForExit()", ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\ExchangeElevation.vb")))
     End Sub
 
     ' --- firewall ----------------------------------------------------------------------------

@@ -41,7 +41,7 @@ Friend NotInheritable Class SettingsRailList
     ''' <summary>A row's own padding at its reading end.</summary>
     Friend Const RowPaddingEndLogical As Integer = 6
     ''' <summary>A little room the text renderer needs beyond the measured caption.</summary>
-    Friend Const RenderSlackLogical As Integer = 2
+    Friend Const RenderSlackLogical As Integer = 8
 
     Private ReadOnly railRows As New List(Of SettingsRailRow)()
     Private selectedValue As Integer = -1
@@ -69,7 +69,7 @@ Friend NotInheritable Class SettingsRailList
         For Each row As SettingsRailRow In railRows
             If String.IsNullOrEmpty(row.Text) Then Continue For
             Dim measured As Integer = TextRenderer.MeasureText(row.Text, row.Font, New Size(Integer.MaxValue, Integer.MaxValue),
-                                                               TextFormatFlags.SingleLine).Width
+                                                               TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix).Width
             If measured > longest Then longest = measured
         Next
         Return longest
@@ -89,7 +89,8 @@ Friend NotInheritable Class SettingsRailList
             For Each row As SettingsRailRow In railRows
                 Dim available As Integer = Math.Max(1, rowWidthPx - row.Padding.Horizontal - textSlack)
                 Dim captionHeight As Integer = TextRenderer.MeasureText(row.Text, row.Font, New Size(available, Integer.MaxValue),
-                                                                        TextFormatFlags.WordBreak).Height
+                    TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix).Height
+                captionHeight = Math.Max(captionHeight, row.GetPreferredSize(New Size(rowWidthPx, 0)).Height)
                 row.SetBounds(startInsetPx, top, rowWidthPx, SettingsRailRules.RowHeightPx(factor, captionHeight))
                 top = row.Bottom + gapPx
             Next
@@ -212,6 +213,7 @@ Friend NotInheritable Class SettingsRailRow
     Friend Sub New()
         MyBase.New()
         AccessibleRole = AccessibleRole.ListItem
+        UseMnemonic = False
     End Sub
 
     ''' <summary>True for the row of the page that is shown.</summary>

@@ -201,6 +201,8 @@ Public Class AppCommandsConformanceTests
         Dim m As CommandManifest = Manifest()
         Dim restricted As Integer = 0
         For Each spec As CommandSpec In m.Commands
+            ' Item C: a verb the caller's own process does is not held by the setting, whatever risk it declares.
+            If spec.IsNeverForwarded Then Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False), spec.Name)
             If AnsweredByTheCaller.Contains(spec.Name) Then Continue For
             Dim off As DispatchDecision = CommandDispatch.Decide(Req(spec.Name, args:=ValidArgs(spec)), m, False, False, False)
             Dim on_ As DispatchDecision = CommandDispatch.Decide(Req(spec.Name, args:=ValidArgs(spec)), m, True, False, False)

@@ -53,9 +53,14 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Перейти до основного вмісту</a><div class="bg-blobs" aria-hidden="true"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
-<header class="site-header"><span id="site-nav-label" class="sr-only">Основна навігація</span><nav class="site-nav" aria-labelledby="site-nav-label"><a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows<span class="dot">.</span></a><div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="../ru/how-to-keys.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="../../docs/how-to-keys.html" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="how-to-keys.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div><button class="theme-btn" id="themeBtn" type="button" aria-pressed="true"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span>Темна тема</span></button><a class="btn btn-primary" href="./#get">Завантажити</a></nav></header>
+<header class="site-header"><span id="site-nav-label" class="sr-only">Основна навігація</span><nav class="site-nav" aria-labelledby="site-nav-label"><a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows<span class="dot">.</span></a><div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="../ru/how-to-keys.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="../../docs/how-to-keys.html" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="how-to-keys.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div><button class="theme-btn" id="themeBtn" type="button" aria-pressed="true"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span>Темна тема</span></button><a class="btn btn-primary" href="./#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Завантажити</span></a></nav></header>
 <main class="container" id="main" tabindex="-1">
 <section class="hero"><span class="kicker">HOW TO · KEYS &amp; VIEW</span><h1>Усі клавіші та як показати зображення на весь екран</h1><p class="lead">Програму побудовано навколо поодиноких клавіш, тож теку можна розібрати однією рукою. Запам'ятовувати все одразу не потрібно - <kbd>F1</kbd> у будь-який момент покаже коротку версію прямо в програмі.</p></section>
+<section class="section guide-requirements">
+<h2>Вимоги</h2>
+<p>Потрібен комп’ютер із Windows зі встановленим переглядачем. Для сортування потрібен доступ на запис до тек призначення.</p>
+<ul class="guide-availability"><li data-state="core"><span>Інсталятор або winget (повний пакет)</span> &ndash; <span>Встановлюється завжди</span></li><li data-state="core"><span>Портативний ZIP</span> &ndash; <span>Встановлюється завжди</span></li><li data-state="core"><span>Microsoft Store</span> &ndash; <span>Встановлюється завжди</span></li><li data-state="optional-off"><span>Серверна редакція (інсталятор або winget)</span> &ndash; <span>Пропонується під час встановлення, не позначено</span></li></ul>
+</section>
 <section class="section keys">
 
 <div class="keyset"><h2>Пересування по теці</h2><table>
@@ -68,7 +73,7 @@
 <tr><td><kbd>N</kbd></td><td>Перейти до файлу за номером</td></tr>
 <tr><td><kbd>F4</kbd></td><td>Вибрати файл зі списку</td></tr>
 <tr><td><kbd>Y</kbd></td><td>Випадковий файл із теки</td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../assets/guides/viewer-main.png" alt="Пересування по теці" width="652" height="372" loading="lazy"></figure></div>
 
 <div class="keyset"><h2>Розбір поточного файлу</h2><table>
 <tr><td><kbd>1</kbd>..<kbd>9</kbd>, <kbd>0</kbd></td><td>Перемістити в теку-отримувач під цим номером</td></tr>
@@ -77,7 +82,7 @@
 <tr><td><kbd>Shift</kbd>+<kbd>Del</kbd></td><td>Видалити назавжди, повз Кошик</td></tr>
 <tr><td><kbd>U</kbd></td><td>Скасувати останні операції</td></tr>
 <tr><td><kbd>F6</kbd></td><td>Перейменувати файл</td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../assets/guides/viewer-main.png" alt="Розбір поточного файлу" width="652" height="372" loading="lazy"></figure></div>
 
 <div class="keyset"><h2>Роздивитися уважніше</h2><table>
 <tr><td><span>сірий</span> <kbd>+</kbd> / <kbd>−</kbd></td><td>Наблизити й віддалити від курсора миші - лише в 64-бітному переглядачі</td></tr>
@@ -86,7 +91,7 @@
 <tr><td>Колесо миші</td><td>За замовчуванням гортає файли; <b>Масштабування колесом</b> (Налаштування → Зображення / Основні налаштування) перемикає його на масштаб - лише в 64-бітному переглядачі</td></tr>
 <tr><td><kbd>R</kbd> / <kbd>Shift</kbd>+<kbd>R</kbd></td><td>Повернути показ за годинниковою стрілкою / проти годинникової стрілки</td></tr>
 <tr><td><kbd>T</kbd></td><td>Розпізнати й перекласти текст, коли ввімкнено OCR</td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../assets/guides/viewer-main.png" alt="Роздивитися уважніше" width="652" height="372" loading="lazy"></figure></div>
 
 <div class="keyset"><h2>На весь екран</h2><table>
 <tr><td><kbd>F7</kbd></td><td>Повний екран - панель інструментів залишається поверх зображення; у 64-бітному переглядачі те саме робить <kbd>F</kbd></td></tr>
@@ -95,21 +100,29 @@
 <tr><td><kbd>S</kbd></td><td>Слайд-шоу; повторне натискання скорочує інтервал</td></tr>
 <tr><td><kbd>I</kbd> or <kbd>F5</kbd></td><td>Слайд-шоу у випадковому порядку</td></tr>
 <tr><td><kbd>F3</kbd></td><td>Панель мініатюр теки; у 64-бітному переглядачі її відкриває й <kbd>G</kbd></td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../docs/help/uk/thumbnail-panel-light.png" alt="На весь екран" width="1000" height="750" loading="lazy"></figure></div>
 
 <div class="keyset"><h2>Відео</h2><table>
 <tr><td>Клік по зображенню</td><td>Пауза й продовження</td></tr>
 <tr><td>Права кнопка миші</td><td>Меню всіх дій над відео</td></tr>
 <tr><td><kbd>A</kbd></td><td>Наступна звукова доріжка - лише в 64-бітному переглядачі</td></tr>
 <tr><td><kbd>V</kbd></td><td>Наступні субтитри - лише в 64-бітному переглядачі</td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../assets/guides/viewer-main.png" alt="Відео" width="652" height="372" loading="lazy"></figure></div>
 
 <div class="keyset"><h2>Вікна та довідка</h2><table>
 <tr><td><kbd>F1</kbd></td><td>Коротка довідка поверх зображення</td></tr>
 <tr><td><kbd>F2</kbd></td><td>Налаштування</td></tr>
 <tr><td>Середня кнопка миші</td><td>На зображенні: меню всіх дій - поворот, масштаб, редагування, перейменування, перенесення, видалення - лише в 64-бітному переглядачі</td></tr>
-</table></div>
+</table><figure class="shot"><img src="../../docs/help/uk/hotkeys-light.png" alt="Вікна та довідка" width="818" height="747" loading="lazy"></figure></div>
 
+</section>
+<section class="section guide-outcome"><div class="callout">
+<h2>Результат</h2>
+<p>Клавіші дають змогу гортати файли, змінювати режим перегляду й сортувати файли за призначеними теками.</p>
+</div></section>
+<section class="section guide-related">
+<h2>Пов’язані функції</h2>
+<ul><li><a href="how-to-viewer.html">Сортування за клавішами тек призначення</a></li><li><a href="../../docs/help/uk/hotkeys.html">Довідник налаштувань</a></li></ul>
 </section>
 <section class="section two"><div class="callout"><b>Зробіть клавіші своїми</b><p>У 64-бітній програмі (Windows 10 1607+; у 32-бітній резервній збірці цього немає) <kbd>F2</kbd> → <b><svg class="glyph" data-glyph="content.folder" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10,4H4c-1.1,0 -1.99,0.9 -1.99,2L2,18c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z" fill="currentColor"/></svg>Файли</b> → <b>Клавіші та асоціації</b> → <b>Сполучення клавіш</b> дає змогу перепризначити дії на зручні вам клавіші. Системні комбінації, <kbd>F11</kbd> та <kbd>Esc</kbd> залишаються за програмою.</p></div><div class="callout"><b>Чого немає у 32-бітній збірці</b><p>Масштаб на сірих клавішах цифрового блока, копіювання за <kbd>Shift</kbd>+цифра, клавіші звукових доріжок і субтитрів, меню миші та редактор сполучень входять лише до 64-бітної збірки (Windows 10 1607+, зокрема 11). Збірка для Windows 7 і 8.1 зберігає історичні клавіші, а її власна довідка <kbd>F1</kbd> не обіцяє зайвого.</p></div></section>
 <section class="section"><div class="tools-grid">
@@ -120,6 +133,6 @@
 <a href="glossary.html"><b>GLOSSARY</b><span>Що означають терміни сайту</span></a>
 </div></section>
 </main>
-<footer class="site-footer"><div class="container"><div class="footer-bottom"><span><a href="./">Fast Media Sorter &amp; Sharing for Windows</a> · <a href="how-to-viewer.html">Viewer HOW TO</a> · <a href="publish-folders-android.html">Share HOW TO</a></span><span>© 2026 Serhii Zhyhunenko</span></div></div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
+<footer class="site-footer"><div class="container"><div class="footer-bottom"><span><a href="./">Fast Media Sorter &amp; Sharing for Windows</a> · <a href="how-to-viewer.html">Viewer HOW TO</a> · <a href="publish-folders-android.html">Share HOW TO</a></span><span>© 2026 Serhii Zhyhunenko</span></div></div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
 <script>(function(){var d=document.documentElement;var themeEl=document.getElementById('themeBtn');function syncTheme(){themeEl.setAttribute('aria-pressed',String(d.getAttribute('data-theme')!=='light'))}syncTheme();themeEl.onclick=function(){var v=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',v);try{localStorage.setItem('sza-theme',v)}catch(e){}syncTheme()}})();</script>
 </body></html>

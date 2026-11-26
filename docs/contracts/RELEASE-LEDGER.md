@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `RELEASE-LEDGER` |
-| **Version** | `0.1`, draft (read 2026-11-18, ticket L0344) |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S2):** every registry row of this product named here is at the catalog's current version. `RELEASE-LEDGER` 0.2 - row `0.2`: read 0.1 -> 0.2; rule 12 and the rule 8 Play clause do not apply (no play channel, no Play rows), the fold is the canon writer reached by the harness forwarder. Nothing open. Earlier reading (as written before 2026-11-26): `0.1`, draft (read 2026-11-18, ticket L0344) |
 | **Home** | `release-ledger/README.md` in the shared contracts catalog |
 | **Owner** | `sza-unified-rules` |
 | **This product's role** | **producer** of the repository release ledger under `docs/releases/` (`channels.json`, `builds.json`, `history.jsonl`, rendered `RELEASES.md`), written through `tools/harness.ps1 releases/release-ledger` |

@@ -68,10 +68,10 @@
 <a class="skip-link" href="#main">Перейти до основного вмісту</a>
 <div class="bg-blobs" aria-hidden="true"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
 <header class="site-header"><span id="site-nav-label" class="sr-only">Основна навігація</span><nav class="site-nav" aria-labelledby="site-nav-label">
-  <a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows"><span class="brand-mark"><img src="../../assets/icons/Fast_Media_Sorter.ico" alt="" width="24" height="24"></span>Fast Media Sorter &amp; Sharing for Windows</a>
+  <a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows</a>
   <div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="../ru/publish-folders-android.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="../../publish-folders-android.html" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="publish-folders-android.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
   <button class="theme-btn" id="themeBtn" type="button" aria-pressed="true"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span>Темна тема</span></button>
-  <a class="btn btn-primary" href="./#get">Завантажити</a>
+  <a class="btn btn-primary" href="./#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Завантажити</span></a>
 </nav></header>
 
 <main class="container" id="main" tabindex="-1">
@@ -84,6 +84,11 @@
       Діліться папками цього ПК з застосунком FastMediaSorter на телефоні Android - домашньою мережею або через інтернет. Без хмари й акаунтів: телефон підключається прямо до вашого ПК зашифрованим з'єднанням SFTP. Роздачею опікується окрема програма <b>Share Manager</b>, що йде разом із переглядачем. Вона встановлюється з типом встановлення <b>Повна</b> (у типі <b>Компактна</b> її немає) і працює з 64-бітним переглядачем (<code>FastMediaSorter_LITE.exe</code>) на Windows 10 версії 1607 і новіше; у 32-бітному переглядачі для Windows 7/8.1 її немає.
     </p>
   </section>
+<section class="section guide-requirements">
+<h2>Вимоги</h2>
+<p>Потрібні комп’ютер з Windows і Share Manager, телефон або планшет Android і доступ до тек. Перше налаштування брандмауера підтверджує адміністратор.</p>
+<ul class="guide-availability"><li data-state="optional-on"><span>Інсталятор або winget (повний пакет)</span> &ndash; <span>Пропонується під час встановлення, позначено</span></li><li data-state="bundled"><span>Портативний ZIP</span> &ndash; <span>У пакеті, вимкнено, доки ви не ввімкнете</span></li><li data-state="bundled"><span>Microsoft Store</span> &ndash; <span>У пакеті, вимкнено, доки ви не ввімкнете</span></li><li data-state="required"><span>Серверна редакція (інсталятор або winget)</span> &ndash; <span>Це і є пакет</span></li></ul>
+</section>
 
   <div class="pill-row">
     <span class="pill">ПК Windows + телефон Android</span>
@@ -129,17 +134,17 @@
     <div class="card">
       <ol class="steps">
         <li>
-          У Fast Media Sorter &amp; Sharing for Windows клацніть правою кнопкою по рядку каталогу й виберіть <b>Поділитися цією текою з Android..</b>, щоб почати із цієї теки. Щоб перейти через огляд, відкрийте <b>Налаштування</b> (<kbd>F2</kbd>) &rarr; <b>Сервер і ресурси</b>, виберіть <b>Спільний доступ, розклад і обмін..</b> і відкрийте картку тек для телефона.
-        </li>
+          <span>У Fast Media Sorter &amp; Sharing for Windows клацніть правою кнопкою по рядку каталогу й виберіть <b>Поділитися цією текою з Android..</b>, щоб почати із цієї теки. Щоб перейти через огляд, відкрийте <b>Налаштування</b> (<kbd>F2</kbd>) &rarr; <b>Сервер і ресурси</b>, виберіть <b>Відкрити менеджер</b> і відкрийте картку тек для телефона.</span>
+        <figure class="shot"><img src="../../assets/guides/viewer-main.png" alt="Елементи керування спільним доступом у Windows" width="652" height="372" loading="lazy"></figure></li>
         <li>
-          Уперше Share Manager повідомляє <b>Функції сервера вимкнено</b>: натисніть <b>Увімкнути функції сервера..</b> і підтвердьте запит адміністратора (див. «Перш ніж почати»). До того нічого не роздається; сам переглядач лишається звичайною локальною програмою.
-        </li>
+          <span>Уперше Share Manager повідомляє <b>Функції сервера вимкнено</b>: натисніть <b>Увімкнути функції сервера..</b> і підтвердьте запит адміністратора (див. «Перш ніж почати»). До того нічого не роздається; сам переглядач лишається звичайною локальною програмою.</span>
+        <figure class="shot"><img src="../../docs/help/uk/share-enable-light.png" alt="Елементи керування спільним доступом у Windows" width="608" height="409" loading="lazy"></figure></li>
         <li>
-          Share Manager відкриється з уже доданою текою, і <b>роздача запуститься</b> - на панелі <b>Доступ з Android</b> буде видно адресу ПК. Додавайте інші теки кнопкою <b><svg class="glyph" data-glyph="action.add" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor"/></svg>Додати папку..</b> і позначайте галочками лише ті, що мають бути видимі на телефоні; кнопка <b>Редагувати</b> задає справжню заборону запису, PIN, дозволені типи медіа, теку-приймач для копій тощо.
-        </li>
+          <span>Share Manager відкриється з уже доданою текою, і <b>роздача запуститься</b> - на панелі <b>Доступ з Android</b> буде видно адресу ПК. Додавайте інші теки кнопкою <b><svg class="glyph" data-glyph="action.add" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" fill="currentColor"/></svg>Додати папку..</b> і позначайте галочками лише ті, що мають бути видимі на телефоні; кнопка <b>Редагувати</b> задає справжню заборону запису, PIN, дозволені типи медіа, теку-приймач для копій тощо.</span>
+        <figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Елементи керування спільним доступом у Windows" width="968" height="1024" loading="lazy"></figure></li>
         <li>
-          Натисніть велику кнопку <b><svg class="glyph" data-glyph="action.share" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z" fill="currentColor"/></svg>Поділитися</b>. У вікні <b>Поділитися - код доступу</b> з'являться <b>QR-код</b> і кнопки <b>Показати QR-код</b>, <b>Зберегти файл .fmscfg..</b>, <b>Надіслати поштою..</b> та <b>Скопіювати логін/пароль</b>. (Якщо ви почали з правого кліку по папці, це вікно відкриється саме.)
-        </li>
+          <span>Натисніть велику кнопку <b><svg class="glyph" data-glyph="action.share" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z" fill="currentColor"/></svg>Поділитися</b>. У вікні <b>Поділитися - код доступу</b> з'являться <b>QR-код</b> і кнопки <b>Показати QR-код</b>, <b>Зберегти файл .fmscfg..</b>, <b>Надіслати поштою..</b> та <b>Скопіювати логін/пароль</b>. (Якщо ви почали з правого кліку по папці, це вікно відкриється саме.)</span>
+        <figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Елементи керування спільним доступом у Windows" width="968" height="1024" loading="lazy"></figure></li>
         <li>
           На телефоні відкрийте FastMediaSorter &rarr; <b>Додати ресурс</b> &rarr; <b>SFTP/FTP</b> &rarr; <b>Імпорт із компаньйона</b>, потім відскануйте QR-код (або відкрийте збережений файл <code>.fmscfg</code>).
         </li>
@@ -149,6 +154,14 @@
       </ol>
     </div>
   </section>
+<section class="section guide-outcome"><div class="callout">
+<h2>Результат</h2>
+<p>Сполучений телефон відкриває спільні теки, поки працює Share Manager.</p>
+</div></section>
+<section class="section guide-related">
+<h2>Пов’язані функції</h2>
+<ul><li><a href="how-to-filedo-disks.html">Спільний доступ до диска FileDO</a></li><li><a href="../../docs/help/uk/sftp-settings.html">Довідник налаштувань</a></li></ul>
+</section>
 
   <!-- LAN vs INTERNET -->
   <section class="section">
@@ -269,7 +282,7 @@
     <span>© 2026 Serhii Zhyhunenko</span>
     <span><a href="./">Fast Media Sorter &amp; Sharing for Windows</a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle">GitHub</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a></span>
   </div>
-</div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
+</div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
 
 <button class="to-top" id="toTop" aria-label="Scroll to top"><svg class="glyph" data-glyph="nav.scroll-top" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M8,11h3v10h2V11h3l-4,-4 -4,4zM4,3v2h16V3H4z" fill="currentColor"/></svg></button>
 

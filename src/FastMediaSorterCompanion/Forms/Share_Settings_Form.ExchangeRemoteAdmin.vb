@@ -137,9 +137,9 @@ Partial Public NotInheritable Class Share_Settings_Form
             Try
                 Dim outcome = Await Task.Run(Function() ExchangeProcess.AdminOff())
                 If outcome = ExchangeProcess.ConfigOutcome.Saved Then
-                    ShowXResult(Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
+                    ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
                 Else
-                    ShowXResult(Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
+                    ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
                 End If
                 Await RefreshExchangeAsync()
             Finally
@@ -189,9 +189,9 @@ Partial Public NotInheritable Class Share_Settings_Form
                 If generate AndAlso Not String.IsNullOrEmpty(res.GeneratedPassword) Then
                     askOwn = ShowAdminPasswordOnce(res.GeneratedPassword)
                 End If
-                ShowXResult(Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
             Else
-                ShowXResult(Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
             End If
             Await RefreshExchangeAsync()
         Finally
@@ -230,9 +230,9 @@ Partial Public NotInheritable Class Share_Settings_Form
                 If generate AndAlso Not String.IsNullOrEmpty(res.GeneratedPassword) Then
                     askOwn = ShowAdminPasswordOnce(res.GeneratedPassword)
                 End If
-                ShowXResult(Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
             Else
-                ShowXResult(Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
             End If
             Await RefreshExchangeAsync()
         Finally
@@ -265,9 +265,9 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim res As ExchangeProcess.AdminActionResult = Await Task.Run(Function() ExchangeProcess.AdminPasswd(False, typed))
             typed = Nothing
             If res.Outcome = ExchangeProcess.ConfigOutcome.Saved Then
-                ShowXResult(Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
             Else
-                ShowXResult(Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
             End If
             Await RefreshExchangeAsync()
         Finally
@@ -283,9 +283,9 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim lifetime As Integer = CInt(_numXRemoteAdminLifetime.Value)
             Dim outcome As ExchangeProcess.ConfigOutcome = Await Task.Run(Function() ExchangeProcess.AdminSet(allowed, lifetime))
             If outcome = ExchangeProcess.ConfigOutcome.Saved Then
-                ShowXResult(Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера."), ok:=True)
             Else
-                ShowXResult(Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
+                ShowXResult(ExchangeResultTarget.Advanced, Localization.T("Серверу не удалось это сделать. Подробности - в журнале сервера."), ok:=False)
             End If
             Await RefreshExchangeAsync()
         Finally

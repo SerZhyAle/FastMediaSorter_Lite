@@ -248,6 +248,31 @@ email (1-3 business days).
 > the installer/winget/GitHub channels. Store copy describes the new build's *user-visible* wins
 > (animated WEBP, VLC-only playback, no .NET Framework prerequisite), not the packaging split.
 
+### When an import is refused whole: bisect with complete files
+
+For the refusal that takes no language and explains nothing (`WINDOWS-STORE`, amendment 0.2): the import is
+rejected, the error report may be empty, and the label on the progress bar need not name the cell at fault. A report
+that **does** name languages is a different case: those languages are fixed in the source text above, the CSV is
+generated again and the next file starts from a new export (rules 6 and 10).
+
+1. **Keep the evidence.** Save the refused file as uploaded, the date, the message on screen and the report, even
+   when the report is empty, under `temp/store-import/<date>/` (never committed).
+2. **Take a base.** Use the last **accepted** state of the submission: a fresh export of the draft, made now. A held
+   export is stale the moment any import changes the submission (rule 6). Keep that export unedited for comparison.
+3. **List the changed cells** between the base and the refused file, by `Field` and language column (rule 7).
+4. **Make a complete file with half of the changes**: the whole base - every row, every column, `Field`, `ID` and
+   `Type` untouched - with half of the changed cells taking their new values. **Never blank a cell and never delete a
+   row or a column to narrow a failure**: a blank is itself a change to the submission.
+5. **Import it.** Accepted: the half is good, export a fresh draft as the new base and continue with the rest.
+   Refused: halve that set again. One changed cell that is refused on its own is the cause.
+6. **Verify each acceptance** by exporting the draft again and comparing it byte for byte with the complete file that
+   was uploaded. `Build-ListingData.ps1` writes one dialect (UTF-8 without a BOM, CRLF), so compare after removing the
+   export's BOM and normalising its record break. A BOM in Partner Center's own export is not a reason for the
+   refusal and is not on its own a sign of one.
+7. **Fix the source, not the file**: change the text on this page (or `tools/site-facts.json`), run
+   `Build-ListingData.ps1`, import the result and verify it as in step 6. Record the cause, the files tried and the
+   accepted re-export beside the evidence of step 1.
+
 ### Description (EN)
 > First sentence must be a short, self-contained hook - the Store card truncates the description to
 > its opening. Do NOT start with the "(published as ..)" parenthetical; it buries the lead. The

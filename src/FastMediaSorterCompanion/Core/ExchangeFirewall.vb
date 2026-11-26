@@ -151,9 +151,9 @@ Friend Module ExchangeFirewall
         Dim code As Integer
         Dim label As String = If(disable, "Exchange firewall: withdraw", "Exchange firewall: enable")
         If disable Then
-            Return ExchangeElevation.RunHelper(label, HelperScriptPath(), code, "-ExePath", TargetExePath(), "-Disable")
+            Return ExchangeElevation.RunShortHelper(label, HelperScriptPath(), code, "-ExePath", TargetExePath(), "-Disable")
         End If
-        Return ExchangeElevation.RunHelper(label, HelperScriptPath(), code, "-ExePath", TargetExePath())
+        Return ExchangeElevation.RunShortHelper(label, HelperScriptPath(), code, "-ExePath", TargetExePath())
     End Function
 
 

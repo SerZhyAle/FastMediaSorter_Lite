@@ -49,7 +49,7 @@ if ($Check) {
     $checkName = 'Build-ContextHelp'
     Write-Subject $checkName "the committed help pages and exchange-mark files of $Root against a fresh generation from its tools/settings-help-copy.json, help-map.json and capture list"
     if (@($Topics | Where-Object { $_ }).Count -gt 0) { Exit-Verdict $checkName 2 '-Topics is a partial generation; -Check judges the whole corpus' }
-    $inputs = @('tools/settings-help-copy.json', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
+    $inputs = @('tools/settings-help-copy.json', 'tools/site-addresses.jsonl', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
         'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
         'src/Localization/Localization.DeviceVocabulary.vb', 'tools/help-element-glyphs.json', 'src/Icons/IconMap.vb')
     # Item R: every vendored glyph a page may inline (small files; the declaration picks the ones it shows).
@@ -142,6 +142,9 @@ Add-Type -AssemblyName System.Drawing
 $mapFile = Join-Path $Root 'help-map.json'
 if (-not (Test-Path -LiteralPath $mapFile)) { throw 'help-map.json not found' }
 $map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$onlineGuides = @(Get-Content -LiteralPath (Join-Path $Root 'tools/site-addresses.jsonl') -Encoding UTF8 |
+    Where-Object { $_.TrimStart().StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } |
+    Where-Object { $_.helpTopics })
 
 $helpRoot = Join-Path $Root $map.helpRoot
 [IO.Directory]::CreateDirectory($helpRoot) | Out-Null
@@ -157,10 +160,18 @@ $locales = @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', '
 # CONTEXT-HELP 0.6 section 11 item Q, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): every page carries the product's
 # picture beside its title - the help.head rendition docs/help/product-icon.svg - and the web.favicon-ico rendition
 # docs/help/favicon.ico as its icon, both written with every other rendition by tools/Build-ProductIdentity.ps1, never
-# here. Item Q gives it an empty alt: the product's name stands in the page title and the footer. help.css sizes it
-# to the title's text (between the cap height and twice it).
+# here. CONTEXT-HELP 0.7 section 12, PRODUCT-IDENTITY 0.8 rule 11 (ticket FMSWIN-0421): its alt is empty only under a
+# heading that shows the full product name; a heading naming the surface alone gets that name as the alt. help.css
+# sizes the picture to the title's text (between the cap height and twice it).
 $productIcon = '<link rel="icon" href="../favicon.ico" sizes="any">'
-$productHead = '<img class="product-head" src="../product-icon.svg" width="32" height="32" alt="">'
+$productName = 'Fast Media Sorter & Sharing for Windows'
+
+# The picture that opens a page title; $HeadingHtml is the rest of that heading, already HTML-encoded.
+function Get-ProductHeadHtml([string]$HeadingHtml) {
+    $shown = [Net.WebUtility]::HtmlDecode($HeadingHtml).Contains($productName)
+    $alt = if ($shown) { '' } else { [Net.WebUtility]::HtmlEncode($productName) }
+    return '<img class="product-head" src="../product-icon.svg" width="32" height="32" alt="' + $alt + '">'
+}
 
 # CONTEXT-HELP 0.6 section 11 item R, PRODUCT-IDENTITY rule 8 (ticket FMSWIN-0371): an element entry that names a control
 # carrying an ICON-SET glyph shows that glyph before its name. Which entry names which glyph is declared once in
@@ -299,6 +310,7 @@ foreach ($locale in $locales) {
     $orderHead = $orderHeadings[$locale]
     $elementsHead = $elementsHeadings[$locale]
     $relatedHead = $relatedHeadings[$locale]
+    $siteLanguage = if ($locale -in 'ru', 'uk') { $locale } else { 'en' }
 
     # Generate each topic page
     foreach ($entry in $helpPages.GetEnumerator()) {
@@ -310,6 +322,7 @@ foreach ($locale in $locales) {
         # Specification 267: no generic page. A topic without authored copy in this language stops the build.
         if (-not $settingsContent) { throw "Authored help copy is required: $locale/$pageKey in tools/settings-help-copy.json." }
         $title = [System.Net.WebUtility]::HtmlEncode($settingsContent.title)
+        $pageTitle = if ($surface.exchangeServerTitle) { "Media Exchange Server - $title" } else { $title }
         $relatedSettings = ''
         if ($settingsContent) {
             $purposeText = [System.Net.WebUtility]::HtmlEncode($settingsContent.purpose)
@@ -374,6 +387,16 @@ foreach ($locale in $locales) {
         if ($pageKey -like 'exchange-*') {
             $webSiblingLink = "`n    <a href=`"https://serzhyale.github.io/FastMediaSorter_WEB/`">FastMediaSorter for Web</a>"
         }
+        $guideLinks = foreach ($guide in $onlineGuides) {
+            if ($pageKey -notin $guide.helpTopics) { continue }
+            $url = $guide.localeAddresses.$siteLanguage
+            $label = $guide.guideLabels.$siteLanguage
+            if (-not $url -or -not $label) { throw "Incomplete online guide: $($guide.address) ($siteLanguage)" }
+            $web = [Net.WebUtility]::HtmlEncode($url)
+            $caption = [Net.WebUtility]::HtmlEncode($label)
+            "<li><a href=`"$web`" hreflang=`"$siteLanguage`"><span lang=`"$siteLanguage`">$caption</span></a></li>"
+        }
+        $guideNavigation = if ($guideLinks) { '<ul>' + ($guideLinks -join '') + '</ul>' } else { '' }
         $pageHtml = @"
 <!doctype html>
 <html lang="$locale" dir="$dir">
@@ -383,14 +406,14 @@ foreach ($locale in $locales) {
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>$title - Fast Media Sorter</title>
+  <title>$pageTitle - Fast Media Sorter</title>
   $productIcon
   <link rel="stylesheet" href="../help.css">
 </head>
 <body>
 <main>
   $(if ($surface.exchangeMark -eq 'full') { '<span class="exchange-picture">' + $markHtml + '</span>' })
-  <h1 id="title">$productHead $(if ($surface.exchangeMark -eq 'inline') { '<span class="exchange-picture">' + $markHtml + '</span> ' })$title</h1>
+  <h1 id="title">$(Get-ProductHeadHtml $pageTitle) $(if ($surface.exchangeMark -eq 'inline') { '<span class="exchange-picture">' + $markHtml + '</span> ' })$pageTitle</h1>
   <section id="purpose">
     <h2>$purposeHead</h2>
     <p>$purposeText</p>
@@ -407,7 +430,7 @@ $elementDetails
   </section>
   <nav id="related">
     <h2>$relatedHead</h2>
-    <a href="index.html">$helpWord</a>$webSiblingLink
+    <a href="index.html">$helpWord</a>$webSiblingLink$guideNavigation
   </nav>
   <footer id="footer">
     Fast Media Sorter &amp; Sharing for Windows · <a href="index.html">$helpWord</a> · <a href="mailto:sza@ukr.net">Support</a>
@@ -456,7 +479,7 @@ $elementDetails
 </head>
 <body>
 <main>
-  <h1 id="title">$productHead $helpWord</h1>
+  <h1 id="title">$(Get-ProductHeadHtml $helpWord) $helpWord</h1>
   <p>$($indexIntros[$locale])</p>
   <ul>
 $($indexList.ToString().TrimEnd())

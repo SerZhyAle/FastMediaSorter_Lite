@@ -317,6 +317,20 @@ Partial Public NotInheritable Class Localization
             "कम से कम एक फ़ोल्डर चुनें।", "অন্তত একটি ফোল্ডার নির্বাচন করুন।",
             "کم از کم ایک فولڈر منتخب کریں۔", "请至少勾选一个文件夹。")
 
+        Add("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку.",
+            "The server key fingerprint is invalid. Restart sharing and try again.",
+            "Відбиток ключа сервера неправильний. Перезапустіть спільний доступ і повторіть спробу.",
+            "Der Fingerabdruck des Serverschlüssels ist ungültig. Starten Sie die Freigabe neu und versuchen Sie es erneut.",
+            "L'impronta della chiave del server non è valida. Riavvia la condivisione e riprova.",
+            "La huella de la clave del servidor no es válida. Reinicia la compartición y vuelve a intentarlo.",
+            "L'empreinte de la clé du serveur est invalide. Redémarrez le partage et réessayez.",
+            "A impressão digital da chave do servidor é inválida. Reinicie o compartilhamento e tente novamente.",
+            "بصمة مفتاح الخادم غير صالحة. أعد تشغيل المشاركة وحاول مجدداً.",
+            "सर्वर कुंजी का फ़िंगरप्रिंट अमान्य है। साझाकरण फिर से शुरू करें और दोबारा प्रयास करें।",
+            "সার্ভার কী-এর ফিঙ্গারপ্রিন্ট অবৈধ। শেয়ারিং পুনরায় চালু করে আবার চেষ্টা করুন।",
+            "سرور کلید کا فنگر پرنٹ غلط ہے۔ شیئرنگ دوبارہ شروع کریں اور پھر کوشش کریں۔",
+            "服务器密钥指纹无效。请重新启动共享后重试。")
+
         Add("Нет доступного адреса для раздачи.",
             "No usable address to share.", "Немає доступної адреси для роздачі.",
             "Keine nutzbare Adresse für die Freigabe.", "Nessun indirizzo utilizzabile per la condivisione.",

@@ -509,7 +509,7 @@ Public Class ImportedSettingsLimitsTests
             "DocumentBookmarks", "DocumentAppearanceHistory", "DocumentTtsVoice", "EpubFontFamily", "HtmlFontFamily",
             "TextFontFamilyProportional", "TextFontFamilyMonospace", "DocumentConverterLocation", "DocumentOcrLanguages", "DocumentSourceLanguage", "DocumentTargetLanguage", "DocumentLocalModel",
             "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromeWindowControlsPlace", "ChromeTransportPlace",
-            "RecipientsOverlayPlace"}   ' L0281 T-6: the recipients table's place on the shared model (a free-form corner:dx,dy text like the panels')
+            "RecipientsOverlayPlace", "VideoFramesFolder"}   ' L0281 T-6: the recipients table's place on the shared model (a free-form corner:dx,dy text like the panels')
         Dim actual As New HashSet(Of String)(ModernViewerPreferences.WritableProperties().
                                              Where(Function(prop) prop.PropertyType = GetType(String)).
                                              Select(Function(prop) prop.Name))
@@ -589,6 +589,7 @@ Public Class ImportedSettingsLimitsTests
             .AudioEndAction = "repeat", .IncludeAudioInNavigation = False,
             .IncludeDocumentInNavigation = True, .AudioControlsAlwaysVisible = False,
             .AudioVisualiser = False, .SleepTimerMinutes = 45, .StartupOpenMode = "lastFile",
+            .VideoFramesFolder = "C:\Frames",
             .ResumeLastPlayback = True, .AllowNewWindows = True, .RecentFilesLimit = 120,
             .RecentFoldersLimit = 64, .OcrDiskCacheMaxMb = 333, .DecodeCacheMaxMb = 1000,
             .AnimatedViaVideo = False, .AnimatedViaVideoFfmpegAsked = True,

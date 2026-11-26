@@ -566,7 +566,7 @@ Partial Public NotInheritable Class MainWindow
                 result = dlg.ShowDialog(Me)
             End Using
             If result = Share_Broadcasts_Form.OverviewResult Then
-                If OpenOverviewWindow Is Nothing Then ShowOverview() Else OpenOverviewWindow()
+                If OpenOverviewWindow Is Nothing Then ShowOverview() Else OpenOverviewWindow.Invoke()
             End If
         Catch ex As Exception
             AppFileLogger.LogException("MainWindow.OnBroadcastsClicked", ex)

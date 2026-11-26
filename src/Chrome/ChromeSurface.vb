@@ -103,6 +103,11 @@ Friend NotInheritable Class ChromeSurface
     Public Property ExtraPaddingVertical As Integer
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property OverflowId As String = "btn_Overflow"
+    ''' <summary>The "»" button stands at the end of the row even when nothing collapsed, as the door to the
+    ''' captioned list of the panel's commands: the touch profile's naming route (<c>BUTTONS</c> 2.3 section 11).
+    ''' Takes effect at the next layout; a status strip and a popup menu never set it.</summary>
+    <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
+    Public Property AlwaysShowMore As Boolean
     ''' <summary>The pin button of this panel's corner (the end of the row, the start edge in a
     ''' right-to-left language), or Nothing for a panel with none. It is laid out apart from the row, so
     ''' the row's overflow never takes it into the "more" menu.</summary>
@@ -358,8 +363,10 @@ Friend NotInheritable Class ChromeSurface
             If item.Hint.Length > 0 Then tail += TextRenderer.MeasureText(item.Hint, font, New Size(Integer.MaxValue, Integer.MaxValue), flags).Width + 2 * Px(ChromeMetrics.CaptionPadding)
             If item.Chevron Then tail += ChevronStrip()
         End If
+        ' A menu row keeps the glyph column for an ink shape too (the window commands in the "»" list).
         Return Math.Max(square, text + tail + 2 * Px(ChromeMetrics.CaptionPadding) + chevron +
-                        If((VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0 OrElse (VerticalLayout AndAlso item.Checked)), square, 0))
+                        If((VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0 OrElse
+                           (VerticalLayout AndAlso (item.Checked OrElse item.CustomGlyph <> ChromeCustomGlyph.None))), square, 0))
     End Function
 
     ''' <summary>The smallest a hit target gets: <see cref="ChromeMetrics.MinTarget"/> scaled, but never under
@@ -430,7 +437,8 @@ Friend NotInheritable Class ChromeSurface
             ChromeMenuRules.StackRows(heights, pad, total)
             Return New Size(If(slots.Count = 0, Px(ChromeMetrics.MenuMinWidth), slots.Max(Function(slot) slot.Width)) + 2 * pad, total)
         End If
-        Return New Size(ChromeLayout.NaturalWidth(slots, Px(ChromeMetrics.Gap)) + CornerStrip() + 2 * pad, ItemHeight() + 2 * verticalPad)
+        Dim standing As Integer = If(AlwaysShowMore AndAlso slots.Count > 0, ItemHeight() + Px(ChromeMetrics.Gap), 0)
+        Return New Size(ChromeLayout.NaturalWidth(slots, Px(ChromeMetrics.Gap)) + standing + CornerStrip() + 2 * pad, ItemHeight() + 2 * verticalPad)
     End Function
 
     ''' <summary>The narrowest this horizontal row may get without losing its priority core (188 §3.5):
@@ -439,7 +447,7 @@ Friend NotInheritable Class ChromeSurface
     ''' narrower than this has hidden pinned content; the placer wraps the row below an obstacle instead.</summary>
     Public Function MinimumRowWidth() As Integer
         If VerticalLayout Then Return 0
-        Return ChromeLayout.PinnedCoreWidth(BuildSlots(Nothing), Px(ChromeMetrics.Gap), ItemHeight()) + HandleStrip()
+        Return ChromeLayout.PinnedCoreWidth(BuildSlots(Nothing), Px(ChromeMetrics.Gap), ItemHeight(), AlwaysShowMore) + HandleStrip()
     End Function
 
     Private Function BuildSlots(indexMap As List(Of ChromeItem)) As List(Of ChromeSlot)
@@ -503,7 +511,7 @@ Friend NotInheritable Class ChromeSurface
             Return
         End If
         Dim row As ChromeRowLayout = ChromeLayout.ArrangeRow(slots, available, ItemHeight(), Px(ChromeMetrics.Gap),
-                                                              ItemHeight(), isRightToLeft)
+                                                              ItemHeight(), isRightToLeft, AlwaysShowMore)
         If StatusLayout AndAlso slots.Count = 2 Then
             Dim contentWidth As Integer = Math.Max(0, available - Px(ChromeMetrics.Gap))
             Dim captionPad As Integer = 2 * Px(ChromeMetrics.CaptionPadding)
@@ -528,7 +536,8 @@ Friend NotInheritable Class ChromeSurface
         Next
         If row.HasOverflow Then
             overflowItem.Bounds = New Rectangle(rowStart + row.OverflowButton.X, top, row.OverflowButton.Width, row.OverflowButton.Height)
-            overflowItem.AccessibleName = Localization.T("Ещё - кнопки, не поместившиеся в строку.")
+            ' A standing button lists every icon command by name, not only what did not fit.
+            overflowItem.AccessibleName = If(AlwaysShowMore, Localization.T("Ещё"), Localization.T("Ещё - кнопки, не поместившиеся в строку."))
             overflowItem.Tooltip = overflowItem.AccessibleName
             itemList.Add(overflowItem)
         End If
@@ -809,23 +818,25 @@ Friend NotInheritable Class ChromeSurface
         Dim itemCorner As Integer = Px(ChromeMetrics.ItemCorner)
         Dim ink As Color = ItemInk(item)
         Dim drawn As Boolean = False
+        ' An ink shape fills a toolbar button, and the glyph column of a menu row (the caption stands beside it).
+        Dim shape As Rectangle = If(VerticalLayout, New Rectangle(If(isRightToLeft, r.Right - ItemHeight(), r.X), r.Y, ItemHeight(), r.Height), r)
         If item.IsPin Then
             PaintPin(g, item.Checked, r, PinInk(item), currentScale)
             drawn = True
         ElseIf item.CustomGlyph = ChromeCustomGlyph.OnTop Then
-            PaintOnTop(g, item.Checked, r, ink, currentScale)
+            PaintOnTop(g, item.Checked, shape, ink, currentScale)
             drawn = True
         ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowMinimize Then
-            PaintWindowMinimize(g, r, ink, currentScale)
+            PaintWindowMinimize(g, shape, ink, currentScale)
             drawn = True
         ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowMaximize Then
-            PaintWindowMaximize(g, r, ink, currentScale, False)
+            PaintWindowMaximize(g, shape, ink, currentScale, False)
             drawn = True
         ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowRestore Then
-            PaintWindowMaximize(g, r, ink, currentScale, True)
+            PaintWindowMaximize(g, shape, ink, currentScale, True)
             drawn = True
         ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowClose Then
-            PaintWindowClose(g, r, ink, currentScale)
+            PaintWindowClose(g, shape, ink, currentScale)
             drawn = True
         ElseIf item.Kind = ChromeItemKind.Toggle AndAlso item.GlyphId.Length = 0 AndAlso item.Caption.Length = 0 Then
             Dim side As Integer = Px(ChromeMetrics.GlyphSize)

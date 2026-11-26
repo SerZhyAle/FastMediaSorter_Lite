@@ -291,28 +291,37 @@ func openStatic(webDir string, parts []string) (f *os.File, size int64, ctype st
 
 // serveStaticFile answers a request under the configured web directory: GET only (405 otherwise), a file
 // or a bare 404. The 200 carries exactly Content-Type, Content-Length, X-Content-Type-Options: nosniff and
-// Connection: close - no CORS header, no cookie, no caching header, no new authentication surface. The
-// file is streamed in chunks, never read whole into memory.
-func (s *Server) serveStaticFile(st *Stream, req wire.HTTPRequest) {
+// Connection: keep-alive or close - no CORS header, no cookie, no caching header, no new authentication
+// surface. When openStatic succeeds, on200 is called before writing the response so a static page load
+// refunds the connection-rate token accepted on TCP open (DEVICE-EXCHANGE 1.20 item GP). The file is
+// streamed in chunks, never read whole into memory. It returns true when the full response completed cleanly.
+func (s *Server) serveStaticFile(st *Stream, req wire.HTTPRequest, keepAlive bool, on200 func()) bool {
 	if req.Method != "GET" {
 		_ = st.WriteRaw(wire.HTTPResponse(405, 0))
-		return
+		return false
 	}
 	parts, ok := staticParts(req.Path)
 	if !ok {
 		_ = st.WriteRaw(wire.HTTPResponse(404, 0))
-		return
+		return false
 	}
 	f, size, ctype, ok := openStatic(s.cfg.WebDir, parts)
 	if !ok {
 		_ = st.WriteRaw(wire.HTTPResponse(404, 0))
-		return
+		return false
 	}
 	defer f.Close()
+	if on200 != nil {
+		on200()
+	}
+	connHdr := "close"
+	if keepAlive {
+		connHdr = "keep-alive"
+	}
 	head := "HTTP/1.1 200 OK\r\nContent-Type: " + ctype + "\r\nContent-Length: " + strconv.FormatInt(size, 10) +
-		"\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
+		"\r\nX-Content-Type-Options: nosniff\r\nConnection: " + connHdr + "\r\n\r\n"
 	if err := st.WriteRaw([]byte(head)); err != nil {
-		return
+		return false
 	}
 	src := io.NewSectionReader(f, 0, size)
 	buf := make([]byte, staticChunk)
@@ -320,11 +329,11 @@ func (s *Server) serveStaticFile(st *Stream, req wire.HTTPRequest) {
 		n, err := src.Read(buf)
 		if n > 0 {
 			if werr := st.WriteRaw(buf[:n]); werr != nil {
-				return
+				return false
 			}
 		}
 		if err != nil {
-			return
+			return err == io.EOF
 		}
 	}
 }

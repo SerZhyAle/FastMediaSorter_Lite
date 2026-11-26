@@ -176,7 +176,8 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             If device.State <> ExchangeSealState.Ready OrElse String.Equals(device.DeviceId, ownId, StringComparison.Ordinal) Then Continue For
             Dim record As ExchangeDeviceRecord = Nothing
             names.TryGetValue(device.DeviceId, record)
-            list.Add(New RemoteControlCandidate(device.DeviceId, device.Kem, If(record Is Nothing, "", record.DeviceName), record IsNot Nothing AndAlso record.IsOnline))
+            list.Add(New RemoteControlCandidate(device.DeviceId, device.Kem, If(record Is Nothing, "", record.DeviceName), record IsNot Nothing AndAlso record.IsOnline,
+                                                If(record Is Nothing, "", record.LastSeen), If(record Is Nothing, "", record.Product)))
         Next
         Return list.AsReadOnly()
     End Function
@@ -192,12 +193,18 @@ Friend NotInheritable Class RemoteControlCandidate
     Public ReadOnly Property KeyId As String
     Public ReadOnly Property DeviceName As String
     Public ReadOnly Property IsOnline As Boolean
+    ''' <summary>FMSWIN-0387 P1 (WINDOW.md T3): the directory's `lastSeen` (an RFC 3339 text), "" when it has none; shown only while offline.</summary>
+    Public ReadOnly Property LastSeen As String
+    ''' <summary>FMSWIN-0387 P1: the directory record's `product`, "" when the record has none.</summary>
+    Public ReadOnly Property Program As String
 
-    Public Sub New(deviceId As String, keyId As String, deviceName As String, isOnline As Boolean)
+    Public Sub New(deviceId As String, keyId As String, deviceName As String, isOnline As Boolean, Optional lastSeen As String = "", Optional program As String = "")
         Me.DeviceId = If(deviceId, "")
         Me.KeyId = If(keyId, "")
         Me.DeviceName = If(deviceName, "")
         Me.IsOnline = isOnline
+        Me.LastSeen = If(lastSeen, "")
+        Me.Program = If(program, "")
     End Sub
 
     Public Overrides Function ToString() As String

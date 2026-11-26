@@ -1,0 +1,548 @@
+Imports System.Collections.ObjectModel
+Imports System.ComponentModel
+Imports System.Globalization
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Namespace Rows
+
+    Friend NotInheritable Class GroupModel
+        Implements INotifyPropertyChanged
+
+        Private ReadOnly _scope As RowScope
+        Private ReadOnly _rowScope As RowScope
+        Private ReadOnly _remembered As Func(Of String, Boolean?)
+        Private _isOpen As Boolean
+        Private _rememberedOpen As Boolean
+        Private _isOpenedForVisit As Boolean
+        Private _isShown As Boolean = True
+        Private _isStateFixed As Boolean
+        Private _state As Availability = Availability.Ready
+        Private _areRowsDrawn As Boolean = True
+        Private _rowCountText As String = "0"
+        Private _summaryText As String = ""
+
+        Public Sub New(group As SettingGroup, scope As RowScope, Optional remembered As Func(Of String, Boolean?) = Nothing)
+            If group Is Nothing Then Throw New ArgumentNullException(NameOf(group))
+            If scope Is Nothing Then Throw New ArgumentNullException(NameOf(scope))
+            Me.Group = group
+            _scope = scope
+            _remembered = remembered
+            Me.Id = group.Id
+            Me.Caption = KitText.PlainText(group.Caption)
+            Me.Description = group.Description
+            Me.Collapsible = group.Collapsible
+            Me.Rows = New ObservableCollection(Of RowModel)()
+            Me.DraftBars = New ObservableCollection(Of DraftBarRowModel)()
+            Me.HeaderCommands = If(group.HeaderCommands IsNot Nothing,
+                                   New ReadOnlyCollection(Of KitCommand)(group.HeaderCommands.Take(2).ToArray()),
+                                   New ReadOnlyCollection(Of KitCommand)(Array.Empty(Of KitCommand)()))
+            Me.Commands = If(group.Commands IsNot Nothing,
+                             New ReadOnlyCollection(Of KitCommand)(group.Commands.ToArray()),
+                             New ReadOnlyCollection(Of KitCommand)(Array.Empty(Of KitCommand)()))
+
+            _rowScope = New RowScope(scope.Host, scope.Session, scope.PageId) With {
+                .AfterCommit = scope.AfterCommit,
+                .Reevaluate = scope.Reevaluate,
+                .CommandContext = scope.CommandContext,
+                .Reveal = scope.Reveal,
+                .Drafts = scope.Drafts,
+                .Container = AddressOf EffectiveContainerState
+            }
+
+            InitOpenState()
+            SyncRows()
+            Reevaluate()
+        End Sub
+
+        Public ReadOnly Property Group As SettingGroup
+        Public ReadOnly Property Scope As RowScope
+            Get
+                Return _scope
+            End Get
+        End Property
+        Public ReadOnly Property Id As String
+        Public ReadOnly Property Caption As String
+        Public ReadOnly Property Description As String
+        Public ReadOnly Property Collapsible As Boolean
+        Public ReadOnly Property Rows As ObservableCollection(Of RowModel)
+        Public ReadOnly Property DraftBars As ObservableCollection(Of DraftBarRowModel)
+        Public ReadOnly Property HeaderCommands As IReadOnlyList(Of KitCommand)
+        Public ReadOnly Property Commands As IReadOnlyList(Of KitCommand)
+
+        Public ReadOnly Property RowCountText As String
+            Get
+                Return _rowCountText
+            End Get
+        End Property
+
+        Public Property IsOpen As Boolean
+            Get
+                Return _isOpen
+            End Get
+            Set(value As Boolean)
+                Dim target As Boolean = If(Not Collapsible, True, value)
+                If _isOpen = target Then Return
+                _isOpen = target
+                _isOpenedForVisit = False
+                _rememberedOpen = target
+                RaiseChanged(NameOf(IsOpen))
+                UpdateSummary()
+                RaiseEvent OpenStateChanged(Me, EventArgs.Empty)
+            End Set
+        End Property
+
+        Friend ReadOnly Property CapturedOpen As Boolean
+            Get
+                If _isOpenedForVisit Then Return _rememberedOpen
+                Return _isOpen
+            End Get
+        End Property
+
+        Public ReadOnly Property SummaryText As String
+            Get
+                Return _summaryText
+            End Get
+        End Property
+
+        Public Property IsShown As Boolean
+            Get
+                Return _isShown
+            End Get
+            Set(value As Boolean)
+                If _isShown = value Then Return
+                _isShown = value
+                RaiseChanged(NameOf(IsShown))
+            End Set
+        End Property
+
+        Public ReadOnly Property IsStateFixed As Boolean
+            Get
+                Return _isStateFixed
+            End Get
+        End Property
+
+        Public ReadOnly Property State As Availability
+            Get
+                Return _state
+            End Get
+        End Property
+
+        Public ReadOnly Property AreRowsDrawn As Boolean
+            Get
+                Return _areRowsDrawn
+            End Get
+        End Property
+
+        Public Sub OpenForVisit()
+            If _isOpen Then Return
+            If Not _isOpenedForVisit Then
+                _rememberedOpen = _isOpen
+            End If
+            _isOpenedForVisit = True
+            _isOpen = True
+            RaiseChanged(NameOf(IsOpen))
+            UpdateSummary()
+        End Sub
+
+        Friend Sub ApplyRemembered(remembered As Boolean?)
+            If Not Collapsible Then
+                SetOpenInternal(True, recordRemembered:=True)
+                Return
+            End If
+            If Group.OpenWhen IsNot Nothing Then
+                Dim forced As Boolean? = Group.OpenWhen.Invoke()
+                If forced.HasValue Then
+                    _isStateFixed = True
+                    SetOpenInternal(forced.Value, recordRemembered:=False)
+                    Return
+                End If
+            End If
+            _isStateFixed = False
+            Dim target As Boolean = If(remembered.HasValue, remembered.Value, Group.InitiallyOpen)
+            SetOpenInternal(target, recordRemembered:=True)
+        End Sub
+
+        Public Function Find(rowId As String) As RowModel
+            If String.IsNullOrEmpty(rowId) Then Return Nothing
+            For Each r As RowModel In Rows
+                If String.Equals(r.Id, rowId, StringComparison.Ordinal) Then Return r
+            Next
+            Return Nothing
+        End Function
+
+        Public Sub Refresh()
+            SyncRows()
+            For Each r As RowModel In Rows
+                r.Refresh()
+            Next
+            Reevaluate()
+        End Sub
+
+        Public Sub Reevaluate()
+            Dim own As Availability = ModelWalk.StateOf(Group, _scope.Host.Parts)
+            If own.State <> _state.State OrElse Not String.Equals(own.Reason, _state.Reason, StringComparison.Ordinal) OrElse Not Object.ReferenceEquals(own.Repair, _state.Repair) Then
+                _state = own
+                RaiseChanged(NameOf(State))
+            End If
+
+            Dim rowsDrawn As Boolean = (own.State <> PartState.Absent AndAlso own.State <> PartState.Off)
+            If rowsDrawn <> _areRowsDrawn Then
+                _areRowsDrawn = rowsDrawn
+                RaiseChanged(NameOf(AreRowsDrawn))
+            End If
+
+            If Group.OpenWhen IsNot Nothing Then
+                Dim forced As Boolean? = Group.OpenWhen.Invoke()
+                If forced.HasValue Then
+                    If Not _isStateFixed Then
+                        _isStateFixed = True
+                        RaiseChanged(NameOf(IsStateFixed))
+                    End If
+                    SetOpenInternal(forced.Value, recordRemembered:=False)
+                ElseIf _isStateFixed Then
+                    _isStateFixed = False
+                    RaiseChanged(NameOf(IsStateFixed))
+                End If
+            End If
+
+            Dim shownCount As Integer = 0
+            For Each r As RowModel In Rows
+                r.Reevaluate()
+                If r.IsShown Then shownCount += 1
+            Next
+
+            Dim culture As CultureInfo = If(_scope.Host.UiCulture, CultureInfo.InvariantCulture)
+            Dim countStr As String = shownCount.ToString(culture)
+            If Not String.Equals(_rowCountText, countStr, StringComparison.Ordinal) Then
+                _rowCountText = countStr
+                RaiseChanged(NameOf(RowCountText))
+            End If
+
+            Dim visible As Boolean = True
+            If own.State = PartState.Absent Then
+                visible = False
+            ElseIf own.State = PartState.Ready Then
+                If Group.VisibleWhen IsNot Nothing AndAlso Not Group.VisibleWhen.Invoke() Then
+                    visible = False
+                ElseIf Group.HideWhenEmpty AndAlso shownCount = 0 Then
+                    visible = False
+                End If
+            End If
+            IsShown = visible
+            UpdateSummary()
+        End Sub
+
+        Friend Sub Close()
+            For Each r As RowModel In Rows
+                r.Close()
+            Next
+            Rows.Clear()
+            DraftBars.Clear()
+        End Sub
+
+        Private Sub InitOpenState()
+            If Not Collapsible Then
+                _isOpen = True
+                _rememberedOpen = True
+                Return
+            End If
+            If Group.OpenWhen IsNot Nothing Then
+                Dim forced As Boolean? = Group.OpenWhen.Invoke()
+                If forced.HasValue Then
+                    _isStateFixed = True
+                    _isOpen = forced.Value
+                    _rememberedOpen = forced.Value
+                    Return
+                End If
+            End If
+            Dim remVal As Boolean? = If(_remembered IsNot Nothing, _remembered.Invoke(Id), Nothing)
+            _isOpen = If(remVal.HasValue, remVal.Value, Group.InitiallyOpen)
+            _rememberedOpen = _isOpen
+        End Sub
+
+        Private Sub SetOpenInternal(open As Boolean, recordRemembered As Boolean)
+            Dim target As Boolean = If(Not Collapsible, True, open)
+            If recordRemembered Then
+                _rememberedOpen = target
+                _isOpenedForVisit = False
+            End If
+            If _isOpen = target Then Return
+            _isOpen = target
+            RaiseChanged(NameOf(IsOpen))
+            UpdateSummary()
+        End Sub
+
+        Private Sub SyncRows()
+            Dim desired = ModelWalk.Rows(Group)
+            Dim kept As New List(Of RowModel)()
+            Dim existingById As New Dictionary(Of String, RowModel)(StringComparer.Ordinal)
+            For Each r As RowModel In Rows
+                If Not existingById.ContainsKey(r.Id) Then existingById(r.Id) = r
+            Next
+
+            For Each setting As SettingBase In desired
+                If ModelWalk.StateOf(setting, _scope.Host.Parts).State = PartState.Absent Then Continue For
+                Dim existing As RowModel = Nothing
+                If existingById.TryGetValue(setting.Id, existing) AndAlso Object.ReferenceEquals(existing.Setting.GetType(), setting.GetType()) Then
+                    kept.Add(existing)
+                    existingById.Remove(setting.Id)
+                Else
+                    kept.Add(RowModelFactory.Create(setting, _rowScope))
+                End If
+            Next
+
+            For Each obsolete As RowModel In existingById.Values
+                obsolete.Close()
+            Next
+
+            ' Update ObservableCollection in place so surviving elements keep their visual instances
+            For i As Integer = Rows.Count - 1 To 0 Step -1
+                If Not kept.Contains(Rows(i)) Then
+                    Rows.RemoveAt(i)
+                End If
+            Next
+            For i As Integer = 0 To kept.Count - 1
+                Dim target As RowModel = kept(i)
+                If i < Rows.Count AndAlso Object.ReferenceEquals(Rows(i), target) Then Continue For
+                Dim oldIdx As Integer = Rows.IndexOf(target)
+                If oldIdx >= 0 Then
+                    Rows.Move(oldIdx, i)
+                Else
+                    Rows.Insert(i, target)
+                End If
+            Next
+        End Sub
+
+        Private Function EffectiveContainerState() As Availability
+            Dim outer As Availability = If(_scope.Container Is Nothing, Availability.Ready, If(_scope.Container.Invoke(), Availability.Ready))
+            If _state.State = PartState.Restricted OrElse _state.State = PartState.Off OrElse _state.State = PartState.Broken Then
+                Return _state
+            End If
+            Return outer
+        End Function
+
+        Private Sub UpdateSummary()
+            Dim text As String = ""
+            If Not _isOpen AndAlso Group.Summary IsNot Nothing Then
+                Try
+                    text = If(Group.Summary.Invoke(), "")
+                Catch
+                    text = ""
+                End Try
+            End If
+            If Not String.Equals(_summaryText, text, StringComparison.Ordinal) Then
+                _summaryText = text
+                RaiseChanged(NameOf(SummaryText))
+            End If
+        End Sub
+
+        Private Sub RaiseChanged(name As String)
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(name))
+        End Sub
+
+        Friend Event OpenStateChanged As EventHandler
+        Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
+
+    End Class
+
+    Friend Class GroupBlock
+        Inherits Control
+
+        Private _headerBand As UIElement
+        Private _headerCommandsHost As ContentControl
+        Private _commandsHost As ContentControl
+        Private _groupStrip As Controls.KitStateStrip
+        Private _model As GroupModel
+
+        Shared Sub New()
+            DefaultStyleKeyProperty.OverrideMetadata(GetType(GroupBlock),
+                                                     New FrameworkPropertyMetadata(GetType(GroupBlock)))
+            FlowDirectionProperty.OverrideMetadata(GetType(GroupBlock),
+                                                   New FrameworkPropertyMetadata(FlowDirection.LeftToRight, AddressOf OnFlowDirectionChanged))
+        End Sub
+
+        Public Shared ReadOnly ModelProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(Model), GetType(GroupModel), GetType(GroupBlock),
+                                        New FrameworkPropertyMetadata(Nothing, AddressOf OnModelChanged))
+
+        Private Shared ReadOnly MarkerAnglePropertyKey As DependencyPropertyKey =
+            DependencyProperty.RegisterReadOnly(NameOf(MarkerAngle), GetType(Double), GetType(GroupBlock),
+                                                New FrameworkPropertyMetadata(0.0))
+
+        Public Shared ReadOnly MarkerAngleProperty As DependencyProperty = MarkerAnglePropertyKey.DependencyProperty
+
+        Public Property Model As GroupModel
+            Get
+                Return TryCast(GetValue(ModelProperty), GroupModel)
+            End Get
+            Set(value As GroupModel)
+                SetValue(ModelProperty, value)
+            End Set
+        End Property
+
+        Public ReadOnly Property MarkerAngle As Double
+            Get
+                Return CDbl(GetValue(MarkerAngleProperty))
+            End Get
+        End Property
+
+        Public Overrides Sub OnApplyTemplate()
+            MyBase.OnApplyTemplate()
+            If _headerBand IsNot Nothing Then
+                RemoveHandler _headerBand.MouseLeftButtonUp, AddressOf OnHeaderClick
+                RemoveHandler _headerBand.KeyDown, AddressOf OnHeaderKeyDown
+            End If
+            _headerBand = TryCast(GetTemplateChild("PART_Header"), UIElement)
+            If _headerBand IsNot Nothing Then
+                AddHandler _headerBand.MouseLeftButtonUp, AddressOf OnHeaderClick
+                AddHandler _headerBand.KeyDown, AddressOf OnHeaderKeyDown
+            End If
+            _headerCommandsHost = TryCast(GetTemplateChild("PART_HeaderCommands"), ContentControl)
+            _commandsHost = TryCast(GetTemplateChild("PART_Commands"), ContentControl)
+            _groupStrip = TryCast(GetTemplateChild("PART_GroupStrip"), Controls.KitStateStrip)
+            SyncCommandHosts()
+            UpdateMarkerAngle()
+        End Sub
+
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New GroupBlockAutomationPeer(Me)
+        End Function
+
+        Private Shared Sub OnModelChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim block As GroupBlock = TryCast(d, GroupBlock)
+            If block Is Nothing Then Return
+            If block._model IsNot Nothing Then
+                RemoveHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
+            End If
+            block._model = TryCast(e.NewValue, GroupModel)
+            block.DataContext = block._model
+            If block._model IsNot Nothing Then
+                AddHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
+            End If
+            block.SyncCommandHosts()
+            block.UpdateMarkerAngle()
+        End Sub
+
+        Private Shared Sub OnFlowDirectionChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim block As GroupBlock = TryCast(d, GroupBlock)
+            If block IsNot Nothing Then block.UpdateMarkerAngle()
+        End Sub
+
+        Private Sub OnModelPropertyChanged(sender As Object, e As PropertyChangedEventArgs)
+            If String.Equals(e.PropertyName, NameOf(GroupModel.IsOpen), StringComparison.Ordinal) OrElse String.IsNullOrEmpty(e.PropertyName) Then
+                UpdateMarkerAngle()
+            End If
+        End Sub
+
+        Private Sub OnHeaderClick(sender As Object, e As MouseButtonEventArgs)
+            If _model Is Nothing OrElse Not _model.Collapsible Then Return
+            If _headerCommandsHost IsNot Nothing AndAlso _headerCommandsHost.IsMouseOver Then Return
+            _model.IsOpen = Not _model.IsOpen
+            e.Handled = True
+        End Sub
+
+        Private Sub OnHeaderKeyDown(sender As Object, e As KeyEventArgs)
+            If _model Is Nothing OrElse Not _model.Collapsible Then Return
+            If e.Key = Key.Space OrElse e.Key = Key.Enter Then
+                _model.IsOpen = Not _model.IsOpen
+                e.Handled = True
+            End If
+        End Sub
+
+        Private Sub SyncCommandHosts()
+            If _model Is Nothing Then Return
+            If _groupStrip IsNot Nothing Then
+                _groupStrip.HostOverride = _model.Scope.Host
+                _groupStrip.CommandContext = _model.Scope.CommandContext
+            End If
+            If _headerCommandsHost IsNot Nothing Then
+                If _model.HeaderCommands.Count > 0 Then
+                    _headerCommandsHost.Content = New RowCommandStrip(_model.HeaderCommands, _model.Scope.CommandContext, _model.Scope.Host.Parts, glyphOnly:=True)
+                Else
+                    _headerCommandsHost.Content = Nothing
+                End If
+            End If
+            If _commandsHost IsNot Nothing Then
+                If _model.Commands.Count > 0 Then
+                    _commandsHost.Content = New RowCommandStrip(_model.Commands, _model.Scope.CommandContext, _model.Scope.Host.Parts, glyphOnly:=False)
+                Else
+                    _commandsHost.Content = Nothing
+                End If
+            End If
+        End Sub
+
+        Friend Sub UpdateMarkerAngle()
+            Dim open As Boolean = _model Is Nothing OrElse _model.IsOpen
+            Dim angle As Double
+            If open Then
+                angle = 0.0
+            ElseIf FlowDirection = FlowDirection.RightToLeft Then
+                angle = 90.0
+            Else
+                angle = -90.0
+            End If
+            SetValue(MarkerAnglePropertyKey, angle)
+        End Sub
+
+    End Class
+
+    Friend NotInheritable Class GroupBlockAutomationPeer
+        Inherits FrameworkElementAutomationPeer
+        Implements IExpandCollapseProvider
+
+        Public Sub New(owner As GroupBlock)
+            MyBase.New(owner)
+        End Sub
+
+        Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+            Return AutomationControlType.Group
+        End Function
+
+        Protected Overrides Function GetAutomationIdCore() As String
+            Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+            Return If(block.Model IsNot Nothing, block.Model.Id, MyBase.GetAutomationIdCore())
+        End Function
+
+        Protected Overrides Function GetNameCore() As String
+            Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+            Return If(block.Model IsNot Nothing, block.Model.Caption, MyBase.GetNameCore())
+        End Function
+
+        Public Overrides Function GetPattern(patternInterface As PatternInterface) As Object
+            If patternInterface = PatternInterface.ExpandCollapse Then Return Me
+            Return MyBase.GetPattern(patternInterface)
+        End Function
+
+        Public ReadOnly Property ExpandCollapseState As ExpandCollapseState Implements IExpandCollapseProvider.ExpandCollapseState
+            Get
+                Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+                If block.Model Is Nothing Then Return ExpandCollapseState.LeafNode
+                If Not block.Model.Collapsible Then Return ExpandCollapseState.LeafNode
+                Return If(block.Model.IsOpen, ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)
+            End Get
+        End Property
+
+        Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
+            Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+            If block.Model IsNot Nothing AndAlso block.Model.Collapsible Then
+                block.Model.IsOpen = False
+            End If
+        End Sub
+
+        Public Sub Expand() Implements IExpandCollapseProvider.Expand
+            Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+            If block.Model IsNot Nothing AndAlso block.Model.Collapsible Then
+                block.Model.IsOpen = True
+            End If
+        End Sub
+
+    End Class
+
+End Namespace

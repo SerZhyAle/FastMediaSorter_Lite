@@ -397,10 +397,72 @@ Public Class ExchangeStoresTests
     Public Sub The_clipboard_role_is_declared_when_the_device_takes_part_in_the_clipboard_and_comes_last()
         Assert.Equal("clipboard", ExchangeWire.RoleClipboard)
         Assert.Equal({"clipboard"}, ExchangeRoles.Compute(New Facts() With {.Clipboard = True}).ToArray())
+        Assert.Contains("clipboard", ExchangeRoles.Compute(New Facts() With {.Clipboard = True}))
         Assert.DoesNotContain("clipboard", ExchangeRoles.Compute(New Facts() With {.Producer = True, .Consumer = True}))
         Assert.Equal({"resource-producer", "resource-consumer", "receiver", "broadcaster", "clipboard"},
                      ExchangeRoles.Compute(New Facts() With {.Producer = True, .Consumer = True, .Receiver = True, .Broadcaster = True, .Clipboard = True}).ToArray())
     End Sub
+
+    <Theory>
+    <InlineData("203.0.113.5:22022", False, False)>
+    <InlineData("FMSEXCH1:x=203.0.113.5:22022&fp=0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", False, False)>
+    <InlineData("FMSEXCH1:x=203.0.113.5:22022", False, False)>
+    <InlineData("FMSEXCH1:x=203.0.113.5:22022&i=one-time-code&fp=0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", True, False)>
+    <InlineData("203.0.113.5:22022", True, True)>
+    Public Async Function A_full_entry_store_refuses_every_connect_flow_route_before_probing_or_writing(inputText As String, register As Boolean, useSharedPassword As Boolean) As Task
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            For i As Integer = 1 To ExchangeEntryStore.MaxEntries
+                Assert.True(store.Upsert(store.Propose("203.0.113.5:22022", "held" & i.ToString(), "", "viewer")))
+            Next
+            Dim before As String = settings.GetValue(ExchangeEntryStore.ValueName)
+            Dim ports As New ExchangeConsumerPorts With {.Entries = store, .Transport = Nothing}
+            Dim trustAsked As Boolean = False
+            Dim confirmTrust As Func(Of String, String, Boolean) = Function(s, fp)
+                                                                       trustAsked = True
+                                                                       Return True
+                                                                   End Function
+            Dim outcome As ExchangeConnectResult
+            If register Then
+                outcome = Await ExchangeConnectFlow.RegisterAsync(inputText, "newuser", "password", If(useSharedPassword, "shared-pass", ""), "viewer", ports, confirmTrust, CancellationToken.None)
+            Else
+                outcome = Await ExchangeConnectFlow.RunAsync(inputText, "newuser", "password", "", "viewer", ports, confirmTrust, CancellationToken.None)
+            End If
+            Assert.Equal(ExchangeConnectResultKind.Failed, outcome.Kind)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, outcome.Outcome)
+            Assert.False(trustAsked)
+            Assert.Equal(ExchangeEntryStore.MaxEntries, settings.Writes)
+            Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
+            Assert.False(Directory.Exists(dir))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Function
+
+    <Fact>
+    Public Async Function An_over_cap_entry_store_preserves_held_entries_and_refuses_new_connect_flow_additions() As Task
+        Const server As String = "203.0.113.5:22022"
+        Dim settings As New MemorySettings()
+        Dim store As New ExchangeEntryStore(settings)
+        Dim held = Enumerable.Range(1, ExchangeEntryStore.MaxEntries + 1).
+            Select(Function(i) New With {.id = ExchangeEntryStore.NewEntryId(), .x = server, .login = "held" & i.ToString(), .deviceId = ExchangeIds.NewId()}).
+            ToArray()
+        settings.SetValue(ExchangeEntryStore.ValueName, JsonSerializer.Serialize(held))
+        Dim before As String = settings.GetValue(ExchangeEntryStore.ValueName)
+        Dim ports As New ExchangeConsumerPorts With {.Entries = store, .Transport = Nothing}
+
+        Dim added As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(server, "brandnew", "password", "", "viewer", ports, Nothing, CancellationToken.None)
+        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, added.Outcome)
+        Assert.Equal(held.Length, store.Count())
+        Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
+
+        Dim registered As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync("FMSEXCH1:x=" & server & "&i=invite", "brandnew2", "password", "", "viewer", ports, Nothing, CancellationToken.None)
+        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, registered.Outcome)
+        Assert.Equal(held.Length, store.Count())
+        Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
+    End Function
 
 End Class
 #End If

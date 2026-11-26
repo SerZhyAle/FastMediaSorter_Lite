@@ -22,6 +22,17 @@ Friend Module ShareManagerScheduleCli
     Private Const DefaultHistoryLast As Integer = 50
     Private Const MaxOperationNameLength As Integer = 120
 
+    Friend Function CheckInstalled(requestId As String, verb As String) As CommandResponse
+        Select Case verb
+            Case "schedule open", "schedule add", "schedule remove", "schedule run"
+                If Not ScheduledHost.IsOffered() Then
+                    Return CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
+                        Localization.T("Компонент недоступен. Проверьте установку приложения."))
+                End If
+        End Select
+        Return Nothing
+    End Function
+
     ''' <summary>Checks command-line options that are purely syntactic before starting or contacting the manager
     ''' (APP-COMMANDS rule 3: bad options fail fast with exit 10 without launching anything).</summary>
     Friend Function ValidateClientArguments(parsed As ParsedCommand, workingDir As String, ByRef badToken As String) As Boolean

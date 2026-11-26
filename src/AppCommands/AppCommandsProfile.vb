@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 
 Imports System.Collections.Generic
+Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
@@ -44,6 +45,12 @@ Namespace AppCommands
                 Dim n As Long = DirectCast(value, Long)
                 If n >= Integer.MinValue AndAlso n <= Integer.MaxValue Then Return CInt(n)
             End If
+            Return fallback
+        End Function
+
+        Friend Function GetLong(name As String, fallback As Long) As Long
+            Dim value As Object = Nothing
+            If TryGet(name, value) AndAlso TypeOf value Is Long Then Return DirectCast(value, Long)
             Return fallback
         End Function
 
@@ -348,14 +355,18 @@ Namespace AppCommands
         ''' <summary>Item L: a verb's <c>data</c> is over the 64 KiB response bound and the verb is not paged
         ''' (<c>failed</c>, exit 1).</summary>
         Friend Const ResponseTooLarge As String = "response-too-large"
+        ''' <summary>Item V.3: the file the verb would write already exists and <c>--overwrite</c> was not given
+        ''' (<c>failed</c>, exit 11).</summary>
+        Friend Const Exists As String = "exists"
 
         Friend ReadOnly All As String() = {UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, Busy,
-                                           NotRunning, TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge}
+                                           NotRunning, TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge,
+                                           Exists}
 
         Friend Function StatusOf(reason As String) As String
             Select Case reason
                 Case Busy : Return CommandStatus.Busy
-                Case TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge : Return CommandStatus.Failed
+                Case TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge, Exists : Return CommandStatus.Failed
                 Case UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, NotRunning : Return CommandStatus.Refused
                 Case Else : Return CommandStatus.Failed
             End Select
@@ -366,7 +377,7 @@ Namespace AppCommands
                 Case UnknownVerb, BadArgument, TooLarge : Return CommandExit.Usage
                 Case Schema, Timeout : Return CommandExit.NotProven
                 Case SwitchOff, Elevation : Return CommandExit.Permission
-                Case Busy, NotRunning, TargetMissing : Return CommandExit.NotReady
+                Case Busy, NotRunning, TargetMissing, Exists : Return CommandExit.NotReady
                 Case NoSpace : Return CommandExit.Resources
                 Case IoError : Return CommandExit.Hardware
                 Case Network : Return CommandExit.Network
@@ -382,6 +393,16 @@ Namespace AppCommands
         Friend Const Refused As String = "refused"
         Friend Const Failed As String = "failed"
         Friend Const Busy As String = "busy"
+    End Module
+
+    ''' <summary>The values of the manifest member <c>forward</c> (item C); absent means <c>always</c>.</summary>
+    Friend Module CommandForward
+        Friend Const Never As String = "never"
+    End Module
+
+    ''' <summary>The values of the manifest member <c>audience</c> (item D); absent means <c>user</c>.</summary>
+    Friend Module CommandAudience
+        Friend Const Developer As String = "developer"
     End Module
 
     ''' <summary>Risk classes of rule 13.</summary>
@@ -409,6 +430,9 @@ Namespace AppCommands
         Friend Const MaxArgumentBytes As Integer = 32 * 1024
         ''' <summary>Rule 8: the delivery bound.</summary>
         Friend Const DeliveryMs As Integer = 1000
+        ''' <summary>Item Y.1: the window-message answer of a receiver whose window thread took a request after the delivery
+        ''' bound: the command is not run and the sender reads no answer, never an older copy (0 and 1 keep their meaning).</summary>
+        Friend Const LateAnswer As Integer = 2
         ''' <summary>Rule 8: completion when a verb states none, and the most any verb may state.</summary>
         Friend Const DefaultCompletionMs As Integer = 10000
         Friend Const MaxCompletionMs As Integer = 600000
@@ -556,6 +580,10 @@ Namespace AppCommands
         ''' <summary>Item C: <c>always</c> (when absent) or <c>never</c>: a <c>never</c> verb is done by the process that
         ''' received it, touching neither the first instance's pipe, window message nor mutex.</summary>
         Friend Property Forward As String
+        ''' <summary>Item D: <c>user</c> (when absent) or <c>developer</c>: a developer verb is listed by <c>commands</c> only
+        ''' with <c>--developer</c> and stands in a section of its own in the guide; the JSON manifest always carries it.
+        ''' Written only when set.</summary>
+        Friend Property Audience As String
         ''' <summary>Item A.3: the executable whose bare command line this verb serves; written only when set.</summary>
         Friend Property DefaultFor As String
         Friend Property Summary As String
@@ -576,6 +604,20 @@ Namespace AppCommands
         Friend Property OneOf As New List(Of String())()
         ''' <summary>REMOTE-CONTROL 0.6 rule 7: Nothing (the member is not written) for a verb no other device may ask.</summary>
         Friend Property Remote As CommandRemote
+
+        ''' <summary>Item C: done by the process that received it.</summary>
+        Friend ReadOnly Property IsNeverForwarded As Boolean
+            Get
+                Return String.Equals(Forward, CommandForward.Never, StringComparison.Ordinal)
+            End Get
+        End Property
+
+        ''' <summary>Item D.</summary>
+        Friend ReadOnly Property IsForDeveloper As Boolean
+            Get
+                Return String.Equals(Audience, CommandAudience.Developer, StringComparison.Ordinal)
+            End Get
+        End Property
 
         ''' <summary>Add a spelling with what it keeps (item E).</summary>
         Friend Sub AddAlias(spelling As String, info As CommandAliasInfo)
@@ -632,6 +674,7 @@ Namespace AppCommands
             o.Add("name", Name)
             o.Add("aliases", AliasesToObjects())
             If Not String.IsNullOrEmpty(Forward) Then o.Add("forward", Forward)
+            If Not String.IsNullOrEmpty(Audience) Then o.Add("audience", Audience)
             If Not String.IsNullOrEmpty(DefaultFor) Then o.Add("defaultFor", DefaultFor)
             o.Add("summary", Summary)
             o.Add("synopsis", Synopsis)
@@ -706,11 +749,13 @@ Namespace AppCommands
             Return CommandJson.ToIndented(ToJson())
         End Function
 
-        ''' <summary>The readable list <c>commands</c> prints without <c>--json</c>.</summary>
-        Friend Function ToReadableList() As String
+        ''' <summary>The readable list <c>commands</c> prints without <c>--json</c>; developer verbs only with
+        ''' <paramref name="includeDeveloper"/> (item D).</summary>
+        Friend Function ToReadableList(Optional includeDeveloper As Boolean = False) As String
             Dim sb As New StringBuilder()
             sb.Append(Product).Append(" - ").Append(Exe).Append(", command set ").Append(CliVersion).Append(ControlChars.Lf)
             For Each c As CommandSpec In Commands
+                If c.IsForDeveloper AndAlso Not includeDeveloper Then Continue For
                 sb.Append("  ").Append(c.Synopsis).Append(ControlChars.Lf)
                 sb.Append("      ").Append(c.Summary).Append(ControlChars.Lf)
             Next
@@ -1055,6 +1100,15 @@ Namespace AppCommands
         Friend Property CallerPid As Integer
         ''' <summary>Whether the caller runs elevated, for the <c>elevation</c> answer of rule 12.</summary>
         Friend Property CallerElevated As Boolean
+        ''' <summary>Item Y.1: when the second process issued this request, in <see cref="MonotonicMs"/>; written only when
+        ''' above 0. A request without it (an older sender, a request made inside the program) is not judged by age.</summary>
+        Friend Property IssuedAtMs As Long
+
+        ''' <summary>Milliseconds of the machine's monotonic counter, which every process reads alike; a change of the
+        ''' wall clock does not move it.</summary>
+        Friend Shared Function MonotonicMs() As Long
+            Return CLng(Stopwatch.GetTimestamp() / (Stopwatch.Frequency / 1000.0))
+        End Function
 
         Friend Function ToJson() As JsonObject
             Dim o As New JsonObject()
@@ -1071,6 +1125,7 @@ Namespace AppCommands
             If ReplyPath IsNot Nothing Then o.Add("replyPath", ReplyPath)
             o.Add("callerPid", CallerPid)
             o.Add("callerElevated", CallerElevated)
+            If IssuedAtMs > 0 Then o.Add("issuedAtMs", IssuedAtMs)
             Return o
         End Function
 
@@ -1100,6 +1155,7 @@ Namespace AppCommands
             r.ReplyPath = o.GetString("replyPath")
             r.CallerPid = o.GetInt("callerPid", 0)
             r.CallerElevated = o.GetBool("callerElevated", False)
+            r.IssuedAtMs = o.GetLong("issuedAtMs", 0L)
             Dim argsValue As Object = Nothing
             If o.TryGet("args", argsValue) Then
                 Dim items As List(Of Object) = TryCast(argsValue, List(Of Object))
@@ -1237,6 +1293,12 @@ Namespace AppCommands
             Return New DispatchDecision With {.Parsed = parsed}
         End Function
 
+        ''' <summary>Item Y.1: True when the window thread takes the request after the delivery bound of rule 8 has passed
+        ''' since it was issued: its sender has given up, so it is not run.</summary>
+        Friend Function IsPastDelivery(request As CommandRequest, nowMs As Long) As Boolean
+            Return request.IssuedAtMs > 0 AndAlso nowMs - request.IssuedAtMs > CommandBounds.DeliveryMs
+        End Function
+
         ''' <summary>
         ''' Item I.3: a request line the receiver could decode but not read as a request (not an object, no
         ''' <c>requestId</c>, a member of the wrong kind, or over the bound of rule 3). It is answered <c>refused</c>
@@ -1260,12 +1322,14 @@ Namespace AppCommands
             Return True
         End Function
 
-        ''' <summary>Rule 13 and item F. The only thing that lifts the setting for a non-<c>safe</c> verb is the person
-        ''' turning it on, or - for a verb whose manifest lists a legacy alias - a request typed with that alias
-        ''' (<paramref name="legacy"/>); it lifts rule 13 only, never the parser, the elevation check or busy. The wire
-        ''' <c>origin</c> is never consulted (item T.1).</summary>
+        ''' <summary>Rule 13 and items C and F. The setting does not gate a <c>never</c> verb: it runs in the caller's own
+        ''' process and reaches nothing a first instance holds, though it still declares its risk. For any other
+        ''' non-<c>safe</c> verb the only thing that lifts the setting is the person turning it on, or - for a verb whose
+        ''' manifest lists a legacy alias - a request typed with that alias (<paramref name="legacy"/>); it lifts rule 13
+        ''' only, never the parser, the elevation check or busy. The wire <c>origin</c> is never consulted (item T.1).</summary>
         Friend Function IsAdmittedByRisk(spec As CommandSpec, legacy As Boolean, restrictedAllowed As Boolean) As Boolean
             If String.Equals(spec.Risk, CommandRisk.Safe, StringComparison.Ordinal) Then Return True
+            If spec.IsNeverForwarded Then Return True
             If legacy AndAlso spec.HasLegacyAlias Then Return True
             Return restrictedAllowed
         End Function
@@ -1440,21 +1504,23 @@ Namespace AppCommands
     Friend Module CommandDocs
 
         ''' <summary>docs/CLI.md, rendered from the manifest and nothing else. <paramref name="settingLabel"/> is
-        ''' the English text of the setting of rule 13, as the Settings window shows it.</summary>
-        Friend Function ToMarkdown(manifest As CommandManifest, settingLabel As String, settingPlace As String) As String
-            Return Render(manifest, settingLabel, settingPlace, 0, String.Empty)
+        ''' the English text of the setting of rule 13, as the Settings window shows it. <paramref name="replyFolder"/>
+        ''' is the one folder under the temporary folder a reply path may name (item Y.2).</summary>
+        Friend Function ToMarkdown(manifest As CommandManifest, settingLabel As String, settingPlace As String,
+                                   replyFolder As String) As String
+            Return Render(manifest, settingLabel, settingPlace, replyFolder, 0, String.Empty)
         End Function
 
         ''' <summary>The same document as a section of a larger one (docs/CLI.md holds one per program): every heading
         ''' one level lower and every command anchored under <paramref name="anchorPrefix"/>, so two programs' verbs
         ''' of one name never share an anchor. The text of the first program's document is unchanged by this.</summary>
         Friend Function ToMarkdownSection(manifest As CommandManifest, settingLabel As String, settingPlace As String,
-                                          anchorPrefix As String) As String
-            Return Render(manifest, settingLabel, settingPlace, 1, anchorPrefix)
+                                          replyFolder As String, anchorPrefix As String) As String
+            Return Render(manifest, settingLabel, settingPlace, replyFolder, 1, anchorPrefix)
         End Function
 
         Private Function Render(manifest As CommandManifest, settingLabel As String, settingPlace As String,
-                                extraLevel As Integer, anchorPrefix As String) As String
+                                replyFolder As String, extraLevel As Integer, anchorPrefix As String) As String
             Dim lf As String = ControlChars.Lf
             Dim sb As New StringBuilder()
             Dim h1 As String = New String("#"c, 1 + extraLevel)
@@ -1467,16 +1533,22 @@ Namespace AppCommands
             sb.Append("A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. ")
             sb.Append("The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. ")
             sb.Append("Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.").Append(lf).Append(lf)
+            sb.Append("The running copy writes its answer file into one folder only, `%TEMP%\").Append(replyFolder)
+            sb.Append("`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.").Append(lf).Append(lf)
+
+            ' Item D: developer verbs are listed apart from the ones a person is offered.
+            Dim offered As New List(Of CommandSpec)()
+            Dim forDeveloper As New List(Of CommandSpec)()
+            For Each c As CommandSpec In manifest.Commands
+                If c.IsForDeveloper Then
+                    forDeveloper.Add(c)
+                Else
+                    offered.Add(c)
+                End If
+            Next
 
             sb.Append(h2).Append(" Commands").Append(lf).Append(lf)
-            sb.Append("| Command | What it does | Risk | With nothing running | Bound |").Append(lf)
-            sb.Append("| --- | --- | --- | --- | --- |").Append(lf)
-            For Each c As CommandSpec In manifest.Commands
-                sb.Append("| [`").Append(c.Name).Append("`](#").Append(anchorPrefix).Append(c.Name.Replace(" "c, "-"c)).Append(") | ").Append(Cell(c.Summary)).Append(" | `")
-                sb.Append(c.Risk).Append("` | ").Append(ColdStartText(c.ColdStart)).Append(" | ")
-                sb.Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms |").Append(lf)
-            Next
-            sb.Append(lf)
+            AppendCommandTable(sb, offered, anchorPrefix)
 
             sb.Append(h2).Append(" Exit codes").Append(lf).Append(lf)
             sb.Append("| Code | Meaning |").Append(lf).Append("| --- | --- |").Append(lf)
@@ -1512,61 +1584,88 @@ Namespace AppCommands
                 sb.Append("A remote request names the command and one member of `args` per option; the options `--json` and `--result` belong to a console and a file, so a remote request has neither, and the remote answer to `commands` lists only the Remote commands.").Append(lf).Append(lf)
             End If
 
-            For Each c As CommandSpec In manifest.Commands
-                If anchorPrefix.Length > 0 Then
-                    sb.Append("<a id=""").Append(anchorPrefix).Append(c.Name.Replace(" "c, "-"c)).Append("""></a>").Append(lf).Append(lf)
-                End If
-                sb.Append(h2).Append(" ").Append(c.Name).Append(lf).Append(lf)
-                sb.Append(c.Summary).Append(lf).Append(lf)
-                sb.Append("```").Append(lf).Append(c.Synopsis).Append(lf).Append("```").Append(lf).Append(lf)
-                sb.Append("- Risk: `").Append(c.Risk).Append("`; with nothing running: ").Append(ColdStartText(c.ColdStart))
-                sb.Append("; answer: `").Append(c.Wait).Append("` within ").Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms")
-                sb.Append("; idempotent: ").Append(If(c.Idempotent, "yes", "no")).Append("; since ").Append(c.Since).Append(".").Append(lf)
-                If c.Remote IsNot Nothing Then
-                    sb.Append("- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `").Append(c.Remote.Confirm).Append("`")
-                    If Not String.IsNullOrEmpty(c.Remote.Since) Then sb.Append("; since ").Append(c.Remote.Since)
-                    sb.Append(".").Append(lf)
-                End If
-                If c.Aliases.Count > 0 Then
-                    Dim shown As New List(Of String)()
-                    For Each a As String In c.Aliases
-                        shown.Add(If(a.Length = 0, "(no arguments)", "`" & a & "`"))
-                    Next
-                    sb.Append("- Also reached by: ").Append(String.Join(", ", shown.ToArray())).Append(".").Append(lf)
-                End If
-                If c.Args.Count > 0 Then
-                    sb.Append(lf).Append("| Option | Kind | Required | Meaning |").Append(lf).Append("| --- | --- | --- | --- |").Append(lf)
-                    For Each a As CommandArg In c.Args
-                        sb.Append("| `").Append(If(a.Positional, "<" & a.Name & ">", "--" & a.Name)).Append("` | ").Append(a.Kind)
-                        If a.Sensitive Then sb.Append(", sensitive")
-                        sb.Append(" | ").Append(If(a.Required, "yes", "no")).Append(" | ").Append(Cell(a.Description)).Append(" |").Append(lf)
-                    Next
-                    For Each g As String() In c.OneOf
-                        Dim names As New List(Of String)()
-                        For Each n As String In g
-                            names.Add("`" & ArgLabel(c, n) & "`")
-                        Next
-                        sb.Append(lf).Append("Exactly one of ").Append(String.Join(", ", names)).Append(" is given.").Append(lf)
-                    Next
-                End If
-                If c.Returns.Count > 0 Then
-                    sb.Append(lf).Append("| Returned | Kind | Meaning |").Append(lf).Append("| --- | --- | --- |").Append(lf)
-                    For Each r As CommandReturn In c.Returns
-                        sb.Append("| `").Append(r.Name).Append("` | ").Append(r.Kind).Append(" | ").Append(Cell(r.Description)).Append(" |").Append(lf)
-                    Next
-                End If
-                sb.Append(lf).Append("| Exit | Meaning |").Append(lf).Append("| --- | --- |").Append(lf)
-                For Each e As CommandExitCode In c.ExitCodes
-                    sb.Append("| ").Append(e.Code.ToString(CultureInfo.InvariantCulture)).Append(" | ").Append(Cell(e.Meaning)).Append(" |").Append(lf)
-                Next
-                For Each x As CommandExample In c.Examples
-                    sb.Append(lf).Append("```").Append(If(x.Shell = "powershell", "powershell", "bat")).Append(lf).Append(x.Line).Append(lf).Append("```").Append(lf)
-                    sb.Append(lf).Append("Expect: ").Append(x.Expect).Append(".").Append(lf)
-                Next
-                sb.Append(lf)
+            For Each c As CommandSpec In offered
+                AppendCommand(sb, c, h2, anchorPrefix)
             Next
+
+            If forDeveloper.Count > 0 Then
+                sb.Append(h2).Append(" Developer commands").Append(lf).Append(lf)
+                sb.Append("These are for whoever builds the data the product reads. The program you start does the work itself and hands nothing to a running copy, ")
+                sb.Append("so the setting above does not hold them. The readable list shows them with `commands --developer`; `commands --json` always carries them.").Append(lf).Append(lf)
+                AppendCommandTable(sb, forDeveloper, anchorPrefix)
+                For Each c As CommandSpec In forDeveloper
+                    AppendCommand(sb, c, h2 & "#", anchorPrefix)
+                Next
+            End If
             Return sb.ToString().TrimEnd(ControlChars.Lf) & lf
         End Function
+
+        Private Sub AppendCommandTable(sb As StringBuilder, commands As List(Of CommandSpec), anchorPrefix As String)
+            Dim lf As String = ControlChars.Lf
+            sb.Append("| Command | What it does | Risk | With nothing running | Bound |").Append(lf)
+            sb.Append("| --- | --- | --- | --- | --- |").Append(lf)
+            For Each c As CommandSpec In commands
+                sb.Append("| [`").Append(c.Name).Append("`](#").Append(anchorPrefix).Append(c.Name.Replace(" "c, "-"c)).Append(") | ").Append(Cell(c.Summary)).Append(" | `")
+                sb.Append(c.Risk).Append("` | ").Append(ColdStartText(c.ColdStart)).Append(" | ")
+                sb.Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms |").Append(lf)
+            Next
+            sb.Append(lf)
+        End Sub
+
+        Private Sub AppendCommand(sb As StringBuilder, c As CommandSpec, heading As String, anchorPrefix As String)
+            Dim lf As String = ControlChars.Lf
+            If anchorPrefix.Length > 0 Then
+                sb.Append("<a id=""").Append(anchorPrefix).Append(c.Name.Replace(" "c, "-"c)).Append("""></a>").Append(lf).Append(lf)
+            End If
+            sb.Append(heading).Append(" ").Append(c.Name).Append(lf).Append(lf)
+            sb.Append(c.Summary).Append(lf).Append(lf)
+            sb.Append("```").Append(lf).Append(c.Synopsis).Append(lf).Append("```").Append(lf).Append(lf)
+            sb.Append("- Risk: `").Append(c.Risk).Append("`; with nothing running: ").Append(ColdStartText(c.ColdStart))
+            sb.Append("; answer: `").Append(c.Wait).Append("` within ").Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms")
+            sb.Append("; idempotent: ").Append(If(c.Idempotent, "yes", "no")).Append("; since ").Append(c.Since).Append(".").Append(lf)
+            If c.Remote IsNot Nothing Then
+                sb.Append("- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `").Append(c.Remote.Confirm).Append("`")
+                If Not String.IsNullOrEmpty(c.Remote.Since) Then sb.Append("; since ").Append(c.Remote.Since)
+                sb.Append(".").Append(lf)
+            End If
+            If c.Aliases.Count > 0 Then
+                Dim shown As New List(Of String)()
+                For Each a As String In c.Aliases
+                    shown.Add(If(a.Length = 0, "(no arguments)", "`" & a & "`"))
+                Next
+                sb.Append("- Also reached by: ").Append(String.Join(", ", shown.ToArray())).Append(".").Append(lf)
+            End If
+            If c.Args.Count > 0 Then
+                sb.Append(lf).Append("| Option | Kind | Required | Meaning |").Append(lf).Append("| --- | --- | --- | --- |").Append(lf)
+                For Each a As CommandArg In c.Args
+                    sb.Append("| `").Append(If(a.Positional, "<" & a.Name & ">", "--" & a.Name)).Append("` | ").Append(a.Kind)
+                    If a.Sensitive Then sb.Append(", sensitive")
+                    sb.Append(" | ").Append(If(a.Required, "yes", "no")).Append(" | ").Append(Cell(a.Description)).Append(" |").Append(lf)
+                Next
+                For Each g As String() In c.OneOf
+                    Dim names As New List(Of String)()
+                    For Each n As String In g
+                        names.Add("`" & ArgLabel(c, n) & "`")
+                    Next
+                    sb.Append(lf).Append("Exactly one of ").Append(String.Join(", ", names)).Append(" is given.").Append(lf)
+                Next
+            End If
+            If c.Returns.Count > 0 Then
+                sb.Append(lf).Append("| Returned | Kind | Meaning |").Append(lf).Append("| --- | --- | --- |").Append(lf)
+                For Each r As CommandReturn In c.Returns
+                    sb.Append("| `").Append(r.Name).Append("` | ").Append(r.Kind).Append(" | ").Append(Cell(r.Description)).Append(" |").Append(lf)
+                Next
+            End If
+            sb.Append(lf).Append("| Exit | Meaning |").Append(lf).Append("| --- | --- |").Append(lf)
+            For Each e As CommandExitCode In c.ExitCodes
+                sb.Append("| ").Append(e.Code.ToString(CultureInfo.InvariantCulture)).Append(" | ").Append(Cell(e.Meaning)).Append(" |").Append(lf)
+            Next
+            For Each x As CommandExample In c.Examples
+                sb.Append(lf).Append("```").Append(If(x.Shell = "powershell", "powershell", "bat")).Append(lf).Append(x.Line).Append(lf).Append("```").Append(lf)
+                sb.Append(lf).Append("Expect: ").Append(x.Expect).Append(".").Append(lf)
+            Next
+            sb.Append(lf)
+        End Sub
 
         Private Function UsesExit(manifest As CommandManifest, code As Integer) As Boolean
             For Each c As CommandSpec In manifest.Commands

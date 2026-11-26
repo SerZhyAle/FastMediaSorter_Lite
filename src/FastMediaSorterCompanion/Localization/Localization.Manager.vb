@@ -868,6 +868,12 @@ Partial Public NotInheritable Class Localization
             "Help", "Довідка", "Hilfe", "Aiuto", "Ayuda", "Aide", "Ajuda",
             "مساعدة", "सहायता", "সহায়তা", "مدد", "帮助")
 
+        Add("Открыть руководство на сайте",
+            "Open the online task guide", "Відкрити посібник на сайті", "Online-Anleitung öffnen",
+            "Apri la guida online", "Abrir la guía en línea", "Ouvrir le guide en ligne", "Abrir o guia on-line",
+            "فتح الدليل على الموقع", "ऑनलाइन मार्गदर्शिका खोलें", "অনলাইন নির্দেশিকা খুলুন",
+            "آن لائن رہنما کھولیں", "打开在线操作指南")
+
         Add("Справка ▾",
             "Help ▾", "Довідка ▾", "Hilfe ▾", "Aiuto ▾", "Ayuda ▾", "Aide ▾", "Ajuda ▾",
             "مساعدة ▾", "सहायता ▾", "সহায়তা ▾", "مدد ▾", "帮助 ▾")

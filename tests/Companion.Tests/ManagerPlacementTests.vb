@@ -132,7 +132,13 @@ Public Class ManagerPlacementTests
         Assert.DoesNotContain("IntersectsAnyScreen", layout, StringComparison.Ordinal)
         Dim settings As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\MainWindow.Settings.vb"))
         Assert.Contains("ManagerPlacement.ForRequestingMonitor(", settings, StringComparison.Ordinal)
-        Assert.Contains("If reused Then BringToRequestingMonitor(window)", settings, StringComparison.Ordinal)
+        ' FMSWIN-0378: the requesting monitor is read before any window is shown (a shown window becomes the active form and
+        ' would answer for itself), and every window - a new one too - is brought to it.
+        Dim readArea As Integer = settings.IndexOf("Dim requestingArea As Rectangle = RequestingWorkingArea()", StringComparison.Ordinal)
+        Dim show As Integer = settings.IndexOf("window.Show(Me)", StringComparison.Ordinal)
+        Assert.True(readArea >= 0 AndAlso show > readArea, "the requesting monitor must be read before the window is shown")
+        Assert.Contains("BringToRequestingMonitor(window, requestingArea)", settings, StringComparison.Ordinal)
+        Assert.DoesNotContain("If reused Then BringToRequestingMonitor", settings, StringComparison.Ordinal)
     End Sub
 
 End Class

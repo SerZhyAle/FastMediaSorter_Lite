@@ -31,7 +31,7 @@ trap {
 }
 
 $generator = Join-Path $repo 'tools\Build-ContextHelp.ps1'
-$inputs = @('tools/settings-help-copy.json', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
+$inputs = @('tools/settings-help-copy.json', 'tools/site-addresses.jsonl', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
     'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
     'src/Localization/Localization.DeviceVocabulary.vb', 'docs/help/context-help-capture-evidence.json')
 foreach ($rel in @($generator) + @($inputs | ForEach-Object { Join-Path $repo $_ })) {

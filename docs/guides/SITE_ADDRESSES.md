@@ -63,6 +63,7 @@ sza.od.ua) are not on it: they are not resolvable against this page set. One rec
 | `holder` | the repository path of the file that holds it, or the name of the outside place (the Store listing) |
 | `kind` | the page group: `landing`, `trust`, `privacy`, `edition`, `guide`, `topics`, `glossary`, `support`, `whats-new` |
 | `carried` | `literal` (default: the address is in the holder verbatim), `built` (the holder assembles it - `fragment` is the text it must carry instead) or `external` (the holder is outside the tree, so only the address is resolved) |
+| `helpTopics`, `localeAddresses`, `guideLabels` | on the English app-held guide record, the help topics that link it, the three destination addresses and their link labels. Help in other languages uses the English guide |
 
 **What a release carried is recorded in `released` records** (`SITE-STRUCTURE` 0.4 section 8 D: from the release that
 first carries a page its address and anchors do not change), one per page address, written 2026-11-15 (ticket L0331)
@@ -90,17 +91,17 @@ Manager's `ShareLinks` and `HostingText`).
 | --- | --- | --- | --- |
 | `landing` | `index.html` | `lang/<code>/index.html` | yes |
 | `trust` | `trust.html` | `lang/<code>/trust.html` | yes |
-| `privacy` | `docs/privacy.html` | none (one page, en/ru/uk switched in-page; the page the Store listing names) | yes |
-| `edition` | `server.html` | none | yes |
-| `guide` | `docs/how-to-*.html`, `publish-folders-android.html` | none (en/ru/uk switched in-page) | yes |
-| `topics` | `topics.html` | none (one page, en/ru/uk switched in-page) | yes |
-| `glossary` | `glossary.html` | none (one page, en/ru/uk switched in-page) | yes |
-| `support` | `support.html` | none (one page, en/ru/uk switched in-page) | yes |
-| `whats-new` | `whats-new.html` | none (one URL; the release history is the English text of the released `CHANGELOG.md` sections, a single-language reference group on purpose, its own words switched in-page) | yes |
+| `privacy` | `docs/privacy.html` | `lang/<code>/privacy.html` (ru, uk) | yes |
+| `edition` | `server.html` | `lang/<code>/server.html` (ru, uk) | yes |
+| `guide` | `docs/how-to-*.html`, `publish-folders-android.html` | `lang/<code>/<page>.html` (ru, uk) | yes |
+| `topics` | `topics.html` | `lang/<code>/topics.html` (ru, uk) | yes |
+| `glossary` | `glossary.html` | `lang/<code>/glossary.html` (ru, uk) | yes |
+| `support` | `support.html` | `lang/<code>/support.html` (ru, uk) | yes |
+| `whats-new` | `whats-new.html` | `lang/<code>/whats-new.html` (ru, uk) | yes |
 
 `tools/Test-SiteAddresses.ps1` runs offline in `Run-AllTests.ps1` and judges: the list's own shape; that every
 address is on the site and resolves to a file the Pages build serves, is in the sitemap when its group says so and
-has its `#anchor`; that every group with a locale form has that page for every language of `tools/site-copy.json`;
+has its `#anchor`; that every group with a locale form has each sibling for its `localeCodes` (or every non-English locale in `tools/site-copy.json` when omitted);
 that each holder carries its address; and that **no address of the site is held in a holder file that the list does
 not name** (the scan covers `src/`, `publishing/`, `.github/`, the READMEs and `assets/help/`); and that **every
 released page still answers with its page and every recorded anchor is still on it** (check 6, offline, no git

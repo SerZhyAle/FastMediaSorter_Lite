@@ -31,6 +31,9 @@ Partial Public Class Main_Form
             .SizeMode = PictureBoxSizeMode.Zoom, .Visible = False, .AllowDrop = True}
         AddHandler frame_Surface.MouseClick, AddressOf Vlc_Video_View_MouseClick
         AddHandler frame_Surface.MouseDoubleClick, AddressOf Vlc_Video_View_MouseDoubleClick
+        ' The mouse gestures work on the paused-frame surface as on the video view (FMSWIN-0386).
+        AddHandler frame_Surface.MouseDown, AddressOf Vlc_Video_View_MouseDown
+        AddHandler frame_Surface.MouseUp, AddressOf Vlc_Video_View_MouseUp
         AddHandler frame_Surface.MouseMove, AddressOf Vlc_Video_View_MouseMove
         AddHandler frame_Surface.MouseWheel, Sub(sender, args) MouseUse(args)
         AddHandler frame_Surface.DragEnter, AddressOf Form1_DragEnter

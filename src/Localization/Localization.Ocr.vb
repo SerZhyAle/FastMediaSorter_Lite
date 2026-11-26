@@ -160,11 +160,6 @@ Partial Public NotInheritable Class Localization
             "Échec du téléchargement (pas de réseau ?)", "Falha no download (sem rede?)",
             "فشل التنزيل (لا يوجد اتصال؟)", "डाउनलोड विफल (नेटवर्क नहीं?)",
             "ডাউনলোড ব্যর্থ (নেটওয়ার্ক নেই?)", "ڈاؤن لوڈ ناکام (نیٹ ورک نہیں؟)", "下载失败（没有网络？）")
-        Add("Общий доступ, расписание и обмен..",
-            "Sharing, scheduling and exchange..", "Спільний доступ, розклад і обмін..", "Freigabe, Zeitplan und Austausch..",
-            "Condivisione, pianificazione e scambio..", "Compartir, programar e intercambiar..", "Partage, planification et échange..",
-            "Compartilhamento, agendamento e troca..", "المشاركة والجدولة والتبادل..", "साझाकरण, शेड्यूल और आदान-प्रदान..",
-            "শেয়ারিং, সময়সূচি ও বিনিময়..", "شیئرنگ، شیڈول اور تبادلہ..", "共享、计划任务与交换..")
     End Sub
 
 End Class

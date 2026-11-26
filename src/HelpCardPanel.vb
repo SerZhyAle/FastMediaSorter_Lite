@@ -76,6 +76,7 @@ Friend NotInheritable Class HelpCardPanel
         AddHandler welcomeLink.LinkClicked, Sub() RaiseEvent WelcomeRequested(Me, EventArgs.Empty)
         Controls.Add(welcomeLink)
         AddHandler fullHelpLink.LinkClicked, Sub() ContextHelp.Open("main-viewer", Localization.CurrentCode)
+        ContextHelpUi.AttachGuideMenu(fullHelpLink, Function() "main-viewer")
         Controls.Add(fullHelpLink)
         AddHandler ThemeService.Changed, AddressOf OnThemeChanged
     End Sub

@@ -356,7 +356,7 @@ Friend Module FmsConfigReader
         ' 4. the pin: absent/empty = unpinned (explicit first-use acceptance later); malformed = refused.
         Dim fingerprint As String = Nothing
         f = ReadString(root, "hostKeyFingerprintSha256", "", False, fingerprint)
-        If f IsNot Nothing Then Return f
+        If f IsNot Nothing Then Return Fail(FmsConfigFailure.BadFingerprint, "hostKeyFingerprintSha256")
         If fingerprint.Length > 0 Then
             Dim digest As Byte() = Nothing
             If Not SshFingerprint.TryParse(fingerprint, digest) Then Return Fail(FmsConfigFailure.BadFingerprint, "hostKeyFingerprintSha256")

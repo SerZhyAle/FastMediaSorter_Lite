@@ -59,7 +59,19 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _btnXConnString As Button
     Private _lblXConnNote As Label
     Private _lblXSvcNote As Label
+    Private _lblXServerResult As Label
+    Private _lblXAccountsResult As Label
+    Private _lblXDevicesResult As Label
+    Private _lblXInvitationsResult As Label
     Private _lblXResult As Label
+
+    Private Enum ExchangeResultTarget
+        Server
+        Accounts
+        Devices
+        Invitations
+        Advanced
+    End Enum
     Private numXPort As NumericUpDown
     Private _btnXApplyPort As Button
     Private _btnXWizard As Button
@@ -81,6 +93,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _rowXSvc As FlowLayoutPanel
     Private _lnkXTrust As LinkLabel
     Private _chkXKeep As CheckBox
+    ''' <summary>The headings of two blocks of the page's "Advanced" group (FMSWIN-0378): where the listen port starts the
+    ''' network settings, and where the firewall starts the service management.</summary>
+    Private _lblXNetworkTitle As Label
+    Private _lblXServiceTitle As Label
 
     ''' <summary>Whether this window has the group at all - the component's presence, decided once at
     ''' construction (the file does not appear while a dialog is open).</summary>
@@ -101,12 +117,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         Next
         If _secExchange IsNot Nothing Then list.Add(_secExchange)
         If _secRemote IsNot Nothing Then list.Add(_secRemote)
-        ' Scheduled file operations (ticket 222): a page of every Share Manager, after hosting and the exchange server
-        ' and before Help - it is not behind the exchange component or the Share opt-in.
-        If _secScheduled IsNot Nothing Then list.Add(_secScheduled)
-        ' Live broadcast (ticket L0332): its standing preferences, right after Scheduled file operations; built only while the
-        ' live broadcast is offered. (The account and Drive pages are inserted before Help by AllSettingsSections.)
-        If _secLive IsNot Nothing Then list.Add(_secLive)
+        ' The sharing pages after the SFTP ones, then Scheduled file operations, are inserted before Help by AllSettingsSections
+        ' (FMSWIN-0378: the rail follows the POSITIONING order of the components).
         If _secHelp IsNot Nothing Then list.Add(_secHelp)
         Return list.ToArray()
     End Function
@@ -210,8 +222,12 @@ Partial Public NotInheritable Class Share_Settings_Form
             OptionHint(_chkXKeep, Localization.T("После закрытия менеджера сервер обмена продолжит работать. Выключите, чтобы останавливать его при выходе.")))
         keepRunningRow.Margin = New Padding(0, 2, 0, 2)
         sec.AddBodyRow(keepRunningRow)
+        _lblXServerResult = NewExchangeResultLabel(HostingContentWidth)
+        sec.AddBodyRow(_lblXServerResult)
 
-        ' the listen port
+        ' the listen port - from here to the certificate the rows are the network block of the page's "Advanced" group (FMSWIN-0378)
+        _lblXNetworkTitle = XBold(Localization.T("Сетевой адрес и порты"))
+        sec.AddBodyRow(_lblXNetworkTitle)
         Dim lblPort As New Label With {.AutoSize = True, .Margin = New Padding(0, 6, 6, 0), .Text = Localization.T("Порт:")}
         numXPort = New NumericUpDown With {.Minimum = ExchangeSettings.MinPort, .Maximum = ExchangeSettings.MaxPort,
             .Value = ExchangeSettings.DefaultPort, .Width = 84, .Margin = New Padding(0, 2, 0, 0)}
@@ -236,7 +252,10 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' ticket 245: remote administration settings and browser button
         BuildExchangeRemoteAdminRows(sec)
 
-        ' the firewall (ticket 143)
+        ' the firewall (ticket 143) - from here on the rows are the service block of the page's "Advanced" group (FMSWIN-0378)
+        _lblXServiceTitle = XBold(Localization.T("Управление службой"))
+        _lblXServiceTitle.Name = "exchangeServiceTitle"
+        sec.AddBodyRow(_lblXServiceTitle)
         _lblXFw = New Label With {.AutoSize = True, .Margin = New Padding(0, 8, 0, 2), .MaximumSize = New Size(HostingContentWidth, 0)}
         sec.AddBodyRow(_lblXFw)
         _btnXFwEnable = XButton(ExchangeText.FirewallEnableButton(), AddressOf OnXFirewallEnable, "action.share")
@@ -268,8 +287,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         sec.AddBodyRow(_lnkXTrust)
 
 
-        _lblXResult = New Label With {.AutoSize = True, .Margin = New Padding(0, 6, 0, 0),
-            .MaximumSize = New Size(HostingContentWidth, 0), .Text = ""}
+        _lblXResult = NewExchangeResultLabel(HostingContentWidth)
         sec.AddBodyRow(_lblXResult)
 
         AddHandler ExchangeProcess.ConsoleExited, AddressOf OnXConsoleExited
@@ -484,11 +502,11 @@ Partial Public NotInheritable Class Share_Settings_Form
                     restarted = started = ExchangeProcess.StartOutcome.Started
                 End If
             End If
-            ShowXResult(ExchangeText.PortResult(outcome, restarted), outcome = ExchangeProcess.ListenOutcome.Saved)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.PortResult(outcome, restarted), outcome = ExchangeProcess.ListenOutcome.Saved)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: applying the port", ex)
-            If Not (IsDisposed OrElse Disposing) Then ShowXResult(ExchangeText.PortResult(ExchangeProcess.ListenOutcome.Failed, False), False)
+            If Not (IsDisposed OrElse Disposing) Then ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.PortResult(ExchangeProcess.ListenOutcome.Failed, False), False)
         Finally
             If Not (IsDisposed OrElse Disposing) Then SetXBusy(False)
         End Try
@@ -503,9 +521,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         Dim data As New DataObject()
         data.SetText(fp, TextDataFormat.UnicodeText)
         If SecureClipboard.TrySetDataObject(data) Then
-            ShowXResult(ExchangeText.FingerprintCopied(), True)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.FingerprintCopied(), True)
         Else
-            ShowXResult(ExchangeText.CopyFailed(), False)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.CopyFailed(), False)
         End If
     End Sub
 
@@ -540,7 +558,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Try : _exSettings.Save() : NotifySettingsChanged() : Catch : End Try
             End If
             Dim port As Integer = If(_exModel IsNot Nothing, _exModel.ShownPort(), ExchangeSettings.DefaultPort)
-            ShowXResult(ExchangeText.StartResult(outcome, port), outcome = ExchangeProcess.StartOutcome.Started OrElse outcome = ExchangeProcess.StartOutcome.AlreadyRunning)
+            ShowXResult(ExchangeResultTarget.Server, ExchangeText.StartResult(outcome, port), outcome = ExchangeProcess.StartOutcome.Started OrElse outcome = ExchangeProcess.StartOutcome.AlreadyRunning)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: start", ex)
@@ -555,7 +573,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim outcome As ExchangeProcess.StopOutcome = Await Task.Run(Function() ExchangeProcess.StopServer())
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeText.StopResult(outcome), outcome = ExchangeProcess.StopOutcome.Stopped OrElse outcome = ExchangeProcess.StopOutcome.NotRunning)
+            ShowXResult(ExchangeResultTarget.Server, ExchangeText.StopResult(outcome), outcome = ExchangeProcess.StopOutcome.Stopped OrElse outcome = ExchangeProcess.StopOutcome.NotRunning)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: stop", ex)
@@ -585,12 +603,12 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private Async Function RunXElevated(action As Func(Of ExchangeElevation.ElevatedOutcome), withdrew As Boolean) As Task
         If _exBusy Then Return
         SetXBusy(True)
-        ShowXResult(HostingText.ManageWorking(), True, neutral:=True)
+        ShowXResult(ExchangeResultTarget.Advanced, HostingText.ManageWorking(), True, neutral:=True)
         Try
             ' Off the UI thread: the helper blocks on its UAC prompt (ticket 054 H-15).
             Dim outcome As ExchangeElevation.ElevatedOutcome = Await Task.Run(action)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeText.FirewallResult(outcome, withdrew), outcome = ExchangeElevation.ElevatedOutcome.Succeeded)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.FirewallResult(outcome, withdrew), outcome = ExchangeElevation.ElevatedOutcome.Succeeded)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: firewall", ex)
@@ -607,7 +625,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim r As ServiceControl.ManageResult = Await Task.Run(Function() ExchangeService.StartOrStop(start))
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeText.ServiceResult(r), r = ServiceControl.ManageResult.Succeeded)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.ServiceResult(r), r = ServiceControl.ManageResult.Succeeded)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: service control", ex)
@@ -632,11 +650,11 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     Private Async Function RunXManage(verb As ExchangeService.Verb) As Task
         SetXBusy(True)
-        ShowXResult(HostingText.ManageWorking(), True, neutral:=True)
+        ShowXResult(ExchangeResultTarget.Advanced, HostingText.ManageWorking(), True, neutral:=True)
         Try
             Dim r As ServiceControl.ManageResult = Await Task.Run(Function() ExchangeService.Manage(verb))
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeText.ServiceResult(r), r = ServiceControl.ManageResult.Succeeded)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeText.ServiceResult(r), r = ServiceControl.ManageResult.Succeeded)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: service helper", ex)
@@ -647,9 +665,32 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ' --- plumbing --------------------------------------------------------------------------
 
-    Private Sub ShowXResult(text As String, ok As Boolean, Optional neutral As Boolean = False)
-        _lblXResult.ForeColor = If(neutral, ThemeService.Palette.TextMuted, If(ok, ThemeService.Palette.Success, CollapsibleSection.AttentionColor))
-        _lblXResult.Text = text
+    Private Shared Function NewExchangeResultLabel(maxWidth As Integer) As Label
+        Return New Label With {.AutoSize = True, .Margin = New Padding(0, 6, 0, 0),
+            .MaximumSize = New Size(maxWidth, 0), .Text = "", .Visible = False}
+    End Function
+
+    Private Function ResultLabelFor(target As ExchangeResultTarget) As Label
+        Select Case target
+            Case ExchangeResultTarget.Server : Return _lblXServerResult
+            Case ExchangeResultTarget.Accounts : Return _lblXAccountsResult
+            Case ExchangeResultTarget.Devices : Return _lblXDevicesResult
+            Case ExchangeResultTarget.Invitations : Return _lblXInvitationsResult
+            Case Else : Return _lblXResult
+        End Select
+    End Function
+
+    Private Sub ShowXResult(target As ExchangeResultTarget, text As String, ok As Boolean, Optional neutral As Boolean = False)
+        Dim label As Label = ResultLabelFor(target)
+        If label Is Nothing Then Return
+        label.ForeColor = If(neutral, ThemeService.Palette.TextMuted, If(ok, ThemeService.Palette.Success, CollapsibleSection.AttentionColor))
+        label.Text = text
+        label.Visible = text.Length > 0
+        If _built Then
+            label.Parent?.PerformLayout()
+            Dim viewport As Panel = Nothing
+            If _pages.TryGetValue("exchange", viewport) AndAlso viewport.Visible Then viewport.PerformLayout()
+        End If
     End Sub
 
     ''' <summary>One action at a time: the buttons that start a second one are hidden-in-effect by the wait

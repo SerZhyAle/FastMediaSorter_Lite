@@ -1,0 +1,418 @@
+#If Not NETFRAMEWORK Then
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+Imports System.Linq
+Imports Xunit
+
+''' <summary>
+''' FMSWIN-0387 P1: the pure model of the External control window (WINDOW.md sections 4 to 6, REMOTE-CONTROL rule 18). No window, no
+''' language and no clock: every word and time is injected, and the T5 lines are the real text <see cref="RemoteControlLogWriter.Describe"/>
+''' writes, so a change of the log shape fails here and not on a screen.
+''' </summary>
+Public Class ExternalControlModelTests
+
+    Private Const Entry1 As String = RemoteControlTestKit.Entry
+    Private Const Device1 As String = RemoteControlTestKit.ControllerId
+    Private Const Key1 As String = RemoteControlTestKit.ControllerKey
+
+    Private Shared Function Verb(name As String, risk As RemoteControlRisk) As RemoteControlVerbInfo
+        Return New RemoteControlVerbInfo(name, risk, RemoteControlConfirm.Grant, Nothing)
+    End Function
+
+    ''' <summary>The words a fact injects: the outcome token in capitals, a fixed time text, the verb name in brackets.</summary>
+    Private Shared Function FakeWords() As ExternalControlLineWords
+        Dim fake As New ExternalControlLineWords()
+        fake.OutcomeWord = Function(token) token.ToUpperInvariant()
+        fake.VerbSummary = Function(name) "[" & name & "]"
+        fake.FormatTime = Function(moment) moment.UtcDateTime.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+        fake.UnknownDevice = "unknown"
+        Return fake
+    End Function
+
+    Private Shared Function LineOf(request As String, answer As RemoteControlAnswer, Optional at As DateTimeOffset? = Nothing, Optional name As String = RemoteControlTestKit.ControllerName, Optional verb As String = "go") As String
+        Dim parsed As RemoteControlParseOutcome = RemoteControlRequestParser.Parse(RemoteControlTestKit.Json(verb, request))
+        Assert.True(parsed.IsOk)
+        Dim moment As DateTimeOffset = If(at.HasValue, at.Value, RemoteControlTestKit.Now0)
+        Return RemoteControlLogWriter.Describe(RemoteControlLogWriter.ForRequest(moment, name, Device1, parsed.Request, RemoteControlTestKit.Catalogue().TryGet(verb), answer))
+    End Function
+
+    ' ---- T1 ---------------------------------------------------------------------------------------------------------------
+
+    <Theory>
+    <InlineData(False, 0, False, False, ExternalControlState.Off, ExternalControlActionKind.None)>
+    <InlineData(False, 3, True, True, ExternalControlState.Off, ExternalControlActionKind.None)>
+    <InlineData(True, 0, False, False, ExternalControlState.NoServer, ExternalControlActionKind.OpenExchange)>
+    <InlineData(True, 0, True, True, ExternalControlState.NoServer, ExternalControlActionKind.OpenExchange)>
+    <InlineData(True, 2, True, True, ExternalControlState.SignIn, ExternalControlActionKind.SignIn)>
+    <InlineData(True, 2, True, False, ExternalControlState.SignIn, ExternalControlActionKind.SignIn)>
+    <InlineData(True, 2, False, False, ExternalControlState.Offline, ExternalControlActionKind.None)>
+    <InlineData(True, 1, False, True, ExternalControlState.Ready, ExternalControlActionKind.None)>
+    Public Sub ChooseState_TakesTheFirstStateOfT1ThatHolds(listening As Boolean, entries As Integer, needsSignIn As Boolean, live As Boolean, state As ExternalControlState, action As ExternalControlActionKind)
+        Dim choice As ExternalControlStateChoice = ExternalControlModel.ChooseState(listening, entries, needsSignIn, live)
+        Assert.Equal(state, choice.State)
+        Assert.Equal(action, choice.ActionKind)
+        Assert.Equal(ExternalControlKeys.StateKey(state), choice.StateKey)
+        Assert.Equal(ExternalControlKeys.ActionKey(action), choice.ActionKey)
+        Assert.Contains(choice.StateKey, ExternalControlKeys.TargetKeys)
+        If choice.ActionKey IsNot Nothing Then Assert.Contains(choice.ActionKey, ExternalControlKeys.TargetKeys)
+    End Sub
+
+    ' ---- T3: class rows -----------------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub ClassRows_AreInTheFixedOrder_WhateverTheOrderOfTheVerbs()
+        Dim verbs As RemoteControlVerbInfo() = {
+            Verb("send", RemoteControlRisk.LeavesMachine), Verb("delete", RemoteControlRisk.WritesUserData),
+            Verb("read", RemoteControlRisk.ReadsUserData), Verb("status", RemoteControlRisk.Safe)}
+        Dim rows As IReadOnlyList(Of ExternalControlClassRow) = ExternalControlModel.ClassRows(verbs, Nothing)
+        Assert.Equal({RemoteControlRisk.Safe, RemoteControlRisk.ReadsUserData, RemoteControlRisk.WritesUserData, RemoteControlRisk.LeavesMachine}, rows.Select(Function(r) r.Risk).ToArray())
+        Assert.Equal({"class-safe", "class-reads-user-data", "class-writes-user-data", "class-leaves-machine"}, rows.Select(Function(r) r.ClassKey).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub ClassRows_ShowOnlyTheClassesTheProgramHasVerbsIn_AShippingBuildShowsSafeAlone()
+        Dim rows As IReadOnlyList(Of ExternalControlClassRow) = ExternalControlModel.ClassRows({Verb("status", RemoteControlRisk.Safe), Verb("go", RemoteControlRisk.Safe)}, Nothing)
+        Assert.Single(rows)
+        Assert.Equal(RemoteControlRisk.Safe, rows(0).Risk)
+        Assert.Equal({"status", "go"}, rows(0).VerbNames.ToArray())
+        Assert.Empty(ExternalControlModel.ClassRows(Nothing, Nothing))
+        Assert.Empty(ExternalControlModel.ClassRows(New RemoteControlVerbInfo() {}, Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub ClassRows_TakeTheSummariesFromTheCallerAndFallBackToTheVerbName()
+        Dim verbs As RemoteControlVerbInfo() = {Verb("status", RemoteControlRisk.Safe), Verb("go", RemoteControlRisk.Safe)}
+        Dim withWords As IReadOnlyList(Of ExternalControlClassRow) = ExternalControlModel.ClassRows(verbs, Function(name) If(name = "go", "", "show status"))
+        Assert.Equal({"show status", "go"}, withWords(0).Summaries.ToArray())
+        Dim noWords As IReadOnlyList(Of ExternalControlClassRow) = ExternalControlModel.ClassRows(verbs, Nothing)
+        Assert.Equal({"status", "go"}, noWords(0).Summaries.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub SummaryLine_JoinsTheSummaries_AndCutsALongOneWithTwoDots()
+        Dim row As New ExternalControlClassRow(RemoteControlRisk.Safe, {"a", "b", "c"}, {"alpha", "beta", "gamma"})
+        Assert.Equal("alpha, beta, gamma", row.SummaryLine(40))
+        Assert.Equal("alpha, bet..", row.SummaryLine(12))
+        Assert.Equal("alpha, beta, gamma", row.SummaryLine(18))
+        Assert.Equal("..", row.SummaryLine(2))
+        Assert.Equal(String.Empty, New ExternalControlClassRow(RemoteControlRisk.Safe, Nothing, Nothing).SummaryLine(10))
+    End Sub
+
+    <Fact>
+    Public Sub CutWithDots_NeverSplitsASurrogatePair_AndNeverUsesAnEllipsisCharacter()
+        Dim text As String = "ab" & ChrW(&HD83D) & ChrW(&HDE00) & "cdef"
+        Dim cut As String = ExternalControlModel.CutWithDots(text, 5)
+        Assert.Equal("ab..", cut)
+        Assert.DoesNotContain(ChrW(&H2026).ToString(), cut)
+        Assert.Equal("abc", ExternalControlModel.CutWithDots("abc", 3))
+        Assert.Equal(String.Empty, ExternalControlModel.CutWithDots(Nothing, 3))
+    End Sub
+
+    ' ---- T3: the choice and the grants --------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub Tick_GivesSafeAlways_AndEveryOtherClassNoAccess()
+        Dim settings As RemoteControlSettings = ExternalControlModel.Tick(RemoteControlSettings.Off, Entry1, Device1, Key1, RemoteControlTestKit.ControllerName)
+        Dim grant As RemoteControlGrant = ExternalControlModel.GrantOf(settings, Entry1, Device1, Key1)
+        Assert.NotNull(grant)
+        Assert.Equal(ExternalControlChoice.Always, ExternalControlModel.ChoiceOf(grant, RemoteControlRisk.Safe))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(grant, RemoteControlRisk.ReadsUserData))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(grant, RemoteControlRisk.WritesUserData))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(grant, RemoteControlRisk.LeavesMachine))
+        Assert.True(ExternalControlModel.HoldsGrants(grant))
+    End Sub
+
+    <Fact>
+    Public Sub Tick_OfATickedDeviceWithTheSameKey_ChangesNothing_AndAnotherKeyStartsAgainFromTheDefaults()
+        Dim ticked As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Dim widened As RemoteControlSettings = ExternalControlModel.ApplyChoice(ticked, Entry1, Device1, RemoteControlRisk.ReadsUserData, ExternalControlChoice.Ask)
+        Dim again As RemoteControlSettings = ExternalControlModel.Tick(widened, Entry1, Device1, Key1, RemoteControlTestKit.ControllerName)
+        Assert.Equal(ExternalControlChoice.Ask, ExternalControlModel.ChoiceOf(ExternalControlModel.GrantOf(again, Entry1, Device1, Key1), RemoteControlRisk.ReadsUserData))
+
+        Dim rekeyed As RemoteControlSettings = ExternalControlModel.Tick(widened, Entry1, Device1, "key-2", RemoteControlTestKit.ControllerName)
+        Assert.Null(ExternalControlModel.GrantOf(rekeyed, Entry1, Device1, Key1))
+        Dim fresh As RemoteControlGrant = ExternalControlModel.GrantOf(rekeyed, Entry1, Device1, "key-2")
+        Assert.NotNull(fresh)
+        Assert.Equal(ExternalControlChoice.Always, ExternalControlModel.ChoiceOf(fresh, RemoteControlRisk.Safe))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(fresh, RemoteControlRisk.ReadsUserData))
+    End Sub
+
+    <Fact>
+    Public Sub GrantOf_IsNothingForAnUntickedDevice_AndForAKeyThatIsNotTheTickedOne()
+        Dim ticked As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Assert.NotNull(ExternalControlModel.GrantOf(ticked, Entry1, Device1, Key1))
+        Assert.Null(ExternalControlModel.GrantOf(ticked, Entry1, Device1, "other-key"))
+        Assert.Null(ExternalControlModel.GrantOf(ticked, Entry1, "dev-other", Key1))
+        Assert.Null(ExternalControlModel.GrantOf(Nothing, Entry1, Device1, Key1))
+        Assert.False(ExternalControlModel.HoldsGrants(Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub Untick_DropsTheDeviceWithAllItsGrants()
+        Dim ticked As RemoteControlSettings = ExternalControlModel.ApplyChoice(RemoteControlTestKit.Ticked(), Entry1, Device1, RemoteControlRisk.WritesUserData, ExternalControlChoice.Ask)
+        Dim cleared As RemoteControlSettings = ExternalControlModel.Untick(ticked, Entry1, Device1)
+        Assert.Null(ExternalControlModel.GrantOf(cleared, Entry1, Device1, Key1))
+        Assert.Null(cleared.Controller(Entry1, Device1))
+    End Sub
+
+    <Theory>
+    <InlineData(ExternalControlChoice.NoAccess)>
+    <InlineData(ExternalControlChoice.Ask)>
+    <InlineData(ExternalControlChoice.Always)>
+    Public Sub TheChoice_RoundTripsThroughTheGrant_ForEveryClass_AndLeavesTheOtherClassesAlone(choice As ExternalControlChoice)
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            Dim before As RemoteControlGrant = ExternalControlModel.GrantOf(RemoteControlTestKit.Ticked(), Entry1, Device1, Key1)
+            Dim after As RemoteControlGrant = ExternalControlModel.WithChoice(before, risk, choice)
+            Assert.Equal(choice, ExternalControlModel.ChoiceOf(after, risk))
+            For Each other As RemoteControlRisk In RemoteControlRisks.All
+                If other = risk Then Continue For
+                Assert.Equal(ExternalControlModel.ChoiceOf(before, other), ExternalControlModel.ChoiceOf(after, other))
+            Next
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub TheThreeChoices_MapOntoGrantsAndConsent_ByRules9And10()
+        Dim grant As RemoteControlGrant = ExternalControlModel.GrantOf(RemoteControlTestKit.Ticked(), Entry1, Device1, Key1)
+        Dim asked As RemoteControlGrant = ExternalControlModel.WithChoice(grant, RemoteControlRisk.LeavesMachine, ExternalControlChoice.Ask)
+        Assert.True(asked.IsGranted(RemoteControlRisk.LeavesMachine))
+        Assert.Equal(RemoteControlConsent.Ask, asked.ConsentFor(RemoteControlRisk.LeavesMachine))
+        Dim always As RemoteControlGrant = ExternalControlModel.WithChoice(asked, RemoteControlRisk.LeavesMachine, ExternalControlChoice.Always)
+        Assert.Equal(RemoteControlConsent.Always, always.ConsentFor(RemoteControlRisk.LeavesMachine))
+        Dim none As RemoteControlGrant = ExternalControlModel.WithChoice(always, RemoteControlRisk.LeavesMachine, ExternalControlChoice.NoAccess)
+        Assert.False(none.IsGranted(RemoteControlRisk.LeavesMachine))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(Nothing, RemoteControlRisk.Safe))
+        Assert.Null(ExternalControlModel.WithChoice(Nothing, RemoteControlRisk.Safe, ExternalControlChoice.Ask))
+    End Sub
+
+    <Fact>
+    Public Sub ApplyChoice_ChangesOnlyTheNamedDevice_AndIsANoOpForAnUntickedOne()
+        Dim two As RemoteControlSettings = ExternalControlModel.Tick(RemoteControlTestKit.Ticked(), Entry1, "dev-ctl-2", "key-2", "Tablet")
+        Dim changed As RemoteControlSettings = ExternalControlModel.ApplyChoice(two, Entry1, Device1, RemoteControlRisk.ReadsUserData, ExternalControlChoice.Ask)
+        Assert.Equal(ExternalControlChoice.Ask, ExternalControlModel.ChoiceOf(changed.Controller(Entry1, Device1), RemoteControlRisk.ReadsUserData))
+        Assert.Equal(ExternalControlChoice.NoAccess, ExternalControlModel.ChoiceOf(changed.Controller(Entry1, "dev-ctl-2"), RemoteControlRisk.ReadsUserData))
+        Assert.Same(two, ExternalControlModel.ApplyChoice(two, Entry1, "dev-never-ticked", RemoteControlRisk.ReadsUserData, ExternalControlChoice.Ask))
+        Assert.Null(ExternalControlModel.ApplyChoice(Nothing, Entry1, Device1, RemoteControlRisk.Safe, ExternalControlChoice.Ask))
+    End Sub
+
+    <Theory>
+    <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Always, False)>
+    <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Ask, False)>
+    <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.NoAccess, False)>
+    <InlineData(RemoteControlRisk.ReadsUserData, ExternalControlChoice.Always, True)>
+    <InlineData(RemoteControlRisk.WritesUserData, ExternalControlChoice.Always, True)>
+    <InlineData(RemoteControlRisk.LeavesMachine, ExternalControlChoice.Always, True)>
+    <InlineData(RemoteControlRisk.ReadsUserData, ExternalControlChoice.Ask, False)>
+    <InlineData(RemoteControlRisk.LeavesMachine, ExternalControlChoice.NoAccess, False)>
+    Public Sub NeedsAlwaysConfirmation_IsTrueForAlwaysOnAnyClassButSafe(risk As RemoteControlRisk, choice As ExternalControlChoice, expected As Boolean)
+        Assert.Equal(expected, ExternalControlModel.NeedsAlwaysConfirmation(risk, choice))
+    End Sub
+
+    ' ---- T3: presence -------------------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub PresenceOf_IsOnlineWithNoTime_WhileTheDeviceIsOnline()
+        Dim presence As ExternalControlPresence = ExternalControlModel.PresenceOf(True, "2026-11-20T12:00:00Z")
+        Assert.True(presence.IsOnline)
+        Assert.False(presence.OfflineSince.HasValue)
+    End Sub
+
+    <Fact>
+    Public Sub PresenceOf_ReadsLastSeenOfAnOfflineDevice_AnyOffset()
+        Dim utc As ExternalControlPresence = ExternalControlModel.PresenceOf(False, "2026-11-20T12:00:00Z")
+        Assert.False(utc.IsOnline)
+        Assert.Equal(New DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero), utc.OfflineSince.Value)
+        Dim shifted As ExternalControlPresence = ExternalControlModel.PresenceOf(False, "2026-11-20T14:00:00+02:00")
+        Assert.Equal(utc.OfflineSince.Value.UtcDateTime, shifted.OfflineSince.Value.UtcDateTime)
+    End Sub
+
+    <Theory>
+    <InlineData("")>
+    <InlineData("not a time")>
+    Public Sub PresenceOf_AnUnreadableLastSeen_IsOfflineWithNoTime(lastSeen As String)
+        Dim presence As ExternalControlPresence = ExternalControlModel.PresenceOf(False, lastSeen)
+        Assert.False(presence.IsOnline)
+        Assert.False(presence.OfflineSince.HasValue)
+    End Sub
+
+    ' ---- T5: the log --------------------------------------------------------------------------------------------------------
+
+    <Fact>
+    Public Sub ParseLogLine_ReadsTheLineTheWriterWrote_TimeNameIdVerbOutcome()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done()))
+        Assert.NotNull(parsed)
+        Assert.Equal(RemoteControlTestKit.Now0, parsed.Time)
+        Assert.Equal(RemoteControlTestKit.ControllerName, parsed.DeviceName)
+        Assert.Equal(Device1, parsed.DeviceId)
+        Assert.True(parsed.Verified)
+        Assert.Equal("go", parsed.Verb)
+        Assert.Equal("done", parsed.Outcome)
+    End Sub
+
+    <Fact>
+    Public Sub ParseLogLine_ANameThatHoldsAParenthesis_KeepsTheWholeName_TheIdIsTheLastParenthesis()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done(), name:="Phone (work)"))
+        Assert.Equal("Phone (work)", parsed.DeviceName)
+        Assert.Equal(Device1, parsed.DeviceId)
+    End Sub
+
+    <Fact>
+    Public Sub ParseLogLine_ANameTheLogHasNoneFor_IsAQuestionMark_AndIsShownWithTheUnknownWord()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done(), name:=""))
+        Assert.Equal("?", parsed.DeviceName)
+        Assert.Contains("unknown - [go]: DONE", ExternalControlModel.FormatLine(parsed, FakeWords()))
+    End Sub
+
+    <Fact>
+    Public Sub ParseLogLine_ASealedFailedLine_IsUnverified_WithTheClearIdAndNoVerb()
+        Dim line As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0, "dev-clear-id-0123456789"))
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(line)
+        Assert.NotNull(parsed)
+        Assert.False(parsed.Verified)
+        Assert.Equal("dev-clear-id-0123456789", parsed.DeviceId)
+        Assert.Equal(String.Empty, parsed.DeviceName)
+        Assert.Equal(String.Empty, parsed.Verb)
+        Assert.Equal("sealed-failed", parsed.Outcome)
+    End Sub
+
+    <Fact>
+    Public Sub ADeviceNamedUnverified_IsNotMistakenForAnUnopenedBox()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done(), name:="unverified"))
+        Assert.True(parsed.Verified)
+        Assert.Equal("unverified", parsed.DeviceName)
+        Assert.Equal("done", parsed.Outcome)
+    End Sub
+
+    <Theory>
+    <InlineData("")>
+    <InlineData("   ")>
+    <InlineData("garbage")>
+    <InlineData("not-a-time | controller=A (b) | verb=go | class=safe | outcome=done | exit=0 | args=- | unknownArgs=0 | values=0 redacted")>
+    <InlineData("2026-11-20T12:00:00Z | verb=go | class=safe | outcome=done")>
+    <InlineData("2026-11-20T12:00:00Z | controller=A (b) | class=safe | outcome=done | exit=0")>
+    Public Sub ParseLogLine_ALineNotInTheLogShape_IsNothing(line As String)
+        Assert.Null(ExternalControlModel.ParseLogLine(line))
+    End Sub
+
+    <Theory>
+    <InlineData("done", "", "done")>
+    <InlineData("accepted", "", "accepted")>
+    <InlineData("busy", "", "busy")>
+    <InlineData("failed", "", "failed")>
+    <InlineData("failed", "no-such-thing", "failed")>
+    <InlineData("refused", "not-permitted", "not-permitted")>
+    <InlineData("refused", "declined", "declined")>
+    <InlineData("refused", "expired", "expired")>
+    <InlineData("refused", "unknown-verb", "unknown-verb")>
+    <InlineData("refused", "bad-argument", "bad-argument")>
+    <InlineData("refused", "too-large", "not-permitted")>
+    <InlineData("refused", "", "not-permitted")>
+    <InlineData("sealed-failed", "", "sealed-failed")>
+    <InlineData("anything-else", "", "failed")>
+    Public Sub OutcomeTokenOf_IsTheWordOfTheStatus_AndOfTheTargetsOwnRefusalReasons(status As String, reason As String, expected As String)
+        Dim token As String = ExternalControlModel.OutcomeTokenOf(status, reason)
+        Assert.Equal(expected, token)
+        Assert.Contains(token, ExternalControlKeys.OutcomeTokens)
+    End Sub
+
+    <Fact>
+    Public Sub ARefusalOfTheTargetsOwnTable_ReadsBackAsItsWord_FromTheRealLogLine()
+        Dim cases As (RemoteControlRefusal, String)() = {
+            (RemoteControlRefusal.NotPermitted, "not-permitted"), (RemoteControlRefusal.Declined, "declined"), (RemoteControlRefusal.Expired, "expired"),
+            (RemoteControlRefusal.UnknownVerb, "unknown-verb"), (RemoteControlRefusal.BadArgument, "bad-argument"), (RemoteControlRefusal.TooLarge, "not-permitted")}
+        For Each pair As (RemoteControlRefusal, String) In cases
+            Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.FromRefusal(pair.Item1)))
+            Assert.Equal(pair.Item2, parsed.Outcome)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub FormatLine_IsTimeNameDashSummaryColonOutcome_InTheInjectedWords()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done()))
+        Assert.Equal("12:00:00 Phone of the person - [go]: DONE", ExternalControlModel.FormatLine(parsed, FakeWords()))
+    End Sub
+
+    <Fact>
+    Public Sub FormatLine_AnUnverifiedLine_ShowsTheIdCutToEightWithTheMark_AndNoVerbPart()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(RemoteControlLogWriter.Describe(RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0, "dev-clear-id-0123456789")))
+        Dim text As String = ExternalControlModel.FormatLine(parsed, FakeWords())
+        Assert.Equal("12:00:00 dev-cl..?: SEALED-FAILED", text)
+        Assert.DoesNotContain("0123456789", text)
+        Assert.Equal("dev-cl..?", ExternalControlModel.CutWithDots("dev-clear-id-0123456789", 8) & ExternalControlModel.UnverifiedMark)
+    End Sub
+
+    <Fact>
+    Public Sub FormatLine_AShortUnverifiedId_IsShownWholeWithTheMark()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(RemoteControlLogWriter.Describe(RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0, "dev-1")))
+        Assert.Equal("12:00:00 dev-1?: SEALED-FAILED", ExternalControlModel.FormatLine(parsed, FakeWords()))
+    End Sub
+
+    <Fact>
+    Public Sub FormatLine_WithoutInjectedWords_ShowsTheTokensAndTheVerbName_NeverThrows()
+        Dim parsed As ExternalControlLogLine = ExternalControlModel.ParseLogLine(LineOf("{}", RemoteControlAnswer.Done()))
+        Dim text As String = ExternalControlModel.FormatLine(parsed, Nothing)
+        Assert.Contains("Phone of the person - go: done", text)
+        Assert.Throws(Of ArgumentNullException)(Sub() ExternalControlModel.FormatLine(Nothing, FakeWords()))
+    End Sub
+
+    <Fact>
+    Public Sub RecentLines_AreNewestFirst_WhateverTheOrderGiven_AndLinesOfOneSecondKeepTheLaterWrittenFirst()
+        Dim t0 As DateTimeOffset = RemoteControlTestKit.Now0
+        Dim older As String = LineOf("{}", RemoteControlAnswer.Done(), t0, verb:="status")
+        Dim sameFirst As String = LineOf("{}", RemoteControlAnswer.Done(), t0.AddMinutes(5), verb:="go")
+        Dim sameSecond As String = LineOf("{}", RemoteControlAnswer.FromRefusal(RemoteControlRefusal.Declined), t0.AddMinutes(5), verb:="go")
+        Dim newest As String = LineOf("{}", RemoteControlAnswer.Done(), t0.AddMinutes(9), verb:="status")
+        Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines({sameFirst, older, sameSecond, newest}, FakeWords())
+        Assert.Equal(4, lines.Count)
+        Assert.Equal("12:09:00 Phone of the person - [status]: DONE", lines(0))
+        Assert.Equal("12:05:00 Phone of the person - [go]: DECLINED", lines(1))
+        Assert.Equal("12:05:00 Phone of the person - [go]: DONE", lines(2))
+        Assert.Equal("12:00:00 Phone of the person - [status]: DONE", lines(3))
+    End Sub
+
+    <Fact>
+    Public Sub RecentLines_ShowAtMostTwenty_TheNewestTwenty()
+        Dim all As New List(Of String)()
+        For minute As Integer = 0 To 29
+            all.Add(LineOf("{}", RemoteControlAnswer.Done(), RemoteControlTestKit.Now0.AddMinutes(minute), verb:="status"))
+        Next
+        Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines(all, FakeWords())
+        Assert.Equal(ExternalControlModel.RecentLineLimit, lines.Count)
+        Assert.Equal(20, lines.Count)
+        Assert.StartsWith("12:29:00", lines(0))
+        Assert.StartsWith("12:10:00", lines(19))
+        Assert.Equal(3, ExternalControlModel.RecentLines(all, FakeWords(), 3).Count)
+        Assert.Empty(ExternalControlModel.RecentLines(all, FakeWords(), 0))
+    End Sub
+
+    <Fact>
+    Public Sub RecentLines_SkipALineNotInTheLogShape_AndItDoesNotCountTowardsTheLimit()
+        Dim good As String = LineOf("{}", RemoteControlAnswer.Done())
+        Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines({"garbage", good, "", Nothing, "also garbage"}, FakeWords())
+        Assert.Single(lines)
+        Assert.Empty(ExternalControlModel.RecentLines(Nothing, FakeWords()))
+    End Sub
+
+    <Fact>
+    Public Sub RecentLines_ASealedFailedLineIsListedBesideTheOthers_WithTheUnverifiedMark()
+        Dim failed As String = RemoteControlLogWriter.Describe(RemoteControlLogWriter.SealedFailed(RemoteControlTestKit.Now0.AddMinutes(1), "dev-clear-id-0123456789"))
+        Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines({LineOf("{}", RemoteControlAnswer.Done()), failed}, FakeWords())
+        Assert.Equal(2, lines.Count)
+        Assert.Equal("12:01:00 dev-cl..?: SEALED-FAILED", lines(0))
+        Assert.EndsWith("DONE", lines(1))
+    End Sub
+
+    <Fact>
+    Public Sub NoLineOfTheList_CarriesAnArgumentValue_TheLogHasNone()
+        Dim secret As String = "TOPSECRET-VALUE"
+        Dim lines As IReadOnlyList(Of String) = ExternalControlModel.RecentLines({LineOf("{""target"":""" & secret & """}", RemoteControlAnswer.Done())}, FakeWords())
+        Assert.Single(lines)
+        Assert.DoesNotContain("TOPSECRET", lines(0))
+    End Sub
+
+End Class
+#End If

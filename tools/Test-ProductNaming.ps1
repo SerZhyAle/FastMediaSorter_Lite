@@ -22,7 +22,10 @@
 param(
     [string]$Root = '',
     [switch]$ShowAllowed,
-    [int]$Limit = 60
+    [int]$Limit = 60,
+    # Changed-files mode (FMSWIN-0414): inspect only these repo-relative files; the stale allow-list
+    # judgement needs the whole tree and is skipped, the required forms still run.
+    [string[]]$Path = @()
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
@@ -76,7 +79,11 @@ function Get-InspectableFiles {
     }
     return $found.ToArray()
 }
-$files = @(Get-InspectableFiles | Where-Object {
+$candidates = if ($Path.Count) {
+    # pwsh -File hands a comma list over as one string: split it here.
+    @($Path -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { $_.Replace('\', '/').TrimStart('.', '/') } | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+} else { Get-InspectableFiles }
+$files = @($candidates | Where-Object {
         $_ -notmatch $skip -and ([IO.Path]::GetExtension($_).ToLowerInvariant() -in $textExt)
     })
 if ($files.Count -eq 0) { Exit-Verdict 'Test-ProductNaming' 2 'no files to inspect' }
@@ -148,6 +155,7 @@ foreach ($f in $files) {
     }
 }
 foreach ($a in $allow) {
+    if ($Path.Count) { break }
     if ($a.Hits -eq 0) { Problem "allow-list line $($a.Line) covers nothing (path '$($a.Path)'): remove it, a stale allowance hides the next regression" }
 }
 

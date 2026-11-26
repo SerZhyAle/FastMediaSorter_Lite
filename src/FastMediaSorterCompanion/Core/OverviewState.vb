@@ -88,6 +88,7 @@ Friend NotInheritable Class OverviewInputs
     ' StreamsPlayer broadcasts
     Friend Property BroadcastsOffered As Boolean
     ' Scheduled operations
+    Friend Property ScheduledInstalled As Boolean
     Friend Property ScheduledCount As Integer
     ''' <summary>Operations the scheduler arms (enabled and not parked).</summary>
     Friend Property ScheduledArmed As Integer
@@ -159,7 +160,7 @@ Friend Module OverviewState
         If inputs.AccountOffered Then model.Cards.Add(AccountCard(inputs))
         If inputs.LiveOffered Then model.Cards.Add(LiveCard(inputs))
         If inputs.BroadcastsOffered AndAlso inputs.SftpInstalled AndAlso inputs.ServerFeaturesOn Then model.Cards.Add(BroadcastsCard(inputs))
-        model.Cards.Add(ScheduledCard(inputs))
+        If inputs.ScheduledInstalled Then model.Cards.Add(ScheduledCard(inputs))
         If inputs.ExchangeServerInstalled Then model.Cards.Add(ExchangeServerCard(inputs))
         Return model
     End Function

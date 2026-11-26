@@ -330,6 +330,37 @@ Friend NotInheritable Class ChromeMenuRules
         Return kind <> ChromeItemKind.Text
     End Function
 
+    ' --- the touch naming route (BUTTONS 2.3 section 11) ------------------------------------------
+
+    ''' <summary>Whether the panel-size preference is the touch profile, which the user selects explicitly.</summary>
+    Public Shared Function IsTouchProfile(chromeSize As String) As Boolean
+        Return String.Equals(chromeSize, "touch", StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>Whether an item is a command that its face names by a picture only, so a finger needs another place
+    ''' to read its name: a pin, or a button that shows a glyph, a picture, an ink shape, a symbol character or
+    ''' nothing. A readout, a separator, the move handle (a tap on it opens its own menu), a field with its own
+    ''' width and a button that shows its words are not.</summary>
+    Public Shared Function IsGlyphOnlyCommand(item As ChromeItem) As Boolean
+        If item Is Nothing OrElse Not item.Visible OrElse item.IsSeparator OrElse item.IsPanelHandle OrElse
+            Not OverflowEntryIsActionable(item.Kind) Then Return False
+        If item.IsPin Then Return True
+        If item.PreferredWidth > 0 OrElse item.ShowCaptionWithGlyph Then Return False
+        Return item.GlyphId.Length > 0 OrElse item.Image IsNot Nothing OrElse item.CustomGlyph <> ChromeCustomGlyph.None OrElse
+            item.CaptionIsSymbol OrElse item.Caption.Length = 0
+    End Function
+
+    ''' <summary>The panels that keep a standing "»" button under the touch profile: the toolbar rows and the
+    ''' document panel. The commands of the other surfaces are listed in the first row's menu.</summary>
+    Public Shared Function HasNamingMenu(panelName As String) As Boolean
+        Select Case panelName
+            Case "chrome_Row1", "chrome_Row2", "chrome_Document"
+                Return True
+            Case Else
+                Return False
+        End Select
+    End Function
+
     ''' <summary>The Windows signature in <c>GetMessageExtraInfo()</c> of a mouse message that a touch screen
     ''' or a pen generated (MI_WP_SIGNATURE: 0xFF515700 under the 0xFFFFFF00 mask; bit 0x80 then says touch rather than pen). A real mouse carries none
     ''' (125 Q125-1: the long press is for touch and pen only).</summary>

@@ -81,6 +81,9 @@ $LangDir  = 'lang'   # the one root folder that holds every translated page
 $Releases = 'https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/latest'
 $Repo     = 'https://github.com/SerZhyAle/FastMediaSorter_Lite'
 $Favicon  = 'assets/icons/Fast_Media_Sorter.ico'
+# The vector favicon and the touch icon of the pages that carry one (tools/Build-ProductIdentity.ps1).
+$FaviconSvg = 'assets/icons/favicon.svg'
+$TouchIcon  = 'assets/icons/apple-touch-180.png'
 # The discoverability fields of the site are typed once, in the `discoverability` block of tools/site-facts.json (the
 # machine form of docs/guides/POSITIONING.md section 7, ticket 207): the social card's file and size, the title
 # separator and suffix. The Open Graph image of EVERY page is the 1200x630 rendering of the one card made by
@@ -164,6 +167,10 @@ function Body([string]$s) {
 $ThemeGlyph = '<svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg>'
 # The two download commands (BUTTONS 2.0: a substantive command keeps its semantic glyph; the navigation link "All releases" does not).
 $DownloadGlyph = '<svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg>'
+# The other commands of a page header. A header is one sibling set (ICON-RENDER section 25 rule 1) and the theme control draws
+# its glyph (PAGE-STYLE 4.3), so the documentation, download and back links draw one too.
+$HelpGlyph = '<svg class="glyph" data-glyph="app.help" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>'
+$BackGlyph = '<svg class="glyph" data-glyph="nav.back" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" fill="currentColor"/></svg>'
 # The release facts beside a download row: the version linked to its release, its date and the SHA-256 sidecar of each
 # offered asset. Language-neutral on purpose - a version, an ISO date and a file name read the same in all 13 languages.
 $AssetSumLabels = @{ setup = 'setup.exe'; zip = '.zip'; serverSetup = 'server-setup.exe' }
@@ -547,7 +554,8 @@ $(OgImageMeta $e.ogAlt)
 $(TwitterImageMeta $e.ogAlt)
 <meta name="theme-color" content="#0a0f0a">
 <link rel="icon" href="$A$Favicon" sizes="any">
-<link rel="apple-touch-icon" href="${A}assets/icons/store-icon-256.png">
+<link rel="icon" href="$A$FaviconSvg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="$A$TouchIcon">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -561,10 +569,10 @@ $(TwitterImageMeta $e.ogAlt)
 <header class="site-header site-header-landing">
   <nav class="site-nav" aria-label="$(Esc $e.navLabel)">
   <a class="brand" href="$(PageUrl $code)" aria-label="$(Esc $ProductFull)">$brandName</a>
-  <a class="nav-doc" href="$(OwnSitePageUrl 'topics' $code)">$(Esc $e.docsLink)</a>
+  <a class="nav-doc" href="$(OwnSitePageUrl 'topics' $code)">$HelpGlyph<span>$(Esc $e.docsLink)</span></a>
   <div class="seg" role="group" aria-label="$(Esc $e.langLabel)">$primaryLanguages</div>
   $(ThemeButton (Esc $e.themeLabel))
-  <a class="btn btn-ghost" href="#get">$(Esc $e.dlSetup)</a>
+  <a class="btn btn-ghost" href="#get">$DownloadGlyph<span>$(Esc $e.dlSetup)</span></a>
   </nav>
 </header>
 <nav class="container language-row" aria-label="$(Esc $e.langLabel)">$switcher</nav>
@@ -674,7 +682,7 @@ $howto
     <a href="$(OwnSitePageUrl 'privacy' $code)">$($docRow.privacy)</a>
     <a href="$Repo#readme">README</a>
     <a href="$BaseUrl/whats-new.html">$($docRow.whatsNew)</a>
-    <a href="$BaseUrl/support.html">$($docRow.support)</a>
+    <a href="$(OwnSitePageUrl 'support' $code)">$($docRow.support)</a>
     <a href="$Repo/issues">$($docRow.issues)</a>
   </div>
 $familyGrid
@@ -739,9 +747,14 @@ function RenderTrust([string]$code) {
     }) -join "`n"
     $alts += "`n" + ('<link rel="alternate" hreflang="x-default" href="{0}">' -f (TrustUrl 'en'))
 
-    $switcher = ($codes | ForEach-Object {
-        $cls = if ($_ -eq $code) { ' class="on" aria-current="true"' } else { '' }
-        '<a{0} hreflang="{1}" href="{2}">{3}</a>' -f $cls, $_, (TrustUrl $_), (Esc $copy.$_.name)
+    $primaryLanguages = (@('ru', 'en', 'uk') | ForEach-Object {
+        $key = SitePageKey $_
+        $cur = if ($_ -eq $code) { ' aria-current="true"' } else { '' }
+        '<a hreflang="{0}" href="{1}"{2} onclick="try{{localStorage.setItem(''sza-lang'',''{3}'')}}catch(e){{}}">{4}</a>' -f $_, (TrustUrl $_), $cur, $key, $key.ToUpperInvariant()
+    }) -join ''
+    $furtherLanguages = ($codes | Where-Object { $_ -notin 'ru', 'en', 'uk' } | ForEach-Object {
+        $cur = if ($_ -eq $code) { ' aria-current="true"' } else { '' }
+        '<a hreflang="{0}" href="{1}" lang="{0}" title="{2}"{3}>{4}</a>' -f $_, (TrustUrl $_), (Esc $copy.$_.name), $cur, $_.ToUpperInvariant()
     }) -join "`n    "
 
     $sections = ($t.sections | ForEach-Object {
@@ -778,7 +791,8 @@ $(OgImageMeta $e.ogAlt)
 $(TwitterImageMeta $e.ogAlt)
 <meta name="theme-color" content="#0a0f0a">
 <link rel="icon" href="$A$Favicon" sizes="any">
-<link rel="apple-touch-icon" href="${A}assets/icons/store-icon-256.png">
+<link rel="icon" href="$A$FaviconSvg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="$A$TouchIcon">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -791,11 +805,13 @@ $(TwitterImageMeta $e.ogAlt)
 <a class="skip-link" href="#main">$(Esc $e.skipLabel)</a>
 <header class="site-header">
   <nav class="site-nav" aria-label="$(Esc $e.navLabel)">
-  <a class="brand" href="$(PageUrl $code)" aria-label="$(Esc $ProductFull)"><span class="brand-mark"><img src="$A$Favicon" alt="" width="24" height="24"></span>$(Body $ProductFull)</a>
+  <a class="brand" href="$(PageUrl $code)" aria-label="$(Esc $ProductFull)">$(Body $ProductFull)</a>
+  <div class="seg" role="group" aria-label="$(Esc $e.langLabel)">$primaryLanguages</div>
   $(ThemeButton (Esc $e.themeLabel))
-  <a class="btn btn-ghost" href="$(PageUrl $code)">$(Esc $t.backLabel)</a>
+  <a class="btn btn-ghost" href="$(PageUrl $code)">$BackGlyph<span>$(Esc $t.backLabel)</span></a>
   </nav>
 </header>
+<nav class="container language-row" aria-label="$(Esc $e.langLabel)">$furtherLanguages</nav>
 
 <main class="container" id="main" tabindex="-1">
   <section class="hero">
@@ -817,10 +833,6 @@ $mt</main>
 
 <footer class="site-footer"><div class="container">
 $familyGrid
-  <div class="footer-langs">
-    <span class="footer-langs-label">$(Esc $e.langLabel):</span>
-    $switcher
-  </div>
   <div class="footer-bottom">
     <span>&copy; $(Get-Date -Format 'yyyy') <a href="https://$($copy._contact.website)">$($copy._contact.github)</a></span>
     <span><a href="https://$($copy._contact.website)">$($copy._contact.website)</a> &middot; <a href="$Repo">GitHub</a> &middot; <a href="mailto:$($copy._contact.email)">$($copy._contact.email)</a></span>
@@ -899,12 +911,12 @@ html[data-lang="ru"] [data-l]:not([data-l="ru"]),html[data-lang="en"] [data-l]:n
 <header class="site-header">
   <span id="site-nav-label" class="sr-only">$(Spans 'nav')</span>
   <nav class="site-nav" aria-labelledby="site-nav-label">
-  <a class="brand" href="$BaseUrl/" aria-label="$(Esc $ProductFull)"><span class="brand-mark"><img src="$BaseUrl/$Favicon" alt="" width="24" height="24"></span>$(Esc $ProductFull)</a>
+  <a class="brand" href="$BaseUrl/" aria-label="$(Esc $ProductFull)">$(Esc $ProductFull)</a>
   <div class="seg" role="group" aria-label="Language">
     <button data-setlang="ru">RU</button><button data-setlang="en" aria-pressed="true">EN</button><button data-setlang="ua">UA</button>
   </div>
   $(ThemeButton (SiteCopySpans 'themeLabel'))
-  <a class="btn btn-primary" href="$BaseUrl/#get">$(Spans 'download')</a>
+  <a class="btn btn-primary" href="$BaseUrl/#get">$DownloadGlyph<span>$(Spans 'download')</span></a>
   </nav>
 </header>
 
@@ -1022,7 +1034,8 @@ $(TwitterImageMeta ([string]$disc.socialCard.alt))
 <script type="application/ld+json">$($ld | ConvertTo-Json -Depth 5 -Compress)</script>
 <meta name="theme-color" content="#0a0f0a">
 <link rel="icon" href="$Favicon" sizes="any">
-<link rel="apple-touch-icon" href="assets/icons/store-icon-256.png">
+<link rel="icon" href="$FaviconSvg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="$TouchIcon">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1041,10 +1054,10 @@ html[data-lang="ru"] [data-l]:not([data-l="ru"]),html[data-lang="en"] [data-l]:n
 <header class="site-header">
   <span id="site-nav-label" class="sr-only">$(Spans 'nav')</span>
   <nav class="site-nav" aria-labelledby="site-nav-label">
-  <a class="brand" href="./" aria-label="$(Esc $ProductFull)"><span class="brand-mark"><img src="$Favicon" alt="" width="24" height="24"></span>$(Esc $ProductFull)</a>
+  <a class="brand" href="./" aria-label="$(Esc $ProductFull)">$(Esc $ProductFull)</a>
   <div class="seg" role="group" aria-label="Language"><button data-setlang="ru">RU</button><button data-setlang="en" aria-pressed="true">EN</button><button data-setlang="ua">UA</button></div>
   $(ThemeButton (SiteCopySpans 'themeLabel'))
-  <a class="btn btn-primary" href="./#get">$(Spans 'download')</a>
+  <a class="btn btn-primary" href="./#get">$DownloadGlyph<span>$(Spans 'download')</span></a>
   </nav>
 </header>
 
@@ -1202,6 +1215,16 @@ function MatrixAt([object[]]$path) {
         [string]$n
     }
     InPageSpans ([pscustomobject]@{ en = $text[0]; ru = $text[1]; ua = $text[2] })
+}
+
+function RenderGuideAvailability([string]$component) {
+    $matrix = $facts.availability
+    if ($component -notin $matrix.components) { throw "Unknown guide component: $component" }
+    $items = foreach ($channel in $matrix.channels) {
+        $state = [string]$matrix.cells.$component.$channel[0]
+        '<li data-state="{0}">{1} &ndash; {2}</li>' -f $state, (MatrixAt @('channels', $channel)), (MatrixAt @('states', $state))
+    }
+    '<ul class="guide-availability">' + ($items -join '') + '</ul>'
 }
 
 function RenderServerMatrix {
@@ -1539,6 +1562,9 @@ function RenderSitePage([string]$name, [string]$code, [string]$srcText = $null) 
         ('<script type="application/ld+json">' + ($ld | ConvertTo-Json -Depth 5 -Compress) + '</script>')
     ) -join "`n"
 
+    $src = [regex]::Replace($src, '<!-- guide-availability:(\w+) -->', [Text.RegularExpressions.MatchEvaluator]{
+        param($match) RenderGuideAvailability $match.Groups[1].Value
+    })
     $html = Select-InPageLanguage $src $key
     # every relative link of the source, re-expressed for the folder the page is served from (before the generated head and
     # language control are put in: their addresses are already written for the page itself)
@@ -1585,7 +1611,8 @@ function Complete-ChildFooter([string]$html, [string]$pageCode = '') {
         else { ($InPageLangs | ForEach-Object { '<span data-l="{0}">{1}</span>' -f $_, (Esc $copy._support.short.$_) }) -join '' }
     $trackerText = if ($pageCode) { Esc $copy._support.tracker.$supportKey }
         else { ($InPageLangs | ForEach-Object { '<span data-l="{0}">{1}</span>' -f $_, (Esc $copy._support.tracker.$_) }) -join '' }
-    $contact = '<!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="{0}/support.html">{1}</a> &middot; <a href="{4}/issues">{5}</a></span><span><a href="https://{2}">SZA</a> &middot; <a href="mailto:{3}">{3}</a></span></div></div><!-- /gen:child-contact -->' -f $BaseUrl, $supportText, $copy._contact.website, $copy._contact.email, $Repo, $trackerText
+    $supportUrl = OwnSitePageUrl 'support' $pageCode
+    $contact = '<!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="{0}">{1}</a> &middot; <a href="{4}/issues">{5}</a></span><span><a href="https://{2}">SZA</a> &middot; <a href="mailto:{3}">{3}</a></span></div></div><!-- /gen:child-contact -->' -f $supportUrl, $supportText, $copy._contact.website, $copy._contact.email, $Repo, $trackerText
     $current = $footer.Value
     if ($current -match '<!-- gen:child-contact -->') {
         $completed = [regex]::Replace($current, '(?s)<!-- gen:child-contact -->.*?<!-- /gen:child-contact -->', [Text.RegularExpressions.MatchEvaluator]{ param($m) $contact })
@@ -2171,7 +2198,9 @@ if ($Check) {
     # 9-10. The shared social assets every page names exist (DOC-EXTERNAL-QUALITY): a
     # renamed or deleted file would otherwise ship a dead preview or favicon on every page.
     if (-not (Test-Path (Join-Path $Root ($OgImage -replace '/', '\')))) { $problems += "Social assets: the og:image asset $OgImage does not exist" }
-    if (-not (Test-Path (Join-Path $Root ($Favicon -replace '/', '\')))) { $problems += "Social assets: the favicon $Favicon does not exist" }
+    foreach ($icon in $Favicon, $FaviconSvg, $TouchIcon) {
+        if (-not (Test-Path (Join-Path $Root ($icon -replace '/', '\')))) { $problems += "Social assets: the favicon $icon does not exist" }
+    }
 
     # 9b. The card is the 1200x630 rendering the pages declare (og:image:width/height are read from the data file, so a
     # card re-rendered at another size must change the declaration with it), the repository preview is the size and the

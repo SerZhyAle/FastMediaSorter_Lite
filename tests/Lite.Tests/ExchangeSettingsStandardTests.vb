@@ -24,7 +24,7 @@ Public Class ExchangeSettingsStandardTests
     ''' <summary>This program's own preferences that fall in a category of item EQ: paths, window/display state, history, caches,
     ''' secure-container behaviour, the "asked once" marker and the key its own check box writes.</summary>
     Private Shared ReadOnly OwnExclusions As String() = {
-        "DocumentConverterLocation", "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromePinned",
+        "DocumentConverterLocation", "VideoFramesFolder", "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromePinned",
         "RecipientsOverlayCustomX", "RecipientsOverlayCustomY", "RecipientsOverlayHasCustomPosition", "RecipientsOverlayPosition",
         "RecipientsOverlayWidth", "InterfaceScalePercent", "InterfaceScaleRelativePercent", "FolderZoomHistory",
         "VideoPositionHistory", "DocumentPageHistory", "DecodeCacheMaxMb", "RemoteCacheMaxMb", "ArchiveCacheMaxMb",

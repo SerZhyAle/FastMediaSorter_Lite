@@ -126,8 +126,12 @@ Friend NotInheritable Class ExchangeFeatures
             If Not String.IsNullOrEmpty(here) Then
                 Dim trimmed As String = here.TrimEnd(IO.Path.DirectorySeparatorChar, IO.Path.AltDirectorySeparatorChar)
                 Dim parent As String = IO.Path.GetDirectoryName(trimmed)
-                found = IO.File.Exists(IO.Path.Combine(here, ComponentFolder, ComponentExeName)) OrElse
-                        (Not String.IsNullOrEmpty(parent) AndAlso IO.File.Exists(IO.Path.Combine(parent, ComponentFolder, ComponentExeName)))
+                found = (InstallComponentSelection.Current.ExchangeServer AndAlso
+                         IO.File.Exists(IO.Path.Combine(here, ComponentFolder, ComponentExeName))) OrElse
+                        (Not String.IsNullOrEmpty(parent) AndAlso
+                         String.Equals(IO.Path.GetFileName(trimmed), "viewer", StringComparison.OrdinalIgnoreCase) AndAlso
+                         IO.File.Exists(IO.Path.Combine(parent, ComponentFolder, ComponentExeName)) AndAlso
+                         InstallComponentSelection.Read(parent).ExchangeServer)
             End If
         Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
             found = False

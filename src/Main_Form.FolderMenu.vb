@@ -126,11 +126,15 @@ Partial Public Class Main_Form
     Private Sub ApplyFolderMenuVisibility()
         If folder_Context_Menu Is Nothing Then Return
         Dim plainFolder As Boolean = Not IsArchiveMode() AndAlso Not IsArchiveOpenPending()
+        Dim companion As InstallComponentSelection = CompanionInstallSelection()
+        Dim sharing As Boolean = companion IsNot Nothing AndAlso companion.Sharing
+        Dim scheduling As Boolean = companion IsNot Nothing AndAlso companion.Scheduling
         folder_Menu_Close_Archive_Item.Visible = IsArchiveMode()
         folder_Menu_Resources_Item.Visible = plainFolder
-        folder_Menu_Share_Item.Visible = plainFolder
-        folder_Menu_Schedule_Item.Visible = plainFolder
-        folder_Menu_Broadcast_Item.Visible = plainFolder
+        folder_Menu_Share_Item.Visible = plainFolder AndAlso sharing
+        folder_Menu_Schedule_Item.Visible = plainFolder AndAlso scheduling
+        folder_Menu_Schedule_Window_Item.Visible = scheduling
+        folder_Menu_Broadcast_Item.Visible = plainFolder AndAlso sharing
         folder_Menu_StreamCatalog_Item.Visible = plainFolder
     End Sub
 

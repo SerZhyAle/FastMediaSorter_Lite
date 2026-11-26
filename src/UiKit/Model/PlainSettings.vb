@@ -1,0 +1,113 @@
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+
+Namespace Model
+
+    Public NotInheritable Class InfoSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Value As Func(Of String)
+        Public Property Compute As Func(Of CancellationToken, Task(Of String))
+        Public Property Tone As Func(Of Tone)
+        Public Property IsData As Boolean                  ' allows a data ellipsis with a tooltip
+    End Class
+
+    Public NotInheritable Class StateSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property State As Func(Of Availability)
+        Public Property Text As Func(Of String)
+        Public Property Tone As Func(Of Tone)
+        Public Property Busy As Func(Of Boolean)
+        Public Property TargetPage As String
+        Public Property TargetRow As String                ' a row id or a group id of TargetPage
+        Public Property TargetWindow As String             ' a window id of the catalog; excludes TargetPage
+    End Class
+
+    Public NotInheritable Class StepSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Done As Func(Of Boolean)
+        Public Property [Optional] As Boolean
+    End Class
+
+    Public NotInheritable Class ActionSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Commands As KitCommand()
+        Public Property MenuCaption As String
+    End Class
+
+    Public NotInheritable Class LinkSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property TargetPage As String
+        Public Property TargetRow As String
+    End Class
+
+    Public NotInheritable Class ListSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property List As ListSpec
+        Public Property MaxRows As Integer = 8
+    End Class
+
+    Public NotInheritable Class CustomSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Create As Func(Of FrameworkElement)
+    End Class
+
+    Public Interface IValueSlot(Of T)
+        ReadOnly Property Value As T                       ' the pending value in a draft, else Read()
+        Sub Commit(value As T)                             ' validate, then Write or the draft
+        ReadOnly Property IsEnabled As Boolean
+        Event Changed As EventHandler                      ' the value or IsEnabled changed from outside the editor
+        ReadOnly Property Session As IPageSession
+    End Interface
+
+    Public NotInheritable Class CustomValueSetting(Of T)
+        Inherits ValueSetting(Of T)
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Create As Func(Of IValueSlot(Of T), FrameworkElement)
+        Public Property Scenes As ProbeSceneSpec()
+
+        Friend Overrides Function CreateRowModel(scope As Rows.RowScope) As Rows.RowModel
+            Return New Rows.CustomValueRowModel(Of T)(Me, scope)
+        End Function
+    End Class
+
+End Namespace

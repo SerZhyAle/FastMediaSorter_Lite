@@ -115,12 +115,17 @@ Partial Public Class Main_Form
             Return
         End If
 #End If
+        ' INPUT-CHORD 0.6 rule 6: the editable folder box takes every key while it has the focus. Asked once, because
+        ' the holds below would otherwise take a key from the text being typed. Escape and F1 / F10 stay the viewer's
+        ' fixed keys: none of them can be bound.
+        Dim folder_Box_Has_Keyboard As Boolean = cmbox_Media_Folder.Visible AndAlso Me.cmbox_Media_Folder.Focused
         ' A key that moves, copies or deletes the file acts once per press (audit 047,
         ' C-20): each auto-repeat that arrived after the previous operation had finished
         ' took the next file, so one long press sorted a run of files nobody had looked at.
-        ' Swallowed, so the repeat does not reach a focused control either.
+        ' Swallowed, so the repeat does not reach a focused control either - the folder box
+        ' excepted, where a held key types or deletes as in any text field.
 #If Not NETFRAMEWORK Then
-        If resource_Pending IsNot Nothing Then
+        If resource_Pending IsNot Nothing AndAlso Not (folder_Box_Has_Keyboard AndAlso e.KeyCode <> Keys.Escape) Then
             If e.KeyCode = Keys.Escape Then LeaveResource()
             e.Handled = True
             e.SuppressKeyPress = True
@@ -133,7 +138,7 @@ Partial Public Class Main_Form
 #Else
         Dim destructive_Press As Boolean = KeyRouting.IsDestructiveKey(e.KeyCode)
 #End If
-        If destructive_Press AndAlso IsAutoRepeatOf(e.KeyCode) Then
+        If destructive_Press AndAlso IsAutoRepeatOf(e.KeyCode) AndAlso Not folder_Box_Has_Keyboard Then
             e.Handled = True
             e.SuppressKeyPress = True
             Exit Sub
@@ -146,7 +151,7 @@ Partial Public Class Main_Form
         ' is left alone (Enter there is itself a change of context and cancels the open), and
         ' Ctrl/Alt chords go to Windows as always (Alt+F4 must still close the window).
         If IsArchiveOpenPending() AndAlso Not e.Control AndAlso Not e.Alt AndAlso
-           Not (e.KeyCode <> Keys.Escape AndAlso cmbox_Media_Folder.Visible AndAlso cmbox_Media_Folder.Focused) Then
+           Not (e.KeyCode <> Keys.Escape AndAlso folder_Box_Has_Keyboard) Then
             If e.KeyCode = Keys.Escape Then CancelPendingArchiveOpen(announce:=True)
             e.Handled = True
             e.SuppressKeyPress = True
@@ -154,7 +159,7 @@ Partial Public Class Main_Form
         End If
 #End If
 
-        If cmbox_Media_Folder.Visible AndAlso Me.cmbox_Media_Folder.Focused Then
+        If folder_Box_Has_Keyboard Then
             SlideShowStop()
             is_Slide_Show_Random_Mode = False
             If e.KeyCode = Keys.Enter AndAlso cmbox_Media_Folder.Text <> "" Then
@@ -164,6 +169,8 @@ Partial Public Class Main_Form
                 ' (audit 052 A-13/G-06) - and before Current_Folder_Path is overwritten,
                 ' which is what the archive mode is recognised by.
                 LeaveArchiveUnlessShowing(cmbox_Media_Folder.Text)
+                ' A server folder still connecting is dropped, or it would land over the typed one.
+                If resource_Pending IsNot Nothing Then LeaveResource()
                 ' An address like sftp://user@host/path is a resource, not a folder to read.
                 If TryOpenAsResourceLocator(cmbox_Media_Folder.Text) Then Exit Sub
 #End If
@@ -246,6 +253,12 @@ Partial Public Class Main_Form
         ' top. It is answered HERE - before the SlideShowStop below, which used to run for Esc too, so a
         ' slideshow was stopped and the window closed by the same press. A held key peels one layer only.
         If e.KeyData = Keys.Escape Then
+            ' A stroke in progress is what Esc undoes first (FMSWIN-0386 3.7): that press does nothing else.
+            If CancelGesture() Then
+                e.Handled = True
+                e.SuppressKeyPress = True
+                Return
+            End If
             If Not IsAutoRepeatOf(Keys.Escape) Then RunEscapeStep()
             e.Handled = True
             e.SuppressKeyPress = True
@@ -820,6 +833,15 @@ Partial Public Class Main_Form
     Friend Sub ShowSettingsWindowAtLiveCast()
         EnsureSettingsWindow()
         Table_Form.RequestOpenAtLiveCast()
+        ShowSettingsWindow()
+    End Sub
+
+    ''' <summary>FMSWIN-0387 P4: the External control window's T1 actions ("Open the exchange settings", "Sign in again"): the settings
+    ''' window standing on the Server and resources page, at the group "external-control" under "My devices" (the exchange account of
+    ''' the viewer is kept there).</summary>
+    Friend Sub ShowSettingsWindowAtResources()
+        EnsureSettingsWindow()
+        Table_Form.RequestOpenAtResources()
         ShowSettingsWindow()
     End Sub
 #End If

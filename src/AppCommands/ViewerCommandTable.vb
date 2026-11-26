@@ -12,7 +12,7 @@ Namespace AppCommands
     Friend Module ViewerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorter_LITE.exe"
-        Friend Const CliVersion As String = "1.2"
+        Friend Const CliVersion As String = "1.3"
         ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
         ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
         Friend Const RemoteSince As String = "1.2"
@@ -45,10 +45,12 @@ Namespace AppCommands
 
             Dim commands As New CommandSpec With {
                 .Name = "commands", .Summary = "List the commands this program accepts.",
-                .Synopsis = "commands [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
+                .Synopsis = "commands [--json] [--developer]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
                 .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
             commands.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
-                                                   .Description = "print the manifest (docs/cli-commands.json) instead of the readable list"})
+                                                   .Description = "print the manifest (docs/cli-commands.json) instead of the readable list; it carries every command"})
+            commands.Args.Add(New CommandArg With {.Name = "developer", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                   .Description = "list the developer commands in the readable list too"})
             commands.ExitCodes.Add(Ex(0, "printed"))
             commands.ExitCodes.Add(Ex(10, "unknown option"))
             commands.Examples.Add(Sample("powershell",
@@ -192,13 +194,16 @@ Namespace AppCommands
             m.Commands.Add(receive)
         End Sub
 
-        ''' <summary>The catalogue producer and validator (STREAM-BANK) on the shared profile. The six shipped switch
-        ''' spellings are aliases and keep their behaviour; only their exit codes moved to the table of rule 11.</summary>
+        ''' <summary>The catalogue producer and validator (STREAM-BANK) on the shared profile: developer verbs (items D and
+        ''' Z), done by the process that received them and not held by the setting of rule 13. They write only the archive and
+        ''' the report beside it. The six shipped switch spellings are aliases and keep their behaviour; only their exit codes
+        ''' moved to the table of rule 11.</summary>
         Private Sub AddStreamCatalog(m As CommandManifest)
             Dim build As New CommandSpec With {
                 .Name = "stream-catalog build",
-                .Summary = "Build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists.",
+                .Summary = "Developer command: build a stream-catalog.zip from an M3U or M3U8 playlist or a folder of playlists, and write a report beside it, named after the archive and ending in -report.txt.",
                 .Synopsis = "stream-catalog build <input> [--out <zip>] [--overwrite] [--force] [--json] [--result <path>]", .Risk = CommandRisk.WritesUserData,
+                .Forward = CommandForward.Never, .Audience = CommandAudience.Developer,
                 .ColdStart = "oneshot", .TimeoutMs = 600000, .Idempotent = True, .Since = "1.0"}
             For Each spelling As String In StreamCatalogBuildSpellings
                 build.AddAlias(spelling, New CommandAliasInfo With {.Implies = {"--overwrite"}, .Legacy = True})
@@ -218,8 +223,7 @@ Namespace AppCommands
             build.ExitCodes.Add(Ex(0, "built and checked"))
             build.ExitCodes.Add(Ex(1, "the build failed or the churn guard refused"))
             build.ExitCodes.Add(Ex(10, "usage"))
-            build.ExitCodes.Add(Ex(11, "the input does not exist"))
-            build.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            build.ExitCodes.Add(Ex(11, "the input does not exist, or the archive exists and --overwrite is absent (reason exists)"))
             build.Examples.Add(Sample("powershell",
                 "Start-Process .\" & ExeName & " -ArgumentList 'stream-catalog build D:\lists --out D:\lists\stream-catalog.zip --overwrite' -Wait -PassThru",
                 "exit 0; the archive exists"))
@@ -227,8 +231,9 @@ Namespace AppCommands
 
             Dim check As New CommandSpec With {
                 .Name = "stream-catalog check",
-                .Summary = "Run the catalog checks V1 to V12 on an existing stream-catalog.zip and write the report beside it.",
+                .Summary = "Developer command: run the catalog checks V1 to V12 on an existing stream-catalog.zip and write a report beside it, named after the archive and ending in -report.txt.",
                 .Synopsis = "stream-catalog check <archive> [--json] [--result <path>]", .Risk = CommandRisk.WritesUserData,
+                .Forward = CommandForward.Never, .Audience = CommandAudience.Developer,
                 .ColdStart = "oneshot", .TimeoutMs = 120000, .Idempotent = True, .Since = "1.0"}
             For Each spelling As String In StreamCatalogCheckSpellings
                 check.AddAlias(spelling, New CommandAliasInfo With {.Legacy = True})
@@ -243,7 +248,6 @@ Namespace AppCommands
             check.ExitCodes.Add(Ex(1, "a check failed"))
             check.ExitCodes.Add(Ex(10, "usage"))
             check.ExitCodes.Add(Ex(11, "the archive does not exist"))
-            check.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
             check.Examples.Add(Sample("cmd", "start /wait " & ExeName & " stream-catalog check D:\lists\stream-catalog.zip",
                 "exit 0 when the archive passes; <stem>-report.txt is beside it"))
             m.Commands.Add(check)
@@ -363,7 +367,7 @@ Namespace AppCommands
             shot.Returns.Add(New CommandReturn With {.Name = "height", .Kind = "int", .Description = "height in pixels"})
             shot.ExitCodes.Add(Ex(0, "saved"))
             shot.ExitCodes.Add(Ex(10, "no --out given"))
-            shot.ExitCodes.Add(Ex(11, "not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent"))
+            shot.ExitCodes.Add(Ex(11, "not running, busy, the folder of --out does not exist, or the file exists and --overwrite is absent (reason exists)"))
             shot.ExitCodes.Add(Ex(12, SwitchedOff))
             shot.ExitCodes.Add(Ex(13, "not enough space for the file"))
             shot.Examples.Add(Sample("powershell",
@@ -383,7 +387,7 @@ Namespace AppCommands
             "--check-catalog", "-check-catalog", "/check-catalog"}
 
         Friend Function ToMarkdown() As String
-            Return CommandDocs.ToMarkdown(Build(), SettingLabelEnglish, SettingPlaceEnglish)
+            Return CommandDocs.ToMarkdown(Build(), SettingLabelEnglish, SettingPlaceEnglish, ReplyFolder)
         End Function
 
         ''' <summary>The frozen spellings of rule 2 that keep their old transport and behaviour: an empty command

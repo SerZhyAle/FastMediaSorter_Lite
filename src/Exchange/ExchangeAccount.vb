@@ -301,6 +301,14 @@ Friend Interface IExchangeRoleFacts
     Function TakesPartInClipboard() As Boolean
 End Interface
 
+''' <summary>The optional sixth fact (DEVICE-EXCHANGE 1.20 item GI, ticket FMSWIN-0389): a facts object that ALSO implements this reads
+''' `ticket-inbox` into the roles. It is a second interface, not a member of <see cref="IExchangeRoleFacts"/>, so every existing
+''' implementation of the first keeps compiling and declares no such role.</summary>
+Friend Interface IExchangeTicketRoleFacts
+    ''' <summary>The device receives sealed ticket packets: the person switched it on and the inbox folder exists.</summary>
+    Function ReceivesTickets() As Boolean
+End Interface
+
 Friend NotInheritable Class ExchangeRoles
 
     Private Sub New()
@@ -314,6 +322,8 @@ Friend NotInheritable Class ExchangeRoles
         If facts.CanReceive() Then roles.Add(ExchangeWire.RoleReceiver)
         If facts.LiveBroadcastEnabled() Then roles.Add(ExchangeWire.RoleBroadcaster)
         If facts.TakesPartInClipboard() Then roles.Add(ExchangeWire.RoleClipboard)
+        Dim tickets As IExchangeTicketRoleFacts = TryCast(facts, IExchangeTicketRoleFacts)
+        If tickets IsNot Nothing AndAlso tickets.ReceivesTickets() Then roles.Add(ExchangeWire.RoleTicketInbox)
         Return roles
     End Function
 

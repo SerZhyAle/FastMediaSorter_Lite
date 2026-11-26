@@ -1,4 +1,4 @@
-﻿Option Strict On
+Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Text.Json
@@ -20,13 +20,34 @@ Public Class ShareConfigBuilderTests
             .ListenPort = 2222,
             .Username = "fms",
             .Password = "secret",
-            .Fingerprint = "SHA256:abc123",
+            .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Photos", .hostPath = "C:\__fms_test__" & Guid.NewGuid().ToString("N"), .readOnly = False}
             },
             .Reachability = If(reach, New WorkerReachability With {.LanAddress = "192.168.1.50"})
         }
     End Function
+
+    <Fact>
+    Public Sub Fingerprint_export_accepts_canonical_or_empty_and_refuses_malformed_values()
+        Dim status As WorkerStatus = RunningStatus()
+        Dim canonical As String = status.Fingerprint
+        Dim result As ShareConfigResult = ShareConfigBuilder.Build(status, includeExternal:=False)
+        Assert.NotNull(result)
+        Using doc = JsonDocument.Parse(result.ConfigJson)
+            Assert.Equal(canonical, doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
+        End Using
+        status.Fingerprint = ""
+        result = ShareConfigBuilder.Build(status, includeExternal:=False)
+        Assert.NotNull(result)
+        Using doc = JsonDocument.Parse(result.ConfigJson)
+            Assert.Equal("", doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
+        End Using
+        For Each invalid As String In {"SHA256:abc123", canonical & "=", "sha256:" & canonical.Substring(7)}
+            status.Fingerprint = invalid
+            Assert.Null(ShareConfigBuilder.Build(status, includeExternal:=False))
+        Next
+    End Sub
 
     <Fact>
     Public Sub Worker_protected_roots_cannot_be_exported_as_an_unlocked_config_or_public_qr()
@@ -59,7 +80,7 @@ Public Class ShareConfigBuilderTests
             Assert.Equal("sftp", root.GetProperty("protocol").GetString())
             Assert.Equal("fms", root.GetProperty("username").GetString())
             Assert.Equal("secret", root.GetProperty("password").GetString())
-            Assert.Equal("SHA256:abc123", root.GetProperty("hostKeyFingerprintSha256").GetString())
+            Assert.Equal("SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", root.GetProperty("hostKeyFingerprintSha256").GetString())
 
             Dim paths = root.GetProperty("accessPaths")
             Assert.Equal(1, paths.GetArrayLength())
@@ -151,7 +172,7 @@ Public Class ShareConfigBuilderTests
         Dim hostA As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim hostB As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim st As New WorkerStatus With {
-            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:abc123",
+            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Alpha", .hostPath = hostA, .readOnly = False},
                 New ShareFolder With {.name = "Bravo", .hostPath = hostB, .readOnly = False}
@@ -184,7 +205,7 @@ Public Class ShareConfigBuilderTests
         Dim hostA As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim hostB As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim st As New WorkerStatus With {
-            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:abc123",
+            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Alpha", .hostPath = hostA, .readOnly = False},
                 New ShareFolder With {.name = "Bravo", .hostPath = hostB, .readOnly = False}
@@ -456,7 +477,7 @@ Public Class ShareConfigBuilderTests
         Dim hostDest As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim hostDefault As String = "C:\__fms_test__" & Guid.NewGuid().ToString("N")
         Dim st As New WorkerStatus With {
-            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:abc123",
+            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "secret", .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Writable", .hostPath = hostW, .readOnly = False},
                 New ShareFolder With {.name = "Soft", .hostPath = hostSoft, .readOnly = False},

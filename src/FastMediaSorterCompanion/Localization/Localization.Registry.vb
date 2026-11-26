@@ -53,8 +53,13 @@ Partial Public NotInheritable Class Localization
         AddRemoteAdminCardStrings()    ' ticket L0278 T-6: the six cards of the remote administration window - captions, rows, columns, buttons
         AddAppCommandStrings()         ' ticket L0316: the command-line answers (table linked from the viewer, L0315)
         AddRemoteControlStrings()
+        AddExternalControlStrings()    ' FMSWIN-0387 P1: the External control window and its confirmation (table linked from the viewer)
         AddShareManagerCommandStrings() ' ticket L0316: what became of a folder offered by "share add"
         AddOverviewStrings()           ' ticket FMSWIN-0376: the overview view of the Share Manager's main window - cards, states, warnings
+        AddDiagnosticsStrings()        ' ticket FMSWIN-0379 P1: the task list and the "is everything working" checks (Core/DiagnosticsModel.vb)
+        AddDiagnosticsWindowStrings()  ' ticket FMSWIN-0379 P2: the diagnostics window and the overview's foot (Forms/Diagnostics_Form.vb)
+        AddTicketReceiveStrings()      ' ticket FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder, the explanation
+        AddUiKitStrings()              ' shared WPF UI kit strings
     End Sub
 
     ''' <summary>

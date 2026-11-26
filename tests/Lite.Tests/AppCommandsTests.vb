@@ -424,7 +424,7 @@ Public Class AppCommandsTests
             {"cancelled", Tuple.Create("failed", 16)},
             {"error", Tuple.Create("failed", 1)}, {"no-space", Tuple.Create("failed", 13)},
             {"io-error", Tuple.Create("failed", 14)}, {"network", Tuple.Create("failed", 15)},
-            {"response-too-large", Tuple.Create("failed", 1)}}
+            {"response-too-large", Tuple.Create("failed", 1)}, {"exists", Tuple.Create("failed", 11)}}
         Assert.Equal(expected.Count, CommandReasons.All.Length)
         For Each reason As String In CommandReasons.All
             Assert.Equal(expected(reason).Item1, CommandReasons.StatusOf(reason))
@@ -880,18 +880,68 @@ Public Class AppCommandsTests
     End Sub
 
     <Fact>
-    Public Sub Stream_catalog_verbs_are_oneshot_writers_held_by_the_setting()
+    Public Sub Stream_catalog_verbs_are_never_forwarded_developer_writers()
+        ' APP-COMMANDS 0.3 items C, D and Z: the calling program does them itself, so the setting does not hold them.
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         For Each name As String In {"stream-catalog build", "stream-catalog check"}
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.Equal("oneshot", spec.ColdStart)
             Assert.Equal(CommandRisk.WritesUserData, spec.Risk)
-            Assert.False(CommandDispatch.IsAdmittedByRisk(spec, False, False))
-            Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, True))
+            Assert.True(spec.IsNeverForwarded)
+            Assert.True(spec.IsForDeveloper)
+            Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False))
+            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = CommandExit.Permission)
+            Assert.Contains("-report.txt", spec.Summary)
             Assert.Equal(6, spec.Aliases.Count)
         Next
         Assert.Equal(ViewerCommandTable.StreamCatalogBuildSpellings, manifest.Find("stream-catalog build").Aliases.ToArray())
         Assert.Equal(ViewerCommandTable.StreamCatalogCheckSpellings, manifest.Find("stream-catalog check").Aliases.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub C16_a_developer_verb_is_listed_on_request_documented_apart_and_always_in_json()
+        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Assert.DoesNotContain("stream-catalog", manifest.ToReadableList())
+        Assert.Contains("stream-catalog build", manifest.ToReadableList(includeDeveloper:=True))
+        Assert.Contains("stream-catalog build", manifest.ToJsonText())
+        Assert.Contains("""audience"":""developer""", CommandJson.ToLine(manifest.Find("stream-catalog check").ToJson()))
+        Assert.DoesNotContain("""audience""", CommandJson.ToLine(manifest.Find("open").ToJson()))
+        Assert.NotNull(manifest.Find("commands").FindOption("developer"))
+
+        Dim document As String = ViewerCommandTable.ToMarkdown()
+        Dim developerAt As Integer = document.IndexOf("## Developer commands", StringComparison.Ordinal)
+        Assert.True(developerAt > 0, "the developer verbs need their own section")
+        Assert.DoesNotContain("stream-catalog build", document.Substring(0, developerAt))
+        Assert.Contains("### stream-catalog build", document.Substring(developerAt))
+    End Sub
+
+    <Fact>
+    Public Sub C20_a_request_taken_after_the_delivery_bound_is_not_run()
+        ' Item Y.1: the issue time travels with the request; a request without one is an older sender's and runs.
+        Dim request As CommandRequest = Req("status")
+        request.IssuedAtMs = 50000
+        Assert.False(CommandDispatch.IsPastDelivery(request, 50000 + CommandBounds.DeliveryMs))
+        Assert.True(CommandDispatch.IsPastDelivery(request, 50001 + CommandBounds.DeliveryMs))
+        Dim read As CommandRequest = Nothing
+        Assert.True(CommandRequest.TryParse(request.ToLine(), read))
+        Assert.Equal(50000L, read.IssuedAtMs)
+        Assert.False(CommandDispatch.IsPastDelivery(Req("status"), Long.MaxValue))
+        Assert.NotEqual(0, CommandBounds.LateAnswer)
+        Assert.NotEqual(1, CommandBounds.LateAnswer)
+
+        ' Both receivers ask before they take the request, and both senders stamp it and read the answer as none.
+        For Each receiver As String() In {New String() {"src", "Main_Form.AppCommands.vb"},
+                                          New String() {"src", "FastMediaSorterCompanion", "TrayContext.vb"}}
+            Dim source As String = SourceText(receiver)
+            Assert.Contains("IsPastDelivery(request", source)
+            Assert.Contains("CommandBounds.LateAnswer", source)
+        Next
+        For Each sender As String() In {New String() {"src", "AppCommands", "ViewerCommandClient.vb"},
+                                        New String() {"src", "FastMediaSorterCompanion", "ShareManagerCommandClient.vb"}}
+            Dim source As String = SourceText(sender)
+            Assert.Contains("request.IssuedAtMs = CommandRequest.MonotonicMs()", source)
+            Assert.Contains("If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer", source)
+        Next
     End Sub
 
     <Fact>
@@ -934,8 +984,9 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_nine_drive_verbs_are_new_in_1_1_and_refuse_a_cold_start()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6); the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.2", ViewerCommandTable.CliVersion)
+        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6) and 1.3 added `commands --developer` (FMSWIN-0421);
+        ' the drive verbs still say they are new in 1.1.
+        Assert.Equal("1.3", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)

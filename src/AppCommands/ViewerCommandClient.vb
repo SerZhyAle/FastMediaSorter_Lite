@@ -113,7 +113,7 @@ Namespace AppCommands
             Select Case parsed.Spec.Name
                 Case "commands"
                     AttachOutput()
-                    Console.Out.Write(If(wantsJson, manifest.ToJsonText(), manifest.ToReadableList()))
+                    Console.Out.Write(If(wantsJson, manifest.ToJsonText(), manifest.ToReadableList(parsed.Flag("developer"))))
                     Console.Out.Flush()
                     exitCode = CommandExit.Done
                     Return True
@@ -234,14 +234,10 @@ Namespace AppCommands
 
         ''' <summary>
         ''' <c>stream-catalog build</c> and <c>check</c> (L0317): the same producer and validator as the shipped switch
-        ''' spellings, with the table of rule 11 for the exit code. The verb is held by the setting of rule 13; the
-        ''' shipped spellings are not (they ran ungated before this profile and stay as they were).
+        ''' spellings, with the table of rule 11 for the exit code. Developer verbs this process does itself (items C, D
+        ''' and Z): the setting of rule 13 holds neither the verbs nor the shipped spellings.
         ''' </summary>
         Private Function RunStreamCatalog(parsed As ParsedCommand, requestId As String, wantsJson As Boolean, resultPath As String) As Integer
-            If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
-                Return Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
-                                                      AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, resultPath)
-            End If
             ' The producer prints its report as it always did: to the console this process was started from.
             AttachOutput()
             Dim run As Streams.StreamCatalogRunResult
@@ -275,9 +271,14 @@ Namespace AppCommands
                 Case Streams.StreamCatalogCli.ExitInputMissing
                     response = CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
                 Case Else
-                    response = New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed, .ExitCode = CommandExit.Failed,
-                        .Message = If(isBuild, Localization.TF("Каталог не собран: {0}", run.Detail),
-                                      Localization.TF("Проверка каталога не пройдена, нарушений: {0}.", run.FailedChecks))}
+                    If isBuild AndAlso run.Detail = CommandReasons.Exists Then
+                        ' Item V.3: the archive is there and --overwrite is absent.
+                        response = CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                    Else
+                        response = New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed, .ExitCode = CommandExit.Failed,
+                            .Message = If(isBuild, Localization.TF("Каталог не собран: {0}", run.Detail),
+                                          Localization.TF("Проверка каталога не пройдена, нарушений: {0}.", run.FailedChecks))}
+                    End If
             End Select
             Return Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done, resultPath, Nothing))
         End Function
@@ -294,8 +295,10 @@ Namespace AppCommands
         Private Function Deliver(request As CommandRequest) As Delivery
             Dim payload As Byte() = Nothing
             Dim refusal As PayloadRefusal
-            If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then Return Delivery.NoAnswer
             Dim watch As Stopwatch = Stopwatch.StartNew()
+            ' Item Y.1: the issue time of this attempt, so a viewer that takes it past the bound does not run it.
+            request.IssuedAtMs = CommandRequest.MonotonicMs()
+            If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then Return Delivery.NoAnswer
             Dim sawViewer As Boolean = False
             Dim sawZero As Boolean = False
             Do
@@ -323,6 +326,7 @@ Namespace AppCommands
                         If remaining <= 0 Then Exit For
                         Dim answer As Integer = SendOnce(handle, payload, remaining)
                         If answer = 1 Then Return Delivery.Delivered
+                        If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer
                         If answer = 0 Then sawZero = True
                     Next
                 Next
@@ -332,7 +336,8 @@ Namespace AppCommands
             Return If(sawZero, Delivery.OlderCopy, Delivery.NoAnswer)
         End Function
 
-        ''' <summary>1 = taken by a viewer that knows the tag, 0 = answered by something that does not, -1 = no answer.</summary>
+        ''' <summary>1 = taken by a viewer that knows the tag, 0 = answered by something that does not,
+        ''' <c>CommandBounds.LateAnswer</c> = taken too late to run, -1 = no answer.</summary>
         Private Function SendOnce(handle As IntPtr, payload As Byte(), timeoutMs As Integer) As Integer
             Dim ptr As IntPtr = Marshal.AllocHGlobal(payload.Length + 1)
             Try
@@ -345,6 +350,7 @@ Namespace AppCommands
                 Dim result As IntPtr = IntPtr.Zero
                 Dim sent As Boolean = SendMessageTimeout(handle, WM_COPYDATA, IntPtr.Zero, cds, SMTO_ABORTIFHUNG, timeoutMs, result) <> IntPtr.Zero
                 If Not sent Then Return -1
+                If result.ToInt64() = CommandBounds.LateAnswer Then Return CommandBounds.LateAnswer
                 Return If(result.ToInt64() = 1, 1, 0)
             Catch ex As Exception
                 Return -1

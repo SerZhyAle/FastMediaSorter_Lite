@@ -21,6 +21,10 @@ Friend Module ScheduledHost
     ''' <summary>Optional tray balloon callback for operations with ShowBalloonOnError = True.</summary>
     Friend Property NotifyErrorHandler As Action(Of ScheduledOperation, ScheduledRunResult)
 
+    Friend Function IsOffered() As Boolean
+        Return InstallComponentSelection.Current.Scheduling
+    End Function
+
     Friend ReadOnly Property Engine As ScheduledEngine
         Get
             SyncLock Gate
@@ -38,6 +42,7 @@ Friend Module ScheduledHost
 
     ''' <summary>Loads the stored operations and arms them. Safe to call twice.</summary>
     Friend Sub Start()
+        If Not IsOffered() Then Return
         Try
             Engine.Start()
             WireSystemEvents()

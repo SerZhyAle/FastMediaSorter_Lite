@@ -37,7 +37,7 @@ Friend Module ExchangeTestSupport
 
     ''' <summary>A launcher that must never run: a test that reaches the real runas fails loudly instead of
     ''' raising a UAC prompt on the developer's machine.</summary>
-    Private Function DefaultLauncherForTests(file As String, args As String) As Integer
+    Private Function DefaultLauncherForTests(file As String, args As String, ceilingMs As Integer) As Integer
         Throw New InvalidOperationException("A test reached the real elevated launcher: " & file & " " & args)
     End Function
 

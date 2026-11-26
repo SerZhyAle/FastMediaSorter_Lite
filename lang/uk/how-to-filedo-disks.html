@@ -75,7 +75,7 @@
 <a class="brand" href="./" aria-label="Fast Media Sorter &amp; Sharing for Windows">Fast Media Sorter &amp; Sharing for Windows<span class="dot">.</span></a>
 <div class="seg" role="group" aria-label="Мова"><a hreflang="ru" href="../ru/how-to-filedo-disks.html" onclick="try{localStorage.setItem('sza-lang','ru')}catch(e){}">RU</a><a hreflang="en" href="../../docs/how-to-filedo-disks.html" onclick="try{localStorage.setItem('sza-lang','en')}catch(e){}">EN</a><a hreflang="uk" href="how-to-filedo-disks.html" aria-current="true" onclick="try{localStorage.setItem('sza-lang','ua')}catch(e){}">UA</a></div>
 <button class="theme-btn" id="themeBtn" type="button" aria-pressed="true"><svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span>Темна тема</span></button>
-<a class="btn btn-primary" href="./#get">Завантажити</a>
+<a class="btn btn-primary" href="./#get"><svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg><span>Завантажити</span></a>
 </nav></header>
 
 <main class="container" id="main" tabindex="-1">
@@ -87,6 +87,11 @@
 <p class="lead">
 Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваші віртуальні диски <code>.fdd</code> програми FileDO для сполучених Android-пристроїв та SFTP-клієнтів. FileDO реєструє диск через локальний іменований канал, а Fast Media Sorter бере на себе монтування контейнера та безпечну передачу через SFTP без створення спільних тек SMB і без відкриття мережевих портів у самому FileDO. Потрібен Share Manager - тип встановлення Повна, 64-бітна Windows 10 версії 1607 або новіша - і необов'язковий компонент <b>Хост віртуальних дисків FileDO</b>, який не позначений в жодному типі встановлення.
 </p>
+</section>
+<section class="section guide-requirements">
+<h2>Вимоги</h2>
+<p>Потрібні Share Manager і компонент дисків FileDO на комп’ютері з Windows. Для відкриття контейнера потрібен сумісний процес із правами адміністратора. Підключіться зі сполученого Android-пристрою або іншого SFTP-клієнта.</p>
+<ul class="guide-availability"><li data-state="optional-off"><span>Інсталятор або winget (повний пакет)</span> &ndash; <span>Пропонується під час встановлення, не позначено</span></li><li data-state="bundled"><span>Портативний ZIP</span> &ndash; <span>У пакеті, вимкнено, доки ви не ввімкнете</span></li><li data-state="absent"><span>Microsoft Store</span> &ndash; <span>У цьому пакеті немає</span></li><li data-state="optional-on"><span>Серверна редакція (інсталятор або winget)</span> &ndash; <span>Пропонується під час встановлення, позначено</span></li></ul>
 </section>
 
 <section class="section">
@@ -113,21 +118,21 @@ Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваш
 <p>
 Запустіть Fast Media Sorter &amp; Sharing та відкрийте <b>Share Manager</b> (Менеджер спільного доступу) з переглядача або піктограми в треї. Fast Media Sorter виступає хостом і власником спільних дисків, тому його воркер повинен працювати й відповідати через локальний іменований канал, перш ніж FileDO зможе зареєструвати контейнер. Уперше натисніть там <b>Увімкнути функції сервера..</b> (один раз знадобиться підтвердження адміністратора - <a href="publish-folders-android.html">див. посібник для Android</a>).
 </p>
-</article>
+<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Запустіть Share Manager" width="968" height="1024" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Зареєструйте диск у FileDO або Share Manager</h2>
 <p>
 У Диспетчері дисків FileDO виберіть зареєстрований контейнер <code>.fdd</code> і натисніть <b>«Поділитися через Fast Media Sorter &amp; Sharing..»</b> (<code>Ctrl+Shift+S</code>). Або відкрийте Share Manager &rarr; <b><svg class="glyph" data-glyph="content.disk-container" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13zM7.5 13h9v6h-9zM13.5 16a1 1 0 1 0 2 0a1 1 0 1 0-2 0z" fill="currentColor" fill-rule="evenodd"/></svg>Диски .fdd.. &rarr; Підключити .fdd..</b>, щоб вибрати контейнер безпосередньо. Вкажіть назву кореня, яку побачать телефони. Доступ - читання та запис, доки ви не позначите <b>Лише читання</b>; sealed-контейнери завжди суворо лише для читання.
 </p>
-</article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Зареєструйте диск у FileDO або Share Manager" width="943" height="647" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Правило одного власника (Holder)</h2>
 <p>
 У контейнера може бути лише один власник одночасно: <code>none</code> (ніхто), <code>FileDO</code>, <code>FMS Service</code> (служба Windows у серверній редакції) або <code>FMS Session</code> (воркер у сеансі користувача). Якщо диск уже змонтовано локально у FileDO, FileDO запитає підтвердження і коректно відключить його перед передачею в FMS. Якщо диск тримає FMS, спроба змонтувати його у FileDO буде відхилена із зазначенням поточного власника.
 </p>
-</article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Правило одного власника (Holder)" width="943" height="647" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Автозапуск та безпечне зберігання ключів</h2>
@@ -137,15 +142,23 @@ Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваш
 <p>
 Автозапуск налаштовується окремо для кожного диска за явної згоди користувача. Для зашифрованого диска введення пароля дозволяє автоматично відкривати його після перезавантаження без передачі секретів на телефон. Ключ захищається Windows DPAPI: машинним сховищем під службою Server edition (<code>FastMediaSorterCompanionSFTP</code>) або сховищем користувача під User edition. Ключ ніколи не записується в сам контейнер чи в журнали і негайно знищується у разі вимкнення автозапуску, припинення спільного доступу чи зміни пароля.
 </p>
-</article>
+<figure class="shot"><img src="../../docs/help/uk/share-disks-light.png" alt="Автозапуск та безпечне зберігання ключів" width="943" height="647" loading="lazy"></figure></article>
 
 <article class="step">
 <h2>Підключіть телефон через SFTP</h2>
 <p>
 У застосунку FastMediaSorter на Android виберіть <b>Додати ресурс &rarr; SFTP/FTP &rarr; Імпорт із компаньйона</b> та відскануйте QR-код із Share Manager. Відкритий диск FileDO з&#39;явиться поруч зі звичайними спільними теками, дозволяючи переглядати та відкривати медіафайли. Закриття диска зберігає його реєстрацію для швидкого повторного відкриття в один клік; припинення спільного доступу видаляє його повністю.
 </p>
-</article>
+<figure class="shot"><img src="../../docs/help/uk/share-main-light.png" alt="Підключіть телефон через SFTP" width="968" height="1024" loading="lazy"></figure></article>
 </div>
+</section>
+<section class="section guide-outcome"><div class="callout">
+<h2>Результат</h2>
+<p>Клієнт відкриває диск як теку SFTP з призначеними вами правами.</p>
+</div></section>
+<section class="section guide-related">
+<h2>Пов’язані функції</h2>
+<ul><li><a href="publish-folders-android.html">Сполучення телефона з Share Manager</a></li><li><a href="../../docs/help/uk/sftp-settings.html">Довідник налаштувань</a></li></ul>
 </section>
 
 <section class="section">
@@ -198,6 +211,6 @@ Fast Media Sorter &amp; Sharing for Windows уміє відкривати ваш
 <footer class="site-footer"><div class="container"><div class="footer-bottom">
 <span><a href="./">Fast Media Sorter &amp; Sharing for Windows</a> · <a href="publish-folders-android.html">Детальний посібник для Android</a></span>
 <span>© 2026 Serhii Zhyhunenko · <a href="mailto:sza@ukr.net">sza@ukr.net</a></span>
-</div></div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
+</div></div><!-- gen:child-contact --><div class="container"><div class="footer-bottom"><span><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/uk/support.html">Підтримка</a> &middot; <a href="https://github.com/SerZhyAle/FastMediaSorter_Lite/issues">Трекер задач</a></span><span><a href="https://sza.od.ua">SZA</a> &middot; <a href="mailto:sza@ukr.net">sza@ukr.net</a></span></div></div><!-- /gen:child-contact --></footer>
 <script>(function(){var d=document.documentElement;var themeEl=document.getElementById('themeBtn');function syncTheme(){themeEl.setAttribute('aria-pressed',String(d.getAttribute('data-theme')!=='light'))}syncTheme();themeEl.onclick=function(){var v=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',v);try{localStorage.setItem('sza-theme',v)}catch(e){}syncTheme()}})();</script>
 </body></html>

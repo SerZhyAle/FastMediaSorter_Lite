@@ -1,0 +1,331 @@
+#If Not NETFRAMEWORK Then
+Option Strict On
+
+Imports Microsoft.Win32
+
+' Ticket 180 section 3. The account entry of this Windows user: which server, which login, the pin, the device id and
+' name. None of it is secret (the token is, and it lives in ExchangeCredentialStore under DPAPI).
+'
+' The values are kept beside the product's other settings (HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter,
+' the hive the VB SaveSetting/GetSetting calls of both programs use) under names of their own. They are NEVER added to
+' the log package's allow-list (LogPackage.SafeSettingNames): a new setting is withheld from a report until someone adds
+' it on purpose, and these are the kind that should stay withheld.
+'
+' Dormant rule (204 section 2): reading opens a key read-only and creates nothing; the device id is created when the
+' first account is configured (EnsureDeviceId from the enrollment), not at start.
+
+''' <summary>A string store, injectable. Reading never creates a key or a value.</summary>
+Friend Interface IExchangeSettingsPort
+    ''' <summary>The value, or "" when it is absent.</summary>
+    Function GetValue(name As String) As String
+    Sub SetValue(name As String, value As String)
+    Sub DeleteValue(name As String)
+End Interface
+
+Friend NotInheritable Class ExchangeRegistrySettings
+    Implements IExchangeSettingsPort
+
+    Private Const KeyPath As String = "Software\VB and VBA Program Settings\SZA\FastMediaSorter"
+
+    Public Function GetValue(name As String) As String Implements IExchangeSettingsPort.GetValue
+        Try
+            Using key As RegistryKey = Registry.CurrentUser.OpenSubKey(KeyPath, False)
+                If key Is Nothing Then Return ""
+                Dim v As Object = key.GetValue(name, "")
+                Return If(TryCast(v, String), "")
+            End Using
+        Catch ex As Exception When TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is IO.IOException
+            Return ""
+        End Try
+    End Function
+
+    Public Sub SetValue(name As String, value As String) Implements IExchangeSettingsPort.SetValue
+        Using key As RegistryKey = Registry.CurrentUser.CreateSubKey(KeyPath)
+            key.SetValue(name, value, RegistryValueKind.String)
+        End Using
+    End Sub
+
+    Public Sub DeleteValue(name As String) Implements IExchangeSettingsPort.DeleteValue
+        Try
+            Using key As RegistryKey = Registry.CurrentUser.OpenSubKey(KeyPath, True)
+                If key IsNot Nothing Then key.DeleteValue(name, False)
+            End Using
+        Catch ex As Exception When TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is IO.IOException
+        End Try
+    End Sub
+End Class
+
+''' <summary>What the account entry holds about the certificate (item D of section 14.3): a leaf the platform validates is
+''' recorded as such and not pinned; one it does not is pinned after the user accepted its fingerprint.</summary>
+Friend Enum ExchangeCertificateKind
+    ''' <summary>Nothing recorded yet.</summary>
+    None = 0
+    ''' <summary>Validated by the platform trust store: no pin (a renewal must not lock the device out).</summary>
+    CaSigned = 1
+    ''' <summary>Self-signed or a private CA: pinned.</summary>
+    Pinned = 2
+End Enum
+
+''' <summary>The account entry. Immutable.</summary>
+Friend NotInheritable Class ExchangeAccount
+
+    Public ReadOnly Server As String
+    Public ReadOnly Login As String
+    Public ReadOnly Pin As String
+    Public ReadOnly KeyPin As String
+    Public ReadOnly Certificate As ExchangeCertificateKind
+    Public ReadOnly DeviceId As String
+    Public ReadOnly DeviceName As String
+
+    Public Sub New(server As String, login As String, pin As String, certificate As ExchangeCertificateKind, deviceId As String, deviceName As String, Optional keyPin As String = "")
+        Me.Server = If(server, "")
+        Me.Login = If(login, "")
+        Me.Pin = If(pin, "")
+        Me.KeyPin = If(ExchangeTrust.IsFingerprint(keyPin), keyPin, "")
+        Me.Certificate = certificate
+        Me.DeviceId = If(deviceId, "")
+        Me.DeviceName = If(deviceName, "")
+    End Sub
+
+    ''' <summary>The address, or False when the stored text does not parse (a hand-edited value reaches nothing).</summary>
+    Public Function TryGetAddress(ByRef address As ExchangeServerAddress) As Boolean
+        Return ExchangeServerAddress.TryParse(Server, address)
+    End Function
+
+    Public Function WithPin(newPin As String, kind As ExchangeCertificateKind, Optional newKeyPin As String = "") As ExchangeAccount
+        Return New ExchangeAccount(Server, Login, newPin, kind, DeviceId, DeviceName, newKeyPin)
+    End Function
+
+    Public Function WithDeviceName(name As String) As ExchangeAccount
+        Return New ExchangeAccount(Server, Login, Pin, Certificate, DeviceId, name, KeyPin)
+    End Function
+
+    ''' <summary>The login and the server are not secrets, but the text still names no member.</summary>
+    Public Overrides Function ToString() As String
+        Return "ExchangeAccount"
+    End Function
+
+End Class
+
+Friend NotInheritable Class ExchangeAccountStore
+
+    Friend Const DeviceIdName As String = "Exchange_DeviceId"
+    Friend Const DeviceNameName As String = "Exchange_DeviceName"
+    Friend Const ServerName As String = "Exchange_AccountServer"
+    Friend Const LoginName As String = "Exchange_AccountLogin"
+    Friend Const PinName As String = "Exchange_AccountPin"
+    Friend Const KeyPinName As String = "Exchange_AccountKeyPin"
+    Friend Const CertificateName As String = "Exchange_AccountCertificate"
+    ''' <summary>"1" once the person disconnected the account of a server that runs on this very PC: the local join (this PC enrolling itself
+    ''' in that server) does not run again by itself, or "Disconnect" would be undone at the next start. An explicit sign-in clears it.</summary>
+    Friend Const LocalJoinDeclinedName As String = "Exchange_LocalJoinDeclined"
+
+    ''' <summary>Every value this store owns, so a test can assert that a dormant run wrote none of them.</summary>
+    Friend Shared ReadOnly AllNames As String() = {DeviceIdName, DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, LocalJoinDeclinedName}
+
+    Private ReadOnly _port As IExchangeSettingsPort
+
+    Public Sub New(port As IExchangeSettingsPort)
+        _port = If(port, New ExchangeRegistrySettings())
+    End Sub
+
+    Public Shared Function CreateDefault() As ExchangeAccountStore
+        Return New ExchangeAccountStore(New ExchangeRegistrySettings())
+    End Function
+
+    ''' <summary>The account entry, or Nothing when none is configured. A pure read.</summary>
+    Public Function Load() As ExchangeAccount
+        Dim server As String = _port.GetValue(ServerName)
+        Dim login As String = _port.GetValue(LoginName)
+        Dim deviceId As String = _port.GetValue(DeviceIdName)
+        If server.Length = 0 OrElse login.Length = 0 OrElse Not ExchangeIds.IsValidId(deviceId) Then Return Nothing
+        Dim kind As ExchangeCertificateKind = ExchangeCertificateKind.None
+        Select Case _port.GetValue(CertificateName)
+            Case "ca-signed" : kind = ExchangeCertificateKind.CaSigned
+            Case "pinned" : kind = ExchangeCertificateKind.Pinned
+        End Select
+        Dim pin As String = _port.GetValue(PinName)
+        If Not ExchangeTrust.IsFingerprint(pin) Then pin = ""
+        Return New ExchangeAccount(server, login, pin, kind, deviceId, _port.GetValue(DeviceNameName), _port.GetValue(KeyPinName))
+    End Function
+
+    Public Function IsConfigured() As Boolean
+        Return Load() IsNot Nothing
+    End Function
+
+    ''' <summary>The stored device id, or a fresh one that is NOT stored: an enrollment that fails leaves no value behind, and a
+    ''' successful one saves the id with the account entry (<see cref="Save"/>).</summary>
+    Public Function ProposeDeviceId() As String
+        Dim id As String = _port.GetValue(DeviceIdName)
+        Return If(ExchangeIds.IsValidId(id), id, ExchangeIds.NewId())
+    End Function
+
+    ''' <summary>True when this device already holds an id: <see cref="ProposeDeviceId"/> then answers with it, not with a fresh one.</summary>
+    Public Function HasDeviceId() As Boolean
+        Return ExchangeIds.IsValidId(_port.GetValue(DeviceIdName))
+    End Function
+
+    ''' <summary>The device id of this Windows user, created once on first use (a Windows user is a device).</summary>
+    Public Function EnsureDeviceId() As String
+        Dim id As String = _port.GetValue(DeviceIdName)
+        If ExchangeIds.IsValidId(id) Then Return id
+        id = ExchangeIds.NewId()
+        _port.SetValue(DeviceIdName, id)
+        Return id
+    End Function
+
+    Public Sub Save(account As ExchangeAccount)
+        _port.SetValue(DeviceIdName, account.DeviceId)
+        _port.SetValue(DeviceNameName, account.DeviceName)
+        _port.SetValue(ServerName, account.Server)
+        _port.SetValue(LoginName, account.Login)
+        _port.SetValue(PinName, account.Pin)
+        _port.SetValue(KeyPinName, account.KeyPin)
+        _port.SetValue(CertificateName, If(account.Certificate = ExchangeCertificateKind.CaSigned, "ca-signed", If(account.Certificate = ExchangeCertificateKind.Pinned, "pinned", "")))
+        ' an account is configured again: whatever the person declined before is over
+        _port.DeleteValue(LocalJoinDeclinedName)
+    End Sub
+
+    ''' <summary>True when the person disconnected the local account on purpose: the local join stays out of it.</summary>
+    Public Function LocalJoinDeclined() As Boolean
+        Return String.Equals(_port.GetValue(LocalJoinDeclinedName), "1", StringComparison.Ordinal)
+    End Function
+
+    Public Sub SetLocalJoinDeclined(declined As Boolean)
+        If declined Then _port.SetValue(LocalJoinDeclinedName, "1") Else _port.DeleteValue(LocalJoinDeclinedName)
+    End Sub
+
+    ''' <summary>"Disconnect": the entry is forgotten. The device id stays - it identifies this Windows user, not the account, and a
+    ''' later enrollment with the same id rotates the token instead of adding a second device.</summary>
+    Public Sub Forget()
+        For Each name As String In {DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName}
+            _port.DeleteValue(name)
+        Next
+    End Sub
+
+    ''' <summary>Pairs the entry's accepted leaf with its key; a renewal updates only this entry (19 AY).</summary>
+    Public Function TransportFor(account As ExchangeAccount, inner As IExchangeTransport) As IExchangeTransport
+        Dim persisted As ExchangeAccount = If(Load(), account)
+        Return New ExchangeRenewalTransport(inner, persisted.Pin, persisted.KeyPin,
+            Sub(leaf, key)
+                Dim current As ExchangeAccount = Load()
+                If current Is Nothing OrElse current.Server <> persisted.Server OrElse current.Login <> persisted.Login OrElse (current.Pin <> persisted.Pin AndAlso current.Pin <> leaf AndAlso current.KeyPin <> key) Then Throw New IO.IOException("pin-entry-changed")
+                If current.Pin <> leaf OrElse current.KeyPin <> key Then Save(current.WithPin(leaf, ExchangeCertificateKind.Pinned, key))
+            End Sub)
+    End Function
+
+    Public Sub ReplacePin(pin As String, kind As ExchangeCertificateKind)
+        _port.SetValue(PinName, pin)
+        _port.DeleteValue(KeyPinName)
+        _port.SetValue(CertificateName, If(kind = ExchangeCertificateKind.CaSigned, "ca-signed", If(kind = ExchangeCertificateKind.Pinned, "pinned", "")))
+    End Sub
+
+End Class
+
+''' <summary>What this device says about itself in `enroll` (6.1). Built by the agent, held verbatim by the wire.</summary>
+Friend NotInheritable Class ExchangeDeviceDescription
+
+    Public ReadOnly DeviceId As String
+    Public ReadOnly DeviceName As String
+    Public ReadOnly Product As String
+    Public ReadOnly ProductVersion As String
+    Public ReadOnly Platform As String
+    Public ReadOnly Roles As IReadOnlyList(Of String)
+    ''' <summary>The `receiver` block as raw JSON, or "" when the device does not declare the role.</summary>
+    Public ReadOnly ReceiverJson As String
+    ''' <summary>The `kem` of this device's key for the sealed scheme (DEVICE-EXCHANGE 27 item DF), or "" when the device has
+    ''' none: then `enroll` and `register` carry neither the `e2eKey` member nor the capability `e2e-v1`. A public value.</summary>
+    Public ReadOnly E2eKem As String
+    ''' <summary>The switch "Listen to commands from my other devices" of THIS program was on when the description was built (FMSWIN-0373
+    ''' P5, REMOTE-CONTROL 0.6 rule 1). Only a wish: the capability goes on the wire through <see cref="CarriesCommandCapability"/>.</summary>
+    Public ReadOnly DeclaresCommand As Boolean
+
+    Public Sub New(deviceId As String, deviceName As String, product As String, productVersion As String, platform As String,
+                   roles As IEnumerable(Of String), receiverJson As String, Optional e2eKem As String = "", Optional declaresCommand As Boolean = False)
+        Me.E2eKem = If(e2eKem, "")
+        Me.DeclaresCommand = declaresCommand
+        Me.DeviceId = deviceId
+        Me.DeviceName = deviceName
+        Me.Product = product
+        Me.ProductVersion = productVersion
+        Me.Platform = platform
+        Me.Roles = New List(Of String)(If(roles, Array.Empty(Of String)()))
+        Me.ReceiverJson = If(receiverJson, "")
+    End Sub
+
+    ''' <summary>True when `enroll` / `register` of this description carries `command-v1`: the switch was on AND the device has a usable key
+    ''' (REMOTE-CONTROL 0.6 rule 1: the capability is declared by an `e2e-v1` holder only). The ONE place that decides it - the frame and
+    ''' the record of what was declared both ask here.</summary>
+    Public Function CarriesCommandCapability() As Boolean
+        Dim point As Byte() = Nothing
+        Return DeclaresCommand AndAlso ExchangeDeviceKey.TryParseKem(E2eKem, point)
+    End Function
+
+    ''' <summary>The server bounds a name at 64 characters and a platform at 32; a longer one would close the stream, so it is cut here.</summary>
+    Public Shared Function Clip(text As String, max As Integer) As String
+        If String.IsNullOrEmpty(text) Then Return ""
+        Dim t As String = text.Trim()
+        Dim sb As New System.Text.StringBuilder()
+        For Each c As Char In t
+            ' control characters are refused by the server, so they never leave here
+            If Not Char.IsControl(c) Then sb.Append(c)
+        Next
+        Dim r As String = sb.ToString()
+        If r.Length <= max Then Return r
+        r = r.Substring(0, max)
+        ' do not cut a surrogate pair in half
+        If r.Length > 0 AndAlso Char.IsHighSurrogate(r(r.Length - 1)) Then r = r.Substring(0, r.Length - 1)
+        Return r
+    End Function
+
+    ''' <summary>"windows 10.0.26200": the platform names the Windows version (a short, fixed form).</summary>
+    Public Shared Function PlatformText() As String
+        Dim v As Version = Environment.OSVersion.Version
+        Return Clip("windows " & v.Major.ToString(Globalization.CultureInfo.InvariantCulture) & "." &
+                    v.Minor.ToString(Globalization.CultureInfo.InvariantCulture) & "." &
+                    v.Build.ToString(Globalization.CultureInfo.InvariantCulture), 32)
+    End Function
+
+End Class
+
+''' <summary>Which roles this device declares: computed from what is installed and switched on, and a role not declared is
+''' never asked of the device (6.1). The facts are injected; a production fact answers False for a role whose code is not built,
+''' so a role is never declared ahead of its code. `fms-windows` declares up to five roles (item CE): the producer, the consumer,
+''' the receiver, the broadcaster and `clipboard` (item BV, the Share Manager's send and get of the clipboard, spec 230).</summary>
+Friend Interface IExchangeRoleFacts
+    Function SharesPublished() As Boolean
+    Function ViewerAttaches() As Boolean
+    Function CanReceive() As Boolean
+    Function LiveBroadcastEnabled() As Boolean
+    ''' <summary>The device sends and receives clipboard values (item BV): the Share Manager does, wherever the exchange client does.</summary>
+    Function TakesPartInClipboard() As Boolean
+End Interface
+
+''' <summary>The optional sixth fact (DEVICE-EXCHANGE 1.20 item GI, ticket FMSWIN-0389): a facts object that ALSO implements this reads
+''' `ticket-inbox` into the roles. It is a second interface, not a member of <see cref="IExchangeRoleFacts"/>, so every existing
+''' implementation of the first keeps compiling and declares no such role.</summary>
+Friend Interface IExchangeTicketRoleFacts
+    ''' <summary>The device receives sealed ticket packets: the person switched it on and the inbox folder exists.</summary>
+    Function ReceivesTickets() As Boolean
+End Interface
+
+Friend NotInheritable Class ExchangeRoles
+
+    Private Sub New()
+    End Sub
+
+    Public Shared Function Compute(facts As IExchangeRoleFacts) As List(Of String)
+        Dim roles As New List(Of String)
+        If facts Is Nothing Then Return roles
+        If facts.SharesPublished() Then roles.Add(ExchangeWire.RoleResourceProducer)
+        If facts.ViewerAttaches() Then roles.Add(ExchangeWire.RoleResourceConsumer)
+        If facts.CanReceive() Then roles.Add(ExchangeWire.RoleReceiver)
+        If facts.LiveBroadcastEnabled() Then roles.Add(ExchangeWire.RoleBroadcaster)
+        If facts.TakesPartInClipboard() Then roles.Add(ExchangeWire.RoleClipboard)
+        Dim tickets As IExchangeTicketRoleFacts = TryCast(facts, IExchangeTicketRoleFacts)
+        If tickets IsNot Nothing AndAlso tickets.ReceivesTickets() Then roles.Add(ExchangeWire.RoleTicketInbox)
+        Return roles
+    End Function
+
+End Class
+#End If

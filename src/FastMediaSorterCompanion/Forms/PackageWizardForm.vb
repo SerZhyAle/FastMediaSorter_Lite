@@ -681,7 +681,9 @@ Public NotInheritable Class PackageWizardForm
         If _config Is Nothing Then
             ShowQr(Nothing)
             RefreshOfferState()
-            SetHint(Localization.T("Нет доступного адреса для раздачи."))
+            SetHint(If(ShareConfigBuilder.HasInvalidFingerprint(snapshot),
+                Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."),
+                Localization.T("Нет доступного адреса для раздачи.")))
             Return
         End If
 

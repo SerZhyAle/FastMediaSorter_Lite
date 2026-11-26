@@ -1,0 +1,331 @@
+Imports System.Globalization
+Imports System.IO
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Data
+Imports System.Windows.Media
+Imports System.Windows.Media.Imaging
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Namespace Rows
+
+    Friend NotInheritable Class RowBoolToVisibilityConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            Dim flag As Boolean = TypeOf value Is Boolean AndAlso CBool(value)
+            Dim invert As Boolean = String.Equals(TryCast(parameter, String), "Invert", StringComparison.OrdinalIgnoreCase)
+            If invert Then flag = Not flag
+            Return If(flag, Visibility.Visible, Visibility.Collapsed)
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+    Friend NotInheritable Class RowStringToVisibilityConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            Dim text As String = TryCast(value, String)
+            Dim hasText As Boolean = Not String.IsNullOrEmpty(text)
+            Dim invert As Boolean = String.Equals(TryCast(parameter, String), "Invert", StringComparison.OrdinalIgnoreCase)
+            If invert Then hasText = Not hasText
+            Return If(hasText, Visibility.Visible, Visibility.Collapsed)
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+    Friend NotInheritable Class RowNullToVisibilityConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            Dim hasValue As Boolean = value IsNot Nothing
+            Dim invert As Boolean = String.Equals(TryCast(parameter, String), "Invert", StringComparison.OrdinalIgnoreCase)
+            If invert Then hasValue = Not hasValue
+            Return If(hasValue, Visibility.Visible, Visibility.Collapsed)
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+    Friend NotInheritable Class RowSpacing
+        ' Keep the scalar metrics live when the kit replaces its scale resource dictionary.
+        Public Shared ReadOnly LeftMarginProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("LeftMargin", GetType(Double), GetType(RowSpacing),
+                New PropertyMetadata(0.0, AddressOf OnLeftMarginChanged))
+
+        Public Shared ReadOnly HorizontalPaddingProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("HorizontalPadding", GetType(Double), GetType(RowSpacing),
+                New PropertyMetadata(0.0, AddressOf OnHorizontalPaddingChanged))
+
+        Private Sub New()
+        End Sub
+
+        Public Shared Function GetLeftMargin(element As FrameworkElement) As Double
+            Return CDbl(element.GetValue(LeftMarginProperty))
+        End Function
+
+        Public Shared Sub SetLeftMargin(element As FrameworkElement, value As Double)
+            element.SetValue(LeftMarginProperty, value)
+        End Sub
+
+        Public Shared Function GetHorizontalPadding(element As FrameworkElement) As Double
+            Return CDbl(element.GetValue(HorizontalPaddingProperty))
+        End Function
+
+        Public Shared Sub SetHorizontalPadding(element As FrameworkElement, value As Double)
+            element.SetValue(HorizontalPaddingProperty, value)
+        End Sub
+
+        Private Shared Sub OnLeftMarginChanged(element As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            element.SetCurrentValue(FrameworkElement.MarginProperty, New Thickness(CDbl(e.NewValue), 0, 0, 0))
+        End Sub
+
+        Private Shared Sub OnHorizontalPaddingChanged(element As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim padding As Double = CDbl(e.NewValue)
+            Dim target As DependencyProperty = If(TypeOf element Is Border, Border.PaddingProperty, Control.PaddingProperty)
+            element.SetCurrentValue(target, New Thickness(padding, 0, padding, 0))
+        End Sub
+    End Class
+
+    Friend NotInheritable Class RowChoiceImageConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            Dim assetName As String = TryCast(value, String)
+            If String.IsNullOrEmpty(assetName) Then Return Nothing
+            Dim host As IKitHost = Shell.KitApp.Host
+            If host Is Nothing Then Return Nothing
+            Try
+                Using stream As Stream = host.OpenAsset(assetName)
+                    If stream Is Nothing Then Return Nothing
+                    Dim bmp As New BitmapImage()
+                    bmp.BeginInit()
+                    bmp.CacheOption = BitmapCacheOption.OnLoad
+                    bmp.StreamSource = stream
+                    bmp.EndInit()
+                    bmp.Freeze()
+                    Return bmp
+                End Using
+            Catch
+                Return Nothing
+            End Try
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+    ''' <summary>Temporary command strip host for rows/groups/strips until 04-E KitCommandBar lands.</summary>
+    Friend NotInheritable Class RowCommandStrip
+        Inherits WrapPanel
+
+        Private ReadOnly _commands As IReadOnlyList(Of KitCommand)
+        Private ReadOnly _contextFactory As Func(Of CommandContext)
+        Private ReadOnly _parts As IInstalledParts
+        Private ReadOnly _glyphOnly As Boolean
+        Private ReadOnly _buttons As New List(Of Tuple(Of KitCommand, Button))()
+
+        Friend Sub New(commands As IReadOnlyList(Of KitCommand), contextFactory As Func(Of CommandContext),
+                       parts As IInstalledParts, Optional glyphOnly As Boolean = False)
+            Orientation = Orientation.Horizontal
+            VerticalAlignment = VerticalAlignment.Center
+            _commands = If(commands, Array.Empty(Of KitCommand)())
+            _contextFactory = contextFactory
+            _parts = parts
+            _glyphOnly = glyphOnly
+
+            BuildButtons()
+            RefreshEnabled()
+        End Sub
+
+        Friend ReadOnly Property Commands As IReadOnlyList(Of KitCommand)
+            Get
+                Return _commands
+            End Get
+        End Property
+
+        Friend ReadOnly Property Buttons As IReadOnlyList(Of Button)
+            Get
+                Return _buttons.Select(Function(p) p.Item2).ToArray()
+            End Get
+        End Property
+
+        Friend Sub RefreshEnabled()
+            Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+            For Each pair As Tuple(Of KitCommand, Button) In _buttons
+                Dim cmd As KitCommand = pair.Item1
+                Dim btn As Button = pair.Item2
+                Dim avail As Availability = ModelWalk.StateOf(cmd, _parts)
+                If avail.State = PartState.Absent Then
+                    btn.Visibility = Visibility.Collapsed
+                    Continue For
+                End If
+                btn.Visibility = Visibility.Visible
+
+                Dim enabled As Boolean = (avail.State = PartState.Ready OrElse avail.State = PartState.Broken)
+                Dim reason As String = If(avail.State = PartState.Off OrElse avail.State = PartState.Restricted, avail.Reason, Nothing)
+                If enabled AndAlso cmd.CanRun IsNot Nothing Then
+                    Try
+                        enabled = cmd.CanRun.Invoke(ctx)
+                    Catch
+                        enabled = False
+                    End Try
+                End If
+                If Not enabled AndAlso String.IsNullOrEmpty(reason) AndAlso cmd.DisabledReason IsNot Nothing Then
+                    Try
+                        reason = cmd.DisabledReason.Invoke(ctx)
+                    Catch
+                    End Try
+                End If
+
+                btn.IsEnabled = enabled
+                If Not String.IsNullOrEmpty(reason) Then
+                    btn.ToolTip = reason
+                    AutomationProperties.SetHelpText(btn, reason)
+                ElseIf _glyphOnly Then
+                    btn.ToolTip = KitText.PlainText(cmd.Caption)
+                End If
+
+                If Not _glyphOnly AndAlso cmd.LiveCaption IsNot Nothing Then
+                    Dim live As String = cmd.LiveCaption.Invoke()
+                    If live IsNot Nothing Then
+                        Dim at As AccessText = FindAccessText(btn.Content)
+                        If at IsNot Nothing Then at.Text = KitText.ToAccessText(live)
+                        AutomationProperties.SetName(btn, KitText.PlainText(live))
+                    End If
+                End If
+            Next
+        End Sub
+
+        Private Sub BuildButtons()
+            Dim addedCount As Integer = 0
+            For Each cmd As KitCommand In _commands
+                If cmd Is Nothing Then Continue For
+                If ModelWalk.StateOf(cmd, _parts).State = PartState.Absent Then Continue For
+
+                If addedCount > 0 Then
+                    Dim spacer As New Border With {.IsHitTestVisible = False}
+                    spacer.SetResourceReference(WidthProperty, If(_glyphOnly, "Metric.GroupGap", "Metric.Gap"))
+                    Children.Add(spacer)
+                End If
+
+                Dim btn As Button = CreateButton(cmd)
+                _buttons.Add(Tuple.Create(cmd, btn))
+                Children.Add(btn)
+                addedCount += 1
+            Next
+        End Sub
+
+        Private Function CreateButton(cmd As KitCommand) As Button
+            Dim panel As New StackPanel With {
+                .Orientation = Orientation.Horizontal,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+
+            If Not String.IsNullOrEmpty(cmd.Glyph) Then
+                Dim glyph As New KitGlyph With {
+                    .GlyphId = cmd.Glyph,
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                panel.Children.Add(glyph)
+                If Not _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+                    Dim sp As New Border With {.IsHitTestVisible = False}
+                    sp.SetResourceReference(WidthProperty, "Metric.Gap")
+                    panel.Children.Add(sp)
+                End If
+            End If
+
+            If Not _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+                Dim access As New AccessText With {
+                    .Text = KitText.ToAccessText(cmd.Caption),
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                panel.Children.Add(access)
+            End If
+
+            Dim btn As New Button With {
+                .Content = panel,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            If _glyphOnly Then
+                btn.SetResourceReference(StyleProperty, "Shell.HelpMark")
+                btn.ToolTip = KitText.PlainText(cmd.Caption)
+            Else
+                btn.SetResourceReference(StyleProperty, "Kit.RowButton")
+                If cmd.Rank = CommandRank.Primary Then
+                    btn.Tag = "Primary"
+                ElseIf cmd.Rank = CommandRank.Destructive Then
+                    btn.Tag = "Danger"
+                End If
+            End If
+
+            AutomationProperties.SetAutomationId(btn, cmd.Id)
+            AutomationProperties.SetName(btn, If(Not String.IsNullOrEmpty(cmd.Caption), KitText.PlainText(cmd.Caption), cmd.Id))
+
+            Dim captured As KitCommand = cmd
+            AddHandler btn.Click,
+                Async Sub(s, e)
+                    If captured.Run Is Nothing Then Return
+                    Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+                    Try
+                        If captured.CanRun IsNot Nothing AndAlso Not captured.CanRun.Invoke(ctx) Then Return
+                        Await captured.Run.Invoke(ctx)
+                    Catch ex As OperationCanceledException When ctx.Session IsNot Nothing AndAlso ctx.Session.Cancel.IsCancellationRequested
+                    Catch
+                        Dim message As String = Shell.KitApp.Host?.Strings?.CommandFailed
+                        If Not String.IsNullOrEmpty(message) Then ctx.Session?.Notify(message, Tone.Danger)
+                    Finally
+                        RefreshEnabled()
+                    End Try
+                End Sub
+
+            Return btn
+        End Function
+
+        Private Shared Function FindAccessText(content As Object) As AccessText
+            Dim p As Panel = TryCast(content, Panel)
+            If p Is Nothing Then Return Nothing
+            For Each child As UIElement In p.Children
+                Dim at As AccessText = TryCast(child, AccessText)
+                If at IsNot Nothing Then Return at
+            Next
+            Return Nothing
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class RowCommandPresenterConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            Dim row As RowModel = TryCast(value, RowModel)
+            If row IsNot Nothing Then
+                If row.Command Is Nothing Then Return Nothing
+                Return New RowCommandStrip(New KitCommand() {row.Command}, row.Scope.CommandContext, row.Scope.Host.Parts)
+            End If
+            Dim cmd As KitCommand = TryCast(value, KitCommand)
+            If cmd IsNot Nothing Then
+                Return New RowCommandStrip(New KitCommand() {cmd}, Nothing, Nothing)
+            End If
+            Return Nothing
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+End Namespace

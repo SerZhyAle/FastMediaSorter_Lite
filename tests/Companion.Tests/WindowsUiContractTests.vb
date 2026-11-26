@@ -101,7 +101,8 @@ Public Class WindowsUiContractTests
                      If flatRail Then
                          ' A destination with one page exposes its blocks directly (the current exchange-server window).
                          Assert.False(buttons("exchange").Visible)
-                         Assert.Equal(7, items("exchange").Count)
+                         ' FMSWIN-0378: server, accounts, devices, invitations and the "Advanced" block.
+                         Assert.Equal(5, items("exchange").Count)
                          Assert.All(items("exchange"), Sub(item) Assert.True(item.Visible))
                          items("exchange")(0).PerformClick()
                          Assert.Equal("exchange", context.LastPageId)
@@ -110,7 +111,7 @@ Public Class WindowsUiContractTests
                      Assert.True(items("exchange").Count > 0)
                      Assert.All(items("exchange"), Sub(item) Assert.False(item.Visible))
                      Assert.True((buttons("exchange").AccessibilityObject.State And AccessibleStates.Collapsed) <> 0)
-                     Assert.True(items("exchange").Count = 7, "the exchange page carries its seven blocks")
+                     Assert.True(items("exchange").Count = 5, "the exchange page carries its five blocks")
                      ' Two targets per page row (SETTINGS-NAVIGATION 2.0 section 2 rule 4, ticket 243 T-7b - this pin used to
                      ' say "the whole row is the toggle", Q210-3, which the contract retired): a click on the row selects the
                      ' page and leaves its items as they were; the chevron's own accessible action expands them.
@@ -156,11 +157,12 @@ Public Class WindowsUiContractTests
                      Application.DoEvents()
                      Assert.Equal("exchange", context.LastPageId)
                      Assert.True(pages("exchange").Visible)
-                     Dim chosenCards = pages("exchange").Controls.Find("managerSettingsCard_exchange_service", True)
-                     Assert.True(chosenCards.Length = 1, "the service card exists")
+                     ' The last item is the page's "Advanced" block (FMSWIN-0378): network, remote administration and service.
+                     Dim chosenCards = pages("exchange").Controls.Find("managerSettingsCard_exchange_advanced", True)
+                     Assert.True(chosenCards.Length = 1, "the advanced card exists")
                      Dim chosen = DirectCast(chosenCards(0), SettingsGroupCard)
-                     Assert.True(chosen.Visible AndAlso chosen.Expanded, "the service card shows expanded")
-                     Assert.True(context.Page("exchange").Groups("service"), "the fold state is remembered")
+                     Assert.True(chosen.Visible AndAlso chosen.Expanded, "the advanced card shows expanded")
+                     Assert.True(context.Page("exchange").Groups("advanced"), "the fold state is remembered")
                      Dim headerTop = chosen.Header.PointToScreen(Point.Empty).Y - pages("exchange").PointToScreen(Point.Empty).Y
                      Assert.True(headerTop >= 0 AndAlso headerTop < pages("exchange").ClientSize.Height,
                                  "the card scrolled into view, top " & headerTop.ToString())

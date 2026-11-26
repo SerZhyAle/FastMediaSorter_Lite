@@ -58,7 +58,10 @@ $Renditions = @(
     @{ Path = 'assets/identity/out/server.ico'; Kind = 'ico'; Sizes = $IconSizes; Variant = 'server'; Surfaces = @('app.installer-ico', 'app.shell-entry') }
     @{ Path = 'assets/identity/out/share-tray-light.ico'; Kind = 'ico'; Sizes = @(16, 20, 24, 32, 40, 48, 64); Variant = 'share'; Tone = 'mono-light'; Surfaces = @('app.tray') }
     @{ Path = 'assets/identity/out/share-tray-dark.ico'; Kind = 'ico'; Sizes = @(16, 20, 24, 32, 40, 48, 64); Variant = 'share'; Tone = 'mono-dark'; Surfaces = @('app.tray') }
-    @{ Path = 'assets/icons/store-icon-256.png'; Kind = 'png'; Size = 256; Surfaces = @('web.apple-touch', 'hub.card', 'winget.icon') }
+    @{ Path = 'assets/icons/store-icon-256.png'; Kind = 'png'; Size = 256; Surfaces = @('hub.card', 'winget.icon') }
+    @{ Path = 'assets/icons/apple-touch-180.png'; Kind = 'png'; Size = 180; Plate = $true; Surfaces = @('web.apple-touch') }
+    # A size under 48 selects the small form, which is what a tab shows (PRODUCT-IDENTITY rules 25 and 37).
+    @{ Path = 'assets/icons/favicon.svg'; Kind = 'svg'; Size = 40; Surfaces = @('web.favicon-svg') }
     @{ Path = 'assets/icons/server-icon-256.png'; Kind = 'png'; Size = 256; Variant = 'server'; Surfaces = @('winget.icon') }
     @{ Path = 'assets/icons/product-icon.svg'; Kind = 'svg'; Size = 104; Surfaces = @('site.identity', 'readme.head') }
     @{ Path = 'docs/help/product-icon.svg'; Kind = 'svg'; Size = 64; Surfaces = @('help.head') }
@@ -367,7 +370,7 @@ $manifest = [ordered]@{
     family = 'fastmediasorter'
     'family.sha256' = $FamilySha
     master = [ordered]@{ svg = $MasterRel; small = $masterSmall; mono = $masterMono
-        background = $Tokens['family.background'].dark; sha256 = $masterSha }
+        background = $Tokens['family.background'].light; sha256 = $masterSha }
     generator = $Generator
     renditions = @($rows)
 }

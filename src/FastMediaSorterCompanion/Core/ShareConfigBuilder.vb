@@ -98,6 +98,12 @@ Public Module ShareConfigBuilder
     ' while staying valid JSON the shipped Android importer already accepts.
     Private ReadOnly JsonStringOpts As New JsonSerializerOptions With {.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping}
 
+    Friend Function HasInvalidFingerprint(status As WorkerStatus) As Boolean
+        If status Is Nothing OrElse String.IsNullOrEmpty(status.Fingerprint) Then Return False
+        Dim digest As Byte() = Nothing
+        Return Not SshFingerprint.TryParse(status.Fingerprint, digest)
+    End Function
+
     ''' <summary>
     ''' Builds the config + QR from a running worker status. Always advertises the
     ''' LAN path; adds the internet (port-forward) path when <paramref name="includeExternal"/>
@@ -127,6 +133,7 @@ Public Module ShareConfigBuilder
                           Optional stamp As ShareConfigStamp = Nothing,
                           Optional exchange As ExchangeExport = Nothing) As ShareConfigResult
         If status Is Nothing OrElse Not status.Running Then Return Nothing
+        If HasInvalidFingerprint(status) Then Return Nothing
         ' FMSCFG has no SSH resource-proof marker: exporting a worker-enforced lock
         ' would hand older clients a descriptor that looks unlocked, or reveal the original PIN.
         If status.ResourcePinSupported AndAlso status.Roots IsNot Nothing AndAlso status.Roots.Any(Function(r) r.pinProtected) Then Return Nothing

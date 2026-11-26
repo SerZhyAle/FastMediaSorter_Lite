@@ -75,6 +75,18 @@ Public Class DiagnosticRedactorTests
         End Using
     End Sub
 
+    ''' <summary>DIAGNOSTIC-REPORT rule 3: a redaction that runs out of time drops that line only, marks it, and never
+    ''' passes it through. Every "a://" is a candidate address whose userinfo runs to the end of the line looking for an
+    ''' "@" that is not there, so the work grows with the square of the length and outlasts the 50 ms budget.</summary>
+    <Fact>
+    Public Sub A_line_that_outlasts_the_time_budget_is_replaced_by_the_marker_and_its_neighbours_survive()
+        Dim slow As String = "NEEDLE " & String.Concat(Enumerable.Repeat("a://", 200000))
+        Dim clean = DiagnosticRedactor.Clean("Exception: before" & vbLf & slow & vbLf & "Exception: after")
+        Assert.Equal("Exception: before" & vbLf &
+                     "[Diag] PATH REDACTION TIMEOUT | dropped_line_bytes=" & Encoding.UTF8.GetByteCount(slow).ToString(Globalization.CultureInfo.InvariantCulture) & vbLf &
+                     "Exception: after", clean)
+    End Sub
+
     <Fact>
     Public Sub Trace_fragments_and_flushes_do_not_bypass_the_sink_redactor()
         Using output As New StringWriter()

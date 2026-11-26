@@ -12,7 +12,8 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $groups = [IO.File]::ReadAllText((Join-Path $repo 'src/Table_Form.SettingsGroups.vb'))
 $expanded = [IO.File]::ReadAllText((Join-Path $repo 'src/Table_Form.ExpandedSettings.vb'))
-$modern = [IO.File]::ReadAllText((Join-Path $repo 'src/ModernViewerPreferences.vb'))
+$modern = [IO.File]::ReadAllText((Join-Path $repo 'src/ModernViewerPreferences.vb')) +
+    [IO.File]::ReadAllText((Join-Path $repo 'src/ModernViewerPreferences.Gestures.vb'))
 $ocr = [IO.File]::ReadAllText((Join-Path $repo 'src/OcrTranslateSettings.vb'))
 $legacy = [IO.File]::ReadAllText((Join-Path $repo 'src/Main_Form.Lifecycle.vb'))
 $bindings = @{}
@@ -51,6 +52,7 @@ $special = @{
     ui_theme='ThemeService / UiTheme; system; live across applications'
     custom_hotkeys='ModernViewerPreferences.CustomHotkeysJson; empty map; explicit editor commit'
     settings_export_personal='Per-export choice; False; not persisted'
+    video_frames_folder='ModernViewerPreferences.VideoFramesFolder; String; empty uses the default folder; persisted as VideoFramesFolder'
 }
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add('<!-- settings-catalog:start -->')
@@ -97,7 +99,7 @@ foreach ($group in [regex]::Matches($groups, 'AddSettingsGroup\("(?<page>[^"]+)"
             $authority = "OcrTranslateSettings.$property; " + ($decl.Groups['default'].Value -replace "\s+'[^\r\n]*$", '') + '; Load/Save owns key'
         } elseif ($special.ContainsKey($id)) { $authority = $special[$id] }
         $authority = $authority.Replace('|', '\|')
-        $values = if ($constraints.ContainsKey($id)) { $constraints[$id] } elseif ($bindings.ContainsKey($id)) { 'Bound property type; matching row constructor / Normalize' } elseif ($legacyKeys.ContainsKey($id)) { 'Original native editor bounds/choices; Lifecycle loader validation' } elseif ($ocrBindings.ContainsKey($id)) { 'OcrTranslateSettings.Load; Table_Form.Ocr editor/dependency rules' } else { 'Matching row constructor' }
+        $values = if ($constraints.ContainsKey($id)) { $constraints[$id] } elseif ($bindings.ContainsKey($id)) { 'Bound property type; matching row constructor / Normalize' } elseif ($legacyKeys.ContainsKey($id)) { 'Original native editor bounds/choices; Lifecycle loader validation' } elseif ($ocrBindings.ContainsKey($id)) { 'OcrTranslateSettings.Load; Table_Form.Ocr editor/dependency rules' } elseif ($id -eq 'video_frames_folder') { 'Table_Form.ExpandedSettings folder chooser / use-default action; VideoFrameCapture.DefaultFolder supplies the default destination' } else { 'Matching row constructor' }
         $lines.Add("| ``$id`` | $($group.Groups['page'].Value) / $($group.Groups['group'].Value) | $authority | $values |")
         $count++
     }

@@ -46,6 +46,19 @@ type Params struct {
 	// 1.13 item FL, ticket L0321); the policy carries it as Defaults.Notes. 0 is accounts.DefaultNotesPerAccount.
 	NotesPerAccount int
 	NotesMaxBytes   int64
+	// The ticket channel's limits (DEVICE-EXCHANGE 1.21 item GI): the policy carries them as Defaults.TicketBytes,
+	// .TicketsPerAccount and .TicketBytesPerAccount. A 0 is a value that refuses every put.
+	TicketBytes           int64
+	TicketsPerAccount     int
+	TicketBytesPerAccount int64
+	// The whole time a ticket put may take (ticket FMSWIN-0389, audit finding S3). ClipboardIdle is re-armed by every
+	// byte, so a sender that trickles would hold its reservation, and the server-wide capacity, for ever. A put of size
+	// sealed bytes may take TicketPutBase plus size over TicketPutRate (a floor of the transfer rate, bytes per second),
+	// from `ticket-ready` to the last byte, and never more than TicketPutMax; a put that takes longer is dropped like a
+	// short stream. A TicketPutMax of 0 or less sets no total deadline (the idle window alone applies).
+	TicketPutBase time.Duration
+	TicketPutRate int64
+	TicketPutMax  time.Duration
 }
 
 // DefaultParams returns the working defaults.
@@ -77,7 +90,36 @@ func DefaultParams() Params {
 		ClipboardProbe:       500 * time.Millisecond,
 		NotesPerAccount:      accounts.DefaultNotesPerAccount,
 		NotesMaxBytes:        accounts.DefaultNotesBytes,
+
+		TicketBytes:           accounts.DefaultTicketBytes,
+		TicketsPerAccount:     accounts.DefaultTicketsPerAccount,
+		TicketBytesPerAccount: accounts.DefaultTicketBytesPerAccount,
+		// 30 s and a floor of 64 KiB/s: a packet of the default 210 MiB gets 56 minutes and 30 seconds, under the cap.
+		TicketPutBase: 30 * time.Second,
+		TicketPutRate: 64 << 10,
+		TicketPutMax:  time.Hour,
 	}
+}
+
+// ticketPutWindow is the whole time a ticket put of size sealed bytes may take, from `ticket-ready` to its last byte:
+// TicketPutBase plus size over TicketPutRate (whole seconds), at most TicketPutMax. It is 0, no total deadline, when
+// TicketPutMax is 0 or less.
+func (p Params) ticketPutWindow(size int64) time.Duration {
+	if p.TicketPutMax <= 0 {
+		return 0
+	}
+	d := p.TicketPutBase
+	if p.TicketPutRate > 0 && size > 0 {
+		secs := size / p.TicketPutRate
+		if secs > int64(p.TicketPutMax/time.Second) {
+			return p.TicketPutMax // the size alone passes the cap, and the multiplication below cannot overflow
+		}
+		d += time.Duration(secs) * time.Second
+	}
+	if d > p.TicketPutMax {
+		d = p.TicketPutMax
+	}
+	return d
 }
 
 // clampKeepalive turns a device's proposal into the interval the server accepts: absent or zero
@@ -101,5 +143,6 @@ func (p Params) Policy() accounts.Policy {
 	return accounts.Policy{MaxAccounts: p.MaxAccounts, Defaults: accounts.Limits{
 		Devices: p.DevicesPerAccount, Resources: p.ResourcesPerAccount, Broadcasts: p.BroadcastsPerAccount,
 		BroadcastsPerDevice: p.BroadcastsPerDevice, ClipboardBytes: p.ClipboardBytes, Notes: p.NotesPerAccount, NotesBytes: p.NotesMaxBytes,
+		TicketBytes: p.TicketBytes, TicketsPerAccount: p.TicketsPerAccount, TicketBytesPerAccount: p.TicketBytesPerAccount,
 	}}
 }

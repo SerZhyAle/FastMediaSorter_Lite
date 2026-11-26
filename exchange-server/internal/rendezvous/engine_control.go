@@ -253,6 +253,36 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			return true
 		}
 		return e.handleNotesPut(cs, sess, m)
+	case *wire.TicketList:
+		if !e.ticketsListed() {
+			return true // `tickets` is not in features: ignored like an unknown type (item GI, 7.1)
+		}
+		return e.handleTicketList(cs, sess, m)
+	case *wire.TicketAck:
+		if !e.ticketsListed() {
+			return true
+		}
+		return e.handleTicketAck(cs, sess, m)
+	case *wire.TicketResult:
+		if !e.ticketsListed() {
+			return true
+		}
+		return e.handleTicketResult(cs, sess, m)
+	case *wire.TicketState:
+		if !e.ticketsListed() {
+			return true
+		}
+		return e.handleTicketState(cs, sess, m)
+	case *wire.TicketProjectsPut:
+		if !e.ticketsListed() {
+			return true
+		}
+		return e.handleTicketProjectsPut(cs, sess, m)
+	case *wire.TicketProjectsGet:
+		if !e.ticketsListed() {
+			return true
+		}
+		return e.handleTicketProjectsGet(cs, sess, m)
 	case *wire.ScheduleRequest:
 		if !e.scheduleListed() {
 			return true // `schedule` is not in features: ignored like an unknown type (item FQ, 7.1)

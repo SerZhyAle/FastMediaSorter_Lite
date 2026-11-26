@@ -92,6 +92,23 @@ var registry = map[string]func() Envelope{
 	TypeNotesStored:  func() Envelope { return new(NotesStored) },
 	TypeNotesChanged: func() Envelope { return new(NotesChanged) },
 
+	TypeTicketPut:         func() Envelope { return new(TicketPut) },
+	TypeTicketReady:       func() Envelope { return new(TicketReady) },
+	TypeTicketStored:      func() Envelope { return new(TicketStored) },
+	TypeTicketArrived:     func() Envelope { return new(TicketArrived) },
+	TypeTicketList:        func() Envelope { return new(TicketList) },
+	TypeTicketQueue:       func() Envelope { return new(TicketQueue) },
+	TypeTicketGet:         func() Envelope { return new(TicketGet) },
+	TypeTicketData:        func() Envelope { return new(TicketData) },
+	TypeTicketAck:         func() Envelope { return new(TicketAck) },
+	TypeTicketResult:      func() Envelope { return new(TicketResult) },
+	TypeTicketState:       func() Envelope { return new(TicketState) },
+	TypeTicketStates:      func() Envelope { return new(TicketStates) },
+	TypeTicketProjectsPut: func() Envelope { return new(TicketProjectsPut) },
+	TypeTicketProjectsGet: func() Envelope { return new(TicketProjectsGet) },
+	TypeTicketProjects:    func() Envelope { return new(TicketProjects) },
+	TypeTicketOK:          func() Envelope { return new(TicketOK) },
+
 	TypeScheduleRequest: func() Envelope { return new(ScheduleRequest) },
 	TypeScheduleResult:  func() Envelope { return new(ScheduleResult) },
 
@@ -113,6 +130,9 @@ func Types() []string {
 		TypeAdminAuth, TypeAdminAuthOK, TypeAdminRequest, TypeAdminReply,
 		TypeSettingsSaveStandard, TypeSettingsSaved, TypeSettingsGetStandard, TypeSettingsStandardPayload,
 		TypeNotesList, TypeNotesChanges, TypeNotesPut, TypeNotesStored, TypeNotesChanged,
+		TypeTicketPut, TypeTicketReady, TypeTicketStored, TypeTicketArrived, TypeTicketList, TypeTicketQueue,
+		TypeTicketGet, TypeTicketData, TypeTicketAck, TypeTicketResult, TypeTicketState, TypeTicketStates,
+		TypeTicketProjectsPut, TypeTicketProjectsGet, TypeTicketProjects, TypeTicketOK,
 		TypeScheduleRequest, TypeScheduleResult,
 		TypeCommandRequest, TypeCommandResult}
 }
@@ -192,6 +212,14 @@ func Encode(e Envelope) ([]byte, error) {
 	case *NotesChanges:
 		if v.Records == nil {
 			v.Records = []NoteRecord{}
+		}
+	case *TicketQueue:
+		if v.Records == nil {
+			v.Records = []TicketRecord{}
+		}
+	case *TicketStates:
+		if v.Records == nil {
+			v.Records = []TicketStateRecord{}
 		}
 	}
 	var buf bytes.Buffer

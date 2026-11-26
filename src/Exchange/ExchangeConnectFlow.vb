@@ -92,6 +92,11 @@ Friend NotInheritable Class ExchangeConnectFlow
             request.Wipe()
             Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
+        Dim capacityRefusal As ExchangeConnectResult = RefusesNewEntryAtCapacity(ports, endpoint, request.Login, input)
+        If capacityRefusal IsNot Nothing Then
+            request.Wipe()
+            Return capacityRefusal
+        End If
 
         Dim trust As ExchangeTrustOutcome = Await TrustOfAsync(input, ports, pinOfEntry, confirmTrust, ct).ConfigureAwait(False)
         If trust.Failure IsNot Nothing Then
@@ -129,6 +134,11 @@ Friend NotInheritable Class ExchangeConnectFlow
         If request.Login.Length = 0 OrElse request.Password.Length = 0 Then
             request.Wipe()
             Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
+        End If
+        Dim capacityRefusal As ExchangeConnectResult = RefusesNewEntryAtCapacity(ports, endpoint, request.Login, input)
+        If capacityRefusal IsNot Nothing Then
+            request.Wipe()
+            Return capacityRefusal
         End If
 
         Dim trust As ExchangeTrustOutcome = Await TrustOfAsync(input, ports, "", confirmTrust, ct).ConfigureAwait(False)
@@ -195,6 +205,16 @@ Friend NotInheritable Class ExchangeConnectFlow
             Case ExchangeConnectFailure.PinMismatch, ExchangeConnectFailure.Untrusted : Return ExchangeConsumerEnrollOutcome.Untrusted
             Case Else : Return ExchangeConsumerEnrollOutcome.Network
         End Select
+    End Function
+
+    Private Shared Function RefusesNewEntryAtCapacity(ports As ExchangeConsumerPorts, endpoint As String, login As String,
+                                                      input As ExchangeConnectInput) As ExchangeConnectResult
+        If ports Is Nothing OrElse ports.Entries Is Nothing Then Return Nothing
+        Dim existing As ExchangeEntry = ports.Entries.FindByIdentity(endpoint, login)
+        Dim candidateId As String = If(existing IsNot Nothing, existing.Id, ExchangeEntryStore.NewEntryId())
+        If ports.Entries.HasRoomFor(candidateId) Then Return Nothing
+        Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input,
+                                         ExchangeConsumerEnrollOutcome.TooMany, ExchangeRefusal.Unknown, "", "")
     End Function
 
 End Class

@@ -75,6 +75,11 @@ Friend NotInheritable Class ExchangeAgentPorts
     Public Property CommandRunner As IRemoteControlVerbRunner = Nothing
     ''' <summary>The person's confirmation of a remote request (the Share Manager's question window). Nothing declines every ask.</summary>
     Public Property CommandPrompt As IRemoteControlConsentPrompt = Nothing
+    ''' <summary>FMSWIN-0389 R2a (DEVICE-EXCHANGE 1.21 item GM): the person's switch and inbox folder for receiving tickets from a phone. Never active by
+    ''' default (<see cref="ExchangeTicketReceive.Off"/>), so a test that hands in nothing reads no registry and sends no ticket frame;
+    ''' <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeTicketReceive.Settings"/>, the one object the settings window writes.
+    ''' The agent listens to its <c>Changed</c> and re-declares the role `ticket-inbox` through the same re-enrolment road as `command-v1`.</summary>
+    Public Property TicketReceive As ITicketReceiveSettings = ExchangeTicketReceive.Off
 
     ''' <summary>The Drive sign-in question with every failure of the check read as "not signed in": the start of the Share Manager must
     ''' not fail because a profile folder cannot be read.</summary>
@@ -98,6 +103,19 @@ End Class
 ''' the viewer is installed beside it (171).</summary>
 Friend NotInheritable Class ExchangeProductionRoleFacts
     Implements IExchangeRoleFacts
+    Implements IExchangeTicketRoleFacts
+
+    Private ReadOnly _tickets As ITicketReceiveSettings
+
+    ''' <param name="tickets">The ticket receiver's settings (FMSWIN-0389 R2a); Nothing declares no `ticket-inbox` role (the Drive listing's facts).</param>
+    Public Sub New(Optional tickets As ITicketReceiveSettings = Nothing)
+        _tickets = tickets
+    End Sub
+
+    ''' <summary>The role `ticket-inbox` is declared only while the person has the receiver on AND its inbox folder exists (item GI).</summary>
+    Public Function ReceivesTickets() As Boolean Implements IExchangeTicketRoleFacts.ReceivesTickets
+        Return _tickets IsNot Nothing AndAlso _tickets.IsActive()
+    End Function
 
     Public Function SharesPublished() As Boolean Implements IExchangeRoleFacts.SharesPublished
         Try
@@ -365,6 +383,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If ports Is Nothing Then Throw New ArgumentNullException(NameOf(ports))
         _ports = ports
         ListenToCommandSwitch()     ' FMSWIN-0373 P5: the person's change of the switch asks for the refresh of the declaration
+        ListenToTicketSettings()    ' FMSWIN-0389 R2a: the same for the ticket receiver's switch and inbox folder (ExchangeDeviceAgent.Tickets.vb)
         Interlocked.Increment(_constructed)
     End Sub
 
@@ -630,6 +649,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If _disposed Then Return
         _disposed = True
         StopListeningToCommandSwitch()
+        StopListeningToTicketSettings()
         DisposeCommandTarget()
         StopSessionOnly()
         DisposeChannel()
@@ -739,20 +759,23 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Try
             opened = Await ExchangeKeyUpgrade.PresentFirstKeyAsync(options, account.Login, pairing.Code, description, CancellationToken.None).ConfigureAwait(False)
         Finally
-            ResumeAfterKeyPresented(deviceId, address, opened, description.CarriesCommandCapability())
+            ResumeAfterKeyPresented(deviceId, address, opened, description.CarriesCommandCapability(), DeclaresTicketRole(description))
         End Try
     End Function
 
     ''' <summary>The session starts again: on the stream `enroll` opened when the new token could be kept, else on what is stored.</summary>
     ''' <param name="declaredCommand">What the `enroll` that was just made carried for `command-v1` (FMSWIN-0373 P5): recorded once the new token is kept,
     ''' because from then on that is what the server holds for this device.</param>
-    Private Sub ResumeAfterKeyPresented(deviceId As String, address As ExchangeServerAddress, opened As ExchangeOpenResult, Optional declaredCommand As Boolean = False)
+    ''' <param name="declaredTicket">The same for the role `ticket-inbox` (FMSWIN-0389 R2a, item GM): recorded in the receiver's state once the new token is kept.</param>
+    Private Sub ResumeAfterKeyPresented(deviceId As String, address As ExchangeServerAddress, opened As ExchangeOpenResult, Optional declaredCommand As Boolean = False,
+                                        Optional declaredTicket As Boolean = False)
         Dim current As ExchangeAccount = _ports.Accounts.Load()
         Dim sameDevice As Boolean = current IsNot Nothing AndAlso String.Equals(current.DeviceId, deviceId, StringComparison.Ordinal)
         Dim token As String = If(opened IsNot Nothing AndAlso opened.IsConnected, opened.Welcome.Text("deviceToken"), "")
         If Not _disposed AndAlso sameDevice AndAlso ExchangeIds.IsValidToken(token) AndAlso _ports.Credentials.Save(deviceId, token) Then
             _ports.Log.Invoke("Exchange agent: device " & ExchangeIds.ForLog(deviceId) & " presented its key")
             RecordCommandDeclared(deviceId, declaredCommand)
+            RecordTicketRoleDeclared(deviceId, declaredTicket)
             StartSession(current, address, New ExchangeDeviceCredentials(deviceId, token), opened)
             Return
         End If
@@ -1036,6 +1059,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim account As New ExchangeAccount(address.ToString(), login, pin, kind, description.DeviceId, description.DeviceName, If(request.PlatformValid, "", opened.KeyPin))
         _ports.Accounts.Save(account)
         RecordCommandDeclared(description.DeviceId, description.CarriesCommandCapability())
+        RecordTicketRoleDeclared(description.DeviceId, DeclaresTicketRole(description))
         ' The device is configured from here on, so its key is the account's: a failure of the session start below must not take the
         ' key back (the device could never open sealed content again). Only an enrollment that never got this far drops a fresh key.
         keyKept = True
@@ -1165,6 +1189,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim leaving As ExchangeAccount = _ports.Accounts.Load()
         If leaving IsNot Nothing Then TrustStore().ForgetScope(leaving.DeviceId)
         If leaving IsNot Nothing Then ForgetCommandDeclared(leaving.DeviceId)
+        If leaving IsNot Nothing Then ForgetTicketState(leaving.DeviceId)   ' FMSWIN-0389 R2a: the role mark, the owed verdicts and the projects mark go with the account
         ForgetCommandFiles()    ' FMSWIN-0373 P5: the grants and the ring name devices of the account that is left
         Dim tokenRemoved As Boolean = _ports.Credentials.TryDelete()
         ' "keep nothing" has one exception: that the person chose to leave, so the local join does not undo it at the next start
@@ -1233,9 +1258,18 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' (the default of the ports) publishes nothing.
         Dim producer As IExchangeProducerHooks = _ports.Producer
         If producer IsNot Nothing Then Await producer.OnWelcomeAsync(session, ct).ConfigureAwait(False)
+        ' FMSWIN-0389 R2a: the ticket receiver's loop starts (or is woken) for this connection when the receiver is on, the welcome lists
+        ' `sealed` and `tickets` and this device declared the role; otherwise nothing is sent. It never awaits (ExchangeDeviceAgent.Tickets.vb).
+        NoteTicketWelcome(session, ct)
     End Function
 
     Public Sub OnMessage(session As ExchangeControlSession, message As ExchangeEnvelope) Implements IExchangeSessionHooks.OnMessage
+        ' FMSWIN-0389 R2a: `ticket-arrived` is a hint that wakes the receiver's loop; any other ticket frame is the late answer of a request
+        ' that gave up waiting, and is dropped here (ExchangeDeviceAgent.Tickets.vb).
+        If IsTicketFrame(message) Then
+            HandleTicketMessage(session, message)
+            Return
+        End If
         ' Ticket 263 T-6 (DEVICE-EXCHANGE 7.4, item DT): the answer to the live broadcast's `broadcast-start`. `broadcast-started` closes
         ' the wait; a `refused` that reaches this hook (no request/answer waiter took it) while a start is awaiting is that start's
         ' refusal. With no start awaiting a `refused` belongs to something else and falls through exactly as before.
@@ -2188,14 +2222,16 @@ Friend NotInheritable Class ExchangeDeviceHost
     ''' <summary>The ports of a real agent: the defaults plus the producer of ticket 170 (constructing it reads and writes nothing).</summary>
     Friend Shared Function ProductionPorts() As ExchangeAgentPorts
         Return New ExchangeAgentPorts With {.Producer = ExchangePublisher.CreateDefault(),
+                                            .RoleFacts = New ExchangeProductionRoleFacts(ExchangeTicketReceive.Settings),
+                                            .TicketReceive = ExchangeTicketReceive.Settings,
                                             .CommandSwitch = ExchangeCommandSwitches.ShareManager,
                                             .CommandDeclared = New ExchangeCommandDeclaredStore(ExchangeCommandProgram.ShareManager),
                                             .CommandRunner = New RemoteCommandRunner(AddressOf RemoteCommandHosts.Current),
-                                            .CommandPrompt = New RemoteConsentPrompt(ProductNames.ShareManager,
+                                            .CommandPrompt = New RemoteConsentPrompt(ProductNames.ShareManager,   ' FMSWIN-0387 P3: no main window to follow (tray program): the pointer's screen
                                                 Sub(action)
                                                     Dim host As IRemoteCommandHost = RemoteCommandHosts.Current()
                                                     If host IsNot Nothing Then host.PostToUi(action)
-                                                End Sub, Sub(dialog) ManagerBox.ShowQuestionDialog(Nothing, dialog))}
+                                                End Sub, Nothing)}
     End Function
 
     ''' <summary>The agent, or Nothing when none was started (the dormant state).</summary>

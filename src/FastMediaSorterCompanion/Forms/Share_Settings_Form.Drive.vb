@@ -39,6 +39,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _drvDevice As Label
     Private _drvBoldFont As Font
     Private _drvHost As DriveChannelHost
+    Private _drvQueueTitle As Label
     Private _drvQueueNote As Label
     Private _drvQueueState As Label
     Private _lvDrvQueue As ListView
@@ -137,6 +138,10 @@ Partial Public NotInheritable Class Share_Settings_Form
         _drvQueueResult = DrvNote("")
         _drvQueueResult.ForeColor = CollapsibleSection.AttentionColor
         _drvQueueResult.Visible = False
+        ' FMSWIN-0378: the queue sits in the page's "Advanced" group now and keeps its name there as a sub-heading.
+        _drvQueueTitle = New Label With {.AutoSize = True, .Margin = New Padding(0, 10, 0, 2), .MaximumSize = New Size(DriveContentWidth, 0),
+            .Font = _drvBoldFont, .Text = DriveChannelText.QueueGroupTitle()}
+        sec.AddBodyRow(_drvQueueTitle)
         sec.AddBodyRow(_drvQueueNote)
         sec.AddBodyRow(_drvQueueState)
         sec.AddBodyRow(_lvDrvQueue)
@@ -157,7 +162,8 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ''' <summary>True for the rows of the page's queue group (<see cref="BuildContractGroups"/>).</summary>
     Private Function IsDriveQueueRow(row As Control) As Boolean
-        Return Object.ReferenceEquals(row, _drvQueueNote) OrElse Object.ReferenceEquals(row, _drvQueueState) OrElse Object.ReferenceEquals(row, _lvDrvQueue) OrElse
+        Return Object.ReferenceEquals(row, _drvQueueTitle) OrElse Object.ReferenceEquals(row, _drvQueueNote) OrElse
+            Object.ReferenceEquals(row, _drvQueueState) OrElse Object.ReferenceEquals(row, _lvDrvQueue) OrElse
             Object.ReferenceEquals(row, _drvQueueButtons) OrElse Object.ReferenceEquals(row, _drvQueueResult)
     End Function
 
@@ -246,11 +252,12 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ' --- the queue screen (item CS) ---
 
-    ''' <summary>The queue group open is what item CQ calls the queue screen open. Called from <see cref="LoadSelectedSettingsPage"/>
-    ''' for every page and group, and on each redraw: a sign-in made while it is open brings a service that starts at 60 s.</summary>
+    ''' <summary>The group that holds the queue open is what item CQ calls the queue screen open - the page's "Advanced" group
+    ''' since FMSWIN-0378. Called from <see cref="LoadSelectedSettingsPage"/> for every page and group, and on each redraw: a
+    ''' sign-in made while it is open brings a service that starts at 60 s.</summary>
     Private Sub ApplyDriveQueueActivity()
         If _secDrive Is Nothing OrElse Not DriveChannelHosts.IsCreated() Then Return
-        DriveChannelHosts.Current().SetActive(_selectedPage = "drive" AndAlso SelectedItemId("drive") = "queue")
+        DriveChannelHosts.Current().SetActive(_selectedPage = "drive" AndAlso SelectedItemId("drive") = AdvancedGroupId)
     End Sub
 
     ''' <summary>Draws what the host's last round found. The list is rebuilt only when its rows changed, so a selection survives the rounds.</summary>

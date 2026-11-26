@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `BROADCAST-RESOURCE` |
-| **Version** | 1.1, active (wire `schemaVersion` 1; read on 2026-11-20, ticket 252; earlier reading: 1.0 on 2026-10-20). Owner: FMS Companion and StreamsPlayer |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slice S7):** every registry row of this product named here is at the catalog's current version. `BROADCAST-RESOURCE` 1.1 - Share Manager row `partial 1.1`: read none (partial at 1.1); item A re-read, conforms (closed port-forward dropped, no path no document, SPCH1 LAN first). Open: joint run with StreamsPlayer and the release run (FMSWIN-0252). Earlier reading (as written before 2026-11-26): 1.1, active (wire `schemaVersion` 1; read on 2026-11-20, ticket 252; earlier reading: 1.0 on 2026-10-20). Owner: FMS Companion and StreamsPlayer |
 | **Home** | `broadcast-resource/README.md` in the shared contracts catalog |
 | **Role here** | **producer** of the `.spres` document, its QR and the `SPCH1` quick link for a live broadcast: `src/FastMediaSorterCompanion/Core/BroadcastConfigBuilder.vb`, in the Share Manager (specification 196; plain HTTP through the worker's gateway, one resource per token). No reader here. Modern only |
 

@@ -112,7 +112,8 @@ Partial Public NotInheritable Class MainWindow
 
         _portRepairRunning = True
         Dim ok As Boolean = False
-        Dim declined As Boolean = False
+        ' APP-BEHAVIOUR rule 3: the window says what it waits for while the helper runs.
+        SetHint(HostingText.ManageWorking())
         Try
             If service Then
                 Dim res As ServiceControl.ManageResult =
@@ -123,9 +124,10 @@ Partial Public NotInheritable Class MainWindow
             Else
                 Dim res As ServerFeatures.EnableResult = Await Task.Run(Function() ServerFeatures.EnableViaElevation())
                 ok = res = ServerFeatures.EnableResult.Enabled
-                declined = res = ServerFeatures.EnableResult.Declined
-                If Not ok AndAlso Not declined AndAlso Not IsDisposed Then
-                    SetHint(Localization.T("Не удалось открыть порт в брандмауэре Windows."))
+                If Not ok AndAlso Not IsDisposed Then
+                    SetHint(If(res = ServerFeatures.EnableResult.Declined,
+                               HostingText.ManageResultLine(ServiceControl.ManageResult.Declined),
+                               Localization.T("Не удалось открыть порт в брандмауэре Windows.")))
                 End If
             End If
         Catch ex As Exception

@@ -176,6 +176,18 @@ func (f *fakeBackend) ClipboardGet(st *rendezvous.Stream, sess *rendezvous.Sessi
 	_ = st.Send(&wire.ClipboardEmpty{})
 }
 
+// The ticket streams are the engine's business and are tested with the engine; this layer only has to hand the
+// stream over and never close it itself (the backend owns it).
+func (f *fakeBackend) TicketPut(st *rendezvous.Stream, sess *rendezvous.Session, e *wire.TicketPut) {
+	defer st.Close()
+	_ = st.Send(wire.Refuse(wire.ReasonUnavailable))
+}
+
+func (f *fakeBackend) TicketGet(st *rendezvous.Stream, sess *rendezvous.Session, e *wire.TicketGet) {
+	defer st.Close()
+	_ = st.Send(wire.Refuse(wire.ReasonUnavailable))
+}
+
 func (f *fakeBackend) Listen(st *rendezvous.Stream, id string) {
 	defer st.Close()
 	f.listened <- id

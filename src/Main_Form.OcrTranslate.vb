@@ -29,6 +29,13 @@ Partial Public Class Main_Form
     ''' E-01). Reset on every display, because a fresh load is upright again.</summary>
     Private ocr_Quarter_Turns As Integer
 
+#If Not NETFRAMEWORK Then
+    ''' <summary>True while the picture on screen is mirrored left-to-right by the flip gesture (FMSWIN-0386) -
+    ''' an odd number of flips since it was displayed. The mirrored grid is not the file's, so it rides in the
+    ''' cache path ("#flip", the way a PDF page does) and an unflipped result is never served for it.</summary>
+    Private ocr_Flipped As Boolean
+#End If
+
     Private WithEvents btn_Translate As Button
     Private WithEvents ocr_Auto_Timer As New System.Windows.Forms.Timer()
 
@@ -140,6 +147,9 @@ Partial Public Class Main_Form
         ' The overlay belonged to the previous image: cancel + clear.
         CancelOcrJob()
         ocr_Quarter_Turns = 0
+#If Not NETFRAMEWORK Then
+        ocr_Flipped = False
+#End If
         current_Overlay_Document = Nothing
         InvalidateOverlay()
         UpdateOcrButtonVisual()
@@ -191,6 +201,18 @@ Partial Public Class Main_Form
         InvalidateOverlay()
         UpdateOcrButtonVisual()
     End Sub
+
+#If Not NETFRAMEWORK Then
+    ''' <summary>The picture was mirrored on screen (the flip gesture): the boxes of any overlay or running job
+    ''' belong to the other orientation, exactly as after a turn.</summary>
+    Friend Sub OnActiveImageFlipped()
+        CancelOcrJob()
+        ocr_Flipped = Not ocr_Flipped
+        current_Overlay_Document = Nothing
+        InvalidateOverlay()
+        UpdateOcrButtonVisual()
+    End Sub
+#End If
 
     ''' <summary>Shift+T: toggle auto mode.</summary>
     Friend Sub ToggleOcrAutoMode()
@@ -363,6 +385,7 @@ Partial Public Class Main_Form
         If IsPdfDocumentPageOnScreen() Then
             job.CachePath &= "#page=" & pdf_Current_Page.ToString(Globalization.CultureInfo.InvariantCulture)
         End If
+        If ocr_Flipped Then job.CachePath &= "#flip"
         job.IsSealedContent = Not SecureAllowsDiskCache()
         job.AllowDiskCache = Not job.IsSealedContent AndAlso Not ArchivePaths.IsUnderArchiveCache(path)
 #End If

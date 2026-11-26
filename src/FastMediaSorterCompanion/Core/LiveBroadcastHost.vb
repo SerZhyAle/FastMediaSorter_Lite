@@ -16,12 +16,12 @@ Public Module LiveBroadcastHost
     ''' <summary>True when the build or the developer switch offers the producer (safety rule 6): every
     ''' surface - the window, the tray item, the settings rows - consults this and nothing else.</summary>
     Friend Function Offered() As Boolean
-        Return LiveBroadcastFeatures.IsEnabled()
+        Return InstallComponentSelection.Current.Sharing AndAlso LiveBroadcastFeatures.IsEnabled()
     End Function
 
     Friend Function BuildPorts() As LiveProducerPorts
         Return New LiveProducerPorts With {
-            .GateEnabled = AddressOf LiveBroadcastFeatures.IsEnabled,
+            .GateEnabled = AddressOf Offered,
             .PickAddress = Function() LiveProducerAddressPolicy.ChooseAddress(EnumerateLanCandidates()),
             .LoadSettings = Function() LiveProducerSettings.Load(AddressOf ReadHiveValue),
             .EnrolledDeviceId = Function()

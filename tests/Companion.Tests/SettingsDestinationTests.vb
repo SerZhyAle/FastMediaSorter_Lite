@@ -78,6 +78,14 @@ Public Class SettingsDestinationTests
     End Sub
 
     <Fact>
+    Public Sub Omitted_scheduling_does_not_remove_the_client_or_installed_sharing()
+        Assert.False(SettingsRoutes.PageAvailable("scheduled", True, False, schedulingInstalled:=False))
+        Assert.True(SettingsRoutes.PageAvailable("network", True, False, schedulingInstalled:=False))
+        Assert.True(SettingsRoutes.PageAvailable("exchange-account", False, False, schedulingInstalled:=False))
+        Assert.True(SettingsRoutes.PageAvailable("scheduled", False, False, schedulingInstalled:=True))
+    End Sub
+
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Share_Settings_Form")>
     Public Sub Real_windows_own_their_pages_and_preserve_an_unapplied_sftp_port_when_another_opens()
         ExchangeTestSupport.Reset()
         Dim component = ExchangeTestSupport.MakeFakeComponent(True, False, False)
@@ -87,8 +95,11 @@ Public Class SettingsDestinationTests
             ExchangeProcess.RunOverride = Function(args, input) New ExchangeProcess.RunResult With {.Started = False}
             ExchangeTestSupport.OnUi(Sub()
                 Using manager As New Share_Settings_Form(), exchange As New Share_Settings_Form(destination:=SettingsDestination.ExchangeServer)
+                    Assert.Equal(Localization.T("Настройки менеджера"), manager.Text)
+                    Assert.Equal(Localization.T("Сервер обмена на этом ПК"), exchange.Text)
                     ' One window holds the common preferences and the SFTP sharing pages (253 R-2); the other the exchange server.
-                    Assert.Equal({"startup", "network", "hosting", "scheduled", "live", "exchange-account", "drive", "help"}, Pages(manager).Keys.ToArray())
+                    ' The pages follow the POSITIONING order of the components (FMSWIN-0378): common, sharing, scheduled, About.
+                    Assert.Equal({"startup", "network", "hosting", "exchange-account", "drive", "live", "scheduled", "help"}, Pages(manager).Keys.ToArray())
                     Assert.Equal({"exchange"}, Pages(exchange).Keys.ToArray())
                     Dim port = DirectCast(GetType(Share_Settings_Form).GetField("numPort", Flags).GetValue(manager), NumericUpDown)
                     Dim before = port.Value
@@ -156,7 +167,7 @@ Public Class SettingsDestinationTests
                                                     asked = True
                                                     Return DialogResult.Cancel
                                                 End Function
-                    Assert.Equal({"startup", "scheduled", "live", "exchange-account", "drive", "help"}, Pages(manager).Keys.ToArray())
+                    Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, Pages(manager).Keys.ToArray())
                     Assert.Null(GetType(Share_Settings_Form).GetField("numPort", Flags).GetValue(manager))
                     Assert.Null(GetType(Share_Settings_Form).GetField("_navSftpHeading", Flags).GetValue(manager))
                     Dim close As New FormClosingEventArgs(CloseReason.UserClosing, False)
@@ -170,8 +181,9 @@ Public Class SettingsDestinationTests
         End Try
     End Sub
 
-    ''' <summary>The scope is always visible (253 R-3): a heading names the component above Network and Hosting, and the pages
-    ''' and the search hits carry it too.</summary>
+    ''' <summary>The scope is always visible (253 R-3): a sub-heading names the component above Network and Hosting inside the
+    ''' rail's "Sharing" part (FMSWIN-0378: «Папки для телефона (SFTP)», the component's own name on the overview), and the
+    ''' page titles and the search hits carry the scope too.</summary>
     <Fact>
     Public Sub The_sftp_pages_name_their_component_in_the_rail_the_title_and_the_search()
         ExchangeTestSupport.Reset()
@@ -184,14 +196,15 @@ Public Class SettingsDestinationTests
                     Using manager As New Share_Settings_Form()
                         Dim heading = DirectCast(GetType(Share_Settings_Form).GetField("_navSftpHeading", Flags).GetValue(manager), Label)
                         Assert.NotNull(heading)
-                        Assert.Equal(Localization.T("Общий доступ SFTP"), heading.Text)
+                        Assert.Equal(Localization.T("Папки для телефона (SFTP)"), heading.Text)
+                        Dim scope As String = Localization.T("Общий доступ SFTP")
                         Dim titles = DirectCast(GetType(Share_Settings_Form).GetField("_pageTitles", Flags).GetValue(manager),
                             Dictionary(Of String, Label))
                         For Each page In {"network", "hosting"}
-                            Assert.Contains(heading.Text, titles(page).Text)
+                            Assert.Contains(scope, titles(page).Text)
                         Next
                         For Each page In {"startup", "scheduled", "exchange-account", "help"}
-                            Assert.DoesNotContain(heading.Text, titles(page).Text)
+                            Assert.DoesNotContain(scope, titles(page).Text)
                         Next
                         ' The heading sits in the rail directly above the Network row and nowhere else.
                         Dim rail = DirectCast(GetType(Share_Settings_Form).GetField("_navigation", Flags).GetValue(manager), FlowLayoutPanel)
@@ -203,8 +216,8 @@ Public Class SettingsDestinationTests
                         Localization.CurrentCode = If(code = "ru", "en", "ru")
                         Dim switched = DirectCast(GetType(Share_Settings_Form).GetMethod("RefreshSettingsLanguage", Flags), MethodInfo)
                         switched.Invoke(manager, {Nothing, EventArgs.Empty})
-                        Assert.Equal(Localization.T("Общий доступ SFTP"), heading.Text)
-                        Assert.Contains(heading.Text, titles("network").Text)
+                        Assert.Equal(Localization.T("Папки для телефона (SFTP)"), heading.Text)
+                        Assert.Contains(Localization.T("Общий доступ SFTP"), titles("network").Text)
                         Localization.CurrentCode = code
                     End Using
                 End Sub)

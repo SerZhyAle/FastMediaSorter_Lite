@@ -34,7 +34,7 @@ surface never implies a separate scheduling package, a background service or exe
 reader's language: EN *Media and file manager for Windows: sort photos and videos with one key*. The 13 forms are
 `positioning.blurb` of the data file (at most 80 characters each, the product name kept outside the line).
 
-**Every surface states facts in the present tense** (canon invariant 17, owner ruling of 2026-10-26). No surface
+**Every surface states facts in the present tense** (canon `DOCUMENTATION_CONCEPT` section 5, owner ruling of 2026-10-26). No surface
 carries a promise marker of any kind, in any language, and no surface names what is only planned. The words that
 were used for that, together with the definitions the product outgrew, are `retiredPhrases` of the data file; the
 gate fails on each of them in every scanned file, case-insensitively. History keeps what each release said, with one

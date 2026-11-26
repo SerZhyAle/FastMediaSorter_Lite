@@ -43,6 +43,7 @@ Friend Enum LiveStartRefusal
     EncoderUnavailable = 5
     ''' <summary>Windows did not grant the capture, or the device is gone (safety rule 4).</summary>
     SourceUnavailable = 6
+    InvalidLinkPassword = 7
 End Enum
 
 Friend Class LiveStartRequest
@@ -207,6 +208,9 @@ Friend Class LiveBroadcastController
 
         SyncLock _stateLock
             If _state.Running Then Return LiveStartResult.Failed(LiveStartRefusal.AlreadyRunning)
+            If Not String.IsNullOrEmpty(request.Password) AndAlso Not IsValidLinkPassword(request.Password) Then
+                Return LiveStartResult.Failed(LiveStartRefusal.InvalidLinkPassword)
+            End If
             Try
                 Dim address As String = If(_ports.PickAddress?.Invoke(), "")
                 Dim hasLanAddress As Boolean = LiveProducerAddressPolicy.IsPublishablePicked(address)
@@ -501,7 +505,7 @@ Friend Class LiveBroadcastController
     ''' does the same. The account's own pair is untouched, and a stream already open plays on until its listener leaves (the password
     ''' is checked when a stream opens). False when nothing is on air, the broadcast has no link password, or the password is unchanged.</summary>
     Public Function RotateLinkPassword(newPassword As String) As Boolean
-        If String.IsNullOrEmpty(newPassword) Then Return False
+        If Not IsValidLinkPassword(newPassword) Then Return False
         SyncLock _stateLock
             If Not _state.Running OrElse _state.Credentials Is Nothing Then Return False
             If Not _state.Credentials.Replace(LiveCredentialPairs.LinkUser, newPassword) Then Return False
@@ -509,6 +513,23 @@ Friend Class LiveBroadcastController
             _ports.BroadcastChanged?.Invoke(_state)
             Return True
         End SyncLock
+    End Function
+
+    Friend Shared Function IsValidLinkPassword(password As String) As Boolean
+        If String.IsNullOrEmpty(password) Then Return False
+        Dim index As Integer = 0
+        Dim length As Integer = 0
+        While index < password.Length
+            Dim current As Char = password(index)
+            length += 1
+            If length > 64 OrElse Char.IsControl(current) Then Return False
+            If Char.IsSurrogate(current) Then
+                If Not Char.IsSurrogatePair(password, index) Then Return False
+                index += 1
+            End If
+            index += 1
+        End While
+        Return True
     End Function
 
     ''' <summary>Rebinds only the HTTP listener when the selected LAN address or the video LAN choice changes. The hubs,

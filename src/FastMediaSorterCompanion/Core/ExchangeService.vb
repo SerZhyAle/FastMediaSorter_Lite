@@ -300,6 +300,7 @@ Friend Module ExchangeService
         Dim code As Integer
         Dim outcome As ExchangeElevation.ElevatedOutcome =
             ExchangeElevation.RunHelper("Exchange service: " & VerbName(v), HelperScriptPath(), code, pairs.ToArray())
+        If code = ServerFeatures.HelperNotEnded Then Return ServiceControl.ManageResult.TimedOut
         If code <> 0 Then AppFileLogger.WriteLine("Exchange service: " & VerbName(v) & " - " & HelperExitMeaning(code))
         Select Case outcome
             Case ExchangeElevation.ElevatedOutcome.Succeeded : Return ServiceControl.ManageResult.Succeeded

@@ -238,7 +238,10 @@ channel, adds a verdict row only when the channel answers. Each child reports th
 1. **Тесты** ([tools/Run-AllTests.ps1](../../tools/Run-AllTests.ps1)): вьюер (net48 + net10),
    Share Manager, Go-воркер в его собственном репозитории и сверка реестра размещения. Красный
    результат останавливает релиз - `release.yml` тестов **не гоняет**, так что другой возможности
-   их увидеть до публикации нет. Отключается `-SkipTests`.
+   их увидеть до публикации нет. Отключается `-SkipTests`. Пересобранные там артефакты проверяются
+   перед публикацией только по версии: она читается из ресурсов всех программ и обоих `setup.exe`, а
+   вьюер .NET 10 и оба Share Manager запускаются и сами отвечают на `version --json`
+   (`tools/Test-ArtifactVersion.ps1 -Run`, `BUILD-EVIDENCE` rule 8).
 2. **Страницы сайта** (`tools/Build-SitePages.ps1 -Check`): сгенерированные языковые страницы, страницы
    доверия, `robots.txt` и `sitemap.xml` совпадают со своими источниками.
 3. **Published site quality** (`tools/Test-SiteQuality.ps1`): generated and authored pages satisfy the
@@ -321,7 +324,7 @@ another Share Manager runs, the tray one included, because a new launch would ha
 
 **A. Документация и сайт (до тега):**
 - [ ] **Release ledger (`RELEASE-LEDGER` 0.1):** run `pwsh -NoProfile -File tools/harness.ps1 releases/release-ledger probe` and `... show` to confirm the candidate version is strictly newer than every live or in-flight version across `github`, `winget`, `installer`, `msstore`, `winget-server`, and `installer-server`.
-- [ ] **Contracts first (L0323, owner order 2026-11-15):** before the version is cut, repeat the contract catch-up for the three registry names (`FastMediaSorter_Lite`, `FMS Share Manager`, `FastMediaSorter Windows`); the steps and the done condition are in [build-release.md](../../.claude/rules/build-release.md) "Contract catch-up". The release is not cut on a `behind`, `partial`, `pending` or `unparsed` row without a dated reason in the row.
+- [ ] **Contracts first (L0323, owner order 2026-11-15):** before the version is cut, repeat the contract catch-up for the registry rows of the repository key `fms-lite` (`contract-lag.ps1 -Product fms-lite`); the steps and the done condition are in [build-release.md](../../.claude/rules/build-release.md) "Contract catch-up". The release is not cut on a `behind`, `partial`, `pending` or `unparsed` row without a dated reason in the row.
 - [ ] Обновлены `README.md`, `README_RU.md`, `README_UK.md` если менялись фичи.
 - [ ] Обновлён сайт [index.html](../../index.html) / [docs/privacy.html](../privacy.html) по контенту.
       Версию руками НЕ править: её, ссылки на ассеты, `.sha256` и дату рисует `tools/Set-ReleaseManifest.ps1`

@@ -78,7 +78,14 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 			printf(stderr, "cannot open the notes: %v\n", err)
 			return exitConfig
 		}
-		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore}
+		// the ticket packets are erased with an account the operator removes offline too, and when its kind becomes
+		// a guest (DEVICE-EXCHANGE 1.21 item GL); opening the store writes nothing
+		ticketStore, err := openTickets(paths.Dir, cfg.Limits)
+		if err != nil {
+			printf(stderr, "cannot open the tickets: %v\n", err)
+			return exitConfig
+		}
+		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore, Tickets: ticketStore}
 		if err := ops.ResumeAccountRemovals(); err != nil {
 			printf(stderr, "cannot finish account removal: %v\n", err)
 			return exitConfig

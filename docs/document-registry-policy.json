@@ -39,6 +39,18 @@
     {
       "prefix": "demo/",
       "reason": "Sample and demo resources"
+    },
+    {
+      "prefix": ".scratchpad/",
+      "reason": "Agent session scratchpad: run logs and stop checkpoints, byte-for-byte backups of the files a stopped ticket run had touched, kept under their repository-relative paths. A backup is a copy and never a second home of a document; the originals stay declared"
+    },
+    {
+      "prefix": "exchange-server/cmd/exchange-vectors/testdata/",
+      "reason": "Fixture data of the conformance vectors generator (Go testdata): the catalog's ticket packet copied byte for byte and pinned by SHA-256. A Markdown or HTML file inside is fixture content, not documentation"
+    },
+    {
+      "prefix": "tests/Companion.Tests/TestData/",
+      "reason": "Test fixtures of the Share Manager test project: vendored worker, broadcast and ticket packet vectors. A Markdown or HTML file inside is fixture content the tests seal and deposit, not documentation"
     }
   ],
   "localSpecificationLinks": "forbidden",

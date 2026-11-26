@@ -332,9 +332,10 @@ func (s *Server) handle(raw *trackedConn) {
 	}
 }
 
-// httpOpening serves an HTTP/1.1 request that arrived inside TLS (the relay's listen URL, 7.6). Any
-// path but /v2/b/<id>/stream is 404 and any method but GET is 405; a good request is the
-// backend's, which answers 404 itself for an unknown or ended broadcast.
+// httpOpening serves an HTTP/1.1 request that arrived inside TLS (the relay's listen URL, 7.6, or a
+// static page file under webDir, WEB-BINDING item 2). Outside static keep-alive, any path but
+// /v2/b/<id>/stream is 404 and any method but GET is 405; a good listen request is the backend's,
+// which answers 404 itself for an unknown or ended broadcast.
 func (s *Server) httpOpening(raw *trackedConn, conn net.Conn, br *bufio.Reader, key string, leave func()) {
 	st := newStream(s, raw, conn, true, key)
 	st.leave = leave
@@ -344,44 +345,71 @@ func (s *Server) httpOpening(raw *trackedConn, conn net.Conn, br *bufio.Reader, 
 			st.Close()
 		}
 	}()
-	_ = conn.SetReadDeadline(time.Now().Add(s.p.FirstFrameTimeout))
-	req, err := wire.ReadHTTPRequest(br)
-	if err != nil {
-		return
-	}
-	_ = conn.SetReadDeadline(time.Time{})
-
-	if req.Version != "HTTP/1.1" {
-		_ = st.WriteRaw(wire.HTTPResponse(505, 0))
-		return
+	refunded := false
+	refundOnce := func() {
+		if !refunded {
+			refunded = true
+			s.cfg.Limiter.Refund(key, limits.Connection)
+		}
 	}
 
-	if req.Path == "/v2/ws" {
-		// The WebSocket opening judges its own method: WEB-BINDING websocket-binding "Opening" makes a
-		// method other than GET a 400 (the 405 of the listen path below is the relay's, 7.6).
-		owned = true
-		s.handleWebSocket(st, req, br, leave)
-		return
-	}
-
-	if id, ok := wire.ParseListenPath(req.Path); ok && wire.ValidID(id) {
-		if req.Method != "GET" {
-			_ = st.WriteRaw(wire.HTTPResponse(405, 0))
+	for {
+		_ = conn.SetReadDeadline(time.Now().Add(s.p.FirstFrameTimeout))
+		req, err := wire.ReadHTTPRequest(br)
+		if err != nil {
 			return
 		}
+		_ = conn.SetReadDeadline(time.Time{})
+
+		if req.Version != "HTTP/1.1" {
+			_ = st.WriteRaw(wire.HTTPResponse(505, 0))
+			return
+		}
+
+		// Once a connection has been refunded as a static page load, never let a follow-up
+		// request on that same socket open a protocol stream without its own connection token.
+		if !refunded && req.Path == "/v2/ws" {
+			// The WebSocket opening judges its own method: WEB-BINDING websocket-binding "Opening" makes a
+			// method other than GET a 400 (the 405 of the listen path below is the relay's, 7.6).
+			owned = true
+			s.handleWebSocket(st, req, br, leave)
+			return
+		}
+
+		if !refunded {
+			if id, ok := wire.ParseListenPath(req.Path); ok && wire.ValidID(id) {
+				if req.Method != "GET" {
+					_ = st.WriteRaw(wire.HTTPResponse(405, 0))
+					return
+				}
+				leave()
+				owned = true
+				st.authorization = req.Headers["authorization"] // the relay's Basic check of a protected broadcast (item BF)
+				s.cfg.Backend.Listen(st, id)
+				return
+			}
+		}
+
 		leave()
-		owned = true
-		st.authorization = req.Headers["authorization"] // the relay's Basic check of a protected broadcast (item BF)
-		s.cfg.Backend.Listen(st, id)
+
+		if s.cfg.WebDir != "" && !strings.HasPrefix(req.Path, "/v2/") {
+			wantKeepAlive := !headerHasToken(req.Headers["connection"], "close")
+			if s.serveStaticFile(st, req, wantKeepAlive, refundOnce) && wantKeepAlive {
+				continue
+			}
+			return
+		}
+
+		_ = st.WriteRaw(wire.HTTPResponse(404, 0))
 		return
 	}
+}
 
-	leave()
-
-	if s.cfg.WebDir != "" && !strings.HasPrefix(req.Path, "/v2/") {
-		s.serveStaticFile(st, req)
-		return
+func headerHasToken(value, target string) bool {
+	for _, part := range strings.Split(value, ",") {
+		if strings.EqualFold(strings.TrimSpace(part), target) {
+			return true
+		}
 	}
-
-	_ = st.WriteRaw(wire.HTTPResponse(404, 0))
+	return false
 }

@@ -322,6 +322,8 @@ Friend Module ExchangeText
                 Return Localization.T("Не выполнено: не получены права администратора.")
             Case ServiceControl.ManageResult.Unavailable
                 Return Localization.T("Файл сервера обмена или его помощник не найден.")
+            Case ServiceControl.ManageResult.TimedOut
+                Return HostingText.ManageTimedOut()
             Case Else
                 Return Localization.T("Не удалось выполнить действие. Повторите попытку; если не выйдет - отправьте журнал автору: Настройки менеджера - Справка - «Экспорт журналов для анализа».")
         End Select

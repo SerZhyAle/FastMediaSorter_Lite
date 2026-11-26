@@ -97,7 +97,58 @@ Public NotInheritable Class ContextHelpUi
         AddHandler button.Click, Sub()
             ContextHelp.Open(form)
         End Sub
+        AttachGuideMenu(button, Function() ContextHelp.SurfaceId(form))
         Return button
+    End Function
+
+    Friend Shared Sub AttachGuideMenu(control As Control, surfaceId As Func(Of String))
+        Dim menu As New ContextMenuStrip()
+        Dim item As New ToolStripMenuItem()
+        menu.Items.Add(item)
+        AddHandler menu.Opening, Sub(sender, e)
+            e.Cancel = GuideForSurface(surfaceId()).Length = 0
+            If e.Cancel Then Return
+            menu.RightToLeft = control.RightToLeft
+            item.Text = Localization.T("Открыть руководство на сайте")
+        End Sub
+        AddHandler item.Click, Sub()
+            Dim url = ProductLinks.Url(GuideForSurface(surfaceId()), Localization.CurrentCode)
+            If url.Length = 0 Then Return
+            Try
+                ContextHelp.Launch.Invoke(url)
+            Catch ex As Exception
+                AppFileLogger.LogException("Online task guide could not open", ex)
+            End Try
+        End Sub
+        control.ContextMenuStrip = menu
+        AddHandler control.Disposed, Sub() menu.Dispose()
+    End Sub
+
+    Private Shared Function GuideForSurface(id As String) As String
+        Select Case id
+            Case "settings.ocr", "settings.translation"
+                Return ProductLinks.OcrGuide
+            Case "manager-archive", "settings.storage"
+                Return ProductLinks.ArchivesGuide
+            Case "image-editor"
+                Return ProductLinks.EditorGuide
+            Case "share-disks", "disk-options"
+                Return ProductLinks.FileDoGuide
+            Case "hotkeys", "main-viewer"
+                Return ProductLinks.KeysGuide
+            Case "settings.server", "resource-manager", "resource-edit", "resource-export",
+                 "resource-credential", "resource-phone-code", "share-resource-add", "connection-diagnosis"
+                Return ProductLinks.ResourcesGuide
+            Case "settings", "settings.general", "settings.files", "welcome", "file-types"
+                Return ProductLinks.SetupGuide
+            Case "settings.destinations", "settings.images", "settings.video", "settings.audio", "thumbnail-panel"
+                Return ProductLinks.ViewerGuide
+            Case "share-main", "sftp-settings", "share-settings.network", "share-settings.hosting",
+                 "share-enable", "share-status", "share-root-params", "share-access-test", "share-diagnostics", "internet-access"
+                Return ProductLinks.AndroidSharingGuide
+            Case Else
+                Return ""
+        End Select
     End Function
 
     ''' <summary>CONTEXT-HELP rule 3, second sentence: the anchor of the entry that explains the control that has the focus in

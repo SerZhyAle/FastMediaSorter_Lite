@@ -582,18 +582,20 @@ Partial Public Class Main_Form
         ChromeShowMenu(item, BuildResourceMenuEntries(includeNeverUsed:=True))
     End Sub
 
+    ''' <summary>The "»" list. Pointer profile: what did not fit in the row. Touch profile, where the button
+    ''' stands always: also every command that a finger cannot read on its face, by name (<c>BUTTONS</c> 2.3
+    ''' section 11).</summary>
     Private Sub ChromeShowOverflow(panel As ChromePanel)
         Dim entries As New List(Of ChromeMenuItem)()
-        For Each item In panel.Host.Surface.OverflowItems
-            ' A counter or a zoom label does nothing when pressed; it has no row in a menu (125 UX-310).
-            If Not ChromeMenuRules.OverflowEntryIsActionable(item.Kind) Then Continue For
-            Dim source As ChromeItem = item
-            entries.Add(New ChromeMenuItem(item.Id) With {.Caption = If(item.AccessibleName.Length > 0, item.AccessibleName, item.Caption),
-                .Enabled = item.Enabled, .Checked = item.Checked, .Destructive = item.Destructive,
-                .Action = Sub()
-                              If ChromeActionGate(source, source.Action) Then source.Action?.Invoke()
-                          End Sub})
-        Next
+        If panel.Host.Surface.AlwaysShowMore Then
+            ChromeAddNamingEntries(entries, panel)
+        Else
+            For Each item In panel.Host.Surface.OverflowItems
+                ' A counter or a zoom label does nothing when pressed; it has no row in a menu (125 UX-310).
+                If Not ChromeMenuRules.OverflowEntryIsActionable(item.Kind) Then Continue For
+                entries.Add(ChromeOverflowEntry(item))
+            Next
+        End If
         ' Under the » button itself, like every other menu button - not at the panel's start edge.
         Dim button As ChromeItem = panel.Host.Surface.Items.FirstOrDefault(Function(candidate) candidate.Id = panel.Host.Surface.OverflowId)
         If button IsNot Nothing Then
@@ -602,6 +604,77 @@ Partial Public Class Main_Form
             ChromeMenu.ShowPopup(Me, panel.Host.PointToScreen(New Point(0, panel.Host.Height)), entries,
                                  ChromeTheme.ForMenu(ThemeService.Palette), ChromeScale(), Localization.IsRightToLeft(), chrome_Text_Font, chrome_Symbol_Font,
                                  focusFirstRow:=chrome_Keyboard_Mode)
+        End If
+    End Sub
+
+    ''' <summary>One panel command as a menu row: its name, its state and the same gated action.</summary>
+    Private Function ChromeOverflowEntry(source As ChromeItem) As ChromeMenuItem
+        Return New ChromeMenuItem(source.Id) With {.Caption = If(source.AccessibleName.Length > 0, source.AccessibleName, source.Caption),
+            .Enabled = source.Enabled, .Checked = source.Checked, .Destructive = source.Destructive,
+            .Action = Sub()
+                          If ChromeActionGate(source, source.Action) Then source.Action?.Invoke()
+                      End Sub}
+    End Function
+
+    ''' <summary>A row of the touch naming list: the command's own picture beside its name.</summary>
+    Private Function ChromeNamingEntry(source As ChromeItem) As ChromeMenuItem
+        Dim entry As ChromeMenuItem = ChromeOverflowEntry(source)
+        entry.GlyphId = If(source.IsPin, If(source.Checked, "action.pin", "action.pin--off"), source.GlyphId)
+        entry.Image = source.Image
+        entry.CustomGlyph = source.CustomGlyph
+        entry.MirrorInRtl = source.MirrorInRtl
+        If entry.Caption.Length = 0 Then entry.Caption = source.Tooltip
+        Return entry
+    End Function
+
+    ''' <summary>The touch naming route: the panel's icon commands and whatever collapsed, in reading order, then
+    ''' the panel's pin. The first row's list goes on with the icon commands of the surfaces that have no standing
+    ''' button of their own: the window commands and the other pins, the destination table's header and the
+    ''' transport bar. A move handle is not listed: a tap on it opens its own menu.</summary>
+    Private Sub ChromeAddNamingEntries(entries As List(Of ChromeMenuItem), panel As ChromePanel)
+        Dim surface As ChromeSurface = panel.Host.Surface
+        For Each item As ChromeItem In surface.Items
+            If item.Id = surface.OverflowId OrElse item.IsPin Then Continue For
+            Dim collapsed As Boolean = surface.OverflowItems.Contains(item) AndAlso ChromeMenuRules.OverflowEntryIsActionable(item.Kind)
+            If collapsed OrElse ChromeMenuRules.IsGlyphOnlyCommand(item) Then entries.Add(ChromeNamingEntry(item))
+        Next
+        If surface.PinItem IsNot Nothing Then
+            entries.Add(ChromeMenuItem.Separator())
+            entries.Add(ChromeNamingEntry(surface.PinItem))
+        End If
+        If panel.Name <> "chrome_Row1" Then Return
+
+        entries.Add(ChromeMenuItem.Separator())
+        For Each other As ChromePanel In chrome_Panels
+            If other.Host.Surface.AlwaysShowMore Then Continue For
+            For Each item As ChromeItem In other.Host.Surface.Items
+                If Not ChromeMenuRules.IsGlyphOnlyCommand(item) Then Continue For
+                Dim entry As ChromeMenuItem = ChromeNamingEntry(item)
+                ' Several pins stand in this one list: each is named with its panel.
+                If item.IsPin Then entry.Caption = Localization.TF("{0}: {1}", ChromePanelTitle(other.Name), entry.Caption)
+                entries.Add(entry)
+            Next
+        Next
+
+        If recipients_Overlay_Edit IsNot Nothing AndAlso Not recipients_Overlay_Edit.IsDisposed AndAlso
+            recipients_Overlay_Pin IsNot Nothing AndAlso Not recipients_Overlay_Pin.IsDisposed Then
+            entries.Add(ChromeMenuItem.Separator())
+            entries.Add(New ChromeMenuItem("recipients_Overlay_Edit") With {.GlyphId = "action.edit",
+                .Caption = recipients_Overlay_Edit.AccessibleName, .Action = Sub() RecipientsOverlayEditRequested()})
+            entries.Add(New ChromeMenuItem("recipients_Overlay_Pin") With {
+                .GlyphId = If(recipients_Overlay_Pin.PinChecked, "action.pin", "action.pin--off"),
+                .Caption = recipients_Overlay_Pin.AccessibleName, .Checked = recipients_Overlay_Pin.PinChecked,
+                .Action = Sub() ChromeToggleRecipientsPin()})
+        End If
+
+        If video_Controls IsNot Nothing AndAlso (is_Vlc_Playing OrElse IsLiveBroadcastActive()) Then
+            ' The bar may be faded out and its state old: read the player before the names are taken.
+            RefreshVideoControlsState()
+            entries.Add(ChromeMenuItem.Separator())
+            entries.Add(New ChromeMenuItem(btn_Video_Play.Name) With {.GlyphId = If(TryCast(btn_Video_Play.Tag, String), ""),
+                .Caption = btn_Video_Play.AccessibleName, .Action = Sub() btn_Video_Play_Click(btn_Video_Play, EventArgs.Empty)})
+            entries.Add(New ChromeMenuItem(btn_Video_Mute.Name) With {.GlyphId = If(TryCast(btn_Video_Mute.Tag, String), ""),
+                .Caption = btn_Video_Mute.AccessibleName, .Action = Sub() btn_Video_Mute_Click(btn_Video_Mute, EventArgs.Empty)})
         End If
     End Sub
 
@@ -752,6 +825,9 @@ Partial Public Class Main_Form
             ' The window-controls panel stays physical: its commands hold one physical order with
             ' Close rightmost in every language (188 §3.1), and none of its captions is text.
             Dim rightToLeft As Boolean = Localization.IsRightToLeft() AndAlso p.Name <> Window_Controls_Panel_Name
+            ' Under the touch profile the "»" button stands always: it is where a finger reads a command's name.
+            p.Host.Surface.AlwaysShowMore = modern_Preferences IsNot Nothing AndAlso
+                ChromeMenuRules.IsTouchProfile(modern_Preferences.ChromeSize) AndAlso ChromeMenuRules.HasNamingMenu(p.Name)
             p.Host.Surface.Configure(chrome_Theme, factor, rightToLeft, chrome_Text_Font, chrome_Symbol_Font)
             p.Host.Surface.SetAnimationEnabled(Not ReduceMotionActive())
             p.AppliedOpacity = -1.0R

@@ -65,7 +65,9 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             openResult.Wipe()
 
             If _scheduleDispatcher Is Nothing Then
-                _scheduleDispatcher = New ScheduledRemoteDispatcher(ScheduledHost.Engine, ownDeviceId)
+                Dim installed As Boolean = ScheduledHost.IsOffered()
+                _scheduleDispatcher = New ScheduledRemoteDispatcher(If(installed, ScheduledHost.Engine, Nothing),
+                    ownDeviceId, installed)
             End If
 
             Dim clearAnswerJson As String = _scheduleDispatcher.Execute(box.FromDeviceId, requestId, clearRequestJson)

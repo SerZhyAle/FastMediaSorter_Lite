@@ -270,9 +270,15 @@ Public Module HostingText
                 Return Localization.T("Не выполнено: не получены права администратора.")
             Case ServiceControl.ManageResult.Unavailable
                 Return ManageUnavailable()
+            Case ServiceControl.ManageResult.TimedOut
+                Return ManageTimedOut()
             Case Else
                 Return Localization.T("Не удалось выполнить действие. Повторите попытку; если не выйдет - отправьте журнал автору: Настройки менеджера - Справка - «Экспорт журналов для анализа».")
         End Select
+    End Function
+
+    Public Function ManageTimedOut() As String
+        Return Localization.T("Действие ещё выполняется. Проверьте состояние службы перед повторной попыткой.")
     End Function
 
 End Module

@@ -69,11 +69,18 @@ Public Module IconMap
     ' are records since ICON-SET 0.42 section 29 (FMSWIN-0370), so every row of the level names a vocabulary id;
     ' SettingsRailTests pins every row of the level as drawn.
     '
-    ' Two of the twelve are drawn from a filed revision, not from the catalog's file: system.service and
-    ' feature.remote-admin overlapped themselves as entered (items D and H), the product redrew them
-    ' (PROPOSAL-2026-11-19-fms-settings-cogs-redraw.md) and tools/Sync-IconGlyphs.ps1 holds the vendored files
-    ' to that revision until the catalog takes it. managerSettingsNavItem_drive_device draws device.computer,
-    ' whose picture is the catalog's declared share of view.screen (item K): one name per record, one file.
+    ' FMSWIN-0378 folded the rarely used blocks of each page into one last «Дополнительно» block: the six rows
+    ' that named them (network connections, hosting and exchange service, exchange configuration and remote
+    ' administration, the Drive queue) are gone with them, and every <page>_advanced row draws action.adjust
+    ' («Настроить», three sliders: fine-tuning, distinct from app.settings) - one name for one glyph on all of
+    ' them. system.service and feature.remote-admin stay vendored from the catalog (tools/Sync-IconGlyphs.ps1)
+    ' although no row draws them now.
+    ' managerSettingsNavItem_drive_device draws device.computer, whose picture is the catalog's declared share
+    ' of view.screen (item K): one name per record, one file.
+    '
+    ' The rail's cross-window rows (managerSettingsNavAction_<exchange|manager>, SETTINGS-NAVIGATION 2.4 item H)
+    ' open the other settings window: they draw nav.open-external («Открыть в новом окне», mirrored in a
+    ' right-to-left UI) in the identity ink of the window they open, never a page glyph of their own.
     '
     ' The remote administration window is a flat rail: its six card rows are the visible destinations, so
     ' they draw the same meanings their blocks name (L0351); the window's hidden page row keeps the exchange
@@ -139,25 +146,29 @@ Public Module IconMap
         {"managerSettingsSearch", New IconMeaning("managerSettingsSearch", "action.search", "Поиск настроек", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_startup_startup", New IconMeaning("managerSettingsNavItem_startup_startup", "action.autostart", "Запуск вместе с Windows", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_startup_appearance", New IconMeaning("managerSettingsNavItem_startup_appearance", "app.theme", "Тема", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_network_connections", New IconMeaning("managerSettingsNavItem_network_connections", "system.local-network", "Локальная сеть", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_startup_advanced", New IconMeaning("managerSettingsNavItem_startup_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_network_access", New IconMeaning("managerSettingsNavItem_network_access", "system.network-policy", "Сетевая политика", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_network_advanced", New IconMeaning("managerSettingsNavItem_network_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_hosting_status", New IconMeaning("managerSettingsNavItem_hosting_status", "feature.hosting-status", "Состояние сервера", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_hosting_service", New IconMeaning("managerSettingsNavItem_hosting_service", "system.service", "Служба", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_hosting_advanced", New IconMeaning("managerSettingsNavItem_hosting_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange_server", New IconMeaning("managerSettingsNavItem_exchange_server", "app.settings", "Настройки менеджера..", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_exchange_configuration", New IconMeaning("managerSettingsNavItem_exchange_configuration", "system.address-ports", "Сетевой адрес и порты", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange_accounts", New IconMeaning("managerSettingsNavItem_exchange_accounts", "content.person", "Человек", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange_devices", New IconMeaning("managerSettingsNavItem_exchange_devices", "content.devices", "Устройства", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange_invitations", New IconMeaning("managerSettingsNavItem_exchange_invitations", "content.invitation", "Приглашение", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_exchange_remote-admin", New IconMeaning("managerSettingsNavItem_exchange_remote-admin", "feature.remote-admin", "Удалённое администрирование", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_exchange_service", New IconMeaning("managerSettingsNavItem_exchange_service", "system.service", "Служба", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_exchange_advanced", New IconMeaning("managerSettingsNavItem_exchange_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange-account_account", New IconMeaning("managerSettingsNavItem_exchange-account_account", "app.settings", "Настройки менеджера..", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange-account_publishing", New IconMeaning("managerSettingsNavItem_exchange-account_publishing", "feature.publishing", "Опубликованные папки", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_exchange-account_clipboard", New IconMeaning("managerSettingsNavItem_exchange-account_clipboard", "content.server-clipboard", "Буфер на сервере", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_exchange-account_external-control", New IconMeaning("managerSettingsNavItem_exchange-account_external-control", "content.devices", "Устройства", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_exchange-account_advanced", New IconMeaning("managerSettingsNavItem_exchange-account_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_drive_account", New IconMeaning("managerSettingsNavItem_drive_account", "content.person", "Человек", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_drive_device", New IconMeaning("managerSettingsNavItem_drive_device", "device.computer", "Этот компьютер", IconRole.Content, surface:=SM)},
-        {"managerSettingsNavItem_drive_queue", New IconMeaning("managerSettingsNavItem_drive_queue", "feature.transfer-queue", "Очередь передач", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_drive_advanced", New IconMeaning("managerSettingsNavItem_drive_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_scheduled_operations", New IconMeaning("managerSettingsNavItem_scheduled_operations", "app.schedule", "Операции по расписанию", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_live_options", New IconMeaning("managerSettingsNavItem_live_options", "app.settings", "Настройки менеджера..", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavItem_live_advanced", New IconMeaning("managerSettingsNavItem_live_advanced", "action.adjust", "Настроить", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavAction_exchange", New IconMeaning("managerSettingsNavAction_exchange", "nav.open-external", "Открыть в новом окне", IconRole.Content, surface:=SM)},
+        {"managerSettingsNavAction_manager", New IconMeaning("managerSettingsNavAction_manager", "nav.open-external", "Открыть в новом окне", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_help_documentation", New IconMeaning("managerSettingsNavItem_help_documentation", "app.help", "Справка", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_help_about", New IconMeaning("managerSettingsNavItem_help_about", "app.info", "О программе", IconRole.Content, surface:=SM)},
         {"managerSettingsNavItem_remote-exchange_accounts", New IconMeaning("managerSettingsNavItem_remote-exchange_accounts", "content.person", "Человек", IconRole.Content, surface:=SM)},

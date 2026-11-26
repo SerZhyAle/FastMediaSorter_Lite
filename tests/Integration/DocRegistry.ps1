@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Exercise the documentation gate in an isolated miniature git repository.
+    Exercise the documentation gate in an isolated miniature workspace.
 #>
 param()
 $ErrorActionPreference = 'Stop'
@@ -12,16 +12,18 @@ $checks = 0
 Write-Subject 'DocRegistry' 'isolated registry, link, anchor, asset, style and source-fact fixtures'
 try {
     New-Item -ItemType Directory -Path (Join-Path $fixture 'docs'), (Join-Path $fixture 'src/Modern') -Force | Out-Null
-    & git -C $fixture init -q
-    if ($LASTEXITCODE) { throw 'fixture git init failed' }
-    function Put([string]$path, [string]$text) { [IO.File]::WriteAllText((Join-Path $fixture $path), $text) }
+    function Put([string]$path, [string]$text) {
+        $full = Join-Path $fixture $path
+        [void][IO.Directory]::CreateDirectory((Split-Path $full -Parent))
+        [IO.File]::WriteAllText($full, $text)
+    }
     Put 'CLAUDE.md' 'The same five Designer pages become a layout of nine pages, plus four that exist only there.'
     Put 'src/Table_Form.Designer.vb' ((1..5 | ForEach-Object { "Me.Tab_Control.Controls.Add(Me.Tab_Page_$_)" }) -join "`n")
     Put 'src/Table_Form.ModernLayout.vb' ((1..4 | ForEach-Object { 'Tab_Control.TabPages.Add(page)' }) -join "`n")
     Put 'src/FastMediaSorter.vbproj' '<WarningsAsErrors>41999</WarningsAsErrors><WarningsAsErrors>41999</WarningsAsErrors>'
     Put 'src/Modern/FastMediaSorter.Modern.vbproj' '<WarningsAsErrors>41999</WarningsAsErrors>'
     Put 'asset.svg' '<svg/>'
-    Put '.gitignore' "docs/specifications/`n"
+    Put '.ignore' "docs/specifications/`nexcluded-asset.svg`n"
     Put 'docs/document-registry-policy.json' '{"extensions":[".md",".html"],"ignore":[{"prefix":"docs/specifications/","reason":"local queue"}],"localSpecificationLinks":"forbidden"}'
     $baseline = @'
 # Sample `heading`
@@ -40,14 +42,21 @@ Inline `...` is a literal.
     $rows = foreach ($p in 'CLAUDE.md','docs/sample.md') { @{path=$p;topic='Fixture';area='engineering';triggers=@('Fixture changes');role='source'} | ConvertTo-Json -Compress }
     $registry = $rows -join "`n"
     Put 'docs/DOCUMENT_REGISTRY.jsonl' $registry
-    & git -C $fixture add .
-    if ($LASTEXITCODE) { throw 'fixture git add failed' }
     function Assert-Gate([string]$name, [int]$expected, [string]$diagnostic = '') {
         $script:checks++
         $output = @(& pwsh -NoProfile -File $gate -Root $fixture 2>&1)
         $actual = $LASTEXITCODE
         if ($actual -ne $expected -or ($diagnostic -and ($output -join "`n") -notmatch [regex]::Escape($diagnostic))) {
             $failures.Add("${name}: expected $expected / '$diagnostic', got $actual; $($output -join ' ')")
+        }
+    }
+    function Assert-Undeclared([string]$name, [int]$expected, [string[]]$paths) {
+        $script:checks++
+        $output = @(& pwsh -NoProfile -File $gate -Root $fixture 2>&1)
+        $actual = $LASTEXITCODE
+        $found = @($output | ForEach-Object { if ("$_" -match '^\s*- undeclared document: (.+)$') { $Matches[1] } } | Sort-Object)
+        if ($actual -ne $expected -or (($found -join "`n") -cne ((@($paths | Sort-Object)) -join "`n"))) {
+            $failures.Add("${name}: expected $expected / [$($paths -join '; ')], got $actual / [$($found -join '; ')]; $($output -join ' ')")
         }
     }
     Assert-Gate 'valid anchors, code exclusions and line bookmark' 0
@@ -69,10 +78,37 @@ Inline `...` is a literal.
     Put 'docs/new.md' '# Undeclared'
     Assert-Gate 'reverse coverage' 1 'undeclared document'
     Remove-Item -LiteralPath (Join-Path $fixture 'docs/new.md')
-    Put 'untracked.svg' '<svg/>'
-    Put 'docs/sample.md' ($baseline + "`n![new](../untracked.svg)")
-    Assert-Gate 'untracked asset' 1 'asset is not tracked'
+    Put 'excluded-asset.svg' '<svg/>'
+    Put 'docs/sample.md' ($baseline + "`n![new](../excluded-asset.svg)")
+    Assert-Gate 'excluded asset' 1 'asset outside maintained inventory'
     Put 'docs/sample.md' $baseline
+    $policyPath = Join-Path $PSScriptRoot '../../docs/document-registry-policy.json'
+    $policy = Get-Content -LiteralPath $policyPath -Raw | ConvertFrom-Json -AsHashtable
+    $excludedRoots = @('.scratchpad/', 'exchange-server/cmd/exchange-vectors/testdata/', 'tests/Companion.Tests/TestData/')
+    $artifacts = @(
+        '.scratchpad/FMSWIN-0389-stop-20261123-171841Z/CHANGELOG.md',
+        '.scratchpad/FMSWIN-0389-stop-20261123-171841Z/docs/specifications/FMSWIN-0389_exchange-ticket-channel-server-and-receiver.md',
+        'exchange-server/cmd/exchange-vectors/testdata/ticket-packet-v1/ticket-vector-s0045-a/text.md',
+        'tests/Companion.Tests/TestData/ticket-packet-v1/ticket-vector-s0045-a/text.md'
+    )
+    $neighbours = @(
+        'exchange-server/cmd/exchange-vectors/README.md', 'tests/Companion.Tests/README.md',
+        '.scratchpad-notes.md', 'exchange-server/testdata/README.md',
+        'tests/Lite.Tests/TestData/README.md', 'docs/guides/new.html'
+    )
+    foreach ($path in $artifacts) { Put $path '# Stand-in' }
+    $kept = @($policy.ignore | Where-Object { $_.prefix -notin $excludedRoots })
+    if (@($policy.ignore).Count - $kept.Count -ne $excludedRoots.Count) { throw 'policy does not contain exactly the three expected exclusion rows' }
+    $policy.ignore = $kept
+    Put 'docs/document-registry-policy.json' ($policy | ConvertTo-Json -Depth 8)
+    Assert-Undeclared 'policy before exclusions' 1 $artifacts
+    Copy-Item -LiteralPath $policyPath -Destination (Join-Path $fixture 'docs/document-registry-policy.json') -Force
+    Assert-Undeclared 'policy after exclusions' 0 @()
+    foreach ($path in $neighbours) { Put $path '# Undeclared' }
+    Assert-Undeclared 'policy neighbouring documents' 1 $neighbours
+    foreach ($path in $neighbours) { Remove-Item -LiteralPath (Join-Path $fixture $path) -Force }
+    foreach ($path in $artifacts) { Remove-Item -LiteralPath (Join-Path $fixture $path) -Force }
+    Put 'docs/document-registry-policy.json' '{"extensions":[".md",".html"],"ignore":[{"prefix":"docs/specifications/","reason":"local queue"}],"localSpecificationLinks":"forbidden"}'
     Put 'docs/DOCUMENT_REGISTRY.jsonl' ($registry + "`n" + $rows[0])
     Assert-Gate 'duplicate declaration' 1 'duplicate record'
     Put 'docs/DOCUMENT_REGISTRY.jsonl' ($registry.Replace('docs/sample.md','docs/absent.md'))

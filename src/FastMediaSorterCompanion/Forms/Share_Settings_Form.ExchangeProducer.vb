@@ -385,6 +385,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
             Dim built As ShareConfigResult = publisher.BuildLinkExport(name, status)
+            If built Is Nothing AndAlso ShareConfigBuilder.HasInvalidFingerprint(status) Then
+                ShowProducerResult(Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."), False)
+            End If
             If built IsNot Nothing Then configJson = built.ConfigJson
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             AppFileLogger.LogException("Exchange producer: building the link file", ex)

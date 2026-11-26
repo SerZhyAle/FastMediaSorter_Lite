@@ -62,6 +62,10 @@ Friend NotInheritable Class ExchangeWire
     ''' (<see cref="ExchangeRoles.Compute"/>). The server does not refuse a clipboard envelope for a missing role: the role tells the
     ''' account's other devices which of them take part.</summary>
     Public Const RoleClipboard As String = "clipboard"
+    ''' <summary>DEVICE-EXCHANGE 1.20 item GI (ticket FMSWIN-0389): a device that receives sealed ticket packets declares it at `enroll`.
+    ''' The Share Manager declares it only while receiving is switched on and the inbox folder exists
+    ''' (<see cref="IExchangeTicketRoleFacts"/>). An entry enrolled before the role existed is never a receiver.</summary>
+    Public Const RoleTicketInbox As String = "ticket-inbox"
 
     ' --- the features of `welcome` (7.2) ---
     Public Const FeatureDirectory As String = "directory"
@@ -71,6 +75,8 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeaturePairing As String = "pairing"
     ''' <summary>Item BV: the server holds one clipboard value per `member` account (section 22).</summary>
     Public Const FeatureClipboard As String = "clipboard"
+    ''' <summary>Item GI: the server implements the ticket frames of item GK. A client uses them only beside `sealed` (item DP).</summary>
+    Public Const FeatureTickets As String = "tickets"
     ''' <summary>Ticket L0296, DEVICE-EXCHANGE 1.12 item EO: the server keeps application settings standards.</summary>
     Public Const FeatureSettings As String = "settings"
 

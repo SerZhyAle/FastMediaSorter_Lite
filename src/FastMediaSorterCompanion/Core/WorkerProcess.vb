@@ -38,8 +38,9 @@ Public Module WorkerProcess
         End Try
     End Function
 
-    ''' <summary>True when the worker exe is present next to the app.</summary>
+    ''' <summary>True when this installation includes folder sharing and its worker is present.</summary>
     Public Function IsAvailable() As Boolean
+        If Not SharingSelected() Then Return False
         Dim p As String = WorkerExePath()
         Return p.Length > 0 AndAlso File.Exists(p)
     End Function
@@ -72,7 +73,12 @@ Public Module WorkerProcess
     Private Const Service_Connect_Wait_Ms As Integer = 15000
 
     Public Function EnsureRunning(Optional totalWaitMs As Integer = 5000) As WorkerResponse
+        If Not SharingSelected() Then Return Nothing
         Return EnsureRunning(totalWaitMs, WorkerIpc.PipeName, AddressOf SpawnWorker)
+    End Function
+
+    Private Function SharingSelected() As Boolean
+        Return Not String.IsNullOrEmpty(ExeDirectoryOverride) OrElse InstallComponentSelection.Current.Sharing
     End Function
 
     ''' <summary>

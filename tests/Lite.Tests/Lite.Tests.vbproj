@@ -79,6 +79,10 @@
     <Compile Include="..\..\src\SettingsUiContext.vb"><Link>Linked\SettingsUiContext.vb</Link></Compile>
     <Compile Include="..\..\src\Help\ContextHelp.vb"><Link>Linked\ContextHelp.vb</Link></Compile>
     <Compile Include="..\..\src\Help\ContextHelpUi.vb"><Link>Linked\ContextHelpUi.vb</Link></Compile>
+    <Compile Include="..\..\src\Gestures\GestureDirection.vb"><Link>Linked\Gestures\GestureDirection.vb</Link></Compile>
+    <Compile Include="..\..\src\Gestures\MouseGesture.vb"><Link>Linked\Gestures\MouseGesture.vb</Link></Compile>
+    <Compile Include="..\..\src\Gestures\GestureActionCatalog.vb"><Link>Linked\Gestures\GestureActionCatalog.vb</Link></Compile>
+    <Compile Include="..\..\src\Gestures\GestureRecognizer.vb"><Link>Linked\Gestures\GestureRecognizer.vb</Link></Compile>
     <EmbeddedResource Include="..\..\assets\exchange-mark\png\*.png"><LogicalName>FmsPayloadexchange-mark/png/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\assets\exchange-mark\svg\*.svg"><LogicalName>FmsPayloadexchange-mark/svg/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\help-map.json"><LogicalName>help-map.json</LogicalName></EmbeddedResource>
@@ -91,6 +95,7 @@
          configurator, so both are provable here. Whole-file "#If Not NETFRAMEWORK", like
          SettingsCollapsibleGroup - on the net48 leg they and their tests compile to nothing. -->
     <Compile Include="..\..\src\SettingsRowGrid.vb"><Link>Linked\SettingsRowGrid.vb</Link></Compile>
+    <Compile Include="..\..\src\InstallComponentSelection.vb"><Link>Linked\InstallComponentSelection.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsCheckBox.vb"><Link>Linked\SettingsCheckBox.vb</Link></Compile>
     <Compile Include="..\..\src\OptionHelpSource.vb"><Link>Linked\OptionHelpSource.vb</Link></Compile>
     <Compile Include="..\..\src\OptionHelpUi.vb"><Link>Linked\OptionHelpUi.vb</Link></Compile>
@@ -924,6 +929,9 @@
     <Compile Include="..\..\src\FreeNameRule.vb">
       <Link>Linked\FreeNameRule.vb</Link>
     </Compile>
+    <Compile Include="..\..\src\VideoFrameCapture.vb">
+      <Link>Linked\VideoFrameCapture.vb</Link>
+    </Compile>
     <Compile Include="..\..\src\BatchPlan.vb">
       <Link>Linked\BatchPlan.vb</Link>
     </Compile>
@@ -1384,6 +1392,19 @@
        net48 leg compiles it to nothing (and the net48 viewer project lists none of it). -->
   <ItemGroup>
     <Compile Include="..\..\src\RemoteControl\*.vb" Link="Linked\RemoteControl\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Ticket FMSWIN-0387 P1: the pure model and the words module of the External control window (WINDOW.md sections 4 to 6).
+       Whole-file "#If Not NETFRAMEWORK", so the net48 leg compiles it to nothing (and the net48 viewer project lists none of it).
+       Listed one by one on purpose (P2): the folder also holds the window itself (ExternalControlForm, ExternalControlGroup,
+       ExternalControlLogForm) and its ports, which a fact about the pure files has no use for; a wildcard would put the WinForms
+       window into the test project and make every change to it a risk to the test build. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\ExternalControl\ExternalControlKeys.vb" Link="Linked\ExternalControl\ExternalControlKeys.vb" />
+    <Compile Include="..\..\src\ExternalControl\ExternalControlWords.vb" Link="Linked\ExternalControl\ExternalControlWords.vb" />
+    <Compile Include="..\..\src\ExternalControl\ExternalControlModel.vb" Link="Linked\ExternalControl\ExternalControlModel.vb" />
+    <!-- P3: the pure registry of the open consent requests (and the two small types T2 reads); no WinForms. The consent window itself is not linked. -->
+    <Compile Include="..\..\src\ExternalControl\ExternalControlPendingList.vb" Link="Linked\ExternalControl\ExternalControlPendingList.vb" />
   </ItemGroup>
 
   <!-- Specification 169: profile reset pure models and runner. Whole-file "#If Not NETFRAMEWORK". -->

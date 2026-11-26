@@ -1,0 +1,236 @@
+Imports System.Collections.ObjectModel
+Imports System.Windows.Media
+
+Namespace Host
+
+    ''' <summary>The colours of one theme state: the 18 roles of ThemeRole plus the derived roles of STYLE_FINAL 6.2.
+    ''' Immutable. Role names are the strings of BaseRoles and DerivedRoles; a resource key is "Theme." + name.</summary>
+    Public NotInheritable Class KitPalette
+
+        Private Shared ReadOnly _baseRoles As IReadOnlyList(Of String) = New ReadOnlyCollection(Of String)(New String() {
+            "SurfaceWindow",
+            "SurfaceRaised",
+            "SurfaceSunken",
+            "SurfaceSelected",
+            "Control",
+            "ControlHover",
+            "ControlPressed",
+            "Border",
+            "TextPrimary",
+            "TextMuted",
+            "TextDisabled",
+            "Accent",
+            "AccentInk",
+            "Link",
+            "Info",
+            "Success",
+            "Warning",
+            "Danger"
+        })
+
+        Private Shared ReadOnly _derivedRoles As IReadOnlyList(Of String) = New ReadOnlyCollection(Of String)(New String() {
+            "SelectionFill",
+            "SelectionInk",
+            "AccentRing",
+            "BandMuted",
+            "BorderDim",
+            "Hairline",
+            "Band",
+            "InfoTint",
+            "SuccessTint",
+            "WarningTint",
+            "DangerTint",
+            "LockTint",
+            "MarkBack",
+            "DangerFrame"
+        })
+
+        Private Shared ReadOnly FallbackDarkAccent As Color = Color.FromRgb(&H0, &H67, &HC0)
+        Private Shared ReadOnly FallbackLightAccent As Color = Color.FromRgb(&H0, &H78, &HD7)
+
+        Private ReadOnly _isDark As Boolean
+        Private ReadOnly _isHighContrast As Boolean
+        Private ReadOnly _colors As Dictionary(Of String, Color)
+
+        Public Sub New(isDark As Boolean, isHighContrast As Boolean, base As IReadOnlyDictionary(Of String, Color))
+            If base Is Nothing Then Throw New ArgumentNullException(NameOf(base))
+            If base.Count <> _baseRoles.Count Then
+                Throw New ArgumentException("KitPalette requires exactly the 18 base roles.", NameOf(base))
+            End If
+
+            _isDark = isDark
+            _isHighContrast = isHighContrast
+            _colors = New Dictionary(Of String, Color)(_baseRoles.Count + _derivedRoles.Count, StringComparer.Ordinal)
+
+            For Each role As String In _baseRoles
+                Dim c As Color
+                If Not base.TryGetValue(role, c) Then
+                    Throw New ArgumentException("Missing base role: " & role, NameOf(base))
+                End If
+                _colors(role) = c
+            Next
+
+            ComputeDerived()
+        End Sub
+
+        Public ReadOnly Property IsDark As Boolean
+            Get
+                Return _isDark
+            End Get
+        End Property
+
+        Public ReadOnly Property IsHighContrast As Boolean
+            Get
+                Return _isHighContrast
+            End Get
+        End Property
+
+        Public Shared ReadOnly Property BaseRoles As IReadOnlyList(Of String)
+            Get
+                Return _baseRoles
+            End Get
+        End Property
+
+        Public Shared ReadOnly Property DerivedRoles As IReadOnlyList(Of String)
+            Get
+                Return _derivedRoles
+            End Get
+        End Property
+
+        Public Function ColorOf(role As String) As Color
+            If role Is Nothing Then Throw New ArgumentException("Unknown role.", NameOf(role))
+            Dim c As Color
+            If Not _colors.TryGetValue(role, c) Then
+                Throw New ArgumentException("Unknown role: " & role, NameOf(role))
+            End If
+            Return c
+        End Function
+
+        Public Shared Function Blend(top As Color, bottom As Color, topShare As Double) As Color
+            Dim t As Double = Math.Max(0.0, Math.Min(1.0, topShare))
+            Dim inv As Double = 1.0 - t
+            Dim r As Byte = CByte(Math.Max(0, Math.Min(255, CInt(Math.Round(top.R * t + bottom.R * inv)))))
+            Dim g As Byte = CByte(Math.Max(0, Math.Min(255, CInt(Math.Round(top.G * t + bottom.G * inv)))))
+            Dim b As Byte = CByte(Math.Max(0, Math.Min(255, CInt(Math.Round(top.B * t + bottom.B * inv)))))
+            Return Color.FromRgb(r, g, b)
+        End Function
+
+        Public Shared Function Contrast(a As Color, b As Color) As Double
+            Dim l1 As Double = RelativeLuminance(a)
+            Dim l2 As Double = RelativeLuminance(b)
+            If l1 < l2 Then
+                Dim tmp As Double = l1
+                l1 = l2
+                l2 = tmp
+            End If
+            Return (l1 + 0.05) / (l2 + 0.05)
+        End Function
+
+        Private Shared Function RelativeLuminance(c As Color) As Double
+            Return 0.2126 * Linearize(c.R) + 0.7152 * Linearize(c.G) + 0.0722 * Linearize(c.B)
+        End Function
+
+        Private Shared Function Linearize(channel As Byte) As Double
+            Dim s As Double = channel / 255.0
+            If s <= 0.03928 Then Return s / 12.92
+            Return Math.Pow((s + 0.055) / 1.055, 2.4)
+        End Function
+
+        Private Sub ComputeDerived()
+            Dim surfaceWindow As Color = _colors("SurfaceWindow")
+            Dim surfaceRaised As Color = _colors("SurfaceRaised")
+            Dim surfaceSunken As Color = _colors("SurfaceSunken")
+            Dim surfaceSelected As Color = _colors("SurfaceSelected")
+            Dim border As Color = _colors("Border")
+            Dim textPrimary As Color = _colors("TextPrimary")
+            Dim textMuted As Color = _colors("TextMuted")
+            Dim accent As Color = _colors("Accent")
+            Dim accentInk As Color = _colors("AccentInk")
+            Dim info As Color = _colors("Info")
+            Dim success As Color = _colors("Success")
+            Dim warning As Color = _colors("Warning")
+            Dim danger As Color = _colors("Danger")
+
+            If _isHighContrast Then
+                _colors("SelectionFill") = surfaceSelected
+                _colors("SelectionInk") = accentInk
+                _colors("AccentRing") = textPrimary
+                _colors("BandMuted") = textPrimary
+                _colors("BorderDim") = border
+                _colors("Hairline") = textPrimary
+                _colors("Band") = surfaceWindow
+                _colors("InfoTint") = surfaceWindow
+                _colors("SuccessTint") = surfaceWindow
+                _colors("WarningTint") = surfaceWindow
+                _colors("DangerTint") = surfaceWindow
+                _colors("LockTint") = surfaceWindow
+                _colors("MarkBack") = surfaceSelected
+                _colors("DangerFrame") = textPrimary
+                Return
+            End If
+
+            _colors("SelectionFill") = ComputeSelectionFill(accent, surfaceRaised, accentInk)
+            _colors("SelectionInk") = accentInk
+
+            If _isDark AndAlso SameRgb(accent, FallbackDarkAccent) Then
+                _colors("AccentRing") = Color.FromRgb(&H33, &H85, &HCD)
+            ElseIf (Not _isDark) AndAlso SameRgb(accent, FallbackLightAccent) Then
+                _colors("AccentRing") = Color.FromRgb(&H0, &H78, &HD7)
+            Else
+                _colors("AccentRing") = accent
+            End If
+
+            _colors("BandMuted") = Blend(textMuted, textPrimary, 0.7)
+            _colors("BorderDim") = Blend(border, surfaceWindow, 0.55)
+            _colors("Hairline") = border
+            _colors("Band") = surfaceSunken
+            _colors("InfoTint") = Blend(info, surfaceWindow, 0.14)
+            _colors("SuccessTint") = Blend(success, surfaceWindow, 0.14)
+            _colors("WarningTint") = Blend(warning, surfaceWindow, 0.16)
+            _colors("DangerTint") = Blend(danger, surfaceWindow, 0.14)
+            _colors("LockTint") = Blend(textMuted, surfaceWindow, 0.12)
+            _colors("MarkBack") = Blend(warning, surfaceRaised, 0.45)
+            _colors("DangerFrame") = Blend(danger, border, 0.6)
+        End Sub
+
+        Private Function ComputeSelectionFill(accent As Color, surfaceRaised As Color, accentInk As Color) As Color
+            If _isDark AndAlso SameRgb(accent, FallbackDarkAccent) Then
+                Return Color.FromRgb(&H1A, &H76, &HC6)
+            End If
+            If (Not _isDark) AndAlso SameRgb(accent, FallbackLightAccent) Then
+                Return Color.FromRgb(&H0, &H77, &HD6)
+            End If
+            If Contrast(accent, surfaceRaised) >= 3.0 AndAlso Contrast(accentInk, accent) >= 4.5 Then
+                Return accent
+            End If
+
+            ' Search toward black first (as specified), then toward white if the accent is too dark for SurfaceRaised.
+            Dim black As Color = Color.FromRgb(0, 0, 0)
+            Dim white As Color = Color.FromRgb(255, 255, 255)
+            Dim found As Color? = SearchTarget(accent, black, surfaceRaised, accentInk)
+            If found.HasValue Then Return found.Value
+            found = SearchTarget(accent, white, surfaceRaised, accentInk)
+            If found.HasValue Then Return found.Value
+
+            ' Fallback to the neutral luminance band guaranteed to satisfy both ratios.
+            Return If(_isDark, Color.FromRgb(&H1A, &H76, &HC6), Color.FromRgb(&H0, &H77, &HD6))
+        End Function
+
+        Private Shared Function SearchTarget(start As Color, target As Color, surfaceRaised As Color, accentInk As Color) As Color?
+            For stepIndex As Integer = 1 To 255
+                Dim share As Double = 1.0 - (stepIndex / 255.0)
+                Dim candidate As Color = Blend(start, target, share)
+                If Contrast(candidate, surfaceRaised) >= 3.0 AndAlso Contrast(accentInk, candidate) >= 4.5 Then
+                    Return candidate
+                End If
+            Next
+            Return Nothing
+        End Function
+
+        Private Shared Function SameRgb(a As Color, b As Color) As Boolean
+            Return a.R = b.R AndAlso a.G = b.G AndAlso a.B = b.B
+        End Function
+
+    End Class
+
+End Namespace

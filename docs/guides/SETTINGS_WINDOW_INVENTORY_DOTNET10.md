@@ -6,13 +6,14 @@
 
 ## Current modern settings revision
 
-The modern viewer has eleven pages (the navigation rail, `ModernNavControlNames`): General, Destination
-folders, Images, Video, Audio, Files and system, Server and resources, OCR, Translation, Storage and About.
-The **Server and resources** page (ticket 118; its groups are Resources, Android / SFTP and My devices)
+The modern viewer has thirteen pages in `ModernNavControlNames`. They are General, Destination folders,
+Images, Video, Audio, Documents, Files, File manager, Server and resources, OCR, Translation, Storage and About.
+The **Server and resources** page
 hosts the same [Resource_List_Panel.vb](../../src/Resource_List_Panel.vb) the resource-manager dialog
 embeds - one list, add/edit/remove/test/import/export - and records `ResourcesTouched` plus the removed ids
-so the main viewer reacts after the window closes. The net48 fallback retains its five Designer pages (no
-resources).
+so the main viewer reacts after the window closes. **Open the manager** appears when the Share Manager is
+installed. The **Android / SFTP** group appears for the installed folder-sharing component and **My devices**
+follows the exchange client. The net48 fallback retains its five Designer pages.
 
 The placement catalog is `AddSettingsGroup` in
 [Table_Form.SettingsGroups.vb](../../src/Table_Form.SettingsGroups.vb), keyed by stable page/group/row ids.
@@ -39,6 +40,10 @@ does not consume it; secondary modern viewer instances do not overwrite it. Prof
 Persistence uses `SettingsFlushScheduler`, including bounded retries and a close/shutdown flush; failure
 keeps context pending, logs the fault and offers a retry instruction. Geometry remains fitted to the owner's
 monitor. Modern settings navigation keys stay in the settings window; legacy forwarding is preserved.
+
+The dropdown's closed field and popup use the rendered option font. The popup can widen to fit its longest
+localized option, and the closed field can wrap. Long rail and command captions gain row height when needed.
+Ordinary rows put captions at the reading start and the editor at the reading end.
 
 Keyboard focus on a group's header toggles it with Enter/Space. Collapse preserves values and unfinished
 edits, moves focus out of hidden contents, and exposes expanded/collapsed state to accessibility.
@@ -440,15 +445,22 @@ Actions are entry points, not preferences: no stored default/range, and opening 
 | `animated_perspective` | images / background | Main_Form.Lifecycle; key AnimatedPerspective; storage default '1' | Original native editor bounds/choices; Lifecycle loader validation |
 | `halo_speed` | images / background | Main_Form.Lifecycle; key AnimatedPerspectiveSpeed; storage default '' | Original native editor bounds/choices; Lifecycle loader validation |
 | `slideshow_interval` | images / slideshow | Main_Form.Lifecycle; key SlideshowIntervalSec; storage default '10' | Original native editor bounds/choices; Lifecycle loader validation |
-| `slideshow_random_order` | images / slideshow | ModernViewerPreferences.SlideshowRandomOrder; String; default "natural"; Load/Save key SlideshowRandomOrder | tokens: natural, random, shuffleCycle |
-| `stop_slideshow_manual` | images / slideshow | ModernViewerPreferences.StopSlideshowOnManualNavigation; Boolean; default True; Load/Save key StopSlideshowOnManualNavigation | Bound property type; matching row constructor / Normalize |
+| `slideshow_random_order` | images / slideshow | ModernViewerPreferences.StopSlideshowOnManualNavigation; Boolean; default False; Load/Save key StopSlideshowOnManualNavigation | tokens: natural, shuffleCycle |
+| `stop_slideshow_manual` | images / slideshow | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `slideshow_ui` | images / slideshow | ModernViewerPreferences.SlideshowUiMode; String; default "none"; Load/Save key SlideshowUiMode | tokens: none, toolbar, toolbarAndStatus |
+| `gestures_enabled` | images / gestures | ModernViewerPreferences.GesturesEnabled; Boolean; default True; Load/Save key GesturesEnabled | Bound property type; matching row constructor / Normalize |
+| `gestures_button` | images / gestures | ModernViewerPreferences.GesturesTriggerButton; String; default "Right"; Load/Save key GesturesTriggerButton | tokens: Right, Left, Middle |
+| `gestures_threshold` | images / gestures | ModernViewerPreferences.GesturesThreshold; Integer; default 25; Load/Save key GesturesThreshold | range: 15, 60 |
+| `gestures_show_hud` | images / gestures | ModernViewerPreferences.GesturesShowHud; Boolean; default True; Load/Save key GesturesShowHud | Bound property type; matching row constructor / Normalize |
+| `gestures_show_trail` | images / gestures | ModernViewerPreferences.GesturesShowTrail; Boolean; default True; Load/Save key GesturesShowTrail | Bound property type; matching row constructor / Normalize |
+| `gestures_customize` | images / gestures | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `hq_scaling` | images / advanced | Main_Form.Lifecycle; key HighQualityScaling; storage default '1' | Original native editor bounds/choices; Lifecycle loader validation |
 | `thumbnail_size` | images / advanced | Main_Form.Lifecycle; key Picture_Box_Width_At_Panel; storage default '80'; paired Picture_Box_Height_At_Panel | Original native editor bounds/choices; Lifecycle loader validation |
 | `include_video_navigation` | video / basic | ModernViewerPreferences.IncludeVideoInNavigation; Boolean; default True; Load/Save key IncludeVideoInNavigation | Bound property type; matching row constructor / Normalize |
 | `video_autoplay` | video / basic | ModernViewerPreferences.VideoAutoplay; Boolean; default True; Load/Save key VideoAutoplay | Bound property type; matching row constructor / Normalize |
 | `video_end_action` | video / basic | ModernViewerPreferences.VideoEndAction; String; default "stay"; Load/Save key VideoEndAction | tokens: stay, nextFile, repeat |
 | `video_remember_position` | video / basic | ModernViewerPreferences.RememberVideoPosition; Boolean; default True; Load/Save key RememberVideoPosition | Bound property type; matching row constructor / Normalize |
+| `video_frames_folder` | video / basic | ModernViewerPreferences.VideoFramesFolder; String; empty uses the default folder; persisted as VideoFramesFolder | Table_Form.ExpandedSettings folder chooser / use-default action; VideoFrameCapture.DefaultFolder supplies the default destination |
 | `shared_audio_settings` | video / basic | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `preferred_audio_language` | video / tracks | ModernViewerPreferences.PreferredAudioLanguage; String; default ""; Load/Save key PreferredAudioLanguage | Bound property type; matching row constructor / Normalize |
 | `preferred_subtitle_language` | video / tracks | ModernViewerPreferences.PreferredSubtitleLanguage; String; default ""; Load/Save key PreferredSubtitleLanguage | Bound property type; matching row constructor / Normalize |
@@ -493,8 +505,16 @@ Actions are entry points, not preferences: no stored default/range, and opening 
 | `image_associations` | files / advanced | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `video_associations` | files / advanced | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `live_open_with` | files / advanced | Action/information; matching row constructor (no preference default) | Matching row constructor |
-| `live_auto_cast` | files / advanced | Off (`AutoAcceptLiveCast`; exported with the other preferences; built only while `ExchangeFeatures.IsEnabled()`; moved here from the "Open live broadcast" window in L0332, which keeps a link that opens the window on this row) | `AddPreferenceCheck` |
-| `app_commands` | files / advanced | Off (`AllowAppCommands` = `0`; APP-COMMANDS rule 13, L0315; own registry value, not exported) | `AddAppCommandsRow` |
+| `live_auto_cast` | files / advanced | ModernViewerPreferences.AutoAcceptLiveCast; Boolean; default False; Load/Save key AutoAcceptLiveCast | Bound property type; matching row constructor / Normalize |
+| `app_commands` | files / advanced | Action/information; matching row constructor (no preference default) | Matching row constructor |
+| `file_manager_view_mode` | file-manager / display | ModernViewerPreferences.FileManagerViewMode; String; default "grid"; Load/Save key FileManagerViewMode | tokens: grid, list |
+| `file_manager_content_mode` | file-manager / display | ModernViewerPreferences.FileManagerContentMode; String; default "media"; Load/Save key FileManagerContentMode | tokens: media, documents, all |
+| `file_manager_show_hidden_files` | file-manager / display | ModernViewerPreferences.FileManagerShowHiddenFiles; Boolean; default False; Load/Save key FileManagerShowHiddenFiles | Bound property type; matching row constructor / Normalize |
+| `file_manager_non_media_open_action` | file-manager / display | ModernViewerPreferences.FileManagerNonMediaOpenAction; String; default "default"; Load/Save key FileManagerNonMediaOpenAction | tokens: default, openWith |
+| `file_manager_show_local_places` | file-manager / places | ModernViewerPreferences.FileManagerShowLocalPlaces; Boolean; default True; Load/Save key FileManagerShowLocalPlaces | Bound property type; matching row constructor / Normalize |
+| `file_manager_show_resource_places` | file-manager / places | ModernViewerPreferences.FileManagerShowResourcePlaces; Boolean; default True; Load/Save key FileManagerShowResourcePlaces | Bound property type; matching row constructor / Normalize |
+| `file_manager_show_device_places` | file-manager / places | ModernViewerPreferences.FileManagerShowDevicePlaces; Boolean; default True; Load/Save key FileManagerShowDevicePlaces | Bound property type; matching row constructor / Normalize |
+| `file_manager_remember_sort` | file-manager / places | ModernViewerPreferences.FileManagerRememberSort; Boolean; default True; Load/Save key FileManagerRememberSort | Bound property type; matching row constructor / Normalize |
 | `ocr_enabled` | ocr / basic | OcrTranslateSettings.Enabled; False; Load/Save owns key | OcrTranslateSettings.Load; Table_Form.Ocr editor/dependency rules |
 | `ocr_auto` | ocr / basic | OcrTranslateSettings.AutoMode; False; Load/Save owns key | OcrTranslateSettings.Load; Table_Form.Ocr editor/dependency rules |
 | `ocr_source` | ocr / recognition | OcrTranslateSettings.SourceLang; "auto"; Load/Save owns key | OcrTranslateSettings.Load; Table_Form.Ocr editor/dependency rules |
@@ -521,11 +541,13 @@ Actions are entry points, not preferences: no stored default/range, and opening 
 | `ocr_cache_limit` | storage / ocr | ModernViewerPreferences.DecodeCacheMaxMb; Integer; default 512; Load/Save key DecodeCacheMaxMb | range: -1, 1024 |
 | `ocr_cache_clear` | storage / ocr | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `resources_intro` | resources / basic | Action/information; matching row constructor (no preference default) | Matching row constructor |
+| `sftp_manager` | resources / basic | Action/information; matching row constructor (no preference default) | Matching row constructor |
+| `exchange_portal` | resources / basic | Action/information; matching row constructor (no preference default) | Matching row constructor |
+| `external_control_switch` | resources / external-control | Action/information; matching row constructor (no preference default) | Matching row constructor |
+| `external_control_open` | resources / external-control | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `sftp_intro` | resources / server | Action/information; matching row constructor (no preference default) | Matching row constructor |
-| `sftp_manager` | resources / server | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `sftp_guide` | resources / server | Action/information; matching row constructor (no preference default) | Matching row constructor |
 | `android_app` | resources / server | Action/information; matching row constructor (no preference default) | Matching row constructor |
-| `exchange_portal` | resources / server | Action/information; matching row constructor (no preference default) | Matching row constructor |
 
 Recipients additionally persist the grid slots under `MoveOn1` through `MoveOn9` and `MoveOn0`;
 DEL is an action. Resources use the shared resource registry and dedicated editors (ticket 118). About

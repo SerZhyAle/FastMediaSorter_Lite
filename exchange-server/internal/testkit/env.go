@@ -22,6 +22,7 @@ import (
 	"fms/exchange-server/internal/ports"
 	"fms/exchange-server/internal/rendezvous"
 	"fms/exchange-server/internal/settings"
+	"fms/exchange-server/internal/tickets"
 	"fms/exchange-server/internal/tlsid"
 )
 
@@ -68,6 +69,17 @@ type Options struct {
 	// well (a note is a box): Notes alone lists nothing, which a test of that rule relies on, so the option does not
 	// turn Sealed on. Off by default: the transcripts of the older tickets stand.
 	Notes bool
+	// Tickets keeps the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389) in <DataDir>/tickets, with the
+	// injected clock (Now), and hands the store to the engine. The server lists `tickets` only when Sealed is on as
+	// well (a packet is a sealed box): Tickets alone lists nothing, and the option does not turn Sealed on. Off by
+	// default: the transcripts of the older tickets stand. TicketTotalBytes is the server-wide bound (0: the default
+	// of tickets.DefaultTotalBytes) and TicketRetention the retention (0: the default of seven days).
+	Tickets          bool
+	TicketTotalBytes int64
+	TicketRetention  time.Duration
+	// TicketMaxRecords is the store's working bound on the records an account holds, of every stage (0: the default of
+	// tickets.MaxRecordsPerAccount), so a test reaches it with a few puts.
+	TicketMaxRecords int
 	// Schedule enables the remote schedule forwarder (DEVICE-EXCHANGE 1.15 item FQ). Listed only with Sealed.
 	Schedule bool
 	// Command enables the remote command forwarder (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373).
@@ -117,6 +129,8 @@ type Env struct {
 	Settings *settings.Store
 	// Notes is the notes store when Options.Notes was set.
 	Notes *notes.Store
+	// Tickets is the ticket store when Options.Tickets was set.
+	Tickets *tickets.Store
 	// Relay is the real relay when Options.WithRelay was set.
 	Relay *rendezvous.Relay
 
@@ -279,11 +293,21 @@ func StartServer(t TB, opt Options) *Env {
 			t.Fatalf("notes: %v", err)
 		}
 	}
+	if opt.Tickets {
+		total := opt.TicketTotalBytes
+		if total == 0 {
+			total = tickets.DefaultTotalBytes
+		}
+		env.Tickets, err = tickets.Open(dir, now, tickets.Options{Retention: opt.TicketRetention, TotalBytes: total, MaxRecords: opt.TicketMaxRecords})
+		if err != nil {
+			t.Fatalf("tickets: %v", err)
+		}
+	}
 	env.Engine = rendezvous.NewEngine(rendezvous.EngineConfig{
 		Params: env.Params, Accounts: env.Accounts, Dir: env.Dir, Pool: env.Pool, Verifier: env.Verifier,
 		Limiter: env.Limiter, LoginLimiter: env.LoginLimiter, Log: env.Log.Logger, Now: opt.Now, Audit: opt.Audit,
 		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command}, Relay: relayHandler,
-		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes,
+		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets,
 	})
 	env.Ops = env.Engine.Ops()
 	if err := env.Ops.ResumeAccountRemovals(); err != nil {

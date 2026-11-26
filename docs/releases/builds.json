@@ -5,10 +5,10 @@
       "package": "exchange-server",
       "flavor": "win-x64",
       "kind": "test",
-      "version": "26.11.20.0205",
-      "builtAt": "2026-11-20T02:06:13+01:00",
+      "version": "26.11.25.0027",
+      "builtAt": "2026-11-25T00:28:24+01:00",
       "artifact": "bin/ExchangePublish/fms-exchange-server.exe",
-      "sha256": "a48830e9af5608e271d76a60c94ab3fe7acd1339be228a7973dac5738486bbc9"
+      "sha256": "391f1a47cc66e64ebebd92dda9e793321e8fe25f375e6e8d794ae3faf4266ea7"
     },
     {
       "package": "server",
@@ -23,19 +23,19 @@
       "package": "server",
       "flavor": "setup",
       "kind": "test",
-      "version": "26.11.20.0205",
-      "builtAt": "2026-11-20T02:07:14+01:00",
-      "artifact": "dist/FastMediaSorter-26.11.20.0205-windows-x64-server-setup.exe",
-      "sha256": "77c76a80afeb8ddc36bd375975fcfea54543dbaaa05f16f29dd2d2bcf99a2a5f"
+      "version": "26.11.25.0027",
+      "builtAt": "2026-11-25T00:30:07+01:00",
+      "artifact": "dist/FastMediaSorter-26.11.25.0027-windows-x64-server-setup.exe",
+      "sha256": "f49e84a312fcceb76d59d5b81d23d08364a284e55635edcc36975bfcf9ab1daf"
     },
     {
       "package": "user",
       "flavor": "local",
       "kind": "test",
-      "version": "26.11.20.0205",
-      "builtAt": "2026-11-20T02:07:15+01:00",
+      "version": "26.11.25.0027",
+      "builtAt": "2026-11-25T00:30:10+01:00",
       "artifact": "bin/Release/FastMediaSorter_LITE.exe",
-      "sha256": "082de2b8534b9a027c1634b673dcc3656d79dffafa250b1bf8f8ced454a43f6c"
+      "sha256": "0271efe2e85c143137d5e464adc3c1fc674e145ac68ae3b138b5c1d7aaeef7b2"
     },
     {
       "package": "user",
@@ -50,10 +50,10 @@
       "package": "user",
       "flavor": "setup",
       "kind": "test",
-      "version": "26.11.20.0205",
-      "builtAt": "2026-11-20T02:06:52+01:00",
-      "artifact": "dist/FastMediaSorter-26.11.20.0205-windows-x64-setup.exe",
-      "sha256": "e2da00813d0300048e22fefd6c0b45e92f82f88a78eb26a0e1407bb3e09a0ff1"
+      "version": "26.11.25.1831",
+      "builtAt": "2026-11-25T18:32:46+01:00",
+      "artifact": "dist/FastMediaSorter-26.11.25.1831-windows-x64-setup.exe",
+      "sha256": "9310626f7c201faa517ce48842346a1326a2e8009888602f6c8260d581797f8b"
     },
     {
       "package": "user",
@@ -81,6 +81,15 @@
       "builtAt": "2026-11-19T17:41:29+01:00",
       "artifact": "publishing/msix/dist/FastMediaSorter_LITE-26.1119.1500.0-x64.msix",
       "sha256": "cdd4fd8a6b1a4aee1eefc0e039ae4df887ef6ded05f6841238121dc492994dd7"
+    },
+    {
+      "package": "user-msix",
+      "flavor": "msix",
+      "kind": "test",
+      "version": "26.1125.1832.0",
+      "builtAt": "2026-11-25T18:33:49+01:00",
+      "artifact": "publishing/msix/dist/FastMediaSorter_LITE-26.1125.1832.0-x64.msix",
+      "sha256": "28c8cd51c9d82625e513bf2d24950e52582914b4889f2baa27344bf9a5a0e391"
     }
   ]
 }

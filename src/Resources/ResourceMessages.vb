@@ -86,6 +86,8 @@ Friend Module ResourceMessages
                 Return Localization.T("Файл слишком велик для файла настроек ресурса")
             Case FmsConfigFailure.NoUsableAccessPath
                 Return Localization.T("В файле нет подходящего адреса сервера")
+            Case FmsConfigFailure.BadFingerprint
+                Return Localization.T("Отпечаток ключа сервера в файле отсутствует или неверен. Экспортируйте новый файл настроек на компьютере, который предоставляет доступ.")
             Case Else
                 Return Localization.T("Файл настроек повреждён или сделан не в Share Manager")
         End Select

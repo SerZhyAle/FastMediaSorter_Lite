@@ -60,6 +60,15 @@ const (
 
 	// ReasonEnded is a tunnel `connect` for a broadcast that ended and is still remembered (item DY).
 	ReasonEnded Reason = "ended"
+
+	// DEVICE-EXCHANGE 1.21 items GI and GM: the sealed ticket channel.
+
+	// ReasonNoReceiver is a `ticket-put` for an account that has no device with the role `ticket-inbox` (item GM).
+	// Nothing was stored.
+	ReasonNoReceiver Reason = "no-receiver"
+	// ReasonDuplicate is a `ticket-put` for a packetId the server already holds, or one whose verdict it is still
+	// holding (item GM). Nothing was changed.
+	ReasonDuplicate Reason = "duplicate"
 )
 
 // AllReasons is the closed list of 7.10, in the order of the contract.
@@ -71,9 +80,10 @@ var AllReasons = []Reason{
 	ReasonNotFound, ReasonInvalidPayload, ReasonAppIDMismatch, ReasonVersionIncompatible,
 	ReasonNoteConflict,
 	ReasonEnded,
+	ReasonNoReceiver, ReasonDuplicate,
 }
 
-// Valid reports whether r is one of the twenty-three.
+// Valid reports whether r is one of the twenty-five.
 func (r Reason) Valid() bool {
 	for _, k := range AllReasons {
 		if r == k {

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | **Id** | `REMOTE-CONTROL` |
-| **Version** | 0.6, read on 2026-11-21 (FMSWIN-0373). The exchange-server relay and both target bindings use this version. Full conformance is recorded by the release and two-device checks. |
+| **Version** | **2026-11-26, FMSWIN-0415 catch-up (slices S5 and S7):** every registry row of this product named here is at the catalog's current version. `REMOTE-CONTROL` 0.9 - exchange server row reads `0.9`: read 0.6 -> 0.9; relay conforms to rules 2 3 4 13 and case R9 (FMSWIN-0373, Go tests are release evidence); 0.7 to 0.9 bind targets and controllers only. Nothing open. Viewer and Share Manager rows reads `0.9`: read 0.8 -> 0.9; the Wear OS reading of WINDOW.md obliges nothing, the External control window stands (FMSWIN-0387, built, untested). Nothing open. Earlier reading (as written before 2026-11-26): 0.8, read on 2026-11-24 (FMSWIN-0387) for both targets; the exchange-server relay stays at 0.6 (FMSWIN-0373), since 0.7 and 0.8 change only the target's interface. Full conformance is recorded by the release and two-device checks. |
 | **Home** | `remote-control/README.md` in the shared contracts catalog |
 | **Role here** | **relay** in the exchange server (`exchange-server/`, `DEVICE-EXCHANGE` 1.18 items GC to GF, the remote schedule relay with `schedule` read as `command`) and **target** in both Windows programs, the mainline viewer `FastMediaSorter_LITE.exe` and the Share Manager `FastMediaSorterCompanion.exe` (owner decision 2026-11-20: both). The net48 x86 viewer implements nothing of it. A controller is not a role of this product |
 
@@ -27,6 +27,12 @@
   (`src/AppCommands/ViewerCommandTable.vb`, `src/AppCommands/ShareManagerCommandTable.vb`); a verb is remote only
   where its row says so, and `path` options, `--json` and `--result` are never remote arguments.
 - **Test-only verbs (rule 17).** `conformance read` and `conformance confirm` exist only in a test build.
+- **The External control window (rule 18, `WINDOW.md`).** One shared window for both programs
+  (`src/ExternalControl/`): sections T1 to T5 in the order and words of `WINDOW.md` section 6, T3 rows only for the
+  classes in which the program has a remote verb, the consent window topmost and shown without activation with
+  Decline as the default and mirrored in T2. Settings keeps one group External control with the switch and the
+  window's entry, nothing else of remote control. Cases W1 to W7 and R12 are owed by hand in both programs
+  (FMSWIN-0387).
 
 Conformance evidence is tracked in FMSWIN-0373: `go test -count=1 ./...` from `exchange-server/`,
 `pwsh -NoProfile -File tools\Test-ExchangeConformance.ps1`, `pwsh -NoProfile -File tools\Run-AllTests.ps1`, and

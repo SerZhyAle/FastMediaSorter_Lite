@@ -21,13 +21,16 @@ Friend NotInheritable Class SftpEndpointDialer
     Private ReadOnly gate As HostKeyGate
     Private ReadOnly includeSubfolders As Func(Of Boolean)
     Private ReadOnly resourcePin As String
+    Private ReadOnly exchangeTiming As Boolean
 
-    Friend Sub New(descriptor As ResourceDescriptor, password As String, gate As HostKeyGate, includeSubfolders As Func(Of Boolean), Optional resourcePin As String = Nothing)
+    Friend Sub New(descriptor As ResourceDescriptor, password As String, gate As HostKeyGate, includeSubfolders As Func(Of Boolean),
+                   Optional resourcePin As String = Nothing, Optional exchangeTiming As Boolean = False)
         Me.descriptor = descriptor
         Me.password = password
         Me.gate = gate
         Me.includeSubfolders = includeSubfolders
         Me.resourcePin = resourcePin
+        Me.exchangeTiming = exchangeTiming
     End Sub
 
     Public Function DialAsync(endpoint As FmsEndpoint, ct As CancellationToken) As Task(Of DialResult) Implements IEndpointDialer.DialAsync
@@ -47,7 +50,8 @@ Friend NotInheritable Class SftpEndpointDialer
         Dim provider As SftpProvider = Nothing
         Try
             provider = New SftpProvider(attempt, password, gate, includeSubfolders:=includeSubfolders, resourcePin:=resourcePin)
-            provider.ConnectOnce(ct)
+            Dim budgetMs As Integer = If(exchangeTiming, ChannelPriorityRules.ExchangeAttemptMs(endpoint), ResolutionLimits.CandidateMs)
+            provider.ConnectOnce(ct, budgetMs)
             If ct.IsCancellationRequested Then
                 provider.Dispose()
                 Return DialResult.Failed(New ResourceFailure(ResourceFailureKind.Cancelled))
@@ -142,7 +146,8 @@ Friend Module ResourceConnect
             End If
         End If
         If descriptor.PinRequired AndAlso String.IsNullOrEmpty(pin) Then Return New ConnectOutcome(Nothing, New ResourceFailure(ResourceFailureKind.Auth))
-        Dim dialer As IEndpointDialer = If(dialerOverride, New SftpEndpointDialer(descriptor, password, gate, includeSubfolders, pin))
+        Dim exchangeTiming As Boolean = ResourceOrigin.IsOfTheExchange(descriptor)
+        Dim dialer As IEndpointDialer = If(dialerOverride, New SftpEndpointDialer(descriptor, password, gate, includeSubfolders, pin, exchangeTiming))
 
         Dim candidates As List(Of FmsEndpoint) = EndpointResolver.PlanCandidates(CandidatesOf(descriptor))
         If tunnelSource IsNot Nothing Then
@@ -153,10 +158,10 @@ Friend Module ResourceConnect
         End If
         ' Spec 228 rule 2: Fastest to slowest: LAN -> IPv6 -> port forward -> tunnel -> drive
         candidates = ChannelPriorityRules.SortCandidates(candidates)
-        ' One handshake at a time while the server is unpinned: one trust prompt, never two.
+        ' One handshake at a time for first-use trust and resource PIN authentication.
         Dim lanes As Integer = If(descriptor.PinRequired OrElse String.IsNullOrEmpty(descriptor.PinnedFingerprint), 1, ResolutionLimits.MaxLanes)
         Dim outcome As ResolutionOutcome = Await EndpointResolver.ResolveAsync(
-            candidates, dialer, clock, ct, lanes, AddressOf gate.ConsentMsSoFar).ConfigureAwait(False)
+            candidates, dialer, clock, ct, lanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
 
         If outcome.Succeeded Then
             If descriptor.PinRequired Then ResourcePinMemory.SetPin(descriptor, pin)
@@ -165,7 +170,7 @@ Friend Module ResourceConnect
                 provider.ReconnectClock = clock
                 provider.ReconnectRound = Async Function(token)
                                               Dim nextRound = Await EndpointResolver.ResolveAsync(candidates, dialer, clock, token,
-                                                  lanes, AddressOf gate.ConsentMsSoFar).ConfigureAwait(False)
+                                                  lanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
                                               If Not nextRound.Succeeded Then Return ResourceResult(Of SftpProvider).Fail(nextRound.Failure)
                                               Dim nextProvider = TryCast(nextRound.Session, SftpProvider)
                                               If nextProvider Is Nothing Then
@@ -191,7 +196,13 @@ Friend Module ResourceConnect
         Dim list As New List(Of FmsEndpoint)()
         Dim port As Integer = If(descriptor.Port > 0, descriptor.Port, 22)
         If descriptor.Endpoints IsNot Nothing AndAlso descriptor.Endpoints.Count > 0 Then
-            list.Add(New FmsEndpoint With {.Kind = "primary", .Host = descriptor.Host, .Port = port})
+            Dim primaryKind As String = "primary"
+            If ResourceOrigin.IsOfTheExchange(descriptor) Then
+                Dim primary = descriptor.Endpoints.FirstOrDefault(Function(e) String.Equals(e.Host, descriptor.Host, StringComparison.OrdinalIgnoreCase) AndAlso
+                                                                          If(e.Port > 0, e.Port, 22) = port)
+                If primary IsNot Nothing Then primaryKind = ChannelPriorityRules.NormalizeKind(primary.Kind, primary.Host)
+            End If
+            list.Add(New FmsEndpoint With {.Kind = primaryKind, .Host = descriptor.Host, .Port = port})
             For Each e As ResourceEndpoint In descriptor.Endpoints
                 Dim k As String = ChannelPriorityRules.NormalizeKind(e.Kind, e.Host)
                 list.Add(New FmsEndpoint With {.Kind = k, .Host = e.Host, .Port = If(e.Port > 0, e.Port, 22)})
@@ -301,6 +312,19 @@ End Class
 
 ''' <summary>Spec 228 rule 2: Fastest to slowest channel order (LAN -> IPv6 -> port forward -> tunnel -> drive).</summary>
 Friend Module ChannelPriorityRules
+    Friend Const ExchangeDirectStaggerMs As Integer = 250
+
+    Friend Function IsDirect(endpoint As FmsEndpoint) As Boolean
+        Dim kind As String = NormalizeKind(endpoint.Kind, endpoint.Host)
+        Return kind = "lan" OrElse kind = "ipv6"
+    End Function
+
+    Friend Function ExchangeAttemptMs(endpoint As FmsEndpoint) As Integer
+        If IsDirect(endpoint) Then Return 3000
+        If NormalizeKind(endpoint.Kind, endpoint.Host) = "tunnel" Then Return 10000
+        Return ResolutionLimits.CandidateMs
+    End Function
+
     Friend Function ChannelRank(kind As String) As Integer
         Select Case If(kind, "").ToLowerInvariant()
             Case "lan" : Return 1

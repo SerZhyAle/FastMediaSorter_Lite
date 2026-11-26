@@ -21,7 +21,7 @@ Public Class OverviewStateTests
             .Port = 2222, .FolderCount = 3,
             .AccountOffered = True, .AccountConfigured = True, .AccountState = ExchangeAgentState.Online,
             .LiveOffered = True, .BroadcastsOffered = True,
-            .ScheduledCount = 2, .ScheduledArmed = 2, .NextRun = New DateTime(2026, 11, 20, 3, 0, 0),
+            .ScheduledInstalled = True, .ScheduledCount = 2, .ScheduledArmed = 2, .NextRun = New DateTime(2026, 11, 20, 3, 0, 0),
             .ExchangeServerInstalled = True, .ExchangeServerKind = ExchangeRunKind.ServiceRunning,
             .AutostartOn = True, .Now = New DateTime(2026, 11, 20, 1, 0, 0)}
     End Function
@@ -63,8 +63,17 @@ Public Class OverviewStateTests
         Assert.Null(Card(model, OverviewPart.ExchangeAccount))
         ' The StreamsPlayer verbs ride on the SFTP worker: no worker payload, no broadcasts card.
         Assert.Null(Card(model, OverviewPart.StreamsBroadcasts))
-        ' Scheduled operations are installed with the Share Manager itself.
         Assert.NotNull(Card(model, OverviewPart.Scheduled))
+    End Sub
+
+    <Fact>
+    Public Sub Only_the_client_card_survives_when_local_components_were_omitted()
+        Dim inputs = AllOn()
+        inputs.SftpInstalled = False
+        inputs.LiveOffered = False
+        inputs.ExchangeServerInstalled = False
+        inputs.ScheduledInstalled = False
+        Assert.Equal(OverviewPart.ExchangeAccount, OverviewState.Build(inputs).Cards.Single().Part)
     End Sub
 
     <Fact>

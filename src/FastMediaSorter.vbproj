@@ -555,6 +555,7 @@
     <Compile Include="BatchSelection.vb" />
     <Compile Include="BatchPlan.vb" />
     <Compile Include="FreeNameRule.vb" />
+    <Compile Include="VideoFrameCapture.vb" />
     <Compile Include="BatchReport.vb" />
     <Compile Include="BatchRunner.vb" />
     <Compile Include="DiskCacheTrim.vb" />

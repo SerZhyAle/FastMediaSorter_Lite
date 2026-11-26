@@ -276,6 +276,7 @@ Public Module ServiceControl
         Succeeded
         Declined      ' the user dismissed the UAC prompt
         Failed        ' the helper ran and reported a non-zero exit code
+        TimedOut      ' the helper is still running; its final outcome is unknown
         Unavailable   ' no helper script / no worker payload - nothing to manage
     End Enum
 
@@ -348,12 +349,13 @@ Public Module ServiceControl
         Try
             Using p As System.Diagnostics.Process = System.Diagnostics.Process.Start(psi)
                 If p Is Nothing Then Return ManageResult.Failed
-                p.WaitForExit()
-                If p.ExitCode <> 0 Then
-                    AppFileLogger.WriteLine("Share service: manage " & action.ToString() & " - helper exit code " & p.ExitCode.ToString() &
-                                            " (" & HelperExitMeaning(p.ExitCode) & ")")
+                Dim code As Integer = ServerFeatures.ExitCodeWithin(p, ServerFeatures.FirewallHelperCeilingMs)
+                If code = ServerFeatures.HelperNotEnded Then Return ManageResult.TimedOut
+                If code <> 0 Then
+                    AppFileLogger.WriteLine("Share service: manage " & action.ToString() & " - helper exit code " & code.ToString() &
+                                            " (" & HelperExitMeaning(code) & ")")
                 End If
-                Return If(p.ExitCode = 0, ManageResult.Succeeded, ManageResult.Failed)
+                Return If(code = 0, ManageResult.Succeeded, ManageResult.Failed)
             End Using
         Catch ex As System.ComponentModel.Win32Exception
             ' 1223 = ERROR_CANCELLED: the user said No to the UAC prompt.
@@ -369,11 +371,13 @@ Public Module ServiceControl
     ''' <summary>Restarts the Windows service WITHOUT a UAC prompt. It works only where the install
     ''' granted the enrolled management user start and stop on the service (install-share-service.ps1,
     ''' Set-ServiceSecurity). Returns False when that grant is absent or the call is refused, so the
-    ''' caller can fall back to the one elevated helper. Never throws.</summary>
-    Public Function TryRestartWithoutElevation(timeout As TimeSpan) As Boolean
+    ''' caller can fall back to the one elevated helper. Nothing means sc.exe is still running and
+    ''' the caller must not start another helper. Never throws.</summary>
+    Public Function TryRestartWithoutElevation(timeout As TimeSpan) As Boolean?
         Dim deadline As DateTime = DateTime.UtcNow.Add(timeout)
         If QueryState() <> ServiceState.Stopped Then
             Dim stopCode As Integer = RunSc("stop " & ServiceName)
+            If stopCode = ServerFeatures.HelperNotEnded Then Return Nothing
             ' 1062 = the service has not been started: already stopped, nothing to do.
             If stopCode <> 0 AndAlso stopCode <> 1062 Then
                 AppFileLogger.WriteLine("Share service: restart without elevation refused at stop (sc exit " & stopCode.ToString() & ")")
@@ -385,6 +389,7 @@ Public Module ServiceControl
             End If
         End If
         Dim start As Integer = RunSc("start " & ServiceName)
+        If start = ServerFeatures.HelperNotEnded Then Return Nothing
         If start <> 0 Then
             AppFileLogger.WriteLine("Share service: restart without elevation refused at start (sc exit " & start.ToString() & ")")
             Return False
@@ -403,13 +408,10 @@ Public Module ServiceControl
     Private Function RunSc(arguments As String) As Integer
         Try
             Dim psi As New System.Diagnostics.ProcessStartInfo("sc.exe", arguments) With {
-                .UseShellExecute = False, .CreateNoWindow = True,
-                .RedirectStandardOutput = True, .RedirectStandardError = True}
+                .UseShellExecute = False, .CreateNoWindow = True}
             Using p As System.Diagnostics.Process = System.Diagnostics.Process.Start(psi)
-                p.StandardOutput.ReadToEnd()
-                p.StandardError.ReadToEnd()
-                p.WaitForExit()
-                Return p.ExitCode
+                If p Is Nothing Then Return -1
+                Return ServerFeatures.ExitCodeWithin(p, ServerFeatures.FirewallHelperCeilingMs)
             End Using
         Catch ex As Exception
             AppFileLogger.LogException("Share service: sc.exe", ex)

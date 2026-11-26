@@ -90,6 +90,32 @@ Public Class ChromeWindowControlsTests
         Assert.Equal(0, ChromeLayout.PinnedCoreWidth(New ChromeSlot() {}, 4, 30))
     End Sub
 
+    ' --- the standing "more" button of the touch profile (BUTTONS 2.3 section 11) --------------------
+
+    <Fact>
+    Public Sub A_standing_more_button_takes_the_end_of_a_row_that_fits()
+        Dim slots As ChromeSlot() = {Slot("one", 40), Slot("two", 40)}
+        Dim plain As ChromeRowLayout = ChromeLayout.ArrangeRow(slots, 200, 48, 4, 48)
+        Assert.False(plain.HasOverflow)
+        Dim standing As ChromeRowLayout = ChromeLayout.ArrangeRow(slots, 200, 48, 4, 48, alwaysShowMore:=True)
+        Assert.True(standing.HasOverflow)
+        Assert.Empty(standing.OverflowIndexes())
+        Assert.Equal(New Rectangle(88, 0, 48, 48), standing.OverflowButton)
+        Assert.Equal(40 + 4 + 48, ChromeLayout.PinnedCoreWidth(
+            New ChromeSlot() {Slot("core", 40, pinned:=True)}, 4, 48, alwaysShowMore:=True))
+    End Sub
+
+    <Fact>
+    Public Sub A_standing_more_button_has_its_room_before_anything_collapses()
+        ' Two items and the gap need 84 px of the 96; with the button's room reserved the last one goes to the menu.
+        Dim slots As ChromeSlot() = {Slot("one", 40), Slot("two", 40)}
+        Dim row As ChromeRowLayout = ChromeLayout.ArrangeRow(slots, 96, 48, 4, 48, alwaysShowMore:=True)
+        Assert.Equal(New Integer() {1}, row.OverflowIndexes().ToArray())
+        Assert.Equal(New Rectangle(44, 0, 48, 48), row.OverflowButton)
+        Dim mirrored As ChromeRowLayout = ChromeLayout.ArrangeRow(slots, 96, 48, 4, 48, True, True)
+        Assert.Equal(New Rectangle(4, 0, 48, 48), mirrored.OverflowButton)
+    End Sub
+
     ' --- the top band beside the corner panel (188 §3.5) ------------------------------------------
 
     Private ReadOnly mediaWidth As Integer = 1600

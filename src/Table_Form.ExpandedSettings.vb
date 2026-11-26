@@ -203,6 +203,74 @@ Partial Public Class Table_Form
                                     Sub(v) Main_Form.GetModernPreferences().HideCursorAfterSec = v)
             End Sub)
 
+        RegisterSettingsRow("gestures_enabled",
+            Sub()
+                AddPreferenceCheck(viewing, "gestures_enabled",
+                                   Function() Main_Form.GetModernPreferences().GesturesEnabled,
+                                   Sub(v)
+                                       Main_Form.GetModernPreferences().GesturesEnabled = v
+                                       ApplyExpandedPreferences()
+                                   End Sub)
+            End Sub)
+
+        RegisterSettingsRow("gestures_button",
+            Sub()
+                AddPreferenceChoice(viewing, "gestures_button",
+                                    Function() {Choice("Right", "Правая кнопка мыши (ПКМ)"), Choice("Left", "Левая кнопка мыши (ЛКМ, без зума)"), Choice("Middle", "Средняя кнопка (колесико)")},
+                                    Function() Main_Form.GetModernPreferences().GesturesTriggerButton,
+                                    Sub(v)
+                                        Main_Form.GetModernPreferences().GesturesTriggerButton = v
+                                        ApplyExpandedPreferences()
+                                    End Sub)
+            End Sub)
+
+        RegisterSettingsRow("gestures_threshold",
+            Sub()
+                AddPreferenceNumber(viewing, "gestures_threshold", 15, 60,
+                                    Function() Main_Form.GetModernPreferences().GesturesThreshold,
+                                    Sub(v)
+                                        Main_Form.GetModernPreferences().GesturesThreshold = v
+                                        ApplyExpandedPreferences()
+                                    End Sub)
+            End Sub)
+
+        RegisterSettingsRow("gestures_show_hud",
+            Sub()
+                AddPreferenceCheck(viewing, "gestures_show_hud",
+                                   Function() Main_Form.GetModernPreferences().GesturesShowHud,
+                                   Sub(v)
+                                       Main_Form.GetModernPreferences().GesturesShowHud = v
+                                       ApplyExpandedPreferences()
+                                   End Sub)
+            End Sub)
+
+        RegisterSettingsRow("gestures_show_trail",
+            Sub()
+                AddPreferenceCheck(viewing, "gestures_show_trail",
+                                   Function() Main_Form.GetModernPreferences().GesturesShowTrail,
+                                   Sub(v)
+                                       Main_Form.GetModernPreferences().GesturesShowTrail = v
+                                       ApplyExpandedPreferences()
+                                   End Sub)
+            End Sub)
+
+        RegisterSettingsRow("gestures_customize",
+            Sub()
+                Dim btn As New Button With {.AutoSize = True}
+                expandedRefreshActions.Add(Sub() btn.Text = Localization.T("Настроить жесты.."))
+                btn.Text = Localization.T("Настроить жесты..")
+                AddHandler btn.Click,
+                    Sub()
+                        Dim p As ModernViewerPreferences = Main_Form.GetModernPreferences()
+                        Using dialog As New Gestures_Form(p.GetGestureBindings())
+                            If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then Return
+                            p.SetGestureBindings(dialog.Result)
+                            ApplyExpandedPreferences()
+                        End Using
+                    End Sub
+                AddSettingRow(viewing, "gestures_customize", btn, 230, True)
+            End Sub)
+
 
         RegisterSettingsRow("include_video_navigation",
             Sub()
@@ -266,6 +334,10 @@ Partial Public Class Table_Form
                 AddPreferenceNumber(video, "video_seek_long", 1, 600,
                                     Function() Main_Form.GetModernPreferences().SeekLongSec,
                                     Sub(v) Main_Form.GetModernPreferences().SeekLongSec = v)
+            End Sub)
+        RegisterSettingsRow("video_frames_folder",
+            Sub()
+                AddVideoFramesFolderRow(video)
             End Sub)
 
         RegisterSettingsRow("include_audio_navigation",
@@ -886,6 +958,13 @@ Partial Public Class Table_Form
         refresh()
         AddHandler button.Click,
             Sub()
+#If Not NETFRAMEWORK Then
+                ' SPIKE S2 (FMSWIN-0393): the kit version of the hotkeys window behind FMS_UI_KIT=hotkeys.
+                If SpikeViewerEntry.TryOpen(Me, Sub()
+                                                    ApplyExpandedPreferences()
+                                                    Main_Form.ReloadCustomHotkeys()
+                                                End Sub) Then Return
+#End If
                 Dim p As ModernViewerPreferences = Main_Form.GetModernPreferences()
                 Using dialog As New Hotkeys_Form(CustomHotkeys.Load(p.CustomHotkeysJson))
                     If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then Return
@@ -1372,6 +1451,56 @@ Partial Public Class Table_Form
         expandedRefreshActions.Add(refresh)
         AddSettingRow(flow, key, check, 34, True)
     End Sub
+
+    ''' <summary>Where a frame saved from a video goes (CAPTURE-OUTPUT rule 10): the user's folder, or back to the
+    ''' default. The row's hint shows the folder in force (<c>ModernSettingDescription</c>); choosing the default
+    ''' folder itself stores nothing.</summary>
+    Private Sub AddVideoFramesFolderRow(flow As FlowLayoutPanel)
+        Const rowKey As String = "video_frames_folder"
+        Dim choose As New Button With {.Name = "videoFramesFolderChoose", .AutoSize = True}
+        Dim useDefault As New Button With {.Name = "videoFramesFolderDefault", .AutoSize = True}
+        Dim refresh As Action =
+            Sub()
+                choose.Text = Localization.T("Выбрать папку..")
+                useDefault.Text = Localization.T("Папка по умолчанию")
+                useDefault.Enabled = Main_Form.GetModernPreferences().VideoFramesFolder.Length > 0
+                Dim row As ModernSettingRow = modernSettingsRows.FirstOrDefault(Function(item) item.Key = rowKey)
+                If row Is Nothing OrElse row.Description Is Nothing Then Return
+                row.Description.Text = ModernSettingDescription(rowKey)
+                choose.AccessibleDescription = row.Description.Text
+                SizeModernSettingRow(row)
+            End Sub
+        AddHandler choose.Click,
+            Sub()
+                Using dialog As New FolderBrowserDialog()
+                    Dim current As String = VideoFramesFolderInForce()
+                    If IO.Directory.Exists(current) Then dialog.SelectedPath = current
+                    dialog.Description = Localization.T("Папка для сохранённых кадров")
+                    dialog.UseDescriptionForTitle = True
+                    ' Explicit owner: this window rides the viewer's always-on-top band.
+                    If dialog.ShowDialog(Me) <> System.Windows.Forms.DialogResult.OK Then Return
+                    Dim isDefault As Boolean = VideoFrameCapture.SameFolder(dialog.SelectedPath, VideoFrameCapture.DefaultFolder())
+                    Main_Form.GetModernPreferences().VideoFramesFolder = If(isDefault, String.Empty, dialog.SelectedPath)
+                End Using
+                ApplyExpandedPreferences()
+                refresh()
+            End Sub
+        AddHandler useDefault.Click,
+            Sub()
+                Main_Form.GetModernPreferences().VideoFramesFolder = String.Empty
+                ApplyExpandedPreferences()
+                refresh()
+            End Sub
+        refresh()
+        AddSettingRow(flow, "video_frames_folder", MakeModernControlStrip({choose, useDefault}, 230), 230, True)
+        expandedRefreshActions.Add(refresh)
+    End Sub
+
+    ''' <summary>The folder a saved video frame is meant to go to: the chosen one, else the default.</summary>
+    Private Shared Function VideoFramesFolderInForce() As String
+        Dim chosen As String = Main_Form.GetModernPreferences().VideoFramesFolder
+        Return If(chosen.Length > 0, chosen, VideoFrameCapture.DefaultFolder())
+    End Function
 
     ''' <summary>
     ''' Spec 242 rule 2: the FFmpeg state line and the button that fetches it. The state is the row's hint

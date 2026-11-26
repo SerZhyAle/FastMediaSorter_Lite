@@ -22,8 +22,8 @@ Namespace Streams
     Friend Module StreamCatalogSchema
 
         Public Const ContractId As String = "STREAM-BANK"
-        Public Const ContractVersion As String = "2.10"
-        Public Const ContractTag As String = "STREAM-BANK 2.10"
+        Public Const ContractVersion As String = "2.12"
+        Public Const ContractTag As String = ContractId & " " & ContractVersion
 
         Public Const ArchiveFileName As String = "stream-catalog.zip"
         Public Const CatalogCsvEntryName As String = "streams.csv"

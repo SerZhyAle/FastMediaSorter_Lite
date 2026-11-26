@@ -124,10 +124,6 @@ Partial Public NotInheritable Class Localization
 
         ' --- sharing / about ---------------------------------------------------------
         Add("Доступ к медиатеке с телефона", "Access your media library from a phone", "Доступ до медіатеки з телефона", "Zugriff auf Ihre Mediathek vom Telefon", "Accedi alla libreria multimediale dal telefono", "Acceda a su biblioteca multimedia desde el teléfono", "Accédez à votre médiathèque depuis un téléphone", "Acesse sua biblioteca de mídia pelo celular", "الوصول إلى مكتبة الوسائط من الهاتف", "फ़ोन से अपनी मीडिया लाइब्रेरी तक पहुँचें", "ফোন থেকে আপনার মিডিয়া লাইব্রেরিতে প্রবেশ", "فون سے اپنی میڈیا لائبریری تک رسائی", "从手机访问你的媒体库")
-        Add("Обзор общего доступа", "Sharing overview", "Огляд спільного доступу",
-            "Freigabeübersicht", "Panoramica della condivisione", "Resumen de uso compartido",
-            "Vue d'ensemble du partage", "Visão geral do compartilhamento", "نظرة عامة على المشاركة",
-            "साझाकरण का अवलोकन", "শেয়ারিংয়ের সারসংক্ষেপ", "شیئرنگ کا جائزہ", "共享概览")
         Add("Инструкция по подключению", "Connection guide", "Інструкція з підключення", "Verbindungsanleitung", "Guida alla connessione", "Guía de conexión", "Guide de connexion", "Guia de conexão", "دليل الاتصال", "कनेक्शन गाइड", "সংযোগ নির্দেশিকা", "کنکشن گائیڈ", "连接指南")
         Add("Приложение для Android", "Android application", "Застосунок для Android", "Android-Anwendung", "Applicazione Android", "Aplicación para Android", "Application Android", "Aplicativo para Android", "تطبيق أندرويد", "Android ऐप्लिकेशन", "Android অ্যাপ্লিকেশন", "Android ایپلیکیشن", "Android 应用")
         Add("Доступ из дома и из других сетей", "Access from home and other networks", "Доступ з дому та з інших мереж", "Zugriff von zu Hause und aus anderen Netzen", "Accesso da casa e da altre reti", "Acceso desde casa y desde otras redes", "Accès depuis la maison et depuis d'autres réseaux", "Acesso de casa e de outras redes", "الوصول من المنزل ومن شبكات أخرى", "घर से और अन्य नेटवर्क से पहुँच", "বাড়ি ও অন্য নেটওয়ার্ক থেকে অ্যাক্সেস", "گھر اور دوسرے نیٹ ورکس سے رسائی", "从家中和其他网络访问")

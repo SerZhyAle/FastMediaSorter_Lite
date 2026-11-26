@@ -1,0 +1,1788 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:shell="clr-namespace:Fms.UiKit.Shell"
+                    xmlns:glyphs="clr-namespace:Fms.UiKit.Glyphs"
+                    xmlns:model="clr-namespace:Fms.UiKit.Model"
+                    xmlns:rows="clr-namespace:Fms.UiKit.Rows"
+                    xmlns:controls="clr-namespace:Fms.UiKit.Controls">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Fms.UiKit;component/Templates/Rows.xaml" />
+        <ResourceDictionary Source="/Fms.UiKit;component/Templates/Lists.xaml" />
+        <ResourceDictionary Source="/Fms.UiKit;component/Templates/Dialogs.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- 02-A begin: ShellView -->
+    <shell:DoubleToGridLengthConverter x:Key="Shell.DoubleToGridLength" />
+    <shell:NullToVisibilityConverter x:Key="Shell.NullToVisibility" />
+    <shell:BoolToVisibilityConverter x:Key="Shell.BoolToVisibility" />
+    <shell:InverseBoolToVisibilityConverter x:Key="Shell.InverseBoolToVisibility" />
+    <shell:StringNotEmptyToVisibilityConverter x:Key="Shell.StringNotEmptyToVisibility" />
+    <shell:StringEmptyToVisibilityConverter x:Key="Shell.StringEmptyToVisibility" />
+    <shell:ProgressFillWidthConverter x:Key="Shell.ProgressFillWidth" />
+
+    <Style TargetType="{x:Type shell:ShellView}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:ShellView}">
+                    <Grid Background="{DynamicResource Theme.SurfaceWindow}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="PART_RailColumn"
+                                              Width="{TemplateBinding RailWidth, Converter={StaticResource Shell.DoubleToGridLength}}" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Border x:Name="PART_TreePane"
+                                Grid.Column="0"
+                                Grid.Row="0"
+                                Background="{DynamicResource Theme.SurfaceRaised}"
+                                BorderBrush="{DynamicResource Theme.Hairline}"
+                                BorderThickness="0,0,1,0">
+                            <DockPanel LastChildFill="True">
+                                <Border x:Name="PART_SearchBand"
+                                        DockPanel.Dock="Top"
+                                        MinHeight="{DynamicResource Metric.HeadHeight}"
+                                        BorderBrush="{DynamicResource Theme.Hairline}"
+                                        BorderThickness="0,0,0,1"
+                                        Visibility="{TemplateBinding Search, Converter={StaticResource Shell.NullToVisibility}}">
+                                    <ContentPresenter x:Name="PART_Search"
+                                                      VerticalAlignment="Center">
+                                        <ContentPresenter.Content>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Search" />
+                                        </ContentPresenter.Content>
+                                    </ContentPresenter>
+                                </Border>
+                                <ContentPresenter x:Name="PART_Rail">
+                                    <ContentPresenter.Content>
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Rail" />
+                                    </ContentPresenter.Content>
+                                </ContentPresenter>
+                            </DockPanel>
+                        </Border>
+
+                        <DockPanel Grid.Column="1"
+                                   Grid.Row="0"
+                                   LastChildFill="True"
+                                   Background="{DynamicResource Theme.SurfaceWindow}">
+                            <Border x:Name="PART_HeaderBand"
+                                    DockPanel.Dock="Top"
+                                    MinHeight="{DynamicResource Metric.HeadHeight}"
+                                    Background="{DynamicResource Theme.SurfaceWindow}"
+                                    BorderBrush="{DynamicResource Theme.Hairline}"
+                                    BorderThickness="0,0,0,1"
+                                    Visibility="{TemplateBinding Header, Converter={StaticResource Shell.NullToVisibility}}">
+                                <ContentPresenter x:Name="PART_Header">
+                                    <ContentPresenter.Content>
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Header" />
+                                    </ContentPresenter.Content>
+                                </ContentPresenter>
+                            </Border>
+                            <ContentPresenter x:Name="PART_Body">
+                                <ContentPresenter.Content>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Body" />
+                                </ContentPresenter.Content>
+                            </ContentPresenter>
+                        </DockPanel>
+
+                        <Border x:Name="PART_StatusBand"
+                                Grid.Column="0"
+                                Grid.ColumnSpan="2"
+                                Grid.Row="1"
+                                MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
+                                Background="{DynamicResource Theme.SurfaceWindow}"
+                                BorderBrush="{DynamicResource Theme.Hairline}"
+                                BorderThickness="0,1,0,0"
+                                Visibility="{TemplateBinding Status, Converter={StaticResource Shell.NullToVisibility}}">
+                            <ContentPresenter x:Name="PART_Status">
+                                <ContentPresenter.Content>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Status" />
+                                </ContentPresenter.Content>
+                            </ContentPresenter>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Kind" Value="{x:Static model:WindowKind.SinglePage}">
+                            <Setter TargetName="PART_RailColumn" Property="Width" Value="0" />
+                            <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Kind" Value="{x:Static model:WindowKind.Canvas}">
+                            <Setter TargetName="PART_RailColumn" Property="Width" Value="0" />
+                            <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_Header" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 02-A end: ShellView -->
+
+    <!-- 02-B begin: NavRail -->
+    <Style TargetType="{x:Type shell:NavRail}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:NavRail}">
+                    <Border Background="Transparent" BorderThickness="0">
+                        <ScrollViewer Focusable="False"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 02-B end: NavRail -->
+
+    <!-- 02-B begin: NavRailItem -->
+    <DataTemplate x:Key="Shell.NavRail.HeadingTemplate" DataType="{x:Type shell:NavRailRow}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Row="0" Height="{DynamicResource Metric.HeadingGap}" IsHitTestVisible="False" />
+            <Border Grid.Row="1" Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+            <TextBlock Grid.Row="1"
+                       Grid.Column="1"
+                       Foreground="{DynamicResource Theme.TextMuted}"
+                       FontWeight="SemiBold"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center">
+                <TextBlock.Text>
+                    <Binding Path="Caption" />
+                </TextBlock.Text>
+            </TextBlock>
+            <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Shell.NavRail.EntryTemplate" DataType="{x:Type shell:NavRailRow}">
+        <Grid MinHeight="{DynamicResource Metric.RowHeight}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+            <Border x:Name="ChildIndent"
+                    Grid.Column="1"
+                    Width="{DynamicResource Metric.RailIndent}"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False" />
+            <glyphs:KitGlyph Grid.Column="2"
+                             GlyphId="{Binding Glyph}"
+                             Side="{DynamicResource Metric.Glyph}"
+                             VerticalAlignment="Center" />
+            <Border Grid.Column="3" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+            <TextBlock Grid.Column="4"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center">
+                <TextBlock.Text>
+                    <Binding Path="Caption" />
+                </TextBlock.Text>
+            </TextBlock>
+            <TextBlock x:Name="BadgeText"
+                       Grid.Column="5"
+                       Foreground="{DynamicResource Theme.TextMuted}"
+                       Typography.NumeralAlignment="Tabular"
+                       VerticalAlignment="Center"
+                       Visibility="{Binding Badge, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                <TextBlock.Text>
+                    <Binding Path="Badge" />
+                </TextBlock.Text>
+            </TextBlock>
+            <glyphs:KitGlyph x:Name="MarkGlyphControl"
+                             Grid.Column="6"
+                             GlyphId="{Binding MarkGlyph}"
+                             Side="{DynamicResource Metric.Glyph}"
+                             Ink="{DynamicResource Theme.TextMuted}"
+                             VerticalAlignment="Center"
+                             Visibility="{Binding MarkGlyph, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" />
+            <Border Grid.Column="7" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.ChildPage}">
+                <Setter TargetName="ChildIndent" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Danger}">
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Warning}">
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Ok}">
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Info}">
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Info}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static model:PartState.Broken}">
+                <Setter TargetName="MarkGlyphControl" Property="Ink" Value="{DynamicResource Theme.Danger}" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.SelectionInk}" />
+                <Setter TargetName="MarkGlyphControl" Property="Ink" Value="{DynamicResource Theme.SelectionInk}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Shell.NavRail.HitTemplate" DataType="{x:Type shell:NavRailRow}">
+        <Grid MinHeight="{DynamicResource Metric.RowHeight}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Grid.RowSpan="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+            <glyphs:KitGlyph Grid.Column="1"
+                             Grid.Row="0"
+                             GlyphId="{Binding Glyph}"
+                             Side="{DynamicResource Metric.Glyph}"
+                             VerticalAlignment="Center" />
+            <Border Grid.Column="2" Grid.RowSpan="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+            <TextBlock Grid.Column="3"
+                       Grid.Row="0"
+                       shell:MarkedText.Start="{Binding MarkStart}"
+                       shell:MarkedText.Length="{Binding MarkLength}"
+                       shell:MarkedText.MarkBrush="{DynamicResource Theme.MarkBack}"
+                       TextWrapping="Wrap"
+                       VerticalAlignment="Center">
+                <shell:MarkedText.Text>
+                    <Binding Path="Caption" />
+                </shell:MarkedText.Text>
+            </TextBlock>
+            <StackPanel x:Name="DetailPanel"
+                        Grid.Column="3"
+                        Grid.Row="1"
+                        Orientation="Horizontal">
+                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                           FontSize="{DynamicResource Metric.TextSmall}"
+                           TextWrapping="Wrap">
+                    <TextBlock.Text>
+                        <Binding Path="DetailPage" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <Border Width="{DynamicResource Metric.Gap}"
+                        Visibility="{Binding DetailGroup, Converter={StaticResource Shell.StringNotEmptyToVisibility}}"
+                        IsHitTestVisible="False" />
+                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                           FontSize="{DynamicResource Metric.TextSmall}"
+                           TextWrapping="Wrap"
+                           Visibility="{Binding DetailGroup, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                    <TextBlock.Text>
+                        <Binding Path="DetailGroup" />
+                    </TextBlock.Text>
+                </TextBlock>
+            </StackPanel>
+            <TextBlock x:Name="ReasonText"
+                       Grid.Column="3"
+                       Grid.Row="1"
+                       Foreground="{DynamicResource Theme.TextMuted}"
+                       FontSize="{DynamicResource Metric.TextSmall}"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed">
+                <TextBlock.Text>
+                    <Binding Path="Reason" />
+                </TextBlock.Text>
+            </TextBlock>
+            <Border Grid.Column="4" Grid.RowSpan="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding Reason, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" Value="Visible">
+                <Setter TargetName="DetailPanel" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="ReasonText" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <Style TargetType="{x:Type shell:NavRailItem}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ToolTip" Value="{Binding RowToolTip}" />
+        <Setter Property="AutomationProperties.AutomationId" Value="{Binding Id}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:NavRailItem}">
+                    <Grid Background="{TemplateBinding Background}">
+                        <ContentPresenter x:Name="PART_RowContent"
+                                          ContentTemplate="{StaticResource Shell.NavRail.EntryTemplate}">
+                            <ContentPresenter.Content>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Content" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
+                        <Grid x:Name="PART_FocusOverlay" Visibility="Collapsed" IsHitTestVisible="False">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Row="0" Height="{DynamicResource Metric.Hair2}" />
+                            <Border Grid.Row="2" Height="{DynamicResource Metric.Hair2}" />
+                            <Border Grid.Column="0" Width="{DynamicResource Metric.Hair2}" />
+                            <Border Grid.Column="2" Width="{DynamicResource Metric.Hair2}" />
+                            <Rectangle Grid.Row="1"
+                                       Grid.Column="1"
+                                       Fill="Transparent"
+                                       Stroke="{TemplateBinding Foreground}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       SnapsToDevicePixels="True" />
+                        </Grid>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.Heading}">
+                            <Setter TargetName="PART_RowContent" Property="ContentTemplate" Value="{StaticResource Shell.NavRail.HeadingTemplate}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.Hit}">
+                            <Setter TargetName="PART_RowContent" Property="ContentTemplate" Value="{StaticResource Shell.NavRail.HitTemplate}" />
+                        </DataTrigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="PART_FocusOverlay" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.Heading}">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="IsHitTestVisible" Value="False" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Theme.SelectionFill}" />
+                <Setter Property="Foreground" Value="{DynamicResource Theme.SelectionInk}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True" />
+                    <Condition Binding="{Binding IsOpen}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- 02-B end: NavRailItem -->
+
+    <!-- 02-E begin: PageHeader -->
+    <Style x:Key="Shell.CommandButton" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{DynamicResource Metric.CornerRadius}"
+                            MinHeight="{DynamicResource Metric.ControlHeight}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="{DynamicResource Metric.ButtonPadX}" IsHitTestVisible="False" />
+                            <ContentPresenter Grid.Column="1"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Width="{DynamicResource Metric.ButtonPadX}" IsHitTestVisible="False" />
+                            <Rectangle x:Name="FocusRect"
+                                       Grid.ColumnSpan="3"
+                                       Fill="Transparent"
+                                       Stroke="{DynamicResource Theme.TextPrimary}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Shell.HelpMark" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Width" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
+                        <Grid>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Rectangle x:Name="FocusRect"
+                                       Fill="Transparent"
+                                       Stroke="{DynamicResource Theme.TextPrimary}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type shell:PageHeader}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:PageHeader}">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Row="0" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
+                        <Border Grid.Row="3" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
+                        <Border Grid.Column="0" Grid.RowSpan="4" Width="{DynamicResource Metric.Gutter}" IsHitTestVisible="False" />
+                        <Border Grid.Column="8" Grid.RowSpan="4" Width="{DynamicResource Metric.Gutter}" IsHitTestVisible="False" />
+
+                        <glyphs:KitGlyph Grid.Row="1"
+                                         Grid.Column="1"
+                                         GlyphId="{TemplateBinding Glyph}"
+                                         Ink="{TemplateBinding GlyphInk}"
+                                         Side="{DynamicResource Metric.HeaderGlyph}"
+                                         VerticalAlignment="Center" />
+                        <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+
+                        <DockPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Center">
+                            <TextBlock x:Name="PART_Title"
+                                       DockPanel.Dock="Left"
+                                       FontSize="{DynamicResource Metric.TitleText}"
+                                       LineHeight="{DynamicResource Metric.TitleLine}"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Theme.TextPrimary}"
+                                       AutomationProperties.AutomationId="page-title"
+                                       AutomationProperties.HeadingLevel="Level1"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Title" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <Border x:Name="PurposeInlineGap"
+                                    DockPanel.Dock="Left"
+                                    Width="{DynamicResource Metric.Gap}"
+                                    Visibility="{TemplateBinding Purpose, Converter={StaticResource Shell.StringNotEmptyToVisibility}}"
+                                    IsHitTestVisible="False" />
+                            <TextBlock x:Name="PART_PurposeInline"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
+                                       FontSize="{DynamicResource Metric.Text}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Visibility="{TemplateBinding Purpose, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Purpose" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DockPanel>
+
+                        <TextBlock x:Name="PART_PurposeBelow"
+                                   Grid.Row="2"
+                                   Grid.Column="3"
+                                   Grid.ColumnSpan="5"
+                                   Foreground="{DynamicResource Theme.TextMuted}"
+                                   FontSize="{DynamicResource Metric.Text}"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed">
+                            <TextBlock.Text>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Purpose" />
+                            </TextBlock.Text>
+                        </TextBlock>
+
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="4"
+                                   Foreground="{DynamicResource Theme.TextMuted}"
+                                   VerticalAlignment="Center"
+                                   Visibility="{TemplateBinding AsOfText, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                            <TextBlock.Text>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="AsOfText" />
+                            </TextBlock.Text>
+                        </TextBlock>
+
+                        <ContentPresenter x:Name="PART_CommandBar"
+                                          Grid.Row="1"
+                                          Grid.Column="5"
+                                          VerticalAlignment="Center"
+                                          Visibility="{TemplateBinding CommandBar, Converter={StaticResource Shell.NullToVisibility}}">
+                            <ContentPresenter.Content>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="CommandBar" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
+
+                        <ContentPresenter x:Name="PART_PairBar"
+                                          Grid.Row="1"
+                                          Grid.Column="6"
+                                          VerticalAlignment="Center"
+                                          Visibility="{TemplateBinding PairBar, Converter={StaticResource Shell.NullToVisibility}}">
+                            <ContentPresenter.Content>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="PairBar" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
+
+                        <Button x:Name="PART_Help"
+                                Grid.Row="1"
+                                Grid.Column="7"
+                                Style="{StaticResource Shell.HelpMark}"
+                                ToolTip="{TemplateBinding HelpTip}"
+                                AutomationProperties.AutomationId="help"
+                                AutomationProperties.Name="{TemplateBinding HelpName}"
+                                AutomationProperties.HelpText="{TemplateBinding HelpTip}"
+                                Visibility="{TemplateBinding HasHelp, Converter={StaticResource Shell.BoolToVisibility}}">
+                            <glyphs:KitGlyph GlyphId="app.help" Side="{DynamicResource Metric.Glyph}" />
+                        </Button>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="PurposeBelow" Value="True">
+                            <Setter TargetName="PurposeInlineGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_PurposeInline" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_PurposeBelow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 02-E end: PageHeader -->
+
+    <!-- 02-G begin: SearchBox -->
+    <Style TargetType="{x:Type shell:SearchBox}">
+        <Setter Property="AutomationProperties.AutomationId" Value="search" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:SearchBox}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+                        <Border x:Name="SearchFrame"
+                                Grid.Column="1"
+                                Height="{DynamicResource Metric.ControlHeight}"
+                                Background="{DynamicResource Theme.SurfaceSunken}"
+                                BorderBrush="{DynamicResource Theme.Border}"
+                                BorderThickness="{DynamicResource Metric.BorderThickness}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+                                <glyphs:KitGlyph Grid.Column="1"
+                                                 GlyphId="action.search"
+                                                 Ink="{DynamicResource Theme.TextMuted}"
+                                                 Side="{DynamicResource Metric.Glyph}"
+                                                 VerticalAlignment="Center" />
+                                <Border Grid.Column="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+                                <Grid Grid.Column="3" VerticalAlignment="Center">
+                                    <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                                               IsHitTestVisible="False"
+                                               VerticalAlignment="Center"
+                                               Visibility="{TemplateBinding Text, Converter={StaticResource Shell.StringEmptyToVisibility}}">
+                                        <TextBlock.Text>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Prompt" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                    <TextBox x:Name="PART_Text"
+                                             Background="Transparent"
+                                             Foreground="{DynamicResource Theme.TextPrimary}"
+                                             CaretBrush="{DynamicResource Theme.TextPrimary}"
+                                             BorderThickness="0"
+                                             VerticalContentAlignment="Center"
+                                             AutomationProperties.AutomationId="search"
+                                             AutomationProperties.Name="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=(AutomationProperties.Name)}">
+                                        <TextBox.Text>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" UpdateSourceTrigger="PropertyChanged" />
+                                        </TextBox.Text>
+                                    </TextBox>
+                                </Grid>
+                                <Button x:Name="PART_Clear"
+                                        Grid.Column="4"
+                                        Style="{StaticResource Shell.HelpMark}"
+                                        ToolTip="{TemplateBinding ClearName}"
+                                        AutomationProperties.AutomationId="search-clear"
+                                        AutomationProperties.Name="{TemplateBinding ClearName}"
+                                        Visibility="{TemplateBinding Text, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                                    <glyphs:KitGlyph GlyphId="action.clear-input" Side="{DynamicResource Metric.Glyph}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                        <Border Grid.Column="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger SourceName="PART_Text" Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="SearchFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 02-G end: SearchBox -->
+
+    <!-- 02-H begin: StatusBand -->
+    <Style TargetType="{x:Type shell:StatusBand}">
+        <Setter Property="AutomationProperties.AutomationId" Value="status" />
+        <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
+        <Setter Property="Visibility" Value="{Binding RelativeSource={RelativeSource Self}, Path=HasContent, Converter={StaticResource Shell.BoolToVisibility}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type shell:StatusBand}">
+                    <Grid MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
+                          Background="{DynamicResource Theme.SurfaceWindow}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                        <DockPanel Grid.Column="1" VerticalAlignment="Center">
+                            <glyphs:KitGlyph x:Name="ToneGlyphControl"
+                                             DockPanel.Dock="Left"
+                                             GlyphId="{TemplateBinding Glyph}"
+                                             Side="{DynamicResource Metric.Glyph}"
+                                             VerticalAlignment="Center"
+                                             Visibility="{TemplateBinding Glyph, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" />
+                            <Border DockPanel.Dock="Left"
+                                    Width="{DynamicResource Metric.Gap}"
+                                    Visibility="{TemplateBinding Glyph, Converter={StaticResource Shell.StringNotEmptyToVisibility}}"
+                                    IsHitTestVisible="False" />
+                            <TextBlock Foreground="{DynamicResource Theme.TextPrimary}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{TemplateBinding Text}"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DockPanel>
+
+                        <Border Grid.Column="2"
+                                BorderBrush="{DynamicResource Theme.BorderDim}"
+                                BorderThickness="1,0,0,0"
+                                Visibility="{TemplateBinding HasProgress, Converter={StaticResource Shell.BoolToVisibility}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                                <Border x:Name="ProgressTrack"
+                                        Width="{DynamicResource Metric.ProgressWidth}"
+                                        Height="{DynamicResource Metric.ProgressHeight}"
+                                        Background="{DynamicResource Theme.BandMuted}"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="{TemplateBinding Text}">
+                                    <Border x:Name="ProgressFill"
+                                            HorizontalAlignment="Left"
+                                            Background="{DynamicResource Theme.Accent}">
+                                        <Border.Width>
+                                            <MultiBinding Converter="{StaticResource Shell.ProgressFillWidth}">
+                                                <Binding ElementName="ProgressTrack" Path="Width" />
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Fraction" />
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="IsIndeterminate" />
+                                            </MultiBinding>
+                                        </Border.Width>
+                                    </Border>
+                                </Border>
+                                <Border Width="{DynamicResource Metric.Gap}"
+                                        Visibility="{TemplateBinding ProgressDetail, Converter={StaticResource Shell.StringNotEmptyToVisibility}}"
+                                        IsHitTestVisible="False" />
+                                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                                           Typography.NumeralAlignment="Tabular"
+                                           VerticalAlignment="Center"
+                                           Visibility="{TemplateBinding ProgressDetail, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
+                                    <TextBlock.Text>
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="ProgressDetail" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="3"
+                                BorderBrush="{DynamicResource Theme.BorderDim}"
+                                BorderThickness="1,0,0,0"
+                                Visibility="{TemplateBinding CommandBar, Converter={StaticResource Shell.NullToVisibility}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                                <ContentPresenter VerticalAlignment="Center">
+                                    <ContentPresenter.Content>
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="CommandBar" />
+                                    </ContentPresenter.Content>
+                                </ContentPresenter>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="4" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tone" Value="{x:Static model:Tone.Ok}">
+                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Success}" />
+                        </Trigger>
+                        <Trigger Property="Tone" Value="{x:Static model:Tone.Info}">
+                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Info}" />
+                        </Trigger>
+                        <Trigger Property="Tone" Value="{x:Static model:Tone.Warning}">
+                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Warning}" />
+                        </Trigger>
+                        <Trigger Property="Tone" Value="{x:Static model:Tone.Danger}">
+                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Danger}" />
+                        </Trigger>
+                        <Trigger Property="IsIndeterminate" Value="True">
+                            <Setter TargetName="ProgressFill" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 02-H end: StatusBand -->
+
+    <!-- 03-E begin: SettingRow -->
+    <Style x:Key="Kit.RowButton" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Padding" Value="{DynamicResource Metric.ButtonPadding}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.Control}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="OuterBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
+                        <Border x:Name="InnerRing"
+                                BorderThickness="0"
+                                BorderBrush="{DynamicResource Theme.AccentRing}"
+                                CornerRadius="{DynamicResource Metric.CornerRadius}"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  RecognizesAccessKey="True" />
+                                <Rectangle x:Name="FocusRect"
+                                           Fill="Transparent"
+                                           Stroke="{DynamicResource Theme.TextPrimary}"
+                                           StrokeThickness="{DynamicResource Metric.Border}"
+                                           StrokeDashArray="1 2"
+                                           Visibility="Collapsed"
+                                           IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="Primary">
+                            <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="InnerRing" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="Danger">
+                            <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.DangerFrame}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="OuterBorder" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="OuterBorder" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterBorder" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="InnerRing" Property="BorderThickness" Value="0" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type rows:SettingRow}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="MaxWidth" Value="{DynamicResource Metric.RowMaxWidth}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.EditorRowHeight}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Visibility" Value="{Binding Model.IsShown, RelativeSource={RelativeSource Self}, Converter={StaticResource Rows.BoolToVis}}" />
+        <Setter Property="IsEnabled" Value="{Binding Model.IsEnabled, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type rows:SettingRow}">
+                    <!-- 03-K: HelpText = ContainerReason on the next element -->
+                    <!-- 03-M begin: Anchor -->
+                    <Grid x:Name="PART_Root"
+                          AutomationProperties.AutomationId="{Binding Id}"
+                          AutomationProperties.HelpText="{Binding ContainerReason}"
+                          rows:RowHelp.Anchor="{Binding HelpAnchor}">
+                    <!-- 03-M end: Anchor -->
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="PART_CaptionCol"
+                                              Width="Auto"
+                                              SharedSizeGroup="RowCaption"
+                                              MaxWidth="{Binding Path=(rows:SettingRow.CaptionLimit), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ColumnDefinition x:Name="PART_GapCol" Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Row="0" Grid.ColumnSpan="3" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
+                        <Border Grid.Row="5" Grid.ColumnSpan="3" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
+
+                        <TextBlock x:Name="PART_Caption"
+                                   Grid.Row="1"
+                                   Grid.Column="0"
+                                   Foreground="{DynamicResource Theme.TextPrimary}"
+                                   FontSize="{DynamicResource Metric.Text}"
+                                   TextWrapping="Wrap"
+                                   VerticalAlignment="Center">
+                            <TextBlock.Text>
+                                <Binding Path="PlainCaption" />
+                            </TextBlock.Text>
+                        </TextBlock>
+
+                        <Border x:Name="PART_CaptionGap"
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                Width="{DynamicResource Metric.Gutter}"
+                                IsHitTestVisible="False" />
+
+                        <StackPanel x:Name="PART_EditorLine"
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+                            <ContentPresenter x:Name="PART_Editor" VerticalAlignment="Center">
+                                <ContentPresenter.Content>
+                                    <Binding />
+                                </ContentPresenter.Content>
+                            </ContentPresenter>
+                            <Border Width="{DynamicResource Metric.GroupGap}"
+                                    Visibility="{Binding StateGlyph, Converter={StaticResource Rows.StrToVis}}"
+                                    IsHitTestVisible="False" />
+                            <glyphs:KitGlyph x:Name="PART_StateMark"
+                                             GlyphId="{Binding StateGlyph}"
+                                             Side="{DynamicResource Metric.Glyph}"
+                                             Ink="{DynamicResource Theme.TextMuted}"
+                                             VerticalAlignment="Center"
+                                             Visibility="{Binding StateGlyph, Converter={StaticResource Rows.StrToVis}}" />
+                            <Border Width="{DynamicResource Metric.Gap}"
+                                    Visibility="{Binding Command, Converter={StaticResource Rows.NullToVis}}"
+                                    IsHitTestVisible="False" />
+                            <ContentPresenter x:Name="PART_RowCommand"
+                                              VerticalAlignment="Center"
+                                              Visibility="{Binding Command, Converter={StaticResource Rows.NullToVis}}">
+                                <ContentPresenter.Content>
+                                    <Binding Converter="{StaticResource Rows.CmdPresenter}" />
+                                </ContentPresenter.Content>
+                            </ContentPresenter>
+                        </StackPanel>
+
+                        <TextBlock x:Name="PART_Description"
+                                   Grid.Row="3"
+                                   Grid.Column="0"
+                                   Grid.ColumnSpan="3"
+                                   Foreground="{DynamicResource Theme.TextMuted}"
+                                   FontSize="{DynamicResource Metric.TextSmall}"
+                                   TextWrapping="Wrap"
+                                   Visibility="{Binding Description, Converter={StaticResource Rows.StrToVis}}">
+                            <TextBlock.Text>
+                                <Binding Path="Description" />
+                            </TextBlock.Text>
+                        </TextBlock>
+
+                        <TextBlock x:Name="PART_StateLine"
+                                   Grid.Row="4"
+                                   Grid.Column="0"
+                                   Grid.ColumnSpan="3"
+                                   Foreground="{DynamicResource Theme.TextMuted}"
+                                   FontSize="{DynamicResource Metric.TextSmall}"
+                                   TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Assertive"
+                                   Visibility="{Binding StateText, Converter={StaticResource Rows.StrToVis}}">
+                            <TextBlock.Text>
+                                <Binding Path="StateText" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Arrangement}" Value="{x:Static rows:RowArrangement.CheckFirst}">
+                            <Setter Property="MinHeight" Value="{DynamicResource Metric.RowHeight}" />
+                            <Setter TargetName="PART_Caption" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="PART_Description" Property="rows:RowSpacing.LeftMargin" Value="{DynamicResource Metric.RowIndent}" />
+                            <Setter TargetName="PART_StateLine" Property="rows:RowSpacing.LeftMargin" Value="{DynamicResource Metric.RowIndent}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Arrangement}" Value="{x:Static rows:RowArrangement.Wide}">
+                            <Setter Property="HorizontalAlignment" Value="Stretch" />
+                            <Setter TargetName="PART_Caption" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Row" Value="2" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="PART_EditorLine" Property="Orientation" Value="Vertical" />
+                            <Setter TargetName="PART_EditorLine" Property="HorizontalAlignment" Value="Stretch" />
+                        </DataTrigger>
+                        <Trigger Property="IsNarrow" Value="True">
+                            <Setter TargetName="PART_Caption" Property="Grid.ColumnSpan" Value="3" />
+                            <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Row" Value="2" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Danger}">
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                            <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Danger}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Warning}">
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+                            <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Warning}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Ok}">
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+                            <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Success}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Info}">
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Info}" />
+                            <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Info}" />
+                        </DataTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_Caption" Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                        <!-- 03-I begin: SettingRow link -->
+                        <DataTrigger Binding="{Binding Model, RelativeSource={RelativeSource Self}, Converter={x:Static rows:RowKindConverter.IsLink}}" Value="True">
+                            <Setter TargetName="PART_Caption" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
+                        </DataTrigger>
+                        <!-- 03-I end: SettingRow link -->
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-E end: SettingRow -->
+
+    <!-- 03-E begin: GroupBlock -->
+    <Style TargetType="{x:Type rows:GroupBlock}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Visibility" Value="{Binding Model.IsShown, RelativeSource={RelativeSource Self}, Converter={StaticResource Rows.BoolToVis}}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type rows:GroupBlock}">
+                    <StackPanel Orientation="Vertical">
+                        <Border x:Name="PART_Header"
+                                Focusable="{Binding Collapsible}"
+                                MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
+                                Background="{DynamicResource Theme.Band}"
+                                BorderBrush="{DynamicResource Theme.Hairline}"
+                                BorderThickness="0,0,0,1"
+                                AutomationProperties.AutomationId="{Binding Id}"
+                                AutomationProperties.Name="{Binding Caption}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                                <glyphs:KitGlyph x:Name="PART_Marker"
+                                                 Grid.Column="1"
+                                                 GlyphId="nav.dropdown"
+                                                 Side="{DynamicResource Metric.Glyph}"
+                                                 Ink="{DynamicResource Theme.TextPrimary}"
+                                                 VerticalAlignment="Center"
+                                                 RenderTransformOrigin="0.5,0.5"
+                                                 Visibility="{Binding Collapsible, Converter={StaticResource Rows.BoolToVis}}">
+                                    <glyphs:KitGlyph.RenderTransform>
+                                        <RotateTransform Angle="{Binding MarkerAngle, RelativeSource={RelativeSource TemplatedParent}}" />
+                                    </glyphs:KitGlyph.RenderTransform>
+                                </glyphs:KitGlyph>
+                                <Border Grid.Column="2"
+                                        Width="{DynamicResource Metric.GroupGap}"
+                                        Visibility="{Binding Collapsible, Converter={StaticResource Rows.BoolToVis}}"
+                                        IsHitTestVisible="False" />
+                                <TextBlock Grid.Column="3"
+                                           Foreground="{DynamicResource Theme.TextPrimary}"
+                                           FontSize="{DynamicResource Metric.Text}"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Text>
+                                        <Binding Path="Caption" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                                    <TextBlock Foreground="{DynamicResource Theme.BandMuted}"
+                                               FontSize="{DynamicResource Metric.Text}"
+                                               Typography.NumeralAlignment="Tabular"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Text>
+                                            <Binding Path="RowCountText" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </StackPanel>
+                                <TextBlock Grid.Column="5"
+                                           Foreground="{DynamicResource Theme.BandMuted}"
+                                           FontSize="{DynamicResource Metric.Text}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           rows:RowSpacing.LeftMargin="{DynamicResource Metric.Gap}"
+                                           Visibility="{Binding SummaryText, Converter={StaticResource Rows.StrToVis}}">
+                                    <TextBlock.Text>
+                                        <Binding Path="SummaryText" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <ContentControl x:Name="PART_HeaderCommands"
+                                                Grid.Column="6"
+                                                Focusable="False"
+                                                VerticalAlignment="Center" />
+                                <Border Grid.Column="7" Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                            </Grid>
+                        </Border>
+
+                        <Grid x:Name="PART_Body"
+                              Visibility="{Binding IsOpen, Converter={StaticResource Rows.BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Metric.GroupGutter}" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Metric.GroupGutter}" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="1" Orientation="Vertical">
+                                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                                           FontSize="{DynamicResource Metric.TextSmall}"
+                                           TextWrapping="Wrap"
+                                           Visibility="{Binding Description, Converter={StaticResource Rows.StrToVis}}">
+                                    <TextBlock.Text>
+                                        <Binding Path="Description" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <!-- 03-K begin: GroupStrip -->
+                                <controls:KitStateStrip x:Name="PART_GroupStrip"
+                                                        State="{Binding State}" />
+                                <!-- 03-K end: GroupStrip -->
+                                <ItemsControl x:Name="PART_Rows"
+                                              Focusable="False"
+                                              Visibility="{Binding AreRowsDrawn, Converter={StaticResource Rows.BoolToVis}}">
+                                    <!-- 03-L begin: Flow -->
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <rows:FlowRowsPanel Flow="{Binding Model.Group.Flow, RelativeSource={RelativeSource AncestorType=rows:GroupBlock}}" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <!-- 03-L end: Flow -->
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type rows:RowModel}">
+                                            <rows:SettingRow Model="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <!-- 03-J begin: DraftBars -->
+                                <ItemsControl x:Name="PART_DraftBars"
+                                              Focusable="False"
+                                              ItemsSource="{Binding DraftBars}" />
+                                <!-- 03-J end: DraftBars -->
+                                <ContentControl x:Name="PART_Commands" Focusable="False" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsOpen}" Value="True" />
+                                <Condition Binding="{Binding AreRowsDrawn}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="PART_Rows" Property="ItemsSource" Value="{Binding Rows}" />
+                        </MultiDataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-E end: GroupBlock -->
+
+    <!-- 03-E begin: Kit.CheckBox -->
+    <Style x:Key="Kit.CheckBox" TargetType="{x:Type CheckBox}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.RowHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <Grid Background="Transparent" MinHeight="{DynamicResource Metric.RowHeight}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="Box"
+                                Grid.Column="0"
+                                Width="{DynamicResource Metric.CheckSize}"
+                                Height="{DynamicResource Metric.CheckSize}"
+                                Background="{DynamicResource Theme.SurfaceRaised}"
+                                BorderBrush="{DynamicResource Theme.TextMuted}"
+                                BorderThickness="{DynamicResource Metric.BorderThickness}"
+                                VerticalAlignment="Center">
+                            <Grid>
+                                <Border x:Name="FocusInner"
+                                        BorderBrush="{DynamicResource Theme.AccentRing}"
+                                        BorderThickness="0"
+                                        IsHitTestVisible="False" />
+                                <Path x:Name="CheckMark"
+                                      Visibility="Collapsed"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource Theme.TextPrimary}"
+                                      StrokeThickness="{DynamicResource Metric.Hair2}"
+                                      Data="M 1,5 L 4,8 L 10,1" />
+                            </Grid>
+                        </Border>
+                        <Border Grid.Column="1" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                        <ContentPresenter Grid.Column="2"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="FocusInner" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Theme.TextDisabled}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-E end: Kit.CheckBox -->
+
+    <!-- 03-F begin: Kit.ComboBox -->
+    <Style x:Key="Kit.ComboBox" TargetType="{x:Type ComboBox}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <!-- 03-F end: Kit.ComboBox -->
+
+    <!-- 03-F begin: Kit.RadioButton -->
+    <Style x:Key="Kit.RadioButton" TargetType="{x:Type RadioButton}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.RowHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Grid Background="Transparent" MinHeight="{DynamicResource Metric.RowHeight}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0"
+                              Width="{DynamicResource Metric.CheckSize}"
+                              Height="{DynamicResource Metric.CheckSize}"
+                              VerticalAlignment="Center">
+                            <Ellipse x:Name="OuterCircle"
+                                     Fill="{DynamicResource Theme.SurfaceRaised}"
+                                     Stroke="{DynamicResource Theme.TextMuted}"
+                                     StrokeThickness="{DynamicResource Metric.Border}" />
+                            <Ellipse x:Name="Dot"
+                                     Width="{DynamicResource Metric.HeadingGap}"
+                                     Height="{DynamicResource Metric.HeadingGap}"
+                                     Fill="{DynamicResource Theme.TextPrimary}"
+                                     Visibility="Collapsed"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Center" />
+                        </Grid>
+                        <Border Grid.Column="1" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                        <ContentPresenter Grid.Column="2"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterCircle" Property="Stroke" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="OuterCircle" Property="StrokeThickness" Value="{DynamicResource Metric.Hair2}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterCircle" Property="Fill" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterCircle" Property="Stroke" Value="{DynamicResource Theme.TextDisabled}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-F end: Kit.RadioButton -->
+
+    <!-- 03-F begin: Kit.TextBox -->
+    <Style x:Key="Kit.TextBox" TargetType="{x:Type TextBox}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="rows:RowSpacing.HorizontalPadding" Value="{DynamicResource Metric.Sp3}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TextBox}">
+                    <Border x:Name="OuterFrame"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border x:Name="InnerFrame"
+                                BorderBrush="{DynamicResource Theme.AccentRing}"
+                                BorderThickness="0">
+                            <Grid>
+                                <TextBlock x:Name="PART_Placeholder"
+                                           Foreground="{DynamicResource Theme.TextMuted}"
+                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                           Margin="{TemplateBinding Padding}"
+                                           IsHitTestVisible="False"
+                                           Visibility="Collapsed">
+                                    <TextBlock.Text>
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="(rows:EditorHooks.Placeholder)" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                              Focusable="False"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Grid>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Text" Value="" />
+                                <Condition Property="rows:EditorHooks.Placeholder" Value="{x:Null}" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Collapsed" />
+                        </MultiTrigger>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <DataTrigger Binding="{Binding IsRefused}" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
+                            <Setter TargetName="InnerFrame" Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </DataTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-F end: Kit.TextBox -->
+
+    <!-- 03-F begin: Kit.Slider -->
+    <Style x:Key="Kit.Slider" TargetType="{x:Type Slider}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <!-- 03-F end: Kit.Slider -->
+
+    <!-- 03-G begin: NumberBox -->
+    <Style x:Key="Kit.UnitText" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextMuted}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="rows:RowSpacing.LeftMargin" Value="{DynamicResource Metric.Gap}" />
+    </Style>
+
+    <Style TargetType="{x:Type rows:NumberBox}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type rows:NumberBox}">
+                    <Border x:Name="OuterFrame"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MinWidth="{DynamicResource Metric.SpinWidth}" MaxWidth="{DynamicResource Metric.SpinWidth}" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="PART_Text"
+                                     Grid.Column="0"
+                                     Background="Transparent"
+                                     Foreground="{TemplateBinding Foreground}"
+                                     CaretBrush="{TemplateBinding Foreground}"
+                                     BorderThickness="0"
+                                     FlowDirection="LeftToRight"
+                                     HorizontalContentAlignment="Right"
+                                     VerticalContentAlignment="Center"
+                                     Typography.NumeralAlignment="Tabular"
+                                     rows:RowSpacing.HorizontalPadding="{DynamicResource Metric.Sp2}" />
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <RepeatButton x:Name="PART_Up"
+                                              Grid.Row="0"
+                                              Focusable="False"
+                                              Background="{DynamicResource Theme.Control}"
+                                              BorderBrush="{DynamicResource Theme.BorderDim}"
+                                              BorderThickness="1,0,0,1">
+                                    <RepeatButton.Content>
+                                        <Path Fill="{DynamicResource Theme.TextPrimary}"
+                                              Stretch="Uniform"
+                                              Width="{DynamicResource Metric.Sp3}"
+                                              Data="M 0,4 L 4,0 L 8,4 Z" />
+                                    </RepeatButton.Content>
+                                </RepeatButton>
+                                <RepeatButton x:Name="PART_Down"
+                                              Grid.Row="1"
+                                              Focusable="False"
+                                              Background="{DynamicResource Theme.Control}"
+                                              BorderBrush="{DynamicResource Theme.BorderDim}"
+                                              BorderThickness="1,0,0,0">
+                                    <RepeatButton.Content>
+                                        <Path Fill="{DynamicResource Theme.TextPrimary}"
+                                              Stretch="Uniform"
+                                              Width="{DynamicResource Metric.Sp3}"
+                                              Data="M 0,0 L 8,0 L 4,4 Z" />
+                                    </RepeatButton.Content>
+                                </RepeatButton>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-G end: NumberBox -->
+
+    <!-- 03-H begin: Kit.PasswordBox -->
+    <Style x:Key="Kit.PasswordBox" TargetType="{x:Type PasswordBox}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="rows:RowSpacing.HorizontalPadding" Value="{DynamicResource Metric.Sp3}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <!-- 03-H end: Kit.PasswordBox -->
+
+    <!-- 03-H begin: ShortcutBox -->
+    <Style TargetType="{x:Type rows:ShortcutBox}">
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="MinWidth" Value="{DynamicResource Metric.KeyBoxMinWidth}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="FlowDirection" Value="LeftToRight" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type rows:ShortcutBox}">
+                    <Border x:Name="OuterFrame"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            rows:RowSpacing.HorizontalPadding="{DynamicResource Metric.Sp3}">
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock x:Name="PART_Shown"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <TextBlock x:Name="PART_Prompt"
+                                       Foreground="{DynamicResource Theme.TextMuted}"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="PromptText" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsCapturing" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsCapturing" Value="True" />
+                                <Condition Property="Text" Value="" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_Prompt" Property="Visibility" Value="Visible" />
+                        </MultiTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-H end: ShortcutBox -->
+
+    <!-- 03-I begin: Kit.ReadOnlyText -->
+    <Style x:Key="Kit.ReadOnlyText" TargetType="{x:Type TextBox}">
+        <Setter Property="IsReadOnly" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- 03-I end: Kit.ReadOnlyText -->
+
+    <!-- 03-I begin: Kit.Link -->
+    <Style x:Key="Kit.Link" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.RowHeight}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.Link}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border Background="Transparent" MinHeight="{DynamicResource Metric.RowHeight}">
+                        <ContentPresenter x:Name="PART_LinkContent" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter Property="TextBlock.TextDecorations" Value="Underline" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-I end: Kit.Link -->
+
+    <!-- 03-K begin: KitStateStrip -->
+    <Style TargetType="{x:Type controls:KitStateStrip}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.GroupHeaderHeight}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:KitStateStrip}">
+                    <DockPanel x:Name="PART_Banner"
+                               Background="{DynamicResource Theme.InfoTint}"
+                               LastChildFill="True">
+                        <Border x:Name="PART_Stripe"
+                                DockPanel.Dock="Left"
+                                Background="{DynamicResource Theme.Info}"
+                                IsHitTestVisible="False" />
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Row="0" Grid.ColumnSpan="9" Height="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                            <Border Grid.Row="2" Grid.ColumnSpan="9" Height="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                            <Border Grid.Column="0" Grid.RowSpan="3" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                            <Border Grid.Column="8" Grid.RowSpan="3" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+
+                            <glyphs:KitGlyph x:Name="PART_StripGlyph"
+                                             Grid.Row="1"
+                                             Grid.Column="1"
+                                             GlyphId="{TemplateBinding GlyphId}"
+                                             Side="{DynamicResource Metric.Glyph}"
+                                             Ink="{DynamicResource Theme.Info}"
+                                             VerticalAlignment="Center" />
+                            <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                            <TextBlock Grid.Row="1"
+                                       Grid.Column="3"
+                                       Foreground="{DynamicResource Theme.TextPrimary}"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center"
+                                       Visibility="{TemplateBinding StateWord, Converter={StaticResource Rows.StrToVis}}">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="StateWord" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <Border Grid.Row="1"
+                                    Grid.Column="4"
+                                    Width="{DynamicResource Metric.Gap}"
+                                    Visibility="{TemplateBinding StateWord, Converter={StaticResource Rows.StrToVis}}"
+                                    IsHitTestVisible="False" />
+                            <TextBlock Grid.Row="1"
+                                       Grid.Column="5"
+                                       Foreground="{DynamicResource Theme.TextPrimary}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="ReasonText" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <ContentControl x:Name="PART_Repair"
+                                            Grid.Row="1"
+                                            Grid.Column="6"
+                                            Focusable="False"
+                                            VerticalAlignment="Center" />
+                            <Button x:Name="PART_Help"
+                                    Grid.Row="1"
+                                    Grid.Column="7"
+                                    Style="{DynamicResource Kit.Link}"
+                                    VerticalAlignment="Center"
+                                    rows:RowSpacing.LeftMargin="{DynamicResource Metric.Gap}"
+                                    Visibility="{TemplateBinding OpenHelp, Converter={StaticResource Rows.NullToVis}}">
+                                <Button.Content>
+                                    <TextBlock VerticalAlignment="Center">
+                                        <TextBlock.Text>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="HelpCaption" />
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </Button.Content>
+                            </Button>
+                        </Grid>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="PartStateValue" Value="{x:Static model:PartState.Broken}">
+                            <Setter TargetName="PART_Banner" Property="Background" Value="{DynamicResource Theme.DangerTint}" />
+                            <Setter TargetName="PART_Stripe" Property="Background" Value="{DynamicResource Theme.Danger}" />
+                            <Setter TargetName="PART_StripGlyph" Property="Ink" Value="{DynamicResource Theme.Danger}" />
+                        </Trigger>
+                        <Trigger Property="PartStateValue" Value="{x:Static model:PartState.Restricted}">
+                            <Setter TargetName="PART_Banner" Property="Background" Value="{DynamicResource Theme.LockTint}" />
+                            <Setter TargetName="PART_Stripe" Property="Background" Value="{DynamicResource Theme.TextMuted}" />
+                            <Setter TargetName="PART_StripGlyph" Property="Ink" Value="{DynamicResource Theme.TextMuted}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-K end: KitStateStrip -->
+
+    <!-- 03-N begin: KitRows -->
+    <Style TargetType="{x:Type controls:KitRows}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:KitRows}">
+                    <ItemsControl Focusable="False"
+                                  Grid.IsSharedSizeScope="True"
+                                  ItemsSource="{Binding Groups, RelativeSource={RelativeSource TemplatedParent}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type rows:GroupModel}">
+                                <rows:GroupBlock Model="{Binding}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 03-N end: KitRows -->
+    <!-- 04-E begin: KitCommandBar -->
+    <Style TargetType="{x:Type controls:KitCommandBar}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.CommandBarTemplate}" />
+    </Style>
+    <!-- 04-E end: KitCommandBar -->
+</ResourceDictionary>

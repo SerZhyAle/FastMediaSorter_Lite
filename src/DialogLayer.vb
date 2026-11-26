@@ -28,6 +28,9 @@ Friend NotInheritable Class DialogLayer
     ''' <summary>What the viewer does to a window before it is shown. Installed once, at the viewer's start.</summary>
     Friend Shared Property Preparation As Action(Of Form, IWin32Window)
 
+    ''' <summary>Handle-based twin of <see cref="Preparation"/> for non-WinForms windows (WPF kit).</summary>
+    Friend Shared Property HandlePreparation As Action(Of IntPtr, IntPtr)
+
     ''' <summary>The viewer window that has to stay in front of modal windows, found from an owner; Nothing in the
     ''' test assembly and before the viewer exists. Installed with <see cref="Preparation"/>.</summary>
     Friend Shared Property ViewerLocator As Func(Of IWin32Window, IWin32Window)
@@ -41,6 +44,17 @@ Friend NotInheritable Class DialogLayer
             hook(window, owner)
         Catch ex As Exception
             ' Decoration and placement: a window that cannot be prepared is still shown.
+            AppFileLogger.LogException("DialogLayer prepare", ex)
+        End Try
+    End Sub
+
+    Friend Shared Sub PrepareHandle(window As IntPtr, owner As IntPtr)
+        If window = IntPtr.Zero Then Return
+        Dim hook As Action(Of IntPtr, IntPtr) = HandlePreparation
+        If hook Is Nothing Then Return
+        Try
+            hook(window, owner)
+        Catch ex As Exception
             AppFileLogger.LogException("DialogLayer prepare", ex)
         End Try
     End Sub

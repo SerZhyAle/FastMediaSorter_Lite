@@ -246,6 +246,11 @@ func sealBox(label string, from party, to []party, context string, payload strin
 	if strings.HasPrefix(context, "note:") {
 		check = wire.CheckNoteBox
 	}
+	// The same for a ticket box (item GJ: the contexts `ticket:<packetId>`, `ticket-result:<packetId>` and
+	// `ticket-projects`): the server asks of it that it is one JSON object (wire.CheckTicketBox), never a size.
+	if strings.HasPrefix(context, "ticket") {
+		check = wire.CheckTicketBox
+	}
 	if err := check(raw); err != nil {
 		failf("box %s: %v", label, err)
 	}
@@ -308,14 +313,24 @@ func openBox(box json.RawMessage, meID string, me *ecdh.PrivateKey, trustedFromK
 	return payload, ck, nil
 }
 
-// --- the bytes of a sealed clipboard value (item DN) ---
+// --- the bytes of a sealed value (item DN: a clipboard value; item GJ: a ticket packet) ---
 
 const clipSegment = 65536
 
-// clipValueKey is HKDF-SHA256 over the box's content key with an empty salt and `info` "fmsx-e2e-v1 clipboard".
-func clipValueKey(ck []byte) []byte {
-	return hkdfExpand(hkdfExtract(nil, ck), []byte("fmsx-e2e-v1 clipboard"), 32)
+// The `info` of the value key: the clipboard of item DN and the ticket packet of item GJ share the whole mechanism and
+// differ in this string alone.
+const (
+	clipInfo   = "fmsx-e2e-v1 clipboard"
+	ticketInfo = "fmsx-e2e-v1 ticket"
+)
+
+// valueKey is HKDF-SHA256 over the box's content key with an empty salt and the given `info`.
+func valueKey(ck []byte, info string) []byte {
+	return hkdfExpand(hkdfExtract(nil, ck), []byte(info), 32)
 }
+
+// clipValueKey is the value key of a clipboard value: `info` "fmsx-e2e-v1 clipboard".
+func clipValueKey(ck []byte) []byte { return valueKey(ck, clipInfo) }
 
 func clipNonce(i uint64, last bool) []byte {
 	n := make([]byte, 12)
@@ -326,10 +341,16 @@ func clipNonce(i uint64, last bool) []byte {
 	return n
 }
 
-// sealClipboard splits the clear bytes into segments of 65536 (the last of 1 to 65536) and seals each
-// under the value key with the nonce of its index and last flag and no associated data.
-func sealClipboard(ck, clear []byte) []byte {
-	g := gcm(clipValueKey(ck))
+// sealClipboard seals a clipboard value: sealSegments with the clipboard's `info`.
+func sealClipboard(ck, clear []byte) []byte { return sealSegments(ck, clipInfo, clear) }
+
+// openClipboard is the receiver's side of sealClipboard.
+func openClipboard(ck, sealed []byte) ([]byte, error) { return openSegments(ck, clipInfo, sealed) }
+
+// sealSegments splits the clear bytes into segments of 65536 (the last of 1 to 65536) and seals each
+// under the value key of `info` with the nonce of its index and last flag and no associated data.
+func sealSegments(ck []byte, info string, clear []byte) []byte {
+	g := gcm(valueKey(ck, info))
 	var out []byte
 	for i, off := uint64(0), 0; ; i++ {
 		end := off + clipSegment
@@ -345,9 +366,9 @@ func sealClipboard(ck, clear []byte) []byte {
 	}
 }
 
-// openClipboard is the receiver's side: every segment must open, the last must be marked last.
-func openClipboard(ck, sealed []byte) ([]byte, error) {
-	g := gcm(clipValueKey(ck))
+// openSegments is the receiver's side: every segment must open, the last must be marked last.
+func openSegments(ck []byte, info string, sealed []byte) ([]byte, error) {
+	g := gcm(valueKey(ck, info))
 	var out []byte
 	for i, off := uint64(0), 0; ; i++ {
 		if off >= len(sealed) {

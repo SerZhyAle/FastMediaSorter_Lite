@@ -174,7 +174,19 @@ Public Class SettingsRailTests
                      Dim plain = PlainPage(window)
                      Dim page = Buttons(window)(tree)
                      window.SelectPage(plain)
-                     For Each row In Rows(window)
+                     ' A cross-window action (FMSWIN-0378, item H) is a push button of the rail, never an item of the tree: it is
+                     ' named after the other window without the arrow of its caption, opens it, and is never selectable or selected.
+                     For Each action In Rows(window).OfType(Of Share_Settings_Form.SettingsNavActionButton)()
+                         Dim acc = action.AccessibilityObject
+                         Assert.Equal(AccessibleRole.PushButton, acc.Role)
+                         Assert.Equal(action.AccessibleName, acc.Name)
+                         Assert.DoesNotContain("↗", acc.Name)
+                         Assert.Equal(Localization.T("Открыть"), acc.DefaultAction)
+                         Assert.Equal(Localization.T("Открывает отдельное окно настроек"), acc.Description)
+                         Assert.True(HasState(action, AccessibleStates.Focusable))
+                         Assert.False(HasState(action, AccessibleStates.Selectable) OrElse HasState(action, AccessibleStates.Selected))
+                     Next
+                     For Each row In Rows(window).Where(Function(candidate) TypeOf candidate IsNot Share_Settings_Form.SettingsNavActionButton)
                          Dim acc = row.AccessibilityObject
                          Assert.Equal(AccessibleRole.OutlineItem, acc.Role)
                          Assert.Equal(row.Text, acc.Name)
@@ -425,9 +437,17 @@ Public Class SettingsRailTests
                              Assert.True(z.IsEmpty)
                          End If
                      Next
-                     ' The rail is the measured column of the shared rules, not a fixed number.
+                     ' A cross-window action (FMSWIN-0378) draws its glyph in the page rows' column and has no chevron zone.
+                     Dim actions = Rows(window).OfType(Of Share_Settings_Form.SettingsNavActionButton)().ToList()
+                     For Each action In actions
+                         Assert.NotNull(action.Image)
+                         Assert.Equal(glyph, action.Image.Height)
+                         Assert.Equal(glyph + gap, action.Image.Width)
+                     Next
+                     ' The rail is the measured column of the shared rules, not a fixed number; an offered action is a top-level row.
                      Dim column = CInt(Field(Of ColumnStyle)(window, "_railColumn").Width)
-                     Dim pages = Buttons(window).Values.Select(Function(b) b.Text).ToList()
+                     Dim pages = Buttons(window).Values.Select(Function(b) b.Text).
+                         Concat(actions.Where(Function(action) action.Offered).Select(Function(action) action.Text)).ToList()
                      Dim children = Items(window).Values.SelectMany(Function(list) list).Select(Function(i) i.Text).ToList()
                      Dim expected = Share_Settings_Form.RailColumnPx(pages, children, True, Buttons(window).Values.First().Font, factor,
                                                                       window.ClientSize.Width, SystemInformation.VerticalScrollBarWidth)
@@ -641,11 +661,13 @@ Public Class SettingsRailTests
         ' SETTINGS-NAVIGATION 2.2 item E, read with ICON-RENDER section 25 (L0351): the level holds page-opening
         ' children, so EVERY child row draws its glyph; a missing one is the defect.
         Assert.Empty(missing)
+        ' FMSWIN-0378: every page with rarely used rows ends in its "Advanced" group; the live broadcast page is offered here.
         Assert.Equal(New String() {
-            "drive/account", "drive/device", "drive/queue", "exchange-account/account", "exchange-account/clipboard", "exchange-account/publishing",
-            "exchange/accounts", "exchange/configuration", "exchange/devices", "exchange/invitations", "exchange/remote-admin", "exchange/server",
-            "exchange/service", "help/about", "help/documentation", "hosting/service", "hosting/status",
-            "network/access", "network/connections", "scheduled/operations", "startup/appearance", "startup/startup"},
+            "drive/account", "drive/advanced", "drive/device",
+            "exchange-account/account", "exchange-account/advanced", "exchange-account/clipboard", "exchange-account/publishing",
+            "exchange/accounts", "exchange/advanced", "exchange/devices", "exchange/invitations", "exchange/server",
+            "help/about", "help/documentation", "hosting/advanced", "hosting/status", "live/advanced", "live/options",
+            "network/access", "network/advanced", "scheduled/operations", "startup/advanced", "startup/appearance", "startup/startup"},
             drawn.OrderBy(Function(id) id, StringComparer.Ordinal).ToArray())
     End Sub
 
@@ -693,6 +715,9 @@ Public Class SettingsRailTests
                                  entry.WindowFactor = windowFactor
                                  entry.RootPaddingLogical = Field(Of TableLayoutPanel)(window, "_root").Padding.Horizontal / windowFactor
                                  entry.Pages.AddRange(Buttons(window).Values.Select(Function(b) b.Text))
+                                 ' An offered cross-window row is a top-level caption like a page's (FMSWIN-0378).
+                                 entry.Pages.AddRange(Rows(window).OfType(Of Share_Settings_Form.SettingsNavActionButton)().
+                                     Where(Function(action) action.Offered).Select(Function(action) action.Text))
                                  entry.Children.AddRange(Items(window).Values.SelectMany(Function(list) list).Select(Function(i) i.Text))
                                  captured.Add(entry)
                              End Using

@@ -83,6 +83,7 @@ Public Class RemoteVerbCatalogueTests
         Dim viewer As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ViewerCommandTable.Build())
         Assert.Empty(viewer.TryGet("status").ArgNames)
         Assert.Empty(viewer.TryGet("commands").ArgNames)
+        Assert.False(viewer.TryGet("commands").AllowsArg("developer"))
         Assert.Empty(viewer.TryGet("version").ArgNames)
         Assert.Empty(viewer.TryGet("quit").ArgNames)
         Assert.False(viewer.TryGet("quit").AllowsArg("stop-jobs"))
@@ -109,7 +110,9 @@ Public Class RemoteVerbCatalogueTests
             For Each entry As JsonElement In EntriesOf(answer)
                 names.Add(entry.GetProperty("name").GetString())
                 Assert.Equal("grant", entry.GetProperty("remote").GetProperty("confirm").GetString())
-                Assert.Equal(pair.Key.CliVersion, entry.GetProperty("remote").GetProperty("since").GetString())
+                ' The version that added the member, which a later minor of the command set does not move.
+                Assert.Equal(pair.Key.Find(entry.GetProperty("name").GetString()).Remote.Since,
+                             entry.GetProperty("remote").GetProperty("since").GetString())
             Next
             Assert.Equal(pair.Value, names.ToArray())
             Using doc As JsonDocument = JsonDocument.Parse(answer.DataJson)

@@ -303,6 +303,8 @@ Partial Public Class Main_Form
             ' Moving the mouse over the picture summons the control bar - the modern
             ' build's stand-in for the transport IE used to draw around a video.
             AddHandler vlc_Video_View.MouseMove, AddressOf Vlc_Video_View_MouseMove
+            AddHandler vlc_Video_View.MouseDown, AddressOf Vlc_Video_View_MouseDown
+            AddHandler vlc_Video_View.MouseUp, AddressOf Vlc_Video_View_MouseUp
 #End If
             ' Host the VLC surface inside the media panel so it shares the same
             ' (panel-relative) coordinate space as the picture boxes.
@@ -1050,6 +1052,8 @@ Partial Public Class Main_Form
 #Else
         ' The press on the video ends the F10 panel mode, like a press on a picture (UX-105 of 123).
         ChromeLeaveKeyboardMode()
+        ' The release that ended a mouse-gesture stroke is not a click (FMSWIN-0386).
+        If ConsumeGestureClick(e.Button) Then Return
         Select Case e.Button
             Case System.Windows.Forms.MouseButtons.Left
                 ' Play/pause moved to the left button - where every video player has put

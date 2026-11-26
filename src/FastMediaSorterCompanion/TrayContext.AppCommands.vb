@@ -66,6 +66,8 @@ Partial Friend NotInheritable Class TrayContext
         If badToken IsNot Nothing Then
             Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue(badToken))
         End If
+        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(request.RequestId, parsed.Spec.Name)
+        If unavailable IsNot Nothing Then Return unavailable
         Select Case parsed.Spec.Name
             Case "status"
                 Dim data As New JsonObject()

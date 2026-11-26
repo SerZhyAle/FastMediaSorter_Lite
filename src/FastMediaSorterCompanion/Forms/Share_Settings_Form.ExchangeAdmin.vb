@@ -58,6 +58,9 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _lblXRenewNote As Label
 
     Private _pnlXAccounts As FlowLayoutPanel
+    ''' <summary>Keeping the account passwords on this PC, with its explanation: a block of the page's "Advanced" group
+    ''' (FMSWIN-0378), drawn while the accounts are.</summary>
+    Private _pnlXPasswords As FlowLayoutPanel
     Private _pnlXDevices As FlowLayoutPanel
     Private _pnlXInvitations As FlowLayoutPanel
     Private _lblXAccTotals As Label
@@ -342,8 +345,14 @@ Partial Public NotInheritable Class Share_Settings_Form
             OptionHint(_chkXKeepPasswords, ExchangeAdminText.KeepPasswordsNote())), ExchangeAdminWidth)
         keepPasswordsRow.Margin = New Padding(0, 6, 0, 0)
         _lblXKeepNote = keepPasswordsRow.Explanation
-        _pnlXAccounts.Controls.Add(keepPasswordsRow)
         sec.AddBodyRow(_pnlXAccounts)
+        ' FMSWIN-0378: the retention is an "Advanced" option, a column of its own; the accounts card keeps the list, its actions
+        ' and the password display beside the selection they act on.
+        _pnlXPasswords = XColumn()
+        _pnlXPasswords.Visible = False
+        _pnlXPasswords.Controls.Add(XBold(ExchangeAdminText.AccountsTitle()))
+        _pnlXPasswords.Controls.Add(keepPasswordsRow)
+        sec.AddBodyRow(_pnlXPasswords)
 
         ' Devices panel (spec 238)
         _pnlXDevices = XColumn()
@@ -434,6 +443,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         _rowXBroButtons.Controls.Add(_btnXStopBroadcast)
         _pnlXBroadcasts.Controls.Add(_rowXBroButtons)
         _pnlXDevices.Controls.Add(_pnlXBroadcasts)
+        _lblXDevicesResult = NewExchangeResultLabel(ExchangeAdminWidth)
+        _pnlXDevices.Controls.Add(_lblXDevicesResult)
 
         ' Clipboard slot panel (spec 246 Group C)
         _pnlXClip = XColumn()
@@ -450,6 +461,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         _rowXClipButtons.Controls.Add(_btnXClearClip)
         _pnlXClip.Controls.Add(_rowXClipButtons)
         _pnlXAccounts.Controls.Add(_pnlXClip)
+        _lblXAccountsResult = NewExchangeResultLabel(ExchangeAdminWidth)
+        _pnlXAccounts.Controls.Add(_lblXAccountsResult)
 
         ' Invitations panel (spec 238)
         _pnlXInvitations = XColumn()
@@ -492,6 +505,8 @@ Partial Public NotInheritable Class Share_Settings_Form
         _rowXInvButtons.Controls.Add(_btnXCreateInvitation)
         _rowXInvButtons.Controls.Add(_btnXWithdrawInvitation)
         _pnlXInvitations.Controls.Add(_rowXInvButtons)
+        _lblXInvitationsResult = NewExchangeResultLabel(ExchangeAdminWidth)
+        _pnlXInvitations.Controls.Add(_lblXInvitationsResult)
 
         ' The statement of what the operator can see (DEVICE-EXCHANGE 7.9): always part of this group, never dismissible;
         ' only folded. It is shown once more at the first account (Exchange_Account_Admin_Form).
@@ -537,6 +552,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         _rowXWizard.Visible = m.ShowWizard
         _pnlXConfig.Visible = m.ShowConfigRows
         _pnlXAccounts.Visible = m.ShowAccounts
+        If _pnlXPasswords IsNot Nothing Then _pnlXPasswords.Visible = m.ShowAccounts
         If _pnlXDevices IsNot Nothing Then _pnlXDevices.Visible = m.ShowAccounts
         If _pnlXInvitations IsNot Nothing Then _pnlXInvitations.Visible = m.ShowAccounts
 
@@ -654,7 +670,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim outcome As ExchangeProcess.ConfigOutcome = Await Task.Run(Function() ExchangeProcess.SetEndpoint(text))
             If IsDisposed OrElse Disposing Then Return
             If outcome = ExchangeProcess.ConfigOutcome.Saved Then _exBaselineEndpoint = text
-            ShowXResult(ExchangeAdminText.ConfigResult(outcome, If(text.Length = 0, ExchangeAdminText.EndpointCleared(), ExchangeAdminText.EndpointSaved())),
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeAdminText.ConfigResult(outcome, If(text.Length = 0, ExchangeAdminText.EndpointCleared(), ExchangeAdminText.EndpointSaved())),
                         outcome = ExchangeProcess.ConfigOutcome.Saved)
             Await RefreshExchangeAsync()
         Catch ex As Exception
@@ -757,7 +773,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 _exBaselineLow = low
                 _exBaselineHigh = high
             End If
-            ShowXResult(ExchangeAdminText.ConfigResult(outcome, ExchangeAdminText.RangeSaved()), outcome = ExchangeProcess.ConfigOutcome.Saved)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeAdminText.ConfigResult(outcome, ExchangeAdminText.RangeSaved()), outcome = ExchangeProcess.ConfigOutcome.Saved)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: applying the port range", ex)
@@ -803,7 +819,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim result As ExchangeProcess.CertificateResult = Await Task.Run(action)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeAdminText.CertificateResult(result), result.Outcome = ExchangeProcess.CertificateOutcome.Done)
+            ShowXResult(ExchangeResultTarget.Advanced, ExchangeAdminText.CertificateResult(result), result.Outcome = ExchangeProcess.CertificateOutcome.Done)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: changing the certificate", ex)
@@ -820,7 +836,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             dlg.ShowDialog(Me)
         End Using
         If IsDisposed OrElse Disposing Then Return
-        ShowXResult("", True, neutral:=True)
+        ShowXResult(ExchangeResultTarget.Server, "", True, neutral:=True)
         Try
             Await RefreshExchangeAsync()
             ' the wizard may have enrolled this PC's own agent: the client group reads it
@@ -1099,7 +1115,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim keepFailed As Boolean = _exSettings.KeepAccountPasswords AndAlso Not kept
                 Dim thisPc As (Text As String, Ok As Boolean) = Await EnrollThisPcAsFirstDeviceAsync(login, password)
                 If IsDisposed OrElse Disposing Then Return
-                ShowXResult(ExchangeAdminText.AccountAdded(login) & If(keepFailed, " " & ExchangeAdminText.KeepFailed(), "") &
+                ShowXResult(ExchangeResultTarget.Accounts, ExchangeAdminText.AccountAdded(login) & If(keepFailed, " " & ExchangeAdminText.KeepFailed(), "") &
                             If(thisPc.Text.Length > 0, " " & thisPc.Text, ""), Not keepFailed AndAlso thisPc.Ok)
                 If generated Then
                     Dim shownOnce As String = password
@@ -1107,7 +1123,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                     askOwn = ShowPasswordOnce(shownOnce, kept, login)
                 End If
             Else
-                ShowXResult(ExchangeAdminText.Failure(reply.Code), False)
+                ShowXResult(ExchangeResultTarget.Accounts, ExchangeAdminText.Failure(reply.Code), False)
             End If
             password = Nothing
             Await RefreshExchangeAsync()
@@ -1150,7 +1166,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim keepFailed As Boolean = _exSettings.KeepAccountPasswords AndAlso Not kept
                 Dim thisPc As (Text As String, Ok As Boolean) = Await EnrollThisPcAsFirstDeviceAsync(login, password)
                 If IsDisposed OrElse Disposing Then Exit Function
-                ShowXResult(ExchangeAdminText.PasswordReset(login, signOut) & If(keepFailed, " " & ExchangeAdminText.KeepFailed(), "") &
+                ShowXResult(ExchangeResultTarget.Accounts, ExchangeAdminText.PasswordReset(login, signOut) & If(keepFailed, " " & ExchangeAdminText.KeepFailed(), "") &
                             If(thisPc.Text.Length > 0, " " & thisPc.Text, ""), Not keepFailed AndAlso thisPc.Ok)
                 If generated Then
                     Dim shownOnce As String = password
@@ -1158,7 +1174,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                     askOwn = ShowPasswordOnce(shownOnce, kept, login)
                 End If
             Else
-                ShowXResult(ExchangeAdminText.Failure(reply.Code), False)
+                ShowXResult(ExchangeResultTarget.Accounts, ExchangeAdminText.Failure(reply.Code), False)
             End If
             password = Nothing
             Await RefreshExchangeAsync()
@@ -1212,7 +1228,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         If login.Length = 0 Then Return
         Dim kept As String = ""
         If Not ExchangeAccountPasswordStore.CreateDefault().TryLoad(login, kept) Then
-            ShowXResult(ExchangeAdminText.NotKept(login), False)
+            ShowXResult(ExchangeResultTarget.Accounts, ExchangeAdminText.NotKept(login), False)
             Return
         End If
         Using dlg As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Kept, kept, login, True)
@@ -1251,7 +1267,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.RemoveAccountAsync(login, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, ExchangeAdminText.AccountRemoved(login), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Accounts, If(reply.Ok, ExchangeAdminText.AccountRemoved(login), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             ' a removed account keeps no password on this PC either (a no-op when nothing was ever kept)
             If reply.Ok Then ExchangeAccountPasswordStore.CreateDefault().Remove(login)
             Await RefreshExchangeAsync()
@@ -1274,7 +1290,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.RevokeDeviceAsync(login, id, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, ExchangeAdminText.DeviceRevoked(name), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Devices, If(reply.Ok, ExchangeAdminText.DeviceRevoked(name), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
             AppFileLogger.LogException("Exchange: revoking a device", ex)
@@ -1408,7 +1424,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.UnpublishResourceAsync(account, resId, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.TF("Ресурс «{0}» снят с публикации.", resName), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Devices, If(reply.Ok, Localization.TF("Ресурс «{0}» снят с публикации.", resName), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshAccountsAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: unpublishing resource", ex)
@@ -1428,7 +1444,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.EndBroadcastAsync(account, broId, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.TF("Трансляция «{0}» остановлена.", broId), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Devices, If(reply.Ok, Localization.TF("Трансляция «{0}» остановлена.", broId), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshAccountsAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: stopping broadcast", ex)
@@ -1447,7 +1463,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.EraseClipboardAsync(account, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.TF("Буфер обмена учётной записи «{0}» очищен.", account), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Accounts, If(reply.Ok, Localization.TF("Буфер обмена учётной записи «{0}» очищен.", account), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshAccountsAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: clearing clipboard", ex)
@@ -1535,7 +1551,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.SetAccountLimitsAsync(login, newLimits, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.TF("Лимиты аккаунта {0} сохранены.", login), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Accounts, If(reply.Ok, Localization.TF("Лимиты аккаунта {0} сохранены.", login), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
             AppFileLogger.LogException("Exchange: updating account limits", ex)
@@ -1559,18 +1575,18 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim created As ExchangeAdminInvitationCreated = ExchangeAdminParser.InvitationCreated(reply.DataJson)
                 If created Is Nothing OrElse created.Code.Length = 0 Then
                     ' the invitation exists but its code did not arrive: it can only be withdrawn and made again
-                    ShowXResult(ExchangeAdminText.Failure(ExchangeAdminCodes.Internal), False)
+                    ShowXResult(ExchangeResultTarget.Invitations, ExchangeAdminText.Failure(ExchangeAdminCodes.Internal), False)
                     Await RefreshExchangeAsync()
                     Return
                 End If
                 Dim connStrResult As ExchangeProcess.ConnectionStringResult = Await Task.Run(Function() ExchangeProcess.ConnectionString("", "", created.Code))
                 Dim connStrText As String = If(connStrResult.Outcome = ExchangeProcess.ConnectionStringOutcome.Made, connStrResult.Text, "")
-                ShowXResult(Localization.T("Приглашение успешно создано."), True)
+                ShowXResult(ExchangeResultTarget.Invitations, Localization.T("Приглашение успешно создано."), True)
                 Using showDlg As New Exchange_Invitation_Created_Form(created.Code, connStrText, kind)
                     showDlg.ShowDialog(Me)
                 End Using
             Else
-                ShowXResult(ExchangeAdminText.Failure(reply.Code), False)
+                ShowXResult(ExchangeResultTarget.Invitations, ExchangeAdminText.Failure(reply.Code), False)
             End If
             Await RefreshExchangeAsync()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
@@ -1590,7 +1606,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.WithdrawInvitationAsync(hash, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.T("Приглашение отозвано."), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Invitations, If(reply.Ok, Localization.T("Приглашение отозвано."), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
             AppFileLogger.LogException("Exchange: withdrawing invitation", ex)
@@ -1621,7 +1637,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.SetSharedInvitationAsync("", "", False, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(If(reply.Ok, Localization.T("Общий пароль приглашения отключён."), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
+            ShowXResult(ExchangeResultTarget.Invitations, If(reply.Ok, Localization.T("Общий пароль приглашения отключён."), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IO.IOException
             AppFileLogger.LogException("Exchange: disabling shared invitation", ex)
@@ -1662,14 +1678,14 @@ Partial Public NotInheritable Class Share_Settings_Form
             Dim reply As ExchangeAdminReply = Await ExchangeAdmin.SetSharedInvitationAsync(pw, kind, True, CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
             If reply.Ok Then
-                ShowXResult(Localization.T("Общий пароль приглашения сохранён и активирован."), True)
+                ShowXResult(ExchangeResultTarget.Invitations, Localization.T("Общий пароль приглашения сохранён и активирован."), True)
                 If generated Then
                     Dim shownOnce As String = pw
                     pw = Nothing
                     askOwn = ShowPasswordOnce(shownOnce, False, Localization.T("общий пароль"), ExchangePasswordSubject.SharedInvitation)
                 End If
             Else
-                ShowXResult(ExchangeAdminText.Failure(reply.Code), False)
+                ShowXResult(ExchangeResultTarget.Invitations, ExchangeAdminText.Failure(reply.Code), False)
             End If
             pw = Nothing
             Await RefreshExchangeAsync()

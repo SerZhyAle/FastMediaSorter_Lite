@@ -10,6 +10,20 @@ Partial Public NotInheritable Class Localization
 
     Private Shared Sub AddHostingStrings()
 
+        Add("Действие ещё выполняется. Проверьте состояние службы перед повторной попыткой.",
+            "The action is still running. Check the service status before trying again.",
+            "Дія ще виконується. Перевірте стан служби перед повторною спробою.",
+            "Der Vorgang läuft noch. Prüfen Sie den Dienststatus vor einem erneuten Versuch.",
+            "L'operazione è ancora in corso. Controlla lo stato del servizio prima di riprovare.",
+            "La operación sigue en curso. Comprueba el estado del servicio antes de volver a intentarlo.",
+            "L'opération est toujours en cours. Vérifiez l'état du service avant de réessayer.",
+            "A operação ainda está em andamento. Verifique o estado do serviço antes de tentar novamente.",
+            "لا يزال الإجراء قيد التنفيذ. تحقق من حالة الخدمة قبل إعادة المحاولة.",
+            "कार्रवाई अभी चल रही है। फिर से प्रयास करने से पहले सेवा की स्थिति जाँचें।",
+            "কাজটি এখনও চলছে। আবার চেষ্টা করার আগে সার্ভিসের অবস্থা পরীক্ষা করুন।",
+            "عمل ابھی جاری ہے۔ دوبارہ کوشش سے پہلے سروس کی حالت چیک کریں۔",
+            "操作仍在进行中。请在重试前检查服务状态。")
+
         Add("Хостинг: служба Windows",
             "Hosting: Windows service", "Хостинг: служба Windows", "Hosting: Windows-Dienst",
             "Hosting: servizio Windows", "Alojamiento: servicio de Windows",

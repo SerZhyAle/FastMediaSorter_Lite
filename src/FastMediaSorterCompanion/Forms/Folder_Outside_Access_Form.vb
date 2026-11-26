@@ -280,6 +280,9 @@ Friend NotInheritable Class Folder_Outside_Access_Form
             Try
                 Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
                 Dim built As ShareConfigResult = _publisher.BuildLinkExport(_shareName, status)
+                If built Is Nothing AndAlso ShareConfigBuilder.HasInvalidFingerprint(status) Then
+                    _lblStatusResult.Text = Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку.")
+                End If
                 If built IsNot Nothing Then configJson = built.ConfigJson
             Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             End Try

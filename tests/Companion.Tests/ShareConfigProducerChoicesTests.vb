@@ -51,7 +51,7 @@ Public Class ShareConfigProducerChoicesTests
     Private Shared Function Status(reach As WorkerReachability) As WorkerStatus
         Return New WorkerStatus With {
             .Running = True, .ListenPort = Port, .Username = "fms", .Password = "secret",
-            .Fingerprint = "SHA256:abc123",
+            .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {New ShareFolder With {.name = "Photos", .hostPath = HostPath, .readOnly = False}},
             .Reachability = reach
         }

@@ -66,6 +66,46 @@ Public Class LiveProducerHandOffWindowTests
 
     ' ---------------------------------------------------------------- the window
 
+    <Fact>
+    Public Sub Link_password_validation_counts_unicode_scalars_and_rejects_controls()
+        Dim supplementary As String = Char.ConvertFromUtf32(&H1F680)
+        Dim password As String = String.Concat(Enumerable.Repeat(supplementary, 64))
+
+        Assert.True(LiveBroadcastController.IsValidLinkPassword("x"))
+        Assert.True(LiveBroadcastController.IsValidLinkPassword(" x "))
+        Assert.True(LiveBroadcastController.IsValidLinkPassword(password))
+        Assert.False(LiveBroadcastController.IsValidLinkPassword(password & "x"))
+        Assert.False(LiveBroadcastController.IsValidLinkPassword(""))
+        Assert.False(LiveBroadcastController.IsValidLinkPassword("a" & ChrW(&H85)))
+        Assert.False(LiveBroadcastController.IsValidLinkPassword("a" & vbTab))
+        Assert.False(LiveBroadcastController.IsValidLinkPassword("a" & ChrW(&HD800)))
+    End Sub
+
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Live_Broadcast_Form")>
+    Public Sub The_form_generates_a_password_and_requires_an_explicit_no_password_choice()
+        ExchangeTestSupport.OnUi(
+            Sub()
+                Using form As New Live_Broadcast_Form()
+                    Dim password = F(Of TextBox)(form, "_txtPassword")
+                    Dim none = F(Of CheckBox)(form, "_chkNoPassword")
+                    Assert.True(LiveBroadcastController.IsValidLinkPassword(password.Text))
+                    Assert.False(none.Checked)
+                    Assert.True(password.Enabled)
+
+                    none.Checked = True
+                    Assert.False(password.Enabled)
+                    none.Checked = False
+                    Assert.True(password.Enabled)
+
+                    password.Clear()
+                    GetType(Live_Broadcast_Form).GetMethod("OnStart", BindingFlags.Instance Or BindingFlags.NonPublic).
+                        Invoke(form, New Object() {form, EventArgs.Empty})
+                    Assert.Equal(Live_Broadcast_Form.RefusalSentence(LiveStartResult.Failed(LiveStartRefusal.InvalidLinkPassword), 0),
+                                 F(Of Label)(form, "_lblState").Text)
+                End Using
+            End Sub)
+    End Sub
+
     Private Shared Function F(Of T)(target As Object, name As String) As T
         Dim info As FieldInfo = target.GetType().GetField(name, BindingFlags.Instance Or BindingFlags.NonPublic)
         Assert.True(info IsNot Nothing, name & " not found on " & target.GetType().Name)

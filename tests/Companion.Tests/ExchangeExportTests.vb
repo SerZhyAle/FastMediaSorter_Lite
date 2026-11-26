@@ -29,7 +29,7 @@ Public Class ExchangeExportTests
             .ListenPort = 2222,
             .Username = "fms",
             .Password = "secret",
-            .Fingerprint = "SHA256:abc123",
+            .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",
             .Roots = New List(Of ShareFolder) From {
                 New ShareFolder With {.name = "Photos", .hostPath = "C:\__fms_test__148", .readOnly = False}
             },
@@ -112,7 +112,7 @@ Public Class ExchangeExportTests
             Assert.Equal(22022, tunnel.GetProperty("port").GetInt32())
             Assert.Equal(GoodSid, tunnel.GetProperty("shareId").GetString())
             ' one identity on every transport: the fingerprint is the same single top-level one
-            Assert.Equal("SHA256:abc123", doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
+            Assert.Equal("SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", doc.RootElement.GetProperty("hostKeyFingerprintSha256").GetString())
         End Using
     End Sub
 

@@ -808,6 +808,20 @@ Partial Public NotInheritable Class Localization
             "فائل میں سرور کی کلید نہیں ہے: پہلے کنکشن پر آپ کو اس کا فنگر پرنٹ نظر آئے گا اور آپ طے کریں گے کہ اس پر بھروسا کرنا ہے یا نہیں۔",
             "文件中没有服务器密钥：首次连接时您会看到它的指纹，并决定是否信任它。")
 
+        Add("Отпечаток ключа сервера в файле отсутствует или неверен. Экспортируйте новый файл настроек на компьютере, который предоставляет доступ.",
+            "The server key fingerprint in the file is missing or invalid. Export a new configuration file on the computer sharing the folder.",
+            "Відбиток ключа сервера у файлі відсутній або неправильний. Експортуйте новий файл налаштувань на комп'ютері, який надає доступ.",
+            "Der Fingerabdruck des Serverschlüssels in der Datei fehlt oder ist ungültig. Exportieren Sie eine neue Konfigurationsdatei auf dem Computer, der den Ordner freigibt.",
+            "L'impronta della chiave del server nel file manca o non è valida. Esporta un nuovo file di configurazione sul computer che condivide la cartella.",
+            "La huella de la clave del servidor falta en el archivo o no es válida. Exporta un nuevo archivo de configuración en el equipo que comparte la carpeta.",
+            "L'empreinte de la clé du serveur est absente du fichier ou invalide. Exportez un nouveau fichier de configuration sur l'ordinateur qui partage le dossier.",
+            "A impressão digital da chave do servidor está ausente ou é inválida no arquivo. Exporte um novo arquivo de configuração no computador que compartilha a pasta.",
+            "بصمة مفتاح الخادم في الملف مفقودة أو غير صالحة. صدّر ملف إعدادات جديداً على الكمبيوتر الذي يشارك المجلد.",
+            "फ़ाइल में सर्वर कुंजी का फ़िंगरप्रिंट गायब है या अमान्य है। फ़ोल्डर साझा करने वाले कंप्यूटर पर नई कॉन्फ़िगरेशन फ़ाइल निर्यात करें।",
+            "ফাইলে সার্ভার কী-এর ফিঙ্গারপ্রিন্ট নেই বা অবৈধ। যে কম্পিউটার ফোল্ডারটি শেয়ার করছে সেখান থেকে একটি নতুন কনফিগারেশন ফাইল রপ্তানি করুন।",
+            "فائل میں سرور کلید کا فنگر پرنٹ موجود نہیں یا غلط ہے۔ فولڈر شیئر کرنے والے کمپیوٹر پر نئی کنفیگریشن فائل برآمد کریں۔",
+            "文件中的服务器密钥指纹缺失或无效。请在共享文件夹的计算机上导出新的配置文件。")
+
         Add("Добавлено или обновлено ресурсов: {0}",
             "Resources added or updated: {0}", "Додано або оновлено ресурсів: {0}",
             "Hinzugefügte oder aktualisierte Ressourcen: {0}", "Risorse aggiunte o aggiornate: {0}",

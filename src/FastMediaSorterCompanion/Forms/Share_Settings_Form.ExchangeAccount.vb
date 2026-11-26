@@ -50,6 +50,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _accGrip As ListHeightGrip
     Private _accDragStartPx As Integer
     Private _btnAccRevoke As Button
+    ''' <summary>The row of the actions that need a selected device; with the table it is the page's "Advanced" group (FMSWIN-0378).</summary>
+    Private _accRevokeRow As FlowLayoutPanel
+    ''' <summary>What a revoke reports, under the table it acts on: the page's own result line stays in the account card.</summary>
+    Private _accDevicesResult As Label
     ''' <summary>226 rule 4: change the account's password from this device's own control stream.</summary>
     Private _btnAccChangePassword As Button
     Private _btnAccDisconnect As Button
@@ -70,18 +74,16 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>The devices table's own height, 96-dpi design units: what it has until the user pulls the grip.</summary>
     Private Const AccountDevicesLogicalHeight As Integer = 130
 
-    ''' <summary>The window's sections in order: the existing ones, with this group before Help (and after the server-administration one).</summary>
+    ''' <summary>The window's sections in order (FMSWIN-0378, the POSITIONING order of the components): the existing ones,
+    ''' then - before Help - the sharing pages that follow the SFTP ones (this account page, Google Drive, Live broadcast)
+    ''' and Scheduled file operations. Help stays the last page.</summary>
     Private Function AllSettingsSections() As CollapsibleSection()
         Dim list As New List(Of CollapsibleSection)(AllSections())
-        If _secAccount IsNot Nothing Then
+        For Each section In {_secAccount, _secDrive, _secLive, _secScheduled}
+            If section Is Nothing Then Continue For
             Dim at As Integer = If(_secHelp IsNot Nothing, list.IndexOf(_secHelp), -1)
-            If at < 0 Then list.Add(_secAccount) Else list.Insert(at, _secAccount)
-        End If
-        ' The Google Drive page (Share_Settings_Form.Drive.vb) follows the account page, before Help.
-        If _secDrive IsNot Nothing Then
-            Dim driveAt As Integer = If(_secHelp IsNot Nothing, list.IndexOf(_secHelp), -1)
-            If driveAt < 0 Then list.Add(_secDrive) Else list.Insert(driveAt, _secDrive)
-        End If
+            If at < 0 Then list.Add(section) Else list.Insert(at, section)
+        Next
         Return list.ToArray()
     End Function
 
@@ -182,13 +184,13 @@ Partial Public NotInheritable Class Share_Settings_Form
         sec.AddBodyRow(_accDevices)
         BuildAccountDevicesGrip(sec)
         _btnAccRevoke =AccButton(Localization.T("Отозвать"), AddressOf OnAccountRevoke, "action.remove")
-        Dim revokeRow As FlowLayoutPanel = AccFlow()
-        revokeRow.Controls.Add(_btnAccRevoke)
-        sec.AddBodyRow(revokeRow)
-        Dim remoteCommands As Button = AccButton(Localization.T("Команды с других устройств") & "..", AddressOf OpenRemoteCommandSettings, "app.settings")
-        remoteCommands.Name = "settingsRemoteControl"
-        sec.AddBodyRow(remoteCommands)
-
+        _accRevokeRow = AccFlow()
+        _accRevokeRow.Controls.Add(_btnAccRevoke)
+        sec.AddBodyRow(_accRevokeRow)
+        _accDevicesResult = AccNote("")
+        _accDevicesResult.ForeColor = CollapsibleSection.AttentionColor
+        _accDevicesResult.Visible = False
+        sec.AddBodyRow(_accDevicesResult)
         _btnAccChangePassword = AccButton(Localization.T("Сменить пароль.."), AddressOf OnAccountChangePassword, "action.edit")
         Dim changePasswordRow As FlowLayoutPanel = AccFlow()
         changePasswordRow.Controls.Add(_btnAccChangePassword)
@@ -218,6 +220,14 @@ Partial Public NotInheritable Class Share_Settings_Form
         _accResult.Visible = False
         sec.AddBodyRow(_accResult)
 
+        ' FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder and its explanation (own partial). They
+        ' follow the account rows and precede the clipboard block, so they stay in this page's "account" group.
+        BuildTicketReceiveRows(sec)
+
+        ' FMSWIN-0387 P4: the External control group - the live two-way switch and the button that opens the shared window (own partial).
+        ' Between the ticket rows and the clipboard block, so each group stays one contiguous run of the page.
+        BuildExternalControlRows(sec)
+
         ' Spec 230: the clipboard through the server - the shortcuts command and the received-files folder (own partial).
         BuildClipboardRows(sec)
 
@@ -226,31 +236,6 @@ Partial Public NotInheritable Class Share_Settings_Form
 
         ApplyAccountState()
     End Sub
-
-    Private Sub OpenRemoteCommandSettings()
-        Using dialog As New RemoteControlSettingsForm(ExchangeCommandSwitches.ShareManager, AddressOf ReadRemoteCommandAccount, AddressOf ReadRemoteCommandLog)
-            dialog.ShowDialog(Me)
-        End Using
-    End Sub
-
-    Private Shared Function ReadRemoteCommandAccount() As IReadOnlyList(Of RemoteControlSettingsAccount)
-        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-        If agent Is Nothing Then Return Array.Empty(Of RemoteControlSettingsAccount)()
-        Dim status As ExchangeDeviceStatus = agent.GetStatus()
-        If Not status.Configured Then Return Array.Empty(Of RemoteControlSettingsAccount)()
-        Return {New RemoteControlSettingsAccount(ExchangeDeviceAgent.CommandEntryId, status.Server,
-            Function() agent.CommandControllerCandidates().Select(
-                Function(device) RemoteControlGrant.NewController(device.DeviceId, device.KeyId,
-                    If(String.IsNullOrWhiteSpace(device.DeviceName), device.DeviceId, device.DeviceName))).ToArray(),
-            AddressOf agent.CommandSnapshot,
-            Function(edit) agent.UpdateCommandSettings(edit))}
-    End Function
-
-    Private Shared Function ReadRemoteCommandLog(count As Integer) As IReadOnlyList(Of String)
-        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-        If agent IsNot Nothing Then Return agent.CommandLogLines(count)
-        Return New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath).Tail(count)
-    End Function
 
     ''' <summary>The drag strip under "My devices": the user pulls the table taller or shorter, a double click gives the
     ''' starting height back. It is a body row of its own, built in 96-dpi design units like the table above it, so the
@@ -412,6 +397,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         _accDevicesTitle.Visible = model.ShowDevices
         _accDevices.Visible = model.ShowDevices
         If _accGrip IsNot Nothing Then _accGrip.Visible = model.ShowDevices
+        If Not model.ShowDevices Then ShowAccountDevicesResult("")
         _btnAccRevoke.Parent.Visible = model.ShowRevoke
         _btnAccChangePassword.Parent.Visible = model.ShowChangePassword
         _btnAccChangePassword.Visible = model.ShowChangePassword
@@ -422,6 +408,7 @@ Partial Public NotInheritable Class Share_Settings_Form
 
         If model.ShowDevices AndAlso agent IsNot Nothing Then FillAccountDevices(agent, status)
         UpdateAccountRevokeVisibility()
+        ApplyTicketReceiveRows(status IsNot Nothing AndAlso status.Configured)
         ApplyClipboardRows()
 
         _secAccount.Summary = ExchangeDeviceText.StateLine(status)
@@ -486,6 +473,13 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private Sub ShowAccountResult(text As String)
         _accResult.Text = text
         _accResult.Visible = text.Length > 0
+    End Sub
+
+    ''' <summary>The result of an action on the selected device, shown in the card that holds the table (FMSWIN-0378).</summary>
+    Private Sub ShowAccountDevicesResult(text As String)
+        If _accDevicesResult Is Nothing Then Return
+        _accDevicesResult.Text = text
+        _accDevicesResult.Visible = text.Length > 0
     End Sub
 
     ' --- actions ---
@@ -646,7 +640,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         _accBusy = True
         Try
             Dim sent As Boolean = Await agent.RevokeAsync(id, Threading.CancellationToken.None)
-            ShowAccountResult(If(sent OrElse isMe, "", ExchangeDeviceText.NoConnectionForAction()))
+            ShowAccountDevicesResult(If(sent OrElse isMe, "", ExchangeDeviceText.NoConnectionForAction()))
         Finally
             _accBusy = False
         End Try

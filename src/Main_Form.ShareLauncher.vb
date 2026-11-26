@@ -163,6 +163,16 @@ Partial Public Class Main_Form
         End Try
     End Function
 
+    Friend Function CompanionInstallSelection() As InstallComponentSelection
+        Dim executable As String = CompanionExePath()
+        If executable.Length = 0 Then Return Nothing
+        Dim directory As String = Path.GetDirectoryName(executable)
+        If String.Equals(directory, Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), StringComparison.OrdinalIgnoreCase) Then
+            Return InstallComponentSelection.Current
+        End If
+        Return InstallComponentSelection.Read(directory)
+    End Function
+
     ''' <summary>Spec 227 T-3: the Share Manager read the phone's connection code - with its camera, a paste
     ''' or a clipboard image in the add-resource manager - and hands the text back over WM_COPYDATA. The
     ''' import is the ONE door the Resources panel uses: the same preview, confirmation and password question
@@ -493,8 +503,7 @@ Partial Public Class Main_Form
         ' The Server edition's frozen Inno AppId - the same key its own installer
         ' writes. Per-user installs land in HKCU, machine-wide ones in HKLM (and under
         ' Wow6432Node on some upgrade paths).
-        Const serverEditionKey As String =
-            "Software\Microsoft\Windows\CurrentVersion\Uninstall\{A9F3C61B-4D2E-4F58-9C7A-1E6B0D3F82A4}_is1"
+        Const serverEditionKey As String = InstallComponentSelection.ServerEditionKey
         For Each hive As Microsoft.Win32.RegistryKey In {Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine}
             For Each sub_key As String In {serverEditionKey, serverEditionKey.Replace("Software\", "Software\WOW6432Node\")}
                 Try
