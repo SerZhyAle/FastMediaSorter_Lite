@@ -43,16 +43,6 @@ Public Class Qr_Zoom_Form
     ''' working-area edges (the window is still a normal, movable frame there).</summary>
     Private Const ScreenMargin As Integer = 24
 
-    ''' <summary>Floor for the SAVED picture: a code smaller than this is upscaled by a
-    ''' whole-number nearest-neighbour factor, because a messenger's own re-compression
-    ''' on top of a small code is what makes it unscannable.</summary>
-    Private Const MinSavedSide As Integer = 512
-    ''' <summary>Sub-folder created under the user's Pictures folder. An on-disk name, not the product's visible name
-    ''' (ProductNames): it is the legacy short name kept so images already saved there are not orphaned, and
-    ''' it cannot carry the ampersand of the new name (not allowed in a file name).</summary>
-    Private Const OutputFolderName As String = "Fast Media Sorter"
-    ''' <summary>Sub-folder of %TEMP% used when Pictures cannot be written.</summary>
-    Private Const FallbackFolderName As String = "FastMediaSorter"
     ''' <summary>How long the result line holds the title bar before it goes back.</summary>
     Private Const FeedbackMs As Integer = 2000
 
@@ -295,95 +285,19 @@ Public Class Qr_Zoom_Form
         Return RenderForOutput(_pic.Image)
     End Function
 
-    ''' <summary>Renders the code at its saved size: drawn opaque on white (a DIB carrying an
-    ''' alpha channel is what pastes as a black rectangle in some receivers) and upscaled to
-    ''' the <see cref="MinSavedSide"/> floor by a WHOLE-NUMBER nearest-neighbour factor - the
-    ''' same reason <see cref="QrBox"/> overrides OnPaint: smoothing turns hard modules into
-    ''' grey gradients, and a messenger's re-compression on top of that is what makes a code
-    ''' unreadable. Never downscales; the quiet zone comes from the generator and is never
-    ''' cropped. Nothing when there is no usable source.</summary>
+    ''' <summary>The code at its saved size (<see cref="QrHandOver.RenderForOutput"/>, spec 10-A3).</summary>
     Friend Shared Function RenderForOutput(src As Image) As Bitmap
-        If src Is Nothing OrElse src.Width <= 0 OrElse src.Height <= 0 Then Return Nothing
-
-        Dim shortest As Integer = Math.Min(src.Width, src.Height)
-        Dim factor As Integer = 1
-        If shortest < MinSavedSide Then factor = CInt(Math.Ceiling(MinSavedSide / CDbl(shortest)))
-
-        Dim outBmp As New Bitmap(src.Width * factor, src.Height * factor,
-                                 Imaging.PixelFormat.Format24bppRgb)
-        Try
-            outBmp.SetResolution(96.0F, 96.0F)
-            Using g As Graphics = Graphics.FromImage(outBmp)
-                g.InterpolationMode = InterpolationMode.NearestNeighbor
-                g.PixelOffsetMode = PixelOffsetMode.Half
-                g.Clear(Color.White)
-                g.DrawImage(src, New Rectangle(0, 0, outBmp.Width, outBmp.Height))
-            End Using
-        Catch
-            outBmp.Dispose()
-            Return Nothing
-        End Try
-        Return outBmp
+        Return QrHandOver.RenderForOutput(src)
     End Function
 
-    ''' <summary>Writes the PNG, preferring Pictures\Fast Media Sorter\ and falling back to
-    ''' %TEMP%\FastMediaSorter\ when that folder cannot be created or written. Throws only
-    ''' when the fallback fails too.</summary>
+    ''' <summary>Writes the PNG under this window's latched name (<see cref="QrHandOver.SavePng"/>).</summary>
     Private Function SavePng(bmp As Bitmap, ByRef usedFallback As Boolean) As String
-        Dim name As String = EnsureFileName()
-        usedFallback = False
-        Try
-            Dim pics As String = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
-            If Not String.IsNullOrEmpty(pics) Then
-                Dim dir As String = Path.Combine(pics, OutputFolderName)
-                Directory.CreateDirectory(dir)
-                Dim target As String = Path.Combine(dir, name)
-                bmp.Save(target, Imaging.ImageFormat.Png)
-                Return target
-            End If
-        Catch
-        End Try
-
-        usedFallback = True
-        Dim tmp As String = Path.Combine(Path.GetTempPath(), FallbackFolderName)
-        Directory.CreateDirectory(tmp)
-        Dim fallback As String = Path.Combine(tmp, name)
-        bmp.Save(fallback, Imaging.ImageFormat.Png)
-        Return fallback
+        Return QrHandOver.SavePng(bmp, EnsureFileName(), usedFallback)
     End Function
 
-    ''' <summary>One DataObject carrying every form the receiving application might want:
-    ''' a plain opaque bitmap (chats, Word), the exact PNG bytes (applications that prefer
-    ''' lossless), and - once a file exists - the file itself (Explorer, mail attachments).
-    ''' A clipboard held by another process is a real and common Windows failure, so a
-    ''' bounded retry, then report and keep the saved file, which is still useful.</summary>
+    ''' <summary>Bitmap, PNG bytes and the saved file on the clipboard (<see cref="QrHandOver.CopyToClipboard"/>).</summary>
     Private Shared Function CopyToClipboard(bmp As Bitmap, filePath As String) As Boolean
-        Dim data As New DataObject()
-        Try
-            data.SetData(DataFormats.Bitmap, True, bmp)
-            Dim png As New MemoryStream()
-            bmp.Save(png, Imaging.ImageFormat.Png)
-            png.Position = 0
-            data.SetData("PNG", False, png)
-            If Not String.IsNullOrEmpty(filePath) AndAlso File.Exists(filePath) Then
-                Dim files As New StringCollection()
-                files.Add(filePath)
-                data.SetFileDropList(files)
-            End If
-        Catch
-            Return False
-        End Try
-
-        ' The code opens the shared folders, so it is a credential like the password: kept out
-        ' of Win+V history and the cloud clipboard (CLIPBOARD-GUARD rule 6, ticket 041). The
-        ' shared write flushes to the OLE clipboard (it survives the Share Manager closing and
-        ' lets the bitmap be disposed right after) and retries while another process holds it.
-        Try
-            SecureClipboard.ApplyPrivacyFlags(data)
-        Catch
-            Return False
-        End Try
-        Return SecureClipboard.TrySetDataObject(data)
+        Return QrHandOver.CopyToClipboard(bmp, filePath)
     End Function
 
     ''' <summary>Latches the per-window file name at the first save (see <see cref="_fileName"/>).</summary>
@@ -392,28 +306,14 @@ Public Class Qr_Zoom_Form
         Return _fileName
     End Function
 
-    ''' <summary><c>fms-qr-&lt;yyyyMMdd-HHmm&gt;.png</c>, in local time, with an optional
-    ''' sanitized base name in front of the stamp.</summary>
+    ''' <summary>The saved file's name (<see cref="QrHandOver.OutputFileName"/>).</summary>
     Friend Shared Function OutputFileName(baseName As String, whenLocal As DateTime) As String
-        Dim stamp As String = whenLocal.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)
-        Dim part As String = SanitizeBase(baseName)
-        Return If(part.Length = 0, "fms-qr-" & stamp & ".png", "fms-qr-" & part & "-" & stamp & ".png")
+        Return QrHandOver.OutputFileName(baseName, whenLocal)
     End Function
 
-    ''' <summary>Reduces a caller-supplied name to a safe, short file-name part; an empty
-    ''' result falls back to the plain form.</summary>
+    ''' <summary>The safe file-name part of a caller's name (<see cref="QrHandOver.SanitizeBase"/>).</summary>
     Friend Shared Function SanitizeBase(name As String) As String
-        If String.IsNullOrWhiteSpace(name) Then Return ""
-        Dim sb As New StringBuilder()
-        For Each ch As Char In name.Trim()
-            If Char.IsLetterOrDigit(ch) Then
-                sb.Append(Char.ToLowerInvariant(ch))
-            ElseIf sb.Length > 0 AndAlso sb(sb.Length - 1) <> "-"c Then
-                sb.Append("-"c)
-            End If
-            If sb.Length >= 32 Then Exit For
-        Next
-        Return sb.ToString().Trim("-"c)
+        Return QrHandOver.SanitizeBase(name)
     End Function
 
     ''' <summary>Feedback: a short-lived tooltip by the cursor plus the title bar carrying the
@@ -496,32 +396,6 @@ Public Class Qr_Zoom_Form
     End Sub
 
 #End Region
-
-    ''' <summary>Opens the QR shown in <paramref name="source"/> in a modal window
-    ''' at 4x the box size, clamped to the screen (clicks grow it further from there).
-    ''' No-op when the box is empty. <paramref name="baseName"/> is an optional, meaningful
-    ''' name part for the saved PNG (see <see cref="ShowImage"/>).</summary>
-    Public Shared Sub ShowZoomed(owner As Form, source As PictureBox, Optional baseName As String = Nothing)
-        If source Is Nothing OrElse source.Image Is Nothing Then Return
-        Dim img As Image
-        Try
-            img = New Bitmap(source.Image)
-        Catch
-            Return ' the image was disposed under us mid-click - just skip
-        End Try
-
-        Dim side As Integer = Math.Max(source.ClientSize.Width, source.ClientSize.Height) * 4
-        Try
-            Dim wa As Rectangle = Screen.FromControl(source).WorkingArea
-            side = Math.Min(side, Math.Min(wa.Width, wa.Height) - 80)
-        Catch
-        End Try
-        If side < 120 Then side = 120
-
-        Using dlg As New Qr_Zoom_Form(img, side, baseName, True)
-            dlg.ShowDialog(owner)
-        End Using
-    End Sub
 
     ''' <summary>Opens a QR image directly (no source PictureBox) - used by the tray
     ''' "Показать штрихкод" item and the package wizard, which build the code on demand.

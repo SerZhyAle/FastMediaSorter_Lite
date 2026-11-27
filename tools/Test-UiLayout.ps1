@@ -1,0 +1,90 @@
+<#
+.SYNOPSIS
+  Lays kit windows out without showing them, over the scene matrix, and reports layout faults F1 - F12.
+  Contract of the switches and of the verdict line: KIT_API.md section 7.4 (ticket FMSWIN-0393).
+.EXAMPLE
+  pwsh -NoProfile -File .\tools\Test-UiLayout.ps1 -Window settings -Page video -Languages ru,ar -Scales 175
+#>
+[CmdletBinding()]
+param(
+    [string[]]$Window,
+    [switch]$All,
+    [string[]]$Page,
+    [string[]]$Dialog,
+    [string[]]$Languages,
+    [string[]]$Scales,          # digits; a comma list after -File arrives as one string (correction C9)
+    [string[]]$Sets,
+    [string[]]$States,
+    [string[]]$Themes,
+    [Alias('Profile')][ValidateSet('compact', 'ordinary', 'both')][string]$UiProfile = 'compact',
+    [switch]$Extended,
+    [switch]$NoBuild,
+    [int]$MaxLines = 40
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
+trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-UiLayout' 2 'the script itself failed' }
+
+$Window = Split-UiList $Window
+$scaleList = @(Split-UiList $Scales | ForEach-Object {
+        if ($_ -notmatch '^\d{2,3}$') { throw "-Scales takes whole percents, got '$_'" }
+        [int]$_ })
+
+$programs = Get-UiWindowPrograms
+$known = @($programs.viewer + $programs.manager + $programs.fixture)
+if (-not $All -and -not $Window) { throw 'name a window with -Window or pass -All' }
+$wanted = if ($All) { $known | Where-Object { $_ -notin 'hotkeys', 'spike-text', 'kit-fixture' } } else { $Window }
+$unknown = @($wanted | Where-Object { $_ -notin $known })
+if ($unknown) { throw "unknown window id: $($unknown -join ', ')" }
+
+$scope = if ($All) { 'all windows' } else { $wanted -join ', ' }
+Write-Subject 'Test-UiLayout' "$scope; $(Get-TreeLabel $root)"
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Test-UiLayout' 2 'dotnet is not on PATH' }
+$proj = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
+if (-not (Test-Path $proj)) { Exit-Verdict 'Test-UiLayout' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent' }
+
+$work = Join-Path $env:TEMP 'fms-tests'
+New-Item -ItemType Directory -Force $work | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$faultFile = Join-Path $work "ui-layout-$stamp.faults.txt"
+$summaryFile = Join-Path $work "ui-layout-$stamp.summary.jsonl"
+$request = Join-Path $work "ui-layout-$stamp.request.json"
+[ordered]@{
+    pages = @(Split-UiList $Page); dialogs = @(Split-UiList $Dialog); languages = @(Split-UiList $Languages)
+    scales = @($scaleList); sets = @(Split-UiList $Sets); states = @(Split-UiList $States)
+    themes = @(Split-UiList $Themes); profile = $UiProfile
+    extended = [bool]$Extended; faultFile = $faultFile; summaryFile = $summaryFile
+} | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding utf8NoBOM
+
+$broken = @()
+$built = [bool]$NoBuild
+foreach ($program in $programs.Keys) {
+    $ids = @($wanted | Where-Object { $_ -in $programs[$program] })
+    if (-not $ids) { continue }
+    $filter = 'Kind=UiLayout&FullyQualifiedName~LayoutWalk&(' + (($ids | ForEach-Object { "Window=$_" }) -join '|') + ')'
+    $log = Join-Path $work "ui-layout-$stamp.$program.log"
+    $text = Invoke-UiTestHost -ProjectPath $proj -Filter $filter -Variable 'FMS_UI_PROBE_REQUEST' `
+        -RequestPath $request -LogPath $log -NoBuild:$built
+    $built = $true
+    if ($text -match 'No test matches the given testcase filter') { $broken += "no layout theory matched $filter" }
+    elseif ($text -notmatch '(Passed|Failed)!.*Total:\s*\d+') { $broken += "the layout run of $program did not finish: $log" }
+}
+
+$rows = @(if (Test-Path $summaryFile) { Get-Content -LiteralPath $summaryFile | ForEach-Object { $_ | ConvertFrom-Json } })
+$faults = @(if (Test-Path $faultFile) { Get-Content -LiteralPath $faultFile })
+$scenes = ($rows | Measure-Object scenes -Sum).Sum
+$faultScenes = ($rows | Measure-Object faultScenes -Sum).Sum
+$windows = @($rows | ForEach-Object window | Sort-Object -Unique).Count
+$pages = @($rows | Where-Object { $_.scenes -gt 0 }).Count
+$faults | Select-Object -First $MaxLines | ForEach-Object { Write-Host "  $_" }
+if ($faults.Count -gt $MaxLines) { Write-Host "  .. and $($faults.Count - $MaxLines) more: $faultFile" }
+
+if ($broken) { Exit-Verdict 'Test-UiLayout' 2 ($broken -join '; ') }
+if (-not $rows) { Exit-Verdict 'Test-UiLayout' 2 'no page was laid out' }
+if (-not $scenes) { Exit-NotApplicable 'Test-UiLayout' 'no requested scene exists for these windows in the requested sets and states' }
+$w = if ($windows -eq 1) { '1 window' } else { "$windows windows" }
+$p = if ($pages -eq 1) { '1 page' } else { "$pages pages" }
+if ($faults.Count) { Exit-Verdict 'Test-UiLayout' 1 "$($faults.Count) faults in $faultScenes of $scenes scenes" }
+Exit-Verdict 'Test-UiLayout' 0 "$w, $p, $scenes scenes"

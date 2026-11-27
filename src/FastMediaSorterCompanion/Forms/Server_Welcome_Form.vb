@@ -74,8 +74,8 @@ Partial Friend NotInheritable Class Server_Welcome_Form
         settings.Load()
         Dim opened As Boolean = False
 
-        If includeShare AndAlso ServerWelcomeModel.ShouldOpen(WelcomeHalf.Share, ServerFeatures.IsEnabled(),
-                settings.WelcomeShareDismissed, WorkerProcess.IsAvailable(), True) Then
+        If includeShare AndAlso FirstStepsModel.ServerFeaturesStepDue(ServerFeatures.IsEnabled(),
+                settings.WelcomeShareDismissed, WorkerProcess.IsAvailable()) Then
             ShowHalf(owner, WelcomeHalf.Share)
             opened = True
         End If

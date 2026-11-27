@@ -307,6 +307,21 @@ Partial Public NotInheritable Class Localization
             "ونڈو دکھا دی گئی۔",
             "窗口已显示。")
 
+        ' FMSWIN-0393 30-B1: one row for both programs (moved from Localization.SettingsDestinations.vb).
+        Add("Компонент недоступен. Проверьте установку приложения.",
+            "The component is unavailable. Check the application installation.",
+            "Компонент недоступний. Перевірте встановлення застосунку.",
+            "Die Komponente ist nicht verfügbar. Prüfen Sie die Installation.",
+            "Il componente non è disponibile. Verificare l’installazione.",
+            "El componente no está disponible. Compruebe la instalación.",
+            "Le composant est indisponible. Vérifiez l’installation.",
+            "O componente está indisponível. Verifique a instalação do aplicativo.",
+            "المكوّن غير متاح. تحقّق من تثبيت التطبيق.",
+            "घटक उपलब्ध नहीं है। ऐप की स्थापना जाँचें।",
+            "উপাদানটি অনুপলব্ধ। অ্যাপের ইনস্টলেশন পরীক্ষা করুন।",
+            "جزو دستیاب نہیں ہے۔ ایپ کی تنصیب چیک کریں۔",
+            "组件不可用。请检查应用安装。")
+
         Add("Приложение закрыто.",
             "The app is closed.",
             "Програму закрито.",

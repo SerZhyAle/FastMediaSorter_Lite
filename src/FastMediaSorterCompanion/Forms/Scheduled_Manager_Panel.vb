@@ -43,8 +43,7 @@ Friend NotInheritable Class Scheduled_Manager_Panel
     Private _schedUpdating As Boolean
     ''' <summary>A folder the viewer's launcher asked to start an operation from; used once, when the
     ''' host is up.</summary>
-    Private _schedPrefill As String = ""
-    Private _schedOpenEditor As Boolean
+    Private ReadOnly _landing As New ScheduledLanding()
     ''' <summary>Read-only use: the autostart line mirrors the persisted switch. Loaded once, in the
     ''' constructor - the engine events refresh everything else live.</summary>
     Private ReadOnly _panelSettings As New ShareSettings()
@@ -197,17 +196,14 @@ Friend NotInheritable Class Scheduled_Manager_Panel
     ''' presented the editor opens at once; otherwise the host calls <see cref="HandleScheduledPrefill"/>
     ''' from its own OnShown.</summary>
     Friend Sub PrefillFromFolder(folder As String)
-        _schedPrefill = If(folder, "")
-        _schedOpenEditor = _schedPrefill.Length > 0
-        If _schedOpenEditor AndAlso IsHandleCreated AndAlso Visible Then HandleScheduledPrefill()
+        _landing.Offer(folder)
+        If _landing.HasPending AndAlso IsHandleCreated AndAlso Visible Then HandleScheduledPrefill()
     End Sub
 
     ''' <summary>Called once the host is shown (from its one OnShown): the editor the launcher asked for.</summary>
     Friend Sub HandleScheduledPrefill()
-        If Not _schedOpenEditor Then Return
-        _schedOpenEditor = False
-        Dim folder As String = _schedPrefill
-        _schedPrefill = ""
+        Dim folder As String = _landing.Take()
+        If folder.Length = 0 Then Return
         BeginInvoke(New Action(Sub()
                                    If IsDisposed OrElse Disposing Then Return
                                    OpenScheduledEditor(Nothing, folder)
@@ -401,13 +397,15 @@ Friend NotInheritable Class Scheduled_Manager_Panel
             .DefaultExt = "json",
             .FileName = "scheduled-operations.json"}
             If dialog.ShowDialog(HostDialogOwner()) <> DialogResult.OK Then Return
+            Dim exported As Boolean
             Try
                 Dim store As New ScheduledStore(ScheduledStore.DefaultFolder())
-                ShareSettingsTransfer.ExportToFile(store, dialog.FileName)
+                exported = ScheduledTransfer.Export(dialog.FileName, store)
             Catch ex As Exception
+                ' The store itself could not be opened: the same notice, the type in the log only.
                 AppFileLogger.WriteLine("Scheduled operations: export failed (" & ex.GetType().Name & ")")
-                ShowScheduledNotice(Localization.T("Не удалось записать файл экспорта."))
             End Try
+            If Not exported Then ShowScheduledNotice(Localization.T("Не удалось записать файл экспорта."))
         End Using
     End Sub
 
@@ -418,7 +416,7 @@ Friend NotInheritable Class Scheduled_Manager_Panel
             If dialog.ShowDialog(HostDialogOwner()) <> DialogResult.OK Then Return
             Try
                 Dim store As New ScheduledStore(ScheduledStore.DefaultFolder())
-                Dim outcome As ShareSettingsImportResult = ShareSettingsTransfer.ImportFromFile(dialog.FileName, store, AddressOf ScheduledResourceRegistry.Lookup, ScheduledHost.Engine)
+                Dim outcome As ScheduledImportResult = ScheduledTransfer.Import(dialog.FileName, store, ScheduledHost.Engine)
                 ApplyScheduledState()
                 ' After the refresh: it hides the notice line when nothing failed to run.
                 ShowScheduledNotice(If(outcome.Readable,
@@ -450,8 +448,7 @@ Friend NotInheritable Class Scheduled_Manager_Panel
     ''' <summary>The Manager settings scheduled page's read-only reflection of the switch (L0352): the state line the
     ''' thin invocation page shows, never a second editor of the same preference.</summary>
     Friend Shared Function FeatureStateText(enabled As Boolean) As String
-        Return If(enabled, Localization.T("Расписание на этом компьютере включено."),
-                  Localization.T("Расписание на этом компьютере выключено."))
+        Return ScheduledText.FeatureStateText(enabled)
     End Function
 
     ''' <summary>
@@ -466,16 +463,7 @@ Friend NotInheritable Class Scheduled_Manager_Panel
         If failure Is Nothing OrElse engine Is Nothing Then Return False
         Dim op As ScheduledOperation = engine.TryGet(failure.OperationId)
         If op Is Nothing Then Return False
-        For Each side As ScheduledLocation In {op.Source, op.Destination}
-            If side.Kind <> ScheduledLocationKind.Resource Then Continue For
-            Dim descriptor As ResourceDescriptor = ScheduledResourceRegistry.Find(side.ResourceId)
-            If descriptor IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(descriptor.Host) Then
-                host = descriptor.Host
-                port = descriptor.Port
-                Return True
-            End If
-        Next
-        Return False
+        Return ScheduledFailureEndpoint.TryFind(failure, op, AddressOf ScheduledResourceRegistry.Find, host, port)
     End Function
 
     Private Sub OnScheduledDiagnoseClicked()

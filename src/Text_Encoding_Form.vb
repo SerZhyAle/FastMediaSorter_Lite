@@ -128,9 +128,7 @@ Friend NotInheritable Class Text_Encoding_Form
         If item Is Nothing Then Return
         Dim result As TextEncodingPreview = TextEncodingChoice.Preview(probe, probeLength, probeTruncated, item.CodePage)
         preview.Text = String.Join(Environment.NewLine, result.Lines)
-        verdict.Text = If(result.UnreadableCount = 0,
-            Localization.T("Все знаки начала файла читаются в этой кодировке"),
-            Localization.TF("Не читаются в этой кодировке: {0} знаков в начале файла", result.UnreadableCount.ToString()))
+        verdict.Text = TextEncodingChoice.VerdictText(result.UnreadableCount)
     End Sub
 
     Private Shared Function GroupName(group As TextEncodingGroup) As String

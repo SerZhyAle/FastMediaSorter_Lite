@@ -192,30 +192,15 @@ Partial Public NotInheritable Class MainWindow
     ' --- value providers (raw values for copy; display shown in the value cell) -
 
     Private Function InternetAddressValue() As String
-        Dim st As WorkerStatus = _status
-        If st Is Nothing OrElse Not st.Running OrElse st.Reachability Is Nothing Then Return ""
-        Dim r As WorkerReachability = st.Reachability
-        If r.IsCgnat OrElse String.IsNullOrEmpty(r.ExternalHost) Then Return ""
-        Dim port As Integer = If(r.ExternalPort > 0, r.ExternalPort, st.ListenPort)
-        Return r.ExternalHost & ":" & port.ToString()
+        Return PhoneAccessValues.InternetAddress(_status)
     End Function
 
     Private Function InternetStatusDisplay() As String
-        Dim running As Boolean = _status IsNot Nothing AndAlso _status.Running
-        Dim reach As WorkerReachability = If(_status IsNot Nothing, _status.Reachability, Nothing)
-        If Not running Then Return "-"
-        If reach Is Nothing Then Return Localization.T("определяется..")
-        If reach.IsCgnat Then Return Localization.T("за CGNAT (недоступно)")
-        Dim addr As String = InternetAddressValue()
-        Return If(addr.Length > 0, addr, Localization.T("адрес неизвестен"))
+        Return PhoneAccessValues.InternetDisplay(_status)
     End Function
 
     Private Function CurrentLanAddress() As String
-        Dim st As WorkerStatus = _status
-        If st Is Nothing OrElse Not st.Running OrElse st.Reachability Is Nothing Then Return ""
-        Dim lan As String = If(st.Reachability.LanAddress, "")
-        If lan.Length = 0 OrElse st.ListenPort <= 0 Then Return ""
-        Return lan & ":" & st.ListenPort.ToString()
+        Return PhoneAccessValues.LanAddress(_status)
     End Function
 
     Private Function LanDisplay() As String
@@ -224,32 +209,27 @@ Partial Public NotInheritable Class MainWindow
     End Function
 
     Private Function Ipv6Value() As String
-        Dim st As WorkerStatus = _status
-        If st Is Nothing OrElse st.Reachability Is Nothing OrElse String.IsNullOrEmpty(st.Reachability.Ipv6Address) Then Return ""
-        Return st.Reachability.Ipv6Address & ":" & st.ListenPort.ToString()
+        Return PhoneAccessValues.Ipv6(_status)
     End Function
 
     Private Function FingerprintValue() As String
-        Return If(_status IsNot Nothing, If(_status.Fingerprint, ""), "")
+        Return PhoneAccessValues.Fingerprint(_status)
     End Function
 
     Private Function LoginValue() As String
-        Dim st As WorkerStatus = _status
-        If st Is Nothing OrElse Not st.Running Then Return ""
-        Return If(String.IsNullOrEmpty(st.Username), "fms", st.Username)
+        Return PhoneAccessValues.Login(_status)
     End Function
 
     Private Function PasswordValue() As String
-        Return If(_status IsNot Nothing, If(_status.Password, ""), "")
+        Return PhoneAccessValues.PasswordForCopy(_status)
     End Function
 
     ''' <summary>What the password CELL shows - dots unless the user asked (§3.6). The copy
     ''' button is wired to <see cref="PasswordValue"/> instead, so copying never requires
     ''' putting the credential on screen first.</summary>
     Private Function PasswordDisplay() As String
-        Dim raw As String = PasswordValue()
-        If raw.Length = 0 Then Return ""
-        Return If(_passwordRevealed, raw, New String("•"c, 8))
+        If Not PhoneAccessValues.HasPassword(_status) Then Return ""
+        Return If(_passwordRevealed, PasswordValue(), New String("•"c, 8))
     End Function
 
     ''' <summary>Reveal is per session and never persisted; it is dropped when the section
@@ -537,7 +517,7 @@ Partial Public NotInheritable Class MainWindow
         If _rowStats IsNot Nothing Then _rowStats.Visible = True
         If lblStatLast IsNot Nothing Then
             Dim never As String = Localization.T("ещё не было")
-            Dim lastAt As String = Share_Status_Form.FormatTime(s.LastConnectionAt)
+            Dim lastAt As String = SharingFormat.LocalTime(s.LastConnectionAt)
             If lastAt.Length = 0 Then
                 lblStatLast.Text = never
             ElseIf String.IsNullOrEmpty(s.LastConnectionAddress) Then

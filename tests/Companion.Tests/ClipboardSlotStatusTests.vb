@@ -53,7 +53,9 @@ Public Class ClipboardSlotStatusTests
                     server.Stored = Encoding.UTF8.GetBytes("size probe")
                     rig.Targets.Add(ClipboardTestKit.TargetOf(server, "Test account"))
                     Dim flags As BindingFlags = BindingFlags.Instance Or BindingFlags.NonPublic
-                    GetType(Share_Settings_Form).GetField("_clipMetadata", flags).SetValue(form, rig.Exchange())
+                    ' N-4 (FMSWIN-0402 13-C1): the metadata reader lives in the block's page model now.
+                    Dim clipModel As Object = GetType(Share_Settings_Form).GetField("_clipModel", flags).GetValue(form)
+                    GetType(ClipboardPageModel).GetField("_exchange", flags).SetValue(clipModel, rig.Exchange())
                     form.StartPosition = FormStartPosition.Manual
                     form.Location = New Point(-6000, -6000)
                     form.ShowInTaskbar = False

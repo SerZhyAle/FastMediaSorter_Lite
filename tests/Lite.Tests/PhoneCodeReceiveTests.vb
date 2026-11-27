@@ -9,11 +9,12 @@ Imports System.Net.Sockets
 Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports fmsl
 Imports Xunit
 
 ''' <summary>
 ''' Spec 227 T-4, Q227-1: the one-time LAN receive address behind "Show a code for the phone". The request
-''' reader and the receive loop are shared functions of <c>Resource_Phone_Code_Form</c>, so they run here on a
+''' reader and the receive loop are shared functions of <c>PhoneCodeIntake</c>, so they run here on a
 ''' loopback listener with no window. Pinned: a POST body is read whole (it arrives with the head, or
 ''' trickles), the token is matched as a parameter and not as a substring, a client that says nothing never
 ''' holds up the phone, and the token is single use.
@@ -51,7 +52,7 @@ Public Class PhoneCodeReceiveTests
     End Class
 
     Private Shared Async Function ReadWholeAsync(stream As Stream) As Task(Of String)
-        Return Await Resource_Phone_Code_Form.ReadRequestAsync(stream, CancellationToken.None)
+        Return Await PhoneCodeIntake.ReadRequestAsync(stream, CancellationToken.None)
     End Function
 
     ' ---------------------------------------------------------------- the request reader --
@@ -60,7 +61,7 @@ Public Class PhoneCodeReceiveTests
     Public Async Function A_post_body_that_arrives_with_the_head_is_kept_whole() As Task
         Using stream As New MemoryStream(Wire("POST", "/fms-intake?token=" & Token, Code))
             Dim request As String = Await ReadWholeAsync(stream)
-            Assert.Equal(Code, Resource_Phone_Code_Form.ExtractIntakePayload(request, Token))
+            Assert.Equal(Code, PhoneCodeIntake.ExtractIntakePayload(request, Token))
         End Using
     End Function
 
@@ -69,7 +70,7 @@ Public Class PhoneCodeReceiveTests
         Dim document As String = New String("x"c, 20000)
         Using stream As New MemoryStream(Wire("POST", "/fms-intake?token=" & Token, document))
             Dim request As String = Await ReadWholeAsync(stream)
-            Assert.Equal(document, Resource_Phone_Code_Form.ExtractIntakePayload(request, Token))
+            Assert.Equal(document, PhoneCodeIntake.ExtractIntakePayload(request, Token))
         End Using
     End Function
 
@@ -77,17 +78,17 @@ Public Class PhoneCodeReceiveTests
     Public Async Function A_body_that_trickles_in_byte_by_byte_is_kept_whole() As Task
         Using stream As New TrickleStream(Wire("POST", "/fms-intake?token=" & Token, Code))
             Dim request As String = Await ReadWholeAsync(stream)
-            Assert.Equal(Code, Resource_Phone_Code_Form.ExtractIntakePayload(request, Token))
+            Assert.Equal(Code, PhoneCodeIntake.ExtractIntakePayload(request, Token))
         End Using
     End Function
 
     <Fact>
     Public Async Function A_body_over_the_cap_is_bounded_not_buffered_whole() As Task
-        Dim huge As String = New String("y"c, Resource_Phone_Code_Form.MaxBodyBytes + 5000)
+        Dim huge As String = New String("y"c, PhoneCodeIntake.MaxBodyBytes + 5000)
         Using stream As New MemoryStream(Wire("POST", "/fms-intake?token=" & Token, huge))
             Dim request As String = Await ReadWholeAsync(stream)
-            Dim payload As String = Resource_Phone_Code_Form.ExtractIntakePayload(request, Token)
-            Assert.Equal(Resource_Phone_Code_Form.MaxBodyBytes, payload.Length)
+            Dim payload As String = PhoneCodeIntake.ExtractIntakePayload(request, Token)
+            Assert.Equal(PhoneCodeIntake.MaxBodyBytes, payload.Length)
         End Using
     End Function
 
@@ -96,7 +97,7 @@ Public Class PhoneCodeReceiveTests
         Dim target As String = "/fms-intake?token=" & Token & "&code=" & Uri.EscapeDataString(Code)
         Using stream As New MemoryStream(Wire("GET", target))
             Dim request As String = Await ReadWholeAsync(stream)
-            Assert.Equal(Code, Resource_Phone_Code_Form.ExtractIntakePayload(request, Token))
+            Assert.Equal(Code, PhoneCodeIntake.ExtractIntakePayload(request, Token))
         End Using
     End Function
 
@@ -104,26 +105,26 @@ Public Class PhoneCodeReceiveTests
     Public Sub A_raw_ampersand_code_is_taken_to_the_end_of_the_query()
         Const raw As String = "FMSSFTP2:h=192.168.7.43&p=2022&u=phone&pw=pw"
         Dim request As String = "GET /fms-intake?token=" & Token & "&code=" & raw & " HTTP/1.1" & vbCrLf & vbCrLf
-        Assert.Equal(raw, Resource_Phone_Code_Form.ExtractIntakePayload(request, Token))
+        Assert.Equal(raw, PhoneCodeIntake.ExtractIntakePayload(request, Token))
     End Sub
 
     <Fact>
     Public Sub The_token_is_matched_as_a_parameter_not_as_a_substring()
         Dim body As String = Code
         ' A longer token that merely starts with the right one.
-        Assert.Null(Resource_Phone_Code_Form.ExtractIntakePayload(
+        Assert.Null(PhoneCodeIntake.ExtractIntakePayload(
             "POST /fms-intake?token=" & Token & "ff HTTP/1.1" & vbCrLf & vbCrLf & body, Token))
         ' A wrong token.
-        Assert.Null(Resource_Phone_Code_Form.ExtractIntakePayload(
+        Assert.Null(PhoneCodeIntake.ExtractIntakePayload(
             "POST /fms-intake?token=" & New String("0"c, 32) & " HTTP/1.1" & vbCrLf & vbCrLf & body, Token))
         ' No token at all.
-        Assert.Null(Resource_Phone_Code_Form.ExtractIntakePayload(
+        Assert.Null(PhoneCodeIntake.ExtractIntakePayload(
             "POST /fms-intake HTTP/1.1" & vbCrLf & vbCrLf & body, Token))
         ' The right token only inside the code's own text.
-        Assert.Null(Resource_Phone_Code_Form.ExtractIntakePayload(
+        Assert.Null(PhoneCodeIntake.ExtractIntakePayload(
             "GET /fms-intake?token=nope&code=x&token=" & Token & " HTTP/1.1" & vbCrLf & vbCrLf, Token))
         ' The right token in a header is not a token.
-        Assert.Null(Resource_Phone_Code_Form.ExtractIntakePayload(
+        Assert.Null(PhoneCodeIntake.ExtractIntakePayload(
             "POST /fms-intake HTTP/1.1" & vbCrLf & "X-Token: token=" & Token & vbCrLf & vbCrLf & body, Token))
     End Sub
 
@@ -147,7 +148,7 @@ Public Class PhoneCodeReceiveTests
             Dim handler As Action(Of String) = AddressOf OnCode
             Dim cancellation As CancellationToken = _cts.Token
             Dim listener As TcpListener = _listener
-            _running = Task.Run(Function() Resource_Phone_Code_Form.ReceiveAsync(listener, PhoneCodeReceiveTests.Token, Landing, handler, cancellation, deadline))
+            _running = Task.Run(Function() PhoneCodeIntake.ReceiveAsync(listener, PhoneCodeReceiveTests.Token, Landing, handler, cancellation, deadline))
         End Sub
 
         Private Sub OnCode(code As String)
@@ -282,7 +283,7 @@ Public Class PhoneCodeReceiveTests
         Using rig As New Rig(TimeSpan.FromMilliseconds(400))
             Dim idle As New List(Of TcpClient)()
             Try
-                For i As Integer = 1 To Resource_Phone_Code_Form.MaxConcurrentClients + 4
+                For i As Integer = 1 To PhoneCodeIntake.MaxConcurrentClients + 4
                     Dim client As New TcpClient()
                     idle.Add(client)
                     Await client.ConnectAsync(IPAddress.Loopback, rig.Port)

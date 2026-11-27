@@ -1,0 +1,894 @@
+Imports System.Collections.Specialized
+Imports System.ComponentModel
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
+Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
+Imports System.Windows.Documents
+Imports System.Windows.Input
+Imports System.Windows.Media
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Probe
+
+Namespace Lists
+
+    Friend NotInheritable Class ListLayoutSnapshot
+        Friend VisibleColumns As IReadOnlyList(Of ColumnInfo) = Array.Empty(Of ColumnInfo)()
+        Friend Widths As ColumnResult() = Array.Empty(Of ColumnResult)()
+        Friend HasCheckColumn As Boolean
+        Friend CheckColumnWidth As Double
+        Friend CheckCaption As String = ""
+        Friend RowHeight As Double = 20.0
+        Friend CellPadX As Double = 6.0
+        Friend GlyphSide As Double = 16.0
+        Friend RowRule As Boolean
+        Friend IsActiveList As Boolean = True
+        Friend Host As IKitHost
+        Friend OnToggleCheck As Action(Of KitRow, Boolean)
+        Friend OnToggleGroupCheck As Action(Of KitRow, Boolean)
+        Friend OnToggleGroupExpand As Action(Of KitRow)
+        Friend OnCellEditRequest As Action(Of KitRow, String)
+        Friend ActiveEditKey As String
+        Friend ActiveEditColumnId As String
+        Friend ActiveEditorElement As UIElement
+        Friend Presentation As ListPresentation = ListPresentation.Details
+        Friend Factor As Double = 1.0
+        Friend Source As IListSource
+    End Class
+
+    Friend NotInheritable Class KitListBoxItem
+        Inherits ListBoxItem
+
+        Public Shared ReadOnly IsGroupRowProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(IsGroupRow), GetType(Boolean), GetType(KitListBoxItem),
+                                        New FrameworkPropertyMetadata(False))
+
+        Public Shared ReadOnly ShowRowRuleProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(ShowRowRule), GetType(Boolean), GetType(KitListBoxItem),
+                                        New FrameworkPropertyMetadata(False))
+
+        Public Shared ReadOnly IsListFocusedProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(IsListFocused), GetType(Boolean), GetType(KitListBoxItem),
+                                        New FrameworkPropertyMetadata(True))
+
+        Public Shared ReadOnly IsMarkedRowProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(IsMarkedRow), GetType(Boolean), GetType(KitListBoxItem),
+                                        New FrameworkPropertyMetadata(False))
+
+        Public Property IsGroupRow As Boolean
+            Get
+                Return CBool(GetValue(IsGroupRowProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(IsGroupRowProperty, value)
+            End Set
+        End Property
+
+        Public Property ShowRowRule As Boolean
+            Get
+                Return CBool(GetValue(ShowRowRuleProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(ShowRowRuleProperty, value)
+            End Set
+        End Property
+
+        Public Property IsListFocused As Boolean
+            Get
+                Return CBool(GetValue(IsListFocusedProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(IsListFocusedProperty, value)
+            End Set
+        End Property
+
+        Public Property IsMarkedRow As Boolean
+            Get
+                Return CBool(GetValue(IsMarkedRowProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(IsMarkedRowProperty, value)
+            End Set
+        End Property
+
+        Friend Property GroupToggleAction As Action(Of KitRow)
+
+        Friend Sub New()
+            ProbeHint.SetSizeToken(Me, "RowHeight")
+        End Sub
+
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New KitListBoxItemPeer(Me)
+        End Function
+
+        Private NotInheritable Class KitListBoxItemPeer
+            Inherits FrameworkElementAutomationPeer
+            Implements IExpandCollapseProvider
+
+            Private ReadOnly _item As KitListBoxItem
+
+            Public Sub New(owner As KitListBoxItem)
+                MyBase.New(owner)
+                _item = owner
+            End Sub
+
+            Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+                Return If(_item.IsGroupRow, AutomationControlType.Group, AutomationControlType.ListItem)
+            End Function
+
+            Public Overrides Function GetPattern(patternInterface As PatternInterface) As Object
+                If patternInterface = PatternInterface.ExpandCollapse AndAlso _item.IsGroupRow Then
+                    Return Me
+                End If
+                Return MyBase.GetPattern(patternInterface)
+            End Function
+
+            Public ReadOnly Property ExpandCollapseState As ExpandCollapseState Implements IExpandCollapseProvider.ExpandCollapseState
+                Get
+                    Dim r = TryCast(_item.DataContext, KitRow)
+                    If r Is Nothing OrElse Not r.IsGroup Then Return ExpandCollapseState.LeafNode
+                    Return If(r.IsCollapsed, ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded)
+                End Get
+            End Property
+
+            Public Sub Expand() Implements IExpandCollapseProvider.Expand
+                Dim r = TryCast(_item.DataContext, KitRow)
+                If r IsNot Nothing AndAlso r.IsGroup AndAlso r.IsCollapsed Then
+                    _item.GroupToggleAction?.Invoke(r)
+                End If
+            End Sub
+
+            Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
+                Dim r = TryCast(_item.DataContext, KitRow)
+                If r IsNot Nothing AndAlso r.IsGroup AndAlso Not r.IsCollapsed Then
+                    _item.GroupToggleAction?.Invoke(r)
+                End If
+            End Sub
+        End Class
+
+    End Class
+
+    Friend NotInheritable Class KitRowPresenter
+        Inherits Panel
+
+        Public Shared ReadOnly RowProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(Row), GetType(KitRow), GetType(KitRowPresenter),
+                                        New FrameworkPropertyMetadata(Nothing, AddressOf OnRowChanged))
+
+        Public Shared ReadOnly LayoutProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(Layout), GetType(ListLayoutSnapshot), GetType(KitRowPresenter),
+                                        New FrameworkPropertyMetadata(Nothing, AddressOf OnLayoutChanged))
+
+        Public Shared ReadOnly LayoutRevisionProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(LayoutRevision), GetType(Integer), GetType(KitRowPresenter),
+                                        New FrameworkPropertyMetadata(0, AddressOf OnLayoutChanged))
+
+        Private _subscribedRow As KitRow
+        Private ReadOnly _subscribedCells As New List(Of KitCell)()
+        Private _tileImageCts As CancellationTokenSource
+
+        Public Property Row As KitRow
+            Get
+                Return TryCast(GetValue(RowProperty), KitRow)
+            End Get
+            Set(value As KitRow)
+                SetValue(RowProperty, value)
+            End Set
+        End Property
+
+        Public Property Layout As ListLayoutSnapshot
+            Get
+                Return TryCast(GetValue(LayoutProperty), ListLayoutSnapshot)
+            End Get
+            Set(value As ListLayoutSnapshot)
+                SetValue(LayoutProperty, value)
+            End Set
+        End Property
+
+        Public Property LayoutRevision As Integer
+            Get
+                Return CInt(GetValue(LayoutRevisionProperty))
+            End Get
+            Set(value As Integer)
+                SetValue(LayoutRevisionProperty, value)
+            End Set
+        End Property
+
+        Friend Sub New()
+            AddHandler Unloaded, AddressOf OnPresenterUnloaded
+        End Sub
+
+        Private Sub OnPresenterUnloaded(sender As Object, e As RoutedEventArgs)
+            CancelTileImage()
+            UnsubscribeRow()
+        End Sub
+
+        Private Sub CancelTileImage()
+            If _tileImageCts IsNot Nothing Then
+                Try
+                    _tileImageCts.Cancel()
+                    _tileImageCts.Dispose()
+                Catch
+                End Try
+                _tileImageCts = Nothing
+            End If
+        End Sub
+
+        Private Shared Sub OnRowChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim p = TryCast(d, KitRowPresenter)
+            If p Is Nothing Then Return
+            p.UnsubscribeRow()
+            p.SubscribeRow(TryCast(e.NewValue, KitRow))
+            p.RebuildChildren()
+        End Sub
+
+        Private Shared Sub OnLayoutChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim p = TryCast(d, KitRowPresenter)
+            If p Is Nothing Then Return
+            p.RebuildChildren()
+        End Sub
+
+        Private Sub SubscribeRow(r As KitRow)
+            _subscribedRow = r
+            If r Is Nothing Then Return
+            AddHandler r.PropertyChanged, AddressOf OnRowPropertyChanged
+            If r.Cells IsNot Nothing Then
+                For Each cell As KitCell In r.Cells
+                    If cell IsNot Nothing Then
+                        AddHandler cell.PropertyChanged, AddressOf OnCellPropertyChanged
+                        _subscribedCells.Add(cell)
+                    End If
+                Next
+            End If
+        End Sub
+
+        Private Sub UnsubscribeRow()
+            If _subscribedRow IsNot Nothing Then
+                RemoveHandler _subscribedRow.PropertyChanged, AddressOf OnRowPropertyChanged
+                _subscribedRow = Nothing
+            End If
+            For Each cell As KitCell In _subscribedCells
+                RemoveHandler cell.PropertyChanged, AddressOf OnCellPropertyChanged
+            Next
+            _subscribedCells.Clear()
+        End Sub
+
+        Private Sub OnRowPropertyChanged(sender As Object, e As PropertyChangedEventArgs)
+            If String.Equals(e.PropertyName, NameOf(KitRow.Cells), StringComparison.Ordinal) Then
+                Dim r = _subscribedRow
+                UnsubscribeRow()
+                SubscribeRow(r)
+            End If
+            RebuildChildren()
+        End Sub
+
+        Private Sub OnCellPropertyChanged(sender As Object, e As PropertyChangedEventArgs)
+            RebuildChildren()
+        End Sub
+
+        Friend Sub RebuildChildren()
+            CancelTileImage()
+            ' Detach any active editor cleanly from our visual tree before clearing.
+            Dim snap = Layout
+            If snap IsNot Nothing AndAlso snap.ActiveEditorElement IsNot Nothing Then
+                If Children.Contains(snap.ActiveEditorElement) Then
+                    Children.Remove(snap.ActiveEditorElement)
+                End If
+            End If
+            Children.Clear()
+
+            Dim r = Row
+            If r Is Nothing OrElse snap Is Nothing Then Return
+
+            If r.IsGroup Then
+                Children.Add(BuildGroupElement(r, snap))
+                InvalidateMeasure()
+                Return
+            End If
+
+            If snap.Presentation = ListPresentation.Tiles Then
+                Children.Add(BuildTileElement(r, snap))
+                InvalidateMeasure()
+                Return
+            End If
+
+            If snap.Presentation = ListPresentation.Compact Then
+                Dim firstCol = snap.VisibleColumns.FirstOrDefault()
+                If firstCol IsNot Nothing Then
+                    Dim cell = r.Cell(firstCol.Id)
+                    Children.Add(BuildDataCell(r, firstCol, cell, 240.0 * snap.Factor, snap))
+                End If
+                InvalidateMeasure()
+                Return
+            End If
+
+            If snap.HasCheckColumn Then
+                Children.Add(BuildCheckCell(r, snap))
+            End If
+
+            Dim cols = snap.VisibleColumns
+            Dim widths = snap.Widths
+            Dim count As Integer = Math.Min(cols.Count, widths.Length)
+            For i As Integer = 0 To count - 1
+                Dim col = cols(i)
+                Dim widthInfo = widths(i)
+                If widthInfo.Left OrElse widthInfo.Width <= 0 Then Continue For
+                Dim cell = r.Cell(col.Id)
+                Dim isEditing As Boolean = snap.ActiveEditorElement IsNot Nothing AndAlso
+                    String.Equals(snap.ActiveEditKey, r.Key, StringComparison.Ordinal) AndAlso
+                    String.Equals(snap.ActiveEditColumnId, col.Id, StringComparison.Ordinal)
+                If isEditing Then
+                    Dim parentPanel = TryCast(VisualTreeHelper.GetParent(snap.ActiveEditorElement), Panel)
+                    If parentPanel IsNot Nothing AndAlso Not Object.ReferenceEquals(parentPanel, Me) Then
+                        parentPanel.Children.Remove(snap.ActiveEditorElement)
+                    End If
+                    Children.Add(snap.ActiveEditorElement)
+                Else
+                    Children.Add(BuildDataCell(r, col, cell, widthInfo.Width, snap))
+                End If
+            Next
+            InvalidateMeasure()
+        End Sub
+
+        Private Function BuildTileElement(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
+            Dim edge As Double = 96.0 * Math.Max(0.5, snap.Factor)
+            Dim panel As New StackPanel With {
+                .Orientation = Orientation.Vertical,
+                .HorizontalAlignment = HorizontalAlignment.Center,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(snap.CellPadX)
+            }
+
+            Dim imageBox As New Grid With {
+                .Width = edge,
+                .Height = edge,
+                .HorizontalAlignment = HorizontalAlignment.Center
+            }
+            Dim fallbackGlyph As String = If(r.Cells.FirstOrDefault(Function(c) Not String.IsNullOrEmpty(c.Glyph))?.Glyph, "nav.file")
+            Dim gl As New KitGlyph With {
+                .GlyphId = fallbackGlyph,
+                .Side = Math.Min(edge * 0.5, 32.0 * Math.Max(0.5, snap.Factor)),
+                .HorizontalAlignment = HorizontalAlignment.Center,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            gl.SetResourceReference(KitGlyph.InkProperty, "Theme.TextMuted")
+            imageBox.Children.Add(gl)
+
+            Dim img As New Image With {
+                .Width = edge,
+                .Height = edge,
+                .Stretch = Stretch.Uniform,
+                .Visibility = Visibility.Collapsed
+            }
+            imageBox.Children.Add(img)
+            panel.Children.Add(imageBox)
+
+            Dim caption As String = If(snap.Source?.TileCaptionOf(r), If(r.Cells.FirstOrDefault()?.Text, r.Key))
+            Dim captionTb As New TextBlock With {
+                .Text = caption,
+                .TextWrapping = TextWrapping.Wrap,
+                .TextTrimming = TextTrimming.CharacterEllipsis,
+                .TextAlignment = TextAlignment.Center,
+                .MaxHeight = snap.RowHeight * 2.0,
+                .Margin = New Thickness(0, 4.0 * Math.Max(0.5, snap.Factor), 0, 0)
+            }
+            ApplyToneForeground(captionTb, r.Tone, r.IsMarked)
+            panel.Children.Add(captionTb)
+
+            If snap.Source IsNot Nothing Then
+                Dim cts As New CancellationTokenSource()
+                _tileImageCts = cts
+                Dim dpiPx As Integer = Math.Max(16, CInt(Math.Round(edge)))
+                Dim unused = LoadTileImageAsync(snap.Source, r, dpiPx, cts.Token, img, gl)
+            End If
+
+            Return panel
+        End Function
+
+        Private Async Function LoadTileImageAsync(source As IListSource, r As KitRow, sizePx As Integer,
+                                                  cancel As CancellationToken, img As Image, gl As KitGlyph) As Task
+            Try
+                Dim loaded = Await source.ImageAsync(r, sizePx, cancel)
+                If cancel.IsCancellationRequested OrElse loaded Is Nothing Then Return
+                img.Source = loaded
+                img.Visibility = Visibility.Visible
+                gl.Visibility = Visibility.Collapsed
+            Catch ex As OperationCanceledException
+            Catch
+            End Try
+        End Function
+
+        Private Function BuildGroupElement(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
+            Dim groupPanel As New DockPanel With {
+                .LastChildFill = True,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(snap.CellPadX, 0, snap.CellPadX, 0)
+            }
+
+            Dim expander As New Button With {
+                .Focusable = False,
+                .Background = Brushes.Transparent,
+                .BorderThickness = New Thickness(0),
+                .Padding = New Thickness(0),
+                .Width = snap.GlyphSide,
+                .Height = snap.GlyphSide,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(0, 0, snap.CellPadX, 0)
+            }
+            Dim triGlyph As New TextBlock With {
+                .Text = If(r.IsCollapsed, ChrW(&H25B8), ChrW(&H25BE)),
+                .HorizontalAlignment = HorizontalAlignment.Center,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            triGlyph.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            expander.Content = triGlyph
+            AddHandler expander.Click, Sub(s, e)
+                                           e.Handled = True
+                                           snap.OnToggleGroupExpand?.Invoke(r)
+                                       End Sub
+            DockPanel.SetDock(expander, Dock.Left)
+            groupPanel.Children.Add(expander)
+
+            If snap.HasCheckColumn Then
+                Dim cb As New CheckBox With {
+                    .IsThreeState = True,
+                    .IsChecked = r.IsChecked,
+                    .Focusable = False,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = New Thickness(0, 0, snap.CellPadX, 0)
+                }
+                AddHandler cb.Click, Sub(s, e)
+                                         e.Handled = True
+                                         Dim nextVal As Boolean = Not r.IsChecked.GetValueOrDefault(False)
+                                         snap.OnToggleGroupCheck?.Invoke(r, nextVal)
+                                     End Sub
+                DockPanel.SetDock(cb, Dock.Left)
+                groupPanel.Children.Add(cb)
+            End If
+
+            Dim countText As New TextBlock With {
+                .Text = r.GroupCount.ToString(Globalization.CultureInfo.CurrentCulture),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(snap.CellPadX, 0, 0, 0)
+            }
+            countText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.BandMuted")
+            Typography.SetNumeralAlignment(countText, FontNumeralAlignment.Tabular)
+            DockPanel.SetDock(countText, Dock.Right)
+            groupPanel.Children.Add(countText)
+
+            Dim captionText As New TextBlock With {
+                .Text = If(r.GroupCaption, ""),
+                .FontWeight = FontWeights.SemiBold,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .TextTrimming = TextTrimming.CharacterEllipsis
+            }
+            captionText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            groupPanel.Children.Add(captionText)
+            Return groupPanel
+        End Function
+
+        Private Function BuildCheckCell(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
+            Dim host As New Grid With {
+                .VerticalAlignment = VerticalAlignment.Stretch,
+                .HorizontalAlignment = HorizontalAlignment.Stretch
+            }
+            Dim cb As New CheckBox With {
+                .IsChecked = r.IsChecked.GetValueOrDefault(False),
+                .Focusable = False,
+                .HorizontalAlignment = HorizontalAlignment.Center,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            If Not String.IsNullOrEmpty(snap.CheckCaption) Then
+                AutomationProperties.SetName(cb, snap.CheckCaption)
+            End If
+            AddHandler cb.Click, Sub(s, e)
+                                     e.Handled = True
+                                     snap.OnToggleCheck?.Invoke(r, cb.IsChecked.GetValueOrDefault(False))
+                                 End Sub
+            host.Children.Add(cb)
+            Return host
+        End Function
+
+        Private Function BuildDataCell(r As KitRow, col As ColumnInfo, cell As KitCell, colWidth As Double,
+                                       snap As ListLayoutSnapshot) As FrameworkElement
+            Dim container As New Grid With {
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(snap.CellPadX, 0, snap.CellPadX, 0)
+            }
+            If col.Trim <> ColumnTrim.Wrap Then
+                ProbeHint.SetAllow(container, ProbeAllow.Trim)
+            End If
+
+            Dim textVal As String = If(cell?.Text, "")
+            Dim secondaryVal As String = cell?.Secondary
+            Dim glyphId As String = cell?.Glyph
+            Dim isLtr As Boolean = If(cell?.IsLtr, False)
+            Dim tone As Tone = If(cell?.Tone, r.Tone)
+
+            Dim hAlign As HorizontalAlignment = HorizontalAlignment.Left
+            Select Case col.Align
+                Case ColumnAlign.End : hAlign = HorizontalAlignment.Right
+                Case ColumnAlign.Center : hAlign = HorizontalAlignment.Center
+            End Select
+
+            Dim hasGlyph As Boolean = Not String.IsNullOrEmpty(glyphId)
+            If hasGlyph Then
+                container.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                container.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                Dim gl As New KitGlyph With {
+                    .GlyphId = glyphId,
+                    .Side = snap.GlyphSide,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = If(String.IsNullOrEmpty(textVal) AndAlso String.IsNullOrEmpty(secondaryVal),
+                                 New Thickness(0), New Thickness(0, 0, snap.CellPadX / 2.0, 0))
+                }
+                ApplyToneInk(gl, tone, r.IsMarked)
+                Grid.SetColumn(gl, 0)
+                container.Children.Add(gl)
+            End If
+
+            Dim textHost As Panel = New StackPanel With {
+                .Orientation = Orientation.Vertical,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .HorizontalAlignment = If(col.Align = ColumnAlign.Start, HorizontalAlignment.Stretch, hAlign)
+            }
+            If hasGlyph Then Grid.SetColumn(textHost, 1)
+
+            Dim displayPrimary As String = textVal
+            Dim trimmedMiddle As Boolean = False
+            If col.Trim = ColumnTrim.Middle AndAlso Not String.IsNullOrEmpty(textVal) Then
+                Dim approxChars As Integer = Math.Max(8, CInt(Math.Floor(Math.Max(20.0, colWidth - snap.CellPadX * 2.0) / 7.0)))
+                If textVal.Length > approxChars Then
+                    displayPrimary = TrimMiddleText(textVal, approxChars)
+                    trimmedMiddle = Not String.Equals(displayPrimary, textVal, StringComparison.Ordinal)
+                End If
+            End If
+
+            Dim primaryTb As New TextBlock With {
+                .Text = displayPrimary,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .HorizontalAlignment = If(col.Align = ColumnAlign.Start, HorizontalAlignment.Stretch, hAlign),
+                .TextTrimming = If(col.Trim = ColumnTrim.Wrap, TextTrimming.None, TextTrimming.CharacterEllipsis),
+                .TextWrapping = If(col.Trim = ColumnTrim.Wrap, TextWrapping.Wrap, TextWrapping.NoWrap)
+            }
+            If isLtr Then primaryTb.FlowDirection = FlowDirection.LeftToRight
+            If col.Align = ColumnAlign.End Then Typography.SetNumeralAlignment(primaryTb, FontNumeralAlignment.Tabular)
+            ApplyToneForeground(primaryTb, tone, r.IsMarked)
+            If col.Trim <> ColumnTrim.Wrap AndAlso Not String.IsNullOrEmpty(textVal) Then
+                If trimmedMiddle OrElse textVal.Length > 20 Then
+                    container.ToolTip = textVal
+                End If
+            End If
+            If Not String.IsNullOrEmpty(textVal) AndAlso hasGlyph AndAlso String.IsNullOrEmpty(displayPrimary) Then
+                AutomationProperties.SetName(container, textVal)
+            End If
+            If hasGlyph AndAlso String.IsNullOrEmpty(textVal) Then
+                ' Glyph-only cell: expose column text or header for automation (F9).
+                AutomationProperties.SetName(container, If(cell?.Text, col.Header))
+            ElseIf Not String.IsNullOrEmpty(textVal) Then
+                textHost.Children.Add(primaryTb)
+            End If
+
+            If Not String.IsNullOrEmpty(secondaryVal) Then
+                Dim secTb As New TextBlock With {
+                    .Text = secondaryVal,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .HorizontalAlignment = If(col.Align = ColumnAlign.Start, HorizontalAlignment.Stretch, hAlign),
+                    .TextTrimming = TextTrimming.CharacterEllipsis,
+                    .TextWrapping = TextWrapping.NoWrap
+                }
+                If isLtr Then secTb.FlowDirection = FlowDirection.LeftToRight
+                secTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                textHost.Children.Add(secTb)
+            End If
+
+            If textHost.Children.Count > 0 Then container.Children.Add(textHost)
+            Return container
+        End Function
+
+        Private Shared Sub ApplyToneForeground(tb As TextBlock, tone As Tone, isMarked As Boolean)
+            If isMarked Then
+                tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Accent")
+                Return
+            End If
+            Select Case tone
+                Case Tone.Ok : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Success")
+                Case Tone.Info : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Info")
+                Case Tone.Warning : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Warning")
+                Case Tone.Danger : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+                Case Else
+                    ' Leave unset so TextElement.Foreground inherits SelectionInk when selected!
+            End Select
+        End Sub
+
+        Private Shared Sub ApplyToneInk(glyph As KitGlyph, tone As Tone, isMarked As Boolean)
+            If isMarked Then
+                glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Accent")
+                Return
+            End If
+            Select Case tone
+                Case Tone.Ok : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Success")
+                Case Tone.Info : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Info")
+                Case Tone.Warning : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Warning")
+                Case Tone.Danger : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Danger")
+            End Select
+        End Sub
+
+        Friend Shared Function TrimMiddleText(text As String, maxChars As Integer) As String
+            If String.IsNullOrEmpty(text) OrElse maxChars < 5 OrElse text.Length <= maxChars Then Return text
+            Dim keep As Integer = maxChars - 2
+            Dim head As Integer = keep \ 2
+            Dim tail As Integer = keep - head
+            Return text.Substring(0, head) & ".." & text.Substring(text.Length - tail, tail)
+        End Function
+
+        Protected Overrides Function MeasureOverride(availableSize As Size) As Size
+            Dim snap = Layout
+            Dim r = Row
+            If snap Is Nothing OrElse r Is Nothing Then Return New Size(0, 0)
+
+            If snap.Presentation = ListPresentation.Tiles OrElse snap.Presentation = ListPresentation.Compact Then
+                If InternalChildren.Count > 0 Then
+                    InternalChildren(0).Measure(availableSize)
+                    Return New Size(If(Double.IsInfinity(availableSize.Width), InternalChildren(0).DesiredSize.Width, availableSize.Width),
+                                    If(Double.IsInfinity(availableSize.Height), InternalChildren(0).DesiredSize.Height, availableSize.Height))
+                End If
+                Return New Size(0, 0)
+            End If
+
+            Dim rowH As Double = Math.Max(1.0, snap.RowHeight)
+            If r.IsGroup Then
+                If InternalChildren.Count > 0 Then
+                    InternalChildren(0).Measure(New Size(availableSize.Width, rowH))
+                End If
+                Dim totalW As Double = ComputeTotalWidth(snap)
+                Return New Size(If(Double.IsInfinity(availableSize.Width), totalW, Math.Max(totalW, availableSize.Width)), rowH)
+            End If
+
+            Dim childIdx As Integer = 0
+            Dim x As Double = 0.0
+            If snap.HasCheckColumn AndAlso childIdx < InternalChildren.Count Then
+                InternalChildren(childIdx).Measure(New Size(snap.CheckColumnWidth, rowH))
+                x += snap.CheckColumnWidth
+                childIdx += 1
+            End If
+            For i As Integer = 0 To snap.Widths.Length - 1
+                Dim w = snap.Widths(i)
+                If w.Left OrElse w.Width <= 0 Then Continue For
+                If childIdx >= InternalChildren.Count Then Exit For
+                InternalChildren(childIdx).Measure(New Size(w.Width, rowH))
+                x += w.Width
+                childIdx += 1
+            Next
+            Return New Size(x, rowH)
+        End Function
+
+        Protected Overrides Function ArrangeOverride(finalSize As Size) As Size
+            Dim snap = Layout
+            Dim r = Row
+            If snap Is Nothing OrElse r Is Nothing Then Return finalSize
+
+            If snap.Presentation = ListPresentation.Tiles OrElse snap.Presentation = ListPresentation.Compact Then
+                If InternalChildren.Count > 0 Then
+                    InternalChildren(0).Arrange(New Rect(0, 0, finalSize.Width, finalSize.Height))
+                End If
+                Return finalSize
+            End If
+
+            Dim h As Double = finalSize.Height
+            If r.IsGroup Then
+                If InternalChildren.Count > 0 Then
+                    InternalChildren(0).Arrange(New Rect(0, 0, finalSize.Width, h))
+                End If
+                Return finalSize
+            End If
+
+            Dim childIdx As Integer = 0
+            Dim x As Double = 0.0
+            If snap.HasCheckColumn AndAlso childIdx < InternalChildren.Count Then
+                InternalChildren(childIdx).Arrange(New Rect(x, 0, snap.CheckColumnWidth, h))
+                x += snap.CheckColumnWidth
+                childIdx += 1
+            End If
+            For i As Integer = 0 To snap.Widths.Length - 1
+                Dim w = snap.Widths(i)
+                If w.Left OrElse w.Width <= 0 Then Continue For
+                If childIdx >= InternalChildren.Count Then Exit For
+                InternalChildren(childIdx).Arrange(New Rect(x, 0, w.Width, h))
+                x += w.Width
+                childIdx += 1
+            Next
+            Return finalSize
+        End Function
+
+        Private Shared Function ComputeTotalWidth(snap As ListLayoutSnapshot) As Double
+            Dim total As Double = If(snap.HasCheckColumn, snap.CheckColumnWidth, 0.0)
+            For i As Integer = 0 To snap.Widths.Length - 1
+                If Not snap.Widths(i).Left Then total += snap.Widths(i).Width
+            Next
+            Return total
+        End Function
+
+    End Class
+
+    ''' <summary>Virtualizing ListBox over KitRow with recycling, pixel scrolling and alternating rows.</summary>
+    Friend NotInheritable Class KitListBox
+        Inherits ListBox
+
+        Public Shared ReadOnly LayoutProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(Layout), GetType(ListLayoutSnapshot), GetType(KitListBox),
+                                        New FrameworkPropertyMetadata(Nothing))
+
+        Public Shared ReadOnly LayoutRevisionProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(LayoutRevision), GetType(Integer), GetType(KitListBox),
+                                        New FrameworkPropertyMetadata(0))
+
+        Friend Property Layout As ListLayoutSnapshot
+            Get
+                Return TryCast(GetValue(LayoutProperty), ListLayoutSnapshot)
+            End Get
+            Set(value As ListLayoutSnapshot)
+                SetValue(LayoutProperty, value)
+            End Set
+        End Property
+
+        Friend Property LayoutRevision As Integer
+            Get
+                Return CInt(GetValue(LayoutRevisionProperty))
+            End Get
+            Set(value As Integer)
+                SetValue(LayoutRevisionProperty, value)
+            End Set
+        End Property
+
+        Friend Property IsListFocusedVisual As Boolean = True
+        Friend Event ContainerPrepared As Action(Of KitRow)
+        Friend Event ContainerCleared As Action(Of KitRow)
+
+        Friend Sub New()
+            AlternationCount = 2
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+            VerticalContentAlignment = VerticalAlignment.Stretch
+            BorderThickness = New Thickness(0)
+            Padding = New Thickness(0)
+            SetResourceReference(StyleProperty, "Kit.ListBoxStyle")
+            SetResourceReference(ItemContainerStyleProperty, "Kit.ListRowStyle")
+            VirtualizingPanel.SetIsVirtualizing(Me, True)
+            VirtualizingPanel.SetVirtualizationMode(Me, VirtualizationMode.Recycling)
+            VirtualizingPanel.SetScrollUnit(Me, ScrollUnit.Pixel)
+            VirtualizingPanel.SetCacheLength(Me, New VirtualizationCacheLength(1, 1))
+            VirtualizingPanel.SetCacheLengthUnit(Me, VirtualizationCacheLengthUnit.Page)
+            ScrollViewer.SetCanContentScroll(Me, True)
+            ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
+            ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Auto)
+        End Sub
+
+        Protected Overrides Function GetContainerForItemOverride() As DependencyObject
+            Return New KitListBoxItem()
+        End Function
+
+        Protected Overrides Function IsItemItsOwnContainerOverride(item As Object) As Boolean
+            Return TypeOf item Is KitListBoxItem
+        End Function
+
+        Protected Overrides Sub PrepareContainerForItemOverride(element As DependencyObject, item As Object)
+            MyBase.PrepareContainerForItemOverride(element, item)
+            Dim container = TryCast(element, KitListBoxItem)
+            Dim row = TryCast(item, KitRow)
+            If container Is Nothing OrElse row Is Nothing Then Return
+            Dim snap = Layout
+            container.IsGroupRow = row.IsGroup
+            container.ShowRowRule = If(snap?.RowRule, False)
+            container.IsListFocused = IsListFocusedVisual
+            container.IsMarkedRow = row.IsMarked
+            container.GroupToggleAction = snap?.OnToggleGroupExpand
+            If snap IsNot Nothing Then
+                If snap.Presentation = ListPresentation.Tiles Then
+                    container.Height = Double.NaN
+                Else
+                    container.Height = snap.RowHeight
+                End If
+            End If
+            Dim name As String
+            If row.IsGroup Then
+                name = If(row.GroupCaption, "") & " (" & row.GroupCount.ToString(Globalization.CultureInfo.CurrentCulture) & ")"
+            Else
+                name = If(row.Cells.FirstOrDefault()?.Text, row.Key)
+            End If
+            AutomationProperties.SetName(container, name)
+            AutomationProperties.SetAutomationId(container, row.Key)
+            RaiseEvent ContainerPrepared(row)
+        End Sub
+
+        Protected Overrides Sub ClearContainerForItemOverride(element As DependencyObject, item As Object)
+            Dim row = TryCast(item, KitRow)
+            If row IsNot Nothing Then RaiseEvent ContainerCleared(row)
+            MyBase.ClearContainerForItemOverride(element, item)
+        End Sub
+
+        Friend Sub RefreshContainerStates()
+            Dim snap = Layout
+            For i As Integer = 0 To Items.Count - 1
+                Dim container = TryCast(ItemContainerGenerator.ContainerFromIndex(i), KitListBoxItem)
+                If container Is Nothing Then Continue For
+                Dim row = TryCast(Items(i), KitRow)
+                container.IsListFocused = IsListFocusedVisual
+                If snap IsNot Nothing Then
+                    container.Height = If(snap.Presentation = ListPresentation.Tiles, Double.NaN, snap.RowHeight)
+                    container.ShowRowRule = snap.RowRule AndAlso snap.Presentation = ListPresentation.Details
+                End If
+                If row IsNot Nothing Then
+                    container.IsMarkedRow = row.IsMarked
+                    container.IsGroupRow = row.IsGroup
+                End If
+            Next
+        End Sub
+
+        Friend Sub ApplyPresentation(presentation As ListPresentation, factor As Double, rowHeight As Double)
+            Dim f As Double = Math.Max(0.5, factor)
+            If Layout IsNot Nothing Then
+                Layout.Presentation = presentation
+                Layout.Factor = f
+            End If
+            If presentation = ListPresentation.Details Then
+                Dim factory As New FrameworkElementFactory(GetType(VirtualizingStackPanel))
+                factory.SetValue(VirtualizingPanel.IsVirtualizingProperty, True)
+                factory.SetValue(VirtualizingPanel.VirtualizationModeProperty, VirtualizationMode.Recycling)
+                ItemsPanel = New ItemsPanelTemplate(factory)
+                ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
+                ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Auto)
+            ElseIf presentation = ListPresentation.Compact Then
+                Dim factory As New FrameworkElementFactory(GetType(KitTilePanel))
+                factory.SetValue(KitTilePanel.ModeProperty, ListPresentation.Compact)
+                factory.SetValue(KitTilePanel.CellWidthProperty, Math.Min(320.0 * f, 240.0 * f))
+                factory.SetValue(KitTilePanel.CellHeightProperty, Math.Max(16.0, rowHeight))
+                ItemsPanel = New ItemsPanelTemplate(factory)
+                ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Auto)
+                ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
+            Else
+                Dim factory As New FrameworkElementFactory(GetType(KitTilePanel))
+                factory.SetValue(KitTilePanel.ModeProperty, ListPresentation.Tiles)
+                factory.SetValue(KitTilePanel.CellWidthProperty, 120.0 * f)
+                factory.SetValue(KitTilePanel.CellHeightProperty, 136.0 * f)
+                ItemsPanel = New ItemsPanelTemplate(factory)
+                ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
+                ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Auto)
+            End If
+            LayoutRevision += 1
+            RefreshContainerStates()
+        End Sub
+
+        Friend Function CountRealizedContainers() As Integer
+            Dim count As Integer = 0
+            For i As Integer = 0 To Items.Count - 1
+                If ItemContainerGenerator.ContainerFromIndex(i) IsNot Nothing Then count += 1
+            Next
+            Return count
+        End Function
+
+        Friend Function FindScrollViewer() As ScrollViewer
+            Return FindVisualChild(Of ScrollViewer)(Me)
+        End Function
+
+        Friend Shared Function FindVisualChild(Of T As DependencyObject)(root As DependencyObject) As T
+            If root Is Nothing Then Return Nothing
+            Dim count As Integer = VisualTreeHelper.GetChildrenCount(root)
+            For i As Integer = 0 To count - 1
+                Dim child = VisualTreeHelper.GetChild(root, i)
+                Dim typed = TryCast(child, T)
+                If typed IsNot Nothing Then Return typed
+                Dim nested = FindVisualChild(Of T)(child)
+                If nested IsNot Nothing Then Return nested
+            Next
+            Return Nothing
+        End Function
+
+    End Class
+
+End Namespace

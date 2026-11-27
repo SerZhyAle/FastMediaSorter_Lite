@@ -448,4 +448,19 @@ Public Module ShareText
         Return Localization.T("Порт изменился - выданные раньше QR-коды и файлы настроек больше не подходят. Создайте их заново.")
     End Function
 
+    ''' <summary>The port self-check said Blocked (ticket FMSWIN-0372); the line is clickable and runs the repair.</summary>
+    Public Function PortBlockedLine(port As Integer) As String
+        Return Localization.TF("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся. Нажмите здесь, чтобы открыть порт.", port)
+    End Function
+
+    ''' <summary>The firewall policy could not be read: reachability is not proven either way.</summary>
+    Public Function PortUnverifiedLine(port As Integer) As String
+        Return Localization.TF("Раздача запущена на порту {0}, но проверить брандмауэр Windows не удалось - проверьте подключение с телефона.", port)
+    End Function
+
+    ''' <summary>Nothing on this PC accepts a connection on the port.</summary>
+    Public Function PortNotAcceptingLine(port As Integer) As String
+        Return Localization.TF("Раздача запущена, но порт {0} не принимает подключения на этом ПК.", port)
+    End Function
+
 End Module

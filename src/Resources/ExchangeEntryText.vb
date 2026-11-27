@@ -10,6 +10,19 @@ Friend NotInheritable Class ExchangeEntryText
     Private Sub New()
     End Sub
 
+    Friend Shared Function FlowFailure(result As ExchangeConnectResult, register As Boolean) As String
+        Select Case result.Kind
+            Case ExchangeConnectResultKind.InputRefused
+                Return InputRefusal(result.Input.Reason, result.Input.Looks)
+            Case ExchangeConnectResultKind.TrustDeclined
+                Return EnrollFailure(ExchangeConsumerEnrollOutcome.Untrusted, ExchangeRefusal.Unknown)
+            Case ExchangeConnectResultKind.Added, ExchangeConnectResultKind.PinMismatch, ExchangeConnectResultKind.Cancelled
+                Return ""
+            Case Else
+                Return If(register, RegisterFailure(result.Enroll, result.Refusal), EnrollFailure(result.Enroll, result.Refusal))
+        End Select
+    End Function
+
     ' ---- the button and the dialog ---------------------------------------------------------------------------
 
     Friend Shared Function AddButton() As String

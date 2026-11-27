@@ -231,99 +231,37 @@ Partial Public Class Table_Form
     ''' client (anyone living in web Gmail) gets the manual route instead.
     ''' </summary>
     Private Sub SendPackage(zipPath As String)
-        Dim subject As String = ProductNames.Full & " " & Application.ProductVersion & " - logs"
-        Dim body As String = MailBodyTemplate()
-
-        ' Simple MAPI puts its editor up synchronously.  A viewer pinned above all
-        ' windows - and this window with it, since it rides the same band - would
-        ' otherwise cover that editor and make it appear hung.  The setting is
-        ' restored as soon as the editor returns.
-        Dim restoreMainTopMost As Boolean = MainWindowIsTopMost()
-        If restoreMainTopMost Then Main_Form.SuspendAlwaysOnTop()
-        Try
-            ' Owned by this window, so the client's editor is modal to it (053 F-14).
-            Select Case MailSender.FollowUpFor(MailSender.Send(zipPath, subject, body, Me.Handle))
-                Case MailSender.MailFollowUp.Finished
-                    Return
-                Case MailSender.MailFollowUp.DiscardArchive
-                    ' Nothing was sent: the archive would otherwise wait in %TEMP% for the
-                    ' next send-logs run a week later.
-                    Try
-                        File.Delete(zipPath)
-                    Catch ex As Exception
-                        AppFileLogger.LogException("Table_Form send-logs cleanup after cancel", ex)
-                    End Try
-                    Return
-            End Select
-        Finally
-            If restoreMainTopMost AndAlso Main_Form IsNot Nothing AndAlso Not Main_Form.IsDisposed Then
-                Main_Form.ResumeAlwaysOnTop(True)
-            End If
-        End Try
-
-        Try
-            Clipboard.SetFileDropList(New Specialized.StringCollection() From {zipPath})
-        Catch ex As Exception
-            AppFileLogger.LogException("Table_Form send-logs clipboard", ex)
-        End Try
-
-        RevealPackage(zipPath)
-
-        ' No registered mail handler (a Windows Server has none): a blind mailto would only raise a
-        ' "choose an app" prompt (ticket 182 L-6), so it is skipped and the archive's FULL path is
-        ' printed instead - the file is already on the clipboard and selected in its folder.
-        If MailSender.ManualRouteFor(MailSender.HasMailHandler()) = MailSender.ManualRoute.PrintPathOnly Then
-            AppFileLogger.WriteLine("Table_Form send-logs: no mail handler is registered - the mailto was skipped, the archive path was shown")
-            ViewerBox.Show(Me,
-                Localization.TF("Почтовая программа не найдена. Архив скопирован в буфер обмена и показан в папке. Полный путь к архиву: {0}", zipPath),
-                Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
+        Dim ports As New LogPackagePorts With {
+            .OwnerHandle = Me.Handle,
+            .Version = Application.ProductVersion,
+            .ViewerIsTopMost = AddressOf MainWindowIsTopMost,
+            .SuspendTopMost = Function() Main_Form.SuspendAlwaysOnTop(),
+            .ResumeTopMost = Sub(wasPinned As Boolean)
+                                 If Main_Form IsNot Nothing AndAlso Not Main_Form.IsDisposed Then Main_Form.ResumeAlwaysOnTop(wasPinned)
+                             End Sub,
+            .CopyFile = Sub(path As String)
+                            Try
+                                Clipboard.SetFileDropList(New Specialized.StringCollection() From {path})
+                            Catch ex As Exception
+                                AppFileLogger.LogException("Table_Form send-logs clipboard", ex)
+                            End Try
+                        End Sub}
+        Dim handoff As CommandResult = LogPackageHandoff.Send(zipPath, ports)
+        If handoff IsNot Nothing Then
+            ViewerBox.Show(Me, handoff.Text, Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
-
-        Try
-            Dim url As String = "mailto:" & Author_Email &
-                                "?subject=" & Uri.EscapeDataString(subject) &
-                                "&body=" & Uri.EscapeDataString(body)
-            Process.Start(New ProcessStartInfo(url) With {.UseShellExecute = True})
-        Catch ex As Exception
-            AppFileLogger.LogException("Table_Form send-logs mailto", ex)
-        End Try
-
-        ViewerBox.Show(Me,
-            Localization.T("Почтовый клиент с вложением открыть не удалось. Архив скопирован в буфер обмена и показан в папке - вложите его в письмо вручную."),
-            Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
 
-    ''' <summary>The three fields the author needs, plus one English identification
-    ''' line so the version is readable whatever language the text is in.</summary>
     Private Function MailBodyTemplate() As String
-        Dim sb As New StringBuilder()
-        sb.AppendLine(Localization.T("Что произошло:"))
-        sb.AppendLine()
-        sb.AppendLine(Localization.T("Что ожидалось:"))
-        sb.AppendLine()
-        sb.AppendLine(Localization.T("Шаги для повторения:"))
-        sb.AppendLine()
-        sb.AppendLine("--")
-        sb.AppendLine(Application.ProductVersion & ", " & Environment.OSVersion.ToString() &
-                      ", " & If(Environment.Is64BitProcess, "x64", "x86"))
-        Return sb.ToString()
+        Return LogPackageHandoff.MailBody(Application.ProductVersion)
     End Function
 
     Private Sub RevealPackage(zipPath As String)
-        Try
-            Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & zipPath & """") With {.UseShellExecute = True})
-        Catch ex As Exception
-            AppFileLogger.LogException("Table_Form send-logs reveal", ex)
-        End Try
+        LogPackageHandoff.Reveal(zipPath)
     End Sub
 
     Private Sub DeletePackage(zipPath As String)
-        Try
-            If File.Exists(zipPath) Then File.Delete(zipPath)
-        Catch ex As Exception
-            AppFileLogger.LogException("Table_Form send-logs cleanup", ex)
-        End Try
+        LogPackageHandoff.Delete(zipPath)
     End Sub
 
     ''' <summary>Reads the pinned-viewer state defensively: settings may be closing

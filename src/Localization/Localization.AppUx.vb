@@ -402,6 +402,12 @@ Partial Public NotInheritable Class Localization
             "Già installato: pacchetto {0}", "Ya instalado: paquete {0}", "Déjà installé : pack {0}",
             "Já instalado: pacote {0}", "مثبت بالفعل: الحزمة {0}", "पहले से इंस्टॉल: पैक {0}",
             "ইতিমধ্যে ইনস্টল করা: প্যাক {0}", "پہلے سے انسٹال: پیک {0}", "已安装：语言包 {0}")
+        ' FMSWIN-0393 20-A3b (N76): the pack is missing; OcrPackStatus.MissingText.
+        Add("Не установлено: пакет {0}",
+            "Not installed: pack {0}", "Не встановлено: пакет {0}", "Nicht installiert: Paket {0}",
+            "Non installato: pacchetto {0}", "No instalado: paquete {0}", "Non installé : pack {0}",
+            "Não instalado: pacote {0}", "غير مثبت: الحزمة {0}", "इंस्टॉल नहीं है: पैक {0}",
+            "ইনস্টল করা নেই: প্যাক {0}", "انسٹال نہیں ہے: پیک {0}", "未安装：语言包 {0}")
 
         ' --- an exception escaped a UI handler (053 F-15) ------------------------------
         Add("Внутренняя ошибка: {0}. Последнее действие могло выполниться не полностью; подробности - в журнале.",

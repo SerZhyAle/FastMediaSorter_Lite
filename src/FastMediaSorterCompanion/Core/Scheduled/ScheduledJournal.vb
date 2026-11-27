@@ -131,10 +131,19 @@ Friend NotInheritable Class ScheduledJournal
 
     ''' <summary>The newest <paramref name="limit"/> history lines, newest first. Damaged lines are skipped.</summary>
     Friend Function ReadRecent(Optional limit As Integer = ReadWindow) As List(Of JournalEntry)
+        Dim entries As List(Of JournalEntry) = Nothing
+        If Not TryReadRecent(entries, limit) Then Return New List(Of JournalEntry)()
+        Return entries
+    End Function
+
+    ''' <summary>Like <see cref="ReadRecent"/>, but a history file that exists and cannot be read answers False (with an empty list)
+    ''' instead of looking like an empty history. No history file yet is True with an empty list.</summary>
+    Friend Function TryReadRecent(ByRef entries As List(Of JournalEntry), Optional limit As Integer = ReadWindow) As Boolean
         Dim result As New List(Of JournalEntry)()
+        entries = result
         Try
             SyncLock gate
-                If Not System.IO.File.Exists(HistoryPath) Then Return result
+                If Not System.IO.File.Exists(HistoryPath) Then Return True
                 Dim lines As String() = System.IO.File.ReadAllLines(HistoryPath, Encoding.UTF8)
                 For i As Integer = lines.Length - 1 To 0 Step -1
                     If result.Count >= limit Then Exit For
@@ -144,8 +153,10 @@ Friend NotInheritable Class ScheduledJournal
             End SyncLock
         Catch ex As Exception
             AppFileLogger.LogException("Scheduled operations: reading the history", ex)
+            entries = New List(Of JournalEntry)()
+            Return False
         End Try
-        Return result
+        Return True
     End Function
 
     Friend Function ReadItems(Optional limit As Integer = 1000) As List(Of ItemJournalEntry)

@@ -34,7 +34,7 @@
   never saved as a file. Searched 2026-11-15: `screenshot window` is the only screen-grab path in `src/`; the video
   frame above is taken by the player.
 - **Rule 16 (the PNG `tIME` chunk) binds the screenshot and no other PNG this product writes.** The other PNGs written
-  for the user are (1) the Share Manager's QR image (`Qr_Zoom_Form.SavePng`), an export whose format `FMSCFG` owns
+  for the user are (1) the Share Manager's QR image (`QrHandOver.SavePng`), an export whose format `FMSCFG` owns
   (0.4, section 5); (2) the image editor's derived picture (`ImageFileWriter`), a file derived from one the user has
   (0.3, section 5); the thumbnail cache's PNGs are private. None is a kind of rule 1, so none is given a `tIME` chunk.
 - **Reads no `documents` kind yet.** Rule 14's reader half (accept CRLF and a byte-order mark, write
@@ -52,7 +52,7 @@
   never overwrites (`src/Exchange/ExchangeClipboard.vb`); rules 2 and 16 do not apply to such a file. Closed by reading,
   2026-11-15.
 - **The QR image's place is `FMSCFG`'s question (0.4), and `FMSCFG` is silent on it.** This contract decides nothing
-  about it by silence; a proposal to `FMSCFG` is drafted (2026-10-07). Meanwhile `Qr_Zoom_Form` keeps
+  about it by silence; a proposal to `FMSCFG` is drafted (2026-10-07). Meanwhile `QrHandOver.SavePng` keeps
   `fms-qr-<share>-<yyyyMMdd-HHmm>.png` in `Pictures\Fast Media Sorter\`, with a told `%TEMP%` fallback and a name cached
   per window; no runtime change precedes the owner's answer.
 - **What must not change silently:** a capture kind added here that rule 1 does not list is first a MINOR amendment

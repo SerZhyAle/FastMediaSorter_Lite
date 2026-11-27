@@ -36,7 +36,7 @@ Public Module LiveFfmpegRuntime
             If Not File.Exists(Path.Combine(dir, ".complete")) Then Continue For
             Dim nameVersion As String = Path.GetFileName(dir)
             Dim parsed As Version = Nothing
-            If Not Version.TryParse(nameVersion, parsed) Then parsed = Nothing
+            If Not System.Version.TryParse(nameVersion, parsed) Then parsed = Nothing
             If best.Length = 0 OrElse (parsed IsNot Nothing AndAlso (bestVersion Is Nothing OrElse parsed > bestVersion)) Then
                 best = exe
                 bestVersion = parsed

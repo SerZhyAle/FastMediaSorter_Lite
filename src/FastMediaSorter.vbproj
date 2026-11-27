@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\packages\ILMerge.3.0.41\build\ILMerge.props" Condition="Exists('..\packages\ILMerge.3.0.41\build\ILMerge.props')" />
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
@@ -221,6 +221,10 @@
     <Compile Include="FileManager\ManagerCommandRequest.vb" />
     <Compile Include="FileManager\ManagerCommands.vb" />
     <Compile Include="FileManager\ManagerCommandPlanner.vb" />
+    <Compile Include="FileManager\ManagerPolicyProjection.vb" />
+    <Compile Include="FileManager\ManagerDestinationPlaces.vb" />
+    <Compile Include="FileManager\ManagerArchiveRules.vb" />
+    <Compile Include="FileManager\ManagerListingText.vb" />
     <Compile Include="FileManager\ManagerTreePlan.vb" />
     <Compile Include="Main_Form.ManagerCommands.vb"><DependentUpon>Main_Form.vb</DependentUpon></Compile>
     <Compile Include="FileManager\ManagerProviderOpener.vb" />
@@ -394,6 +398,8 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="PanelRows.vb" />
+    <Compile Include="PanelText.vb" />
+    <Compile Include="PanelKeys.vb" />
     <!-- The panel's thumbnails (005 PG-3): the shell's own, then ours, then a decode. Whole-file
          "#If Not NETFRAMEWORK" - the x86 panel decodes every card itself, as it always did. -->
     <Compile Include="ThumbnailCache.vb" />

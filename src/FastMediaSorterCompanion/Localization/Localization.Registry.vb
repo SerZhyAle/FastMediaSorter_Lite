@@ -51,11 +51,14 @@ Partial Public NotInheritable Class Localization
         AddDriveStrings()              ' spec 203 section 5.10 (T-UI-1): the Google Drive sign-in page of Manager settings
         AddRemoteAdminStrings()        ' ticket L0278 T-5: the remote administration window - banner words, the words of an outcome, the confirmation opt-out
         AddRemoteAdminCardStrings()    ' ticket L0278 T-6: the six cards of the remote administration window - captions, rows, columns, buttons
+        AddServerWindowStrings()      ' FMSWIN-0393 stage 15: the kit window «Сервер обмена» - reasons, tree, pages, dialogs
         AddAppCommandStrings()         ' ticket L0316: the command-line answers (table linked from the viewer, L0315)
         AddRemoteControlStrings()
         AddExternalControlStrings()    ' FMSWIN-0387 P1: the External control window and its confirmation (table linked from the viewer)
         AddShareManagerCommandStrings() ' ticket L0316: what became of a folder offered by "share add"
+        AddKitFoldersStrings() ' ticket FMSWIN-0400: the shared-folder list words of the kit page
         AddOverviewStrings()           ' ticket FMSWIN-0376: the overview view of the Share Manager's main window - cards, states, warnings
+        AddKitShellStrings()           ' ticket FMSWIN-0399 (FMSWIN-0393 stage 10): Share Manager kit shell, overview, first steps, dialogs, tray
         AddDiagnosticsStrings()        ' ticket FMSWIN-0379 P1: the task list and the "is everything working" checks (Core/DiagnosticsModel.vb)
         AddDiagnosticsWindowStrings()  ' ticket FMSWIN-0379 P2: the diagnostics window and the overview's foot (Forms/Diagnostics_Form.vb)
         AddTicketReceiveStrings()      ' ticket FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder, the explanation

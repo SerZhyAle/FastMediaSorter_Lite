@@ -338,6 +338,7 @@ Public Class LogPackageTests
         Return New List(Of KeyValuePair(Of String, Object)) From {
             New KeyValuePair(Of String, Object)("Share_RootParams",
                 "{""D:\\Photos\\Private"":{""label"":""Family"",""accessPin"":""" & SeededPin & """}}"),
+            New KeyValuePair(Of String, Object)("Share_KnownFolders", "[""D:\\KnownPrivateFolder""]"),
             New KeyValuePair(Of String, Object)("RecentFolders", profile & "\Pictures|D:\Holiday|E:\Work"),
             New KeyValuePair(Of String, Object)("RecentMediaFiles", ""),
             New KeyValuePair(Of String, Object)("LastPlayedFile", profile & "\Videos\clip.mp4"),
@@ -363,6 +364,8 @@ Public Class LogPackageTests
                         Dim text As String = reader.ReadToEnd()
                         Assert.DoesNotContain(SeededPin, text)
                         Assert.DoesNotContain("Share_RootParams", text)
+                        Assert.DoesNotContain("Share_KnownFolders", text)
+                        Assert.DoesNotContain("KnownPrivateFolder", text)
                     End Using
                 Next
             End Using

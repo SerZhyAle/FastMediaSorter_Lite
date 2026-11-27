@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface-window: #F0F0F0;
+  --surface-raised: #FFFFFF;
+  --surface-sunken: #E3E3E3;
+  --surface-selected: #CCE4F7;
+  --control: #F0F0F0;
+  --control-hover: #E3E3E3;
+  --border: #A0A0A0;
+  --text-primary: #000000;
+  --text-muted: #6D6D6D;
+  --accent: #0078D7;
+  --accent-ink: #FFFFFF;
+  --warning: #C75B00;
+  --danger: #B22222;
+  --font: "Segoe UI", Tahoma, sans-serif;
+  --fs: 12px;
+  --lh: 16px;
+  --h-ctl: 24px;
+  --sp2: 4px;
+  --sp4: 8px;
+  --sp5: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-window: #202020;
+    --surface-raised: #2B2B2B;
+    --surface-sunken: #1A1A1A;
+    --surface-selected: #264260;
+    --control: #373737;
+    --control-hover: #444444;
+    --border: #555555;
+    --text-primary: #F0F0F0;
+    --text-muted: #AAAAAA;
+    --accent: #0067C0;
+    --accent-ink: #FFFFFF;
+    --warning: #F0B252;
+    --danger: #FF8C82;
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: var(--surface-window);
+  color: var(--text-primary);
+  font: var(--fs)/var(--lh) var(--font);
+  overflow-x: hidden;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp4);
+  padding: var(--sp4) var(--sp5);
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border);
+}
+header h1 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.meta {
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp5);
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp4);
+  padding: var(--sp4) var(--sp5);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+.flt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp2);
+  min-height: var(--h-ctl);
+}
+.flt label {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.flt select {
+  height: var(--h-ctl);
+  padding: 0 var(--sp2);
+  background: var(--control);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  font: inherit;
+}
+.chk-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp4);
+  min-height: var(--h-ctl);
+  padding-inline-start: var(--sp4);
+  border-inline-start: 1px solid var(--border);
+}
+.chk-group .grp-label {
+  color: var(--text-muted);
+}
+.chk-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+main {
+  width: 100%;
+  padding: var(--sp4) var(--sp5);
+}
+.win-sec {
+  margin-bottom: 16px;
+}
+.win-sec h2 {
+  margin: 0 0 var(--sp4) 0;
+  padding: var(--sp2) var(--sp4);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.page-block {
+  margin-bottom: 12px;
+}
+.page-block h3 {
+  margin: 0 0 var(--sp2) 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+table.grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+table.grid th, table.grid td {
+  border: 1px solid var(--border);
+  padding: var(--sp2);
+  vertical-align: top;
+  background: var(--surface-raised);
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+table.grid th {
+  background: var(--surface-sunken);
+  text-align: left;
+  font-weight: 600;
+}
+table.grid th.row-hdr {
+  width: 110px;
+}
+.cell-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  background: var(--surface-window);
+}
+.cell-meta {
+  margin-top: var(--sp2);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-muted);
+}
+.badge {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-primary);
+  background: var(--surface-sunken);
+  margin-inline-end: 4px;
+}
+.badge.shown {
+  border-color: var(--accent);
+}
+.missing-box {
+  width: 100%;
+  min-height: 90px;
+  padding: var(--sp4);
+  border: 1px dashed var(--warning);
+  background: var(--surface-window);
+}
+.missing-title {
+  font-weight: 600;
+  color: var(--warning);
+  margin-bottom: var(--sp2);
+}
+.missing-cmd-label {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.missing-box code {
+  display: block;
+  margin-top: 2px;
+  padding: var(--sp2);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>{{TITLE}}</h1>
+  <div class="meta">
+    <span id="cnt-shown"></span>
+    <span id="cnt-missing"></span>
+    <span>{{GENERATED}}</span>
+  </div>
+</header>
+<section class="filters" id="filters">
+  <div class="flt"><label for="f-window">Окно</label><select id="f-window"></select></div>
+  <div class="flt"><label for="f-entry">Страница</label><select id="f-entry"></select></div>
+  <div class="flt"><label for="f-set">Набор</label><select id="f-set"></select></div>
+  <div class="flt"><label for="f-language">Язык</label><select id="f-language"></select></div>
+  <div class="flt"><label for="f-state">Состояние</label><select id="f-state"></select></div>
+  <div class="flt"><label for="f-profile">Профиль</label><select id="f-profile"></select></div>
+  <div class="chk-group" id="f-themes"><span class="grp-label">Тема</span></div>
+  <div class="chk-group" id="f-scales"><span class="grp-label">Масштаб</span></div>
+</section>
+<main id="gallery"></main>
+<script>
+(function () {
+  var RECORDS = {{DATA}};
+  var THEME_LABELS = { light: "светлая", dark: "тёмная", contrast: "контрастная" };
+  var SELECT_FIELDS = [
+    { id: "f-window", key: "window" },
+    { id: "f-entry", key: "entry" },
+    { id: "f-set", key: "set" },
+    { id: "f-language", key: "language" },
+    { id: "f-state", key: "state" },
+    { id: "f-profile", key: "profile" }
+  ];
+
+  function uniq(arr) {
+    var out = [], seen = Object.create(null);
+    for (var i = 0; i < arr.length; i++) {
+      var v = String(arr[i]);
+      if (!seen[v]) { seen[v] = true; out.push(v); }
+    }
+    return out;
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function fmt(tpl, a, b) {
+    return tpl.replace("{0}", String(a)).replace("{1}", String(b));
+  }
+
+  function parseHash() {
+    var out = Object.create(null);
+    var h = (location.hash || "").replace(/^#/, "");
+    if (!h) return out;
+    var parts = h.split("&");
+    for (var i = 0; i < parts.length; i++) {
+      var eq = parts[i].indexOf("=");
+      if (eq < 0) continue;
+      out[decodeURIComponent(parts[i].slice(0, eq))] = decodeURIComponent(parts[i].slice(eq + 1));
+    }
+    return out;
+  }
+
+  function writeHash(state) {
+    var pairs = [];
+    for (var k in state) {
+      if (state[k] !== "" && state[k] != null) {
+        pairs.push(encodeURIComponent(k) + "=" + encodeURIComponent(state[k]));
+      }
+    }
+    var next = pairs.length ? "#" + pairs.join("&") : "";
+    if (location.hash !== next) {
+      history.replaceState(null, "", next || location.pathname + location.search);
+    }
+  }
+
+  var initial = parseHash();
+
+  SELECT_FIELDS.forEach(function (sf) {
+    var sel = document.getElementById(sf.id);
+    var vals = uniq(RECORDS.map(function (r) { return r[sf.key]; })).sort();
+    var optAll = document.createElement("option");
+    optAll.value = "";
+    optAll.textContent = "все";
+    sel.appendChild(optAll);
+    vals.forEach(function (v) {
+      var opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      sel.appendChild(opt);
+    });
+    if (initial[sf.key] && vals.indexOf(initial[sf.key]) >= 0) {
+      sel.value = initial[sf.key];
+    }
+    sel.addEventListener("change", render);
+  });
+
+  var allThemes = uniq(RECORDS.map(function (r) { return r.theme; }));
+  var themeOrder = ["light", "dark", "contrast"];
+  allThemes.sort(function (a, b) {
+    var ia = themeOrder.indexOf(a), ib = themeOrder.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  var initThemes = initial.themes ? initial.themes.split(",") : null;
+  var themesBox = document.getElementById("f-themes");
+  allThemes.forEach(function (t) {
+    var lbl = document.createElement("label");
+    var cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = t;
+    cb.checked = !initThemes || initThemes.indexOf(t) >= 0;
+    cb.addEventListener("change", render);
+    lbl.appendChild(cb);
+    lbl.appendChild(document.createTextNode(THEME_LABELS[t] || t));
+    themesBox.appendChild(lbl);
+  });
+
+  var allScales = uniq(RECORDS.map(function (r) { return String(r.scale); }))
+    .sort(function (a, b) { return Number(a) - Number(b); });
+  var initScales = initial.scales ? initial.scales.split(",") : null;
+  var scalesBox = document.getElementById("f-scales");
+  allScales.forEach(function (sc) {
+    var lbl = document.createElement("label");
+    var cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = sc;
+    cb.checked = !initScales || initScales.indexOf(sc) >= 0;
+    cb.addEventListener("change", render);
+    lbl.appendChild(cb);
+    lbl.appendChild(document.createTextNode(sc + " %"));
+    scalesBox.appendChild(lbl);
+  });
+
+  function checkedValues(containerId) {
+    var cbs = document.getElementById(containerId).querySelectorAll("input[type=checkbox]");
+    var out = [];
+    for (var i = 0; i < cbs.length; i++) {
+      if (cbs[i].checked) out.push(cbs[i].value);
+    }
+    return out;
+  }
+
+  function render() {
+    var state = {};
+    SELECT_FIELDS.forEach(function (sf) {
+      state[sf.key] = document.getElementById(sf.id).value;
+    });
+    var activeThemes = checkedValues("f-themes");
+    var activeScales = checkedValues("f-scales");
+    if (activeThemes.length < allThemes.length) state.themes = activeThemes.join(",");
+    if (activeScales.length < allScales.length) state.scales = activeScales.join(",");
+    writeHash(state);
+
+    var filtered = RECORDS.filter(function (r) {
+      for (var i = 0; i < SELECT_FIELDS.length; i++) {
+        var k = SELECT_FIELDS[i].key;
+        if (state[k] && String(r[k]) !== state[k]) return false;
+      }
+      if (activeThemes.indexOf(String(r.theme)) < 0) return false;
+      if (activeScales.indexOf(String(r.scale)) < 0) return false;
+      return true;
+    });
+
+    var presentTotal = RECORDS.filter(function (r) { return !r.missing; }).length;
+    var shownPresent = filtered.filter(function (r) { return !r.missing; }).length;
+    var shownMissing = filtered.filter(function (r) { return r.missing; }).length;
+    document.getElementById("cnt-shown").textContent = fmt("Показано {0} из {1}", shownPresent, presentTotal);
+    document.getElementById("cnt-missing").textContent = fmt("Не хватает: {0}", shownMissing);
+
+    var byWin = Object.create(null);
+    var winOrder = [];
+    filtered.forEach(function (r) {
+      if (!byWin[r.window]) { byWin[r.window] = []; winOrder.push(r.window); }
+      byWin[r.window].push(r);
+    });
+
+    var html = [];
+    winOrder.forEach(function (w) {
+      html.push('<section class="win-sec"><h2>Окно: ' + esc(w) + '</h2>');
+      var wRecs = byWin[w];
+      var byEntry = Object.create(null);
+      var entryOrder = [];
+      wRecs.forEach(function (r) {
+        if (!byEntry[r.entry]) { byEntry[r.entry] = []; entryOrder.push(r.entry); }
+        byEntry[r.entry].push(r);
+      });
+
+      entryOrder.forEach(function (en) {
+        var eRecs = byEntry[en];
+        var cols = [];
+        var colSet = Object.create(null);
+        var rowKeys = [];
+        var rowSet = Object.create(null);
+        var cellMap = Object.create(null);
+
+        eRecs.forEach(function (r) {
+          var ck = r.theme + "|" + r.scale;
+          if (!colSet[ck]) { colSet[ck] = true; cols.push({ key: ck, theme: r.theme, scale: r.scale }); }
+          var rk = r.set + "|" + r.language + "|" + r.state + "|" + r.profile;
+          if (!rowSet[rk]) {
+            rowSet[rk] = true;
+            rowKeys.push({ key: rk, set: r.set, language: r.language, state: r.state, profile: r.profile });
+          }
+          cellMap[rk + "||" + ck] = r;
+        });
+
+        cols.sort(function (a, b) {
+          var ta = themeOrder.indexOf(a.theme), tb = themeOrder.indexOf(b.theme);
+          if (ta !== tb) return ta - tb;
+          return Number(a.scale) - Number(b.scale);
+        });
+
+        html.push('<div class="page-block"><h3>Страница: ' + esc(en) + '</h3><table class="grid"><thead><tr><th class="row-hdr">Набор / Язык</th>');
+        cols.forEach(function (c) {
+          html.push('<th>' + esc((THEME_LABELS[c.theme] || c.theme) + ', ' + c.scale + ' %') + '</th>');
+        });
+        html.push('</tr></thead><tbody>');
+
+        rowKeys.forEach(function (rk) {
+          html.push('<tr><th class="row-hdr">' + esc(rk.set) + '<br>' + esc(rk.language) +
+            (rk.state !== "default" ? '<br>' + esc(rk.state) : '') +
+            (rk.profile !== "compact" ? '<br>' + esc(rk.profile) : '') + '</th>');
+          cols.forEach(function (c) {
+            var r = cellMap[rk.key + "||" + c.key];
+            if (!r) {
+              html.push('<td></td>');
+              return;
+            }
+            if (r.missing) {
+              html.push('<td><div class="missing-box"><div class="missing-title">нет снимка</div>' +
+                '<div class="missing-cmd-label">Команда:</div><code>' + esc(r.command || "") + '</code></div></td>');
+            } else {
+              var isShown = r.kind && r.kind !== "review";
+              var badge = isShown ? '<span class="badge shown">показанное окно</span>' : '<span class="badge">проверочный снимок</span>';
+              var fields = [r.window, r.entry, r.state, r.set, r.language, r.theme, r.scale + "%", r.profile].join(" · ");
+              var dims = (r.width && r.height) ? " · " + r.width + "×" + r.height : "";
+              html.push('<td><a href="' + esc(r.file) + '" target="_blank"><img class="cell-img" loading="lazy" src="' +
+                esc(r.file) + '" alt="' + esc(fields) + '"></a><div class="cell-meta">' +
+                badge + esc(fields + dims) + '</div></td>');
+            }
+          });
+          html.push('</tr>');
+        });
+
+        html.push('</tbody></table></div>');
+      });
+      html.push('</section>');
+    });
+
+    document.getElementById("gallery").innerHTML = html.join("");
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>

@@ -233,11 +233,20 @@ Public Class ResourceAddTests
     <Fact>
     Public Sub The_single_commit_uses_existing_engines_and_never_logs_values_or_creates_a_welcome_marker()
         Dim actions = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\MainWindow.ResourceAdd.vb"))
+        ' The folder half is FolderCommands.AddAsync (ticket FMSWIN-0400, slice 11-B2): one add, one row, one serve step.
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(actions, "commands\.AddAsync\(").Count)
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(actions, "host\.AddShareRow\(").Count)
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(actions, "host\.ApplySharedFoldersAsync\(").Count)
+        Assert.DoesNotContain("ShareRootParamsStore.TrySetFor", actions)
         Assert.Contains("publisher.ApplyNowAsync", actions)
         Assert.True(actions.IndexOf("SetPublishShares", StringComparison.Ordinal) < actions.IndexOf("host.ApplySharedFoldersAsync", StringComparison.Ordinal))
-        For Each source In {"Forms\Resource_Add_Form.vb", "Forms\MainWindow.ResourceAdd.vb", "Core\ResourceAddActions.vb", "Core\ResourceAddText.vb"}
+        ' The parameters are stored before the caller's row, and the row is made before the worker sees the folder.
+        Dim commands = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\FolderCommands.vb"))
+        Dim add = ExchangeTestSupport.MethodBody(commands, "Friend Async Function AddAsync(")
+        Assert.True(add.IndexOf("_store.TrySetParams(", StringComparison.Ordinal) > 0)
+        Assert.True(add.IndexOf("_store.TrySetParams(", StringComparison.Ordinal) < add.IndexOf("beforeApply.Invoke()", StringComparison.Ordinal))
+        Assert.True(add.IndexOf("beforeApply.Invoke()", StringComparison.Ordinal) < add.IndexOf("_apply(", StringComparison.Ordinal))
+        For Each source In {"Forms\Resource_Add_Form.vb", "Forms\MainWindow.ResourceAdd.vb", "Core\ResourceAddActions.vb", "Core\ResourceAddText.vb", "Core\FolderCommands.vb"}
             Dim code = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(source))
             Assert.DoesNotContain("AppFileLogger", code)
             Assert.DoesNotContain("SaveSetting", code)

@@ -11,9 +11,10 @@ Imports System.Windows.Forms
 
 ''' <summary>
 ''' "Проверить, всё ли работает" (ticket FMSWIN-0379 P2, Q379-3): a modeless window, one per main window, that lists per
-''' installed part each check of table 3.2 with its verdict, the reason in words and at most one action. The run reads
-''' only (<see cref="DiagnosticsRunner"/>); every action is raised to the main window, which maps it to an entry point
-''' that already exists. The connect-back test has its own button and is never part of the run.
+''' installed part each check of table 3.2 with its verdict, the reason in words and at most one action. The run is the
+''' snapshot service's full refresh (<see cref="ManagerSnapshotService.RefreshAllAsync"/>, spec 10-A1), which reads only;
+''' every action is raised to the main window, which maps it to an entry point that already exists. The connect-back
+''' test has its own button and is never part of the run.
 '''
 ''' No exception text reaches the window: a failure is logged and a fixed sentence is shown.
 ''' </summary>
@@ -145,13 +146,9 @@ Public NotInheritable Class Diagnostics_Form
         _internetLine = Nothing
         _lblState.Text = Localization.T("Идёт проверка..")
         ShowLines(New List(Of DiagnosticLine)())
-        Dim runner As New DiagnosticsRunner()
         Dim finished As Boolean = False
         Try
-            Await runner.RunAsync(Sub()
-                                      If IsDisposed Then Return
-                                      ShowLines(runner.CompletedLines())
-                                  End Sub)
+            Await ManagerSnapshotService.Instance.RefreshAllAsync(Threading.CancellationToken.None)
             finished = True
         Catch ex As Exception
             AppFileLogger.LogException("Diagnostics: the run", ex)
@@ -161,9 +158,19 @@ Public NotInheritable Class Diagnostics_Form
         If IsDisposed Then Return
         _btnRunAgain.Enabled = True
         If finished Then
-            ShowLines(runner.CompletedLines())
-            _LastStatus = runner.Status
-            SetInternetTarget(runner.Readings.SftpInstalled, runner.Status)
+            Dim snap As ManagerSnapshot = ManagerSnapshotService.Instance.Current
+            Dim lines As New List(Of DiagnosticLine)()
+            For Each line As DiagnosticLine In snap.Lines
+                If line Is Nothing Then Continue For
+                If line.Check = DiagnosticCheck.Internet Then
+                    _internetLine = line
+                Else
+                    lines.Add(line)
+                End If
+            Next
+            ShowLines(lines)
+            _LastStatus = ManagerSnapshotService.Instance.LastWorkerStatus
+            SetInternetTarget(snap.Parts.ContainsKey("sharing"), _LastStatus)
             _lblState.Text = Localization.T("Проверка закончена.")
         Else
             _lblState.Text = Localization.T("Не удалось выполнить проверку.")
@@ -390,15 +397,7 @@ Public NotInheritable Class Diagnostics_Form
     ' --- the support copy ------------------------------------------------------------------------------
 
     Private Function EnvelopeJson() As String
-        Dim os As String = ""
-        Dim arch As String = ""
-        Try
-            os = Environment.OSVersion.VersionString
-            arch = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant()
-        Catch
-        End Try
-        Return DiagnosticsModel.ToEnvelopeJson(AllLines(), AppFileLogger.VersionText(), EditionToken(), DateTime.UtcNow,
-                                               os, arch, Localization.CurrentCode)
+        Return SupportEnvelope.Build(AllLines())
     End Function
 
     ''' <summary>The send-logs flow (P3) attaches the last completed result of this session.</summary>
@@ -411,12 +410,7 @@ Public NotInheritable Class Diagnostics_Form
     End Sub
 
     Private Shared Function EditionToken() As String
-        Try
-            If AutostartManager.IsPackaged() Then Return "store"
-            Return If(ServiceControl.IsOrdinaryEdition(), "user", "server")
-        Catch
-            Return ""
-        End Try
+        Return SupportEnvelope.EditionToken()
     End Function
 
     Private Sub OnCopy(sender As Object, e As EventArgs)

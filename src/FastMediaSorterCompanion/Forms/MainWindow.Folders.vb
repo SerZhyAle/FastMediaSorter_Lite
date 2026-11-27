@@ -17,7 +17,16 @@ Imports System.Windows.Forms
 ''' touched.
 ''' </summary>
 Partial Public NotInheritable Class MainWindow
-    Private _pinClearedHost As String
+    ''' <summary>The "PIN cleared" memory is the process's serving state (<see cref="ShareServing.PinClearedHost"/>,
+    ''' ticket FMSWIN-0400 slice 11-B2), shared with the folder commands.</summary>
+    Private Property _pinClearedHost As String
+        Get
+            Return ShareServing.Current.PinClearedHost
+        End Get
+        Set(value As String)
+            ShareServing.Current.PinClearedHost = value
+        End Set
+    End Property
 
     ' --- folder-list handlers ---------------------------------------------------
 
@@ -56,13 +65,15 @@ Partial Public NotInheritable Class MainWindow
         If WillStopServer(it) Then question &= vbCrLf & vbCrLf & Localization.T("Это последняя отмеченная папка: раздача остановится.")
         If ManagerBox.Show(Me, question, Me.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
                            MessageBoxDefaultButton.Button2) <> DialogResult.OK Then Return
-        If Not String.IsNullOrEmpty(host) Then ShareRootParamsStore.RemoveFor(host)
-        If String.Equals(host, _lastTouchedRoot, StringComparison.OrdinalIgnoreCase) Then _lastTouchedRoot = ""
-        lvFolders.Items.Remove(it)
-        RestripeList()
-        OnResourceRowsChanged()
-        SelectDefaultRow()
-        Await ApplySharedFoldersAsync()
+        ' The command drops the settings, then the row leaves the list, then the rest is served.
+        Await WindowFolderCommands().RemoveAsync(host, Function()
+                                                           If String.Equals(host, _lastTouchedRoot, StringComparison.OrdinalIgnoreCase) Then _lastTouchedRoot = ""
+                                                           lvFolders.Items.Remove(it)
+                                                           RestripeList()
+                                                           OnResourceRowsChanged()
+                                                           SelectDefaultRow()
+                                                           Return True
+                                                       End Function)
     End Sub
 
     Private Async Sub OnConfigureFolder(sender As Object, e As EventArgs)
@@ -140,7 +151,7 @@ Partial Public NotInheritable Class MainWindow
                 Return
             End If
         End If
-        Await ApplySharedFoldersAsync()
+        Await WindowFolderCommands().SetServedAsync(Convert.ToString(e.Item.Tag), e.Item.Checked)
     End Sub
 
     Private Function ServerIsRunning() As Boolean
@@ -150,12 +161,11 @@ Partial Public NotInheritable Class MainWindow
     ''' <summary>True when removing <paramref name="item"/> leaves a running server with no
     ''' checked folder - ApplySharedFoldersAsync then stops it.</summary>
     Private Function WillStopServer(item As ListViewItem) As Boolean
-        If HasExternalRoots() Then Return False
-        If Not ServerIsRunning() OrElse Not item.Checked Then Return False
-        For Each other As ListViewItem In lvFolders.Items
-            If other IsNot item AndAlso other.Checked Then Return False
+        Dim rows As New List(Of FolderRow)()
+        For Each it As ListViewItem In lvFolders.Items
+            rows.Add(New FolderRow With {.HostPath = Convert.ToString(it.Tag), .Served = it.Checked})
         Next
-        Return True
+        Return FolderServeRules.WillStopServer(rows, Convert.ToString(item.Tag), ServerIsRunning(), HasExternalRoots())
     End Function
 
     ''' <summary>True when the folder is already in the share list (UI thread).</summary>
@@ -216,15 +226,13 @@ Partial Public NotInheritable Class MainWindow
         lvFolders.BeginUpdate()
         Try
             lvFolders.Items.Clear()
-            For Each r As ShareFolder In roots
-                If Not r.IsFmsOwned Then Continue For
-                Dim host As String = If(r.hostPath, "")
-                If host.Length = 0 Then Continue For
-                Dim prm As ShareRootParams = ShareRootParamsStore.GetFor(host)
-                Dim it As New ListViewItem(If(String.IsNullOrEmpty(r.name), ShareFolderDisplayName(host), r.name)) With {.Checked = True, .Tag = host}
-                it.SubItems.Add(ProfileLabel(prm))
+            ' The old window lists the served roots only: the known-folders list (DS-1) is the kit page's.
+            For Each row As FolderRow In FolderListSource.Merge(roots, Array.Empty(Of String)(), Nothing, Nothing)
+                Dim host As String = row.HostPath
+                Dim it As New ListViewItem(row.Name) With {.Checked = True, .Tag = host}
+                it.SubItems.Add(ProfileLabel(row.Params))
                 it.SubItems.Add(Localization.LtrValue(host))   ' display only: .Tag keeps the real path
-                it.SubItems.Add(RoLabel(prm))
+                it.SubItems.Add(RoLabel(row.Params))
                 lvFolders.Items.Add(it)
             Next
             RestripeList()
@@ -321,17 +329,39 @@ Partial Public NotInheritable Class MainWindow
             hosts.Add(host)
             wanted.Add(it.Text)
         Next
-        ' One name builder for every list the worker gets: two folders with the same leaf,
-        ' a whole drive or a label with a slash used to take ALL sharing down (ticket 054 H-03).
-        Dim names As List(Of String) = ShareRootNames.MakeUnique(wanted, hosts)
-        Dim list As New List(Of ShareFolder)()
-        For i As Integer = 0 To hosts.Count - 1
-            Dim writable As Boolean = ShareRootParamsStore.GetFor(hosts(i)).IsWritable()
-            Dim pin As String = ShareRootParamsStore.GetFor(hosts(i)).AccessPin
-            list.Add(New ShareFolder With {.name = names(i), .hostPath = hosts(i), .readOnly = Not writable,
-                .accessPin = If(String.Equals(_pinClearedHost, hosts(i), StringComparison.OrdinalIgnoreCase), "", If(String.IsNullOrEmpty(pin), Nothing, pin))})
+        ' The names, read-only flags and PINs come from the one builder of every list the worker gets.
+        Return ShareServing.FoldersFor(hosts, wanted, AddressOf ShareRootParamsStore.GetFor, _pinClearedHost)
+    End Function
+
+    ''' <summary>The folders of this list, ticked or not (external roots excluded): the served set the folder
+    ''' commands of this window see, so their duplicate guard is the one <see cref="AddShareRow"/> always had.</summary>
+    Private Function ListedHosts() As IReadOnlyList(Of String)
+        Dim hosts As New List(Of String)()
+        For Each it As ListViewItem In lvFolders.Items
+            If TypeOf it.Tag Is ShareFolder Then Continue For
+            Dim host As String = Convert.ToString(it.Tag)
+            If Not String.IsNullOrEmpty(host) Then hosts.Add(host)
         Next
-        Return list
+        Return hosts
+    End Function
+
+    ''' <summary>The folder commands of this window (ticket FMSWIN-0400, slice 11-B2): its list is the served set and
+    ''' its own apply serves it, so the rows, the busy line and the access questions stay as they were.</summary>
+    Private Function WindowFolderCommands() As FolderCommands
+        Return New FolderCommands(New RegistryFolderStore(AddressOf ListedHosts),
+                                  Function(served As IEnumerable(Of String), startServing As Boolean) ApplySharedFoldersAsync(Nothing, startServing))
+    End Function
+
+    ''' <summary>What this window lends a serve step: its preflight, its life, its hint line and its status.</summary>
+    Private Function ServeCallerOf() As ServeCaller
+        Return New ServeCaller With {
+            .Preflight = Preflight(),
+            .Alive = Function() Not IsDisposed,
+            .Progress = AddressOf SetHint,
+            .StatusArrived = Sub(st As WorkerStatus)
+                                 _status = st
+                                 ApplyStatusToUi()
+                             End Sub}
     End Function
 
     ' --- server ops -------------------------------------------------------------
@@ -354,137 +384,28 @@ Partial Public NotInheritable Class MainWindow
     ''' says what it costs - the folders stay in the list and the console can still fix
     ''' them later.
     ''' </summary>
-    ''' <summary>
-    ''' The whole access preflight for a folder set: first the shared folders themselves,
-    ''' then everything inside them. The second half is the part that was missing - a
-    ''' readable root says nothing about the tree below it, which is how a phone came to
-    ''' receive an empty listing for a folder of 758 files while every check here passed.
-    ''' Skipped when the user has just declined the first grant: one refusal is an answer,
-    ''' asking again in the next breath is nagging.
-    ''' </summary>
-    Private Async Function EnsureServiceAccessAsync(folders As List(Of ShareFolder), Optional dialogOwner As Form = Nothing) As Task
-        If Await EnsureRootAccessAsync(folders, dialogOwner) Then
-            Await EnsureSubtreeAccessAsync(folders, dialogOwner)
+    ''' <summary>The access preflight of this window (<see cref="FolderAccessPreflight"/>, ticket FMSWIN-0400
+    ''' slice 11-B1): one instance, so the walked subtree set and the served-folder offer are remembered.</summary>
+    Private Function Preflight() As FolderAccessPreflight
+        If _preflight Is Nothing Then
+            _preflight = New FolderAccessPreflight(AddressOf SetHint, Function() Not IsDisposed)
         End If
+        Return _preflight
     End Function
 
-    ''' <summary>Returns False only when the user declined the prompt.</summary>
-    Private Async Function EnsureRootAccessAsync(folders As List(Of ShareFolder), Optional dialogOwner As Form = Nothing) As Task(Of Boolean)
-        Dim needy As List(Of ShareFolder) = FolderAccess.RootsNeedingGrant(folders)
-        If needy.Count = 0 Then Return True
-        If Not ServiceControl.CanManage() Then Return True
+    Private _preflight As FolderAccessPreflight
 
-        Dim names As New List(Of String)()
-        For Each r As ShareFolder In needy
-            names.Add(If(r.hostPath, ""))
-        Next
-        Dim question As String = HostingText.GrantNeededPrompt(String.Join(Environment.NewLine, names))
-        If ManagerBox.Show(If(dialogOwner, Me), question, Me.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then
-            SetHint(HostingText.GrantDeclinedHint())
-            Return False
-        End If
-
-        SetHint(HostingText.GrantWorkingHint())
-        ' Exactly the folders the prompt just listed, and no others: an elevated grant
-        ' covers what the person approving it saw (ticket 054 H-09).
-        Dim all As New List(Of String)()
-        Dim readOnlyOnes As New List(Of String)()
-        For Each r As ShareFolder In needy
-            Dim host As String = If(r.hostPath, "")
-            If host.Length = 0 Then Continue For
-            all.Add(host)
-            If r.readOnly Then readOnlyOnes.Add(host)
-        Next
-
-        Dim res As ServiceControl.ManageResult =
-            Await Task.Run(Function() ServiceControl.Manage(ServiceControl.ManageAction.GrantRoots, all, readOnlyOnes))
-        If IsDisposed Then Return False
-        If res <> ServiceControl.ManageResult.Succeeded Then SetHint(HostingText.ManageResultLine(res))
-        Return True
+    ''' <summary>Today's message box for an access question: the window caption, OK/Cancel, the icon of its kind.</summary>
+    Private Function AccessAsker(Optional dialogOwner As Form = Nothing) As Func(Of FolderAccessQuestion, Task(Of Boolean))
+        Return Function(q As FolderAccessQuestion) As Task(Of Boolean)
+                   Dim icon As MessageBoxIcon = If(q.Kind = FolderAccessQuestionKind.SubtreeGrant, MessageBoxIcon.Warning, MessageBoxIcon.Question)
+                   Dim answer As DialogResult = ManagerBox.Show(If(dialogOwner, Me), q.Prompt, Me.Text, MessageBoxButtons.OKCancel, icon)
+                   Return Task.FromResult(answer = DialogResult.OK)
+               End Function
     End Function
 
-    ''' <summary>
-    ''' Walks inside the shared folders and offers to repair the subdirectories the
-    ''' serving account cannot read.
-    '''
-    ''' The repair is an explicit ACE for the service account on each blocked folder, not
-    ''' "re-enable ACL inheritance". Inheritance was the obvious guess and it is the wrong
-    ''' one here: in the incident that prompted this, the folders sat under intermediate
-    ''' directories that had inheritance disabled and carried no service ACE of their own,
-    ''' so restoring inheritance only ever brought back Everyone - which is what the whole
-    ''' share had silently been relying on. It also changes access for every other
-    ''' principal at once and leaves no record, where a grant is scoped, recorded in the
-    ''' ledger and removed again on revoke.
-    '''
-    ''' Asked once per folder set: a scan is not free, and a user who said no to this list
-    ''' should not meet it again on the next status tick.
-    ''' </summary>
-    Private Async Function EnsureSubtreeAccessAsync(folders As List(Of ShareFolder), Optional dialogOwner As Form = Nothing) As Task
-        If folders Is Nothing OrElse folders.Count = 0 Then Return
-        If Not ServiceControl.CanManage() Then Return
-
-        Dim key As String = String.Join("|", folders.Select(Function(f) If(f?.hostPath, "")))
-        If String.Equals(key, _subtreeCheckedKey, StringComparison.OrdinalIgnoreCase) Then Return
-        _subtreeCheckedKey = key
-
-        Dim scan As FolderAccess.SubtreeScan = Await Task.Run(Function() FolderAccess.ScanRoots(folders))
-        If IsDisposed Then Return
-        If scan Is Nothing OrElse scan.Grantable.Count = 0 Then
-            ' Blocked by an explicit Deny only: reportable, but a grant cannot fix it, so
-            ' it must not raise a UAC prompt that would change nothing.
-            If scan IsNot Nothing AndAlso scan.Blocked.Count > 0 Then SetHint(HostingText.SubtreeBlockedWarning(scan.Blocked.Count))
-            Return
-        End If
-
-        Dim question As String = HostingText.SubtreeGrantPrompt(FolderListForPrompt(scan.Grantable))
-        If ManagerBox.Show(If(dialogOwner, Me), question, Me.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) <> DialogResult.OK Then
-            SetHint(HostingText.SubtreeBlockedWarning(scan.Blocked.Count))
-            Return
-        End If
-
-        SetHint(HostingText.GrantWorkingHint())
-        Dim readOnlyOnes As List(Of String) = BlockedReadOnlySubset(scan.Grantable, folders)
-        Dim res As ServiceControl.ManageResult =
-            Await Task.Run(Function() ServiceControl.Manage(ServiceControl.ManageAction.GrantRoots, scan.Grantable, readOnlyOnes))
-        If IsDisposed Then Return
-        SetHint(If(res = ServiceControl.ManageResult.Succeeded, "", HostingText.ManageResultLine(res)))
-    End Function
-
-    ''' <summary>A prompt has to fit on screen: show the first few paths in full and count
-    ''' the rest. Truncating each path instead would hide the very part that identifies
-    ''' the folder, since these differ only deep in the tree.</summary>
-    Private Shared Function FolderListForPrompt(paths As List(Of String)) As String
-        Const shown As Integer = 12
-        If paths.Count <= shown Then Return String.Join(Environment.NewLine, paths)
-        Return String.Join(Environment.NewLine, paths.Take(shown)) & Environment.NewLine &
-               HostingText.AndMore(paths.Count - shown)
-    End Function
-
-    ''' <summary>A blocked subfolder inherits the read/write level of the shared folder it
-    ''' sits under - granting it more than its own root has would quietly widen what the
-    ''' service can do.
-    '''
-    ''' The folder a path sits under is the LONGEST shared folder that contains it, compared
-    ''' on a path boundary: a raw prefix match put "D:\Photos2\x" under a writable
-    ''' "D:\Photos" listed first and granted it read/write (ticket 054 H-25).</summary>
     Friend Shared Function BlockedReadOnlySubset(blocked As List(Of String), folders As List(Of ShareFolder)) As List(Of String)
-        Dim result As New List(Of String)()
-        For Each path As String In blocked
-            Dim owner As ShareFolder = Nothing
-            Dim ownerLength As Integer = -1
-            For Each f As ShareFolder In folders
-                If f Is Nothing OrElse String.IsNullOrEmpty(f.hostPath) Then Continue For
-                Dim root As String = f.hostPath.TrimEnd("\"c)
-                Dim inside As Boolean = String.Equals(path.TrimEnd("\"c), root, StringComparison.OrdinalIgnoreCase) OrElse
-                                        path.StartsWith(root & "\", StringComparison.OrdinalIgnoreCase)
-                If inside AndAlso root.Length > ownerLength Then
-                    owner = f
-                    ownerLength = root.Length
-                End If
-            Next
-            If owner IsNot Nothing AndAlso owner.readOnly Then result.Add(path)
-        Next
-        Return result
+        Return FolderAccessPreflight.BlockedReadOnlySubset(blocked, folders)
     End Function
 
     ''' <summary>
@@ -580,89 +501,39 @@ Partial Public NotInheritable Class MainWindow
     ''' and nobody is going to restart it.
     ''' </summary>
     Private Async Function OfferGrantForServedFoldersAsync() As Task
-        If _grantOffered Then Return
         If _rootsWithoutAccess = 0 Then Return
-        _grantOffered = True
-        Await EnsureServiceAccessAsync(CurrentShareFolders())
+        If Not Await Preflight().OfferGrantForServedFoldersAsync(CurrentShareFolders(), _rootsWithoutAccess, AccessAsker()) Then Return
         If IsDisposed Then Return
         ApplyStatusToUi()
     End Function
 
-    Private Async Function ApplySharedFoldersAsync(Optional dialogOwner As Form = Nothing, Optional startServing As Boolean = True) As Task
+    ''' <summary>Serves the ticked rows (<see cref="ShareServing.ApplyAsync"/>, ticket FMSWIN-0400 slice 11-B2) with this
+    ''' window's busy line, preflight and status, then polls the address the worker has not confirmed yet.</summary>
+    Private Async Function ApplySharedFoldersAsync(Optional dialogOwner As Form = Nothing, Optional startServing As Boolean = True) As Task(Of ServeOutcome)
         CancelReachabilityPoll()
-        SetBusy(True, Localization.T("Обновляю список папок.."))
-        Dim folders As List(Of ShareFolder) = CurrentShareFolders()
-        Dim refused As String = ""
-        If folders.Count = 0 Then
-            ' The empty list is PERSISTED before the stop (ticket 046 H-01): a bare stop
-            ' left the last folder in the worker's shares.json, served again from the next
-            ' worker start on.
-            Dim u As ShareController.ShareResult = Await ShareController.UnshareAllAsync()
-            _status = If(u.Status, Await ShareController.GetStatusAsync())
-            refused = u.ErrorText
-        Else
-            If startServing Then Await EnsureServiceAccessAsync(folders, dialogOwner)
-            If IsDisposed Then Return
-            Dim r As ShareController.ShareResult = Await ShareController.ShareFoldersAsync(folders, startServing:=startServing)
-            _status = r.Status
-            refused = r.ErrorText
-        End If
+        SetBusy(True, ShareServing.ApplyingText())
+        Dim outcome As ServeOutcome = Await ShareServing.Current.ApplyAsync(CurrentShareFolders(), startServing, AccessAsker(dialogOwner), ServeCallerOf())
         ' The window may have closed while the worker was busy (ticket 054 H-11).
-        If IsDisposed Then Return
-        ApplyStatusToUi()
-        Dim pub As ExchangePublisher = ExchangeDeviceHost.Current?.Publisher
-        If pub IsNot Nothing Then
-            Dim unused As Task = pub.ApplyNowAsync(System.Threading.CancellationToken.None)
-        End If
+        If outcome.Kind = ServeOutcomeKind.Abandoned Then Return outcome
         SetBusy(False)
-        If refused = "" Then _pinClearedHost = Nothing
         ' The busy text ("Обновляю список папок..") is cleared with the refresh; only a refusal stays on the line.
         ' SetBusy(False) never clears it, so a successful refresh used to leave it standing for good.
-        SetHint(refused)
+        SetHint(outcome.Hint)
         If _status IsNot Nothing AndAlso _status.Running AndAlso _status.Reachability Is Nothing Then Await PollReachabilityAsync()
+        Return outcome
     End Function
 
     Private Async Sub OnToggle(sender As Object, e As EventArgs)
         If _busy Then Return
         CancelReachabilityPoll()
-        SetBusy(True, Localization.T("Минутку.."))
-        Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
-        If IsDisposed Then Return
-        If st IsNot Nothing AndAlso st.Running Then
-            SetHint(Localization.T("Останавливаю раздачу.."))
-            Await ShareController.StopServerAsync()
-            Dim after As WorkerStatus = Await ShareController.GetStatusAsync()
-            If IsDisposed Then Return
-            _status = after
-            ApplyStatusToUi()
-            SetBusy(False)
-            SetHint(Localization.T("Раздача остановлена."))
-            Return
-        End If
-
-        Dim folders As List(Of ShareFolder) = CurrentShareFolders()
-        If folders.Count = 0 AndAlso Not HasExternalRoots() Then
-            SetBusy(False)
-            SetHint(Localization.T("Сначала добавьте папку и отметьте её галочкой."))
-            Return
-        End If
-        Await EnsureServiceAccessAsync(folders)
-        If IsDisposed Then Return
-        SetHint(Localization.T("Включаю раздачу.."))
-        Dim res As ShareController.ShareResult = Await ShareController.ShareFoldersAsync(folders)
-        If IsDisposed Then Return
-        _status = res.Status
-        ApplyStatusToUi()
+        SetBusy(True, ShareServing.WaitText())
+        Dim outcome As ServeOutcome = Await ShareServing.Current.ToggleAsync(AccessAsker(), ServeCallerOf(),
+                                                                            AddressOf CurrentShareFolders, AddressOf HasExternalRoots)
+        If outcome.Kind = ServeOutcomeKind.Abandoned Then Return
         SetBusy(False)
-        ' A worker that answered "no" is a different problem from an address nobody has
-        ' confirmed yet, and gets its own words (WORKER-IPC section 3 rule 2).
-        If res.ErrorText <> "" Then
-            SetHint(res.ErrorText)
-        Else
-            SetHint(If(res.Served, Localization.T("Раздача запущена."),
-                                  Localization.T("Запущено, адрес не подтверждён - проверьте брандмауэр/сеть.")))
-        End If
-        If _status IsNot Nothing AndAlso _status.Running AndAlso _status.Reachability Is Nothing Then Await PollReachabilityAsync()
+        SetHint(outcome.Hint)
+        If outcome.Kind = ServeOutcomeKind.Started AndAlso _status IsNot Nothing AndAlso _status.Running AndAlso
+           _status.Reachability Is Nothing Then Await PollReachabilityAsync()
     End Sub
 
     ' --- small helpers ----------------------------------------------------------
@@ -681,7 +552,7 @@ Partial Public NotInheritable Class MainWindow
     End Function
 
     Private Shared Function HardReadOnlyText() As String
-        Return Localization.T(IconMap.GetMeaning("folderReadOnly").LocalizationKey)
+        Return FolderText.HardReadOnlyText()
     End Function
 
     ''' <summary>Two kinds of cell are drawn here. A hard read-only RO cell gets the
@@ -761,22 +632,12 @@ Partial Public NotInheritable Class MainWindow
     ''' resource dialog's "Тип ресурса" combo uses. A plain (none) folder shows
     ''' blank - like the RO column, the cell is empty at the default.</summary>
     Private Shared Function ProfileLabel(p As ShareRootParams) As String
-        Dim token As String = If(p Is Nothing OrElse String.IsNullOrEmpty(p.Profile), "none", p.Profile)
-        Select Case token
-            Case "audio_library" : Return Localization.T("Аудиотека")
-            Case "video_library" : Return Localization.T("Видеотека")
-            Case "photo_storage" : Return Localization.T("Фотохранилище")
-            Case "documents" : Return Localization.T("Документы")
-            Case "all_files" : Return Localization.T("Все файлы")
-            Case Else : Return ""   ' none / regular folder - keep the cell clean
-        End Select
+        Return FolderText.ProfileText(p)
     End Function
 
-    ''' <summary>A new row's name - the one the phone will see. A drive root used to come out
-    ''' as "D:\" (DirectoryInfo's name for it), which the worker refuses as a share name.</summary>
+    ''' <summary>A new row's name - the one the phone will see (<see cref="FolderText.DisplayName"/>).</summary>
     Private Shared Function ShareFolderDisplayName(path As String) As String
-        Dim n As String = ShareRootNames.ForFolder(path)
-        Return If(n.Length > 0, n, path)
+        Return FolderText.DisplayName(path)
     End Function
 
     ''' <summary>Alternate row tint. The light odd-row blue predates the palette and is kept; in

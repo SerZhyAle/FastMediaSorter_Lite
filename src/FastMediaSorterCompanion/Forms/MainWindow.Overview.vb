@@ -32,12 +32,11 @@ Partial Public NotInheritable Class MainWindow
     Private _lblFolderViewTitle As Label
     ''' <summary>The folder view's one entry; Nothing until the user (or a folder request) opened that view.</summary>
     Private _folderEntry As Task
-    ''' <summary>The last status of the window's status read, for the SFTP card.</summary>
-    Private _overviewSftp As WorkerStatus
-    Private _overviewRefreshInFlight As Boolean
-    Private _overviewRefreshAgain As Boolean
+    ''' <summary>The snapshot the cards were painted from last, so one snapshot paints once.</summary>
+    Private _overviewPainted As ManagerSnapshot
     Private _fontOverviewGroup As Font
     Private _fontOverviewTitle As Font
+    Private _snapshotSubscription As IDisposable
 
     ''' <summary>Opens the live broadcast window the tray owns (set by the tray; Nothing in a window without one).</summary>
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
@@ -79,7 +78,7 @@ Partial Public NotInheritable Class MainWindow
     ''' <summary>Shows the overview. Called by a plain open and by the folder view's "Обзор".</summary>
     Friend Sub ShowOverview()
         If IsDisposed Then Return
-        If _folderEntry IsNot Nothing AndAlso _status IsNot Nothing Then _overviewSftp = _status
+        If _folderEntry IsNot Nothing AndAlso _status IsNot Nothing Then ManagerSnapshotService.Instance.NoteWorkerStatus(_status)
         _view = MainView.Overview
         ApplyGate()
         Dim t As Task = RefreshOverviewAsync()
@@ -114,122 +113,54 @@ Partial Public NotInheritable Class MainWindow
 
     ''' <summary>Called with every status the window's 10 s read gets (Nothing when the worker did not answer).</summary>
     Private Sub NoteOverviewStatus(st As WorkerStatus)
-        _overviewSftp = st
+        ManagerSnapshotService.Instance.NoteWorkerStatus(st)
         If _view = MainView.Overview Then
             Dim t As Task = RefreshOverviewAsync()
         End If
     End Sub
 
-    ''' <summary>Reads the inputs - the cheap ones here, the ones that touch the disk, the registry or the service
-    ''' manager off the UI thread - builds the model and renders it. Reads only: no worker, listener, network or elevation.</summary>
-    Private Async Function RefreshOverviewAsync() As Task
-        If IsDisposed OrElse _overviewBody Is Nothing Then Return
-        If _overviewRefreshInFlight Then
-            _overviewRefreshAgain = True
+    Private Sub EnsureSnapshotSubscription()
+        If _snapshotSubscription IsNot Nothing Then Return
+        _snapshotSubscription = ManagerSnapshotService.Instance.Subscribe(AddressOf OnSnapshotChanged)
+        ManagerSnapshotService.Instance.SetWindowVisible(True)
+    End Sub
+
+    Private Sub OnSnapshotChanged()
+        If IsDisposed OrElse Not IsHandleCreated Then Return
+        If InvokeRequired Then
+            Try
+                BeginInvoke(New Action(AddressOf RepaintOverviewFromSnapshot))
+            Catch
+            End Try
             Return
         End If
-        _overviewRefreshInFlight = True
+        RepaintOverviewFromSnapshot()
+    End Sub
+
+    ''' <summary>Renders the legacy overview cards from the reads behind the service's current snapshot, once per
+    ''' snapshot; the window reads nothing of its own (spec 10-A1).</summary>
+    Private Sub RepaintOverviewFromSnapshot()
+        If IsDisposed OrElse _overviewBody Is Nothing OrElse _view <> MainView.Overview Then Return
+        Dim source As ManagerSnapshot = Nothing
+        Dim inputs As OverviewInputs = ManagerSnapshotService.Instance.CurrentOverviewInputs(source)
+        If inputs Is Nothing OrElse source Is _overviewPainted Then Return
+        _overviewPainted = source
+        _lastOverviewInputs = inputs
+        RenderOverview(OverviewState.Build(inputs))
+    End Sub
+
+    ''' <summary>Asks <see cref="ManagerSnapshotService"/> for a local refresh (it absorbs a request made while one
+    ''' runs) and paints the snapshot it leaves; its change callback paints a later one.
+    ''' Reads only: no worker, listener, network or elevation.</summary>
+    Private Async Function RefreshOverviewAsync() As Task
+        If IsDisposed OrElse _overviewBody Is Nothing Then Return
+        EnsureSnapshotSubscription()
         Try
-            Do
-                _overviewRefreshAgain = False
-                Dim inputs As OverviewInputs = ReadOverviewInputsOnUi()
-                Dim exchangeInstalled As Boolean = inputs.ExchangeServerInstalled
-                Dim scheduledInstalled As Boolean = inputs.ScheduledInstalled
-                Dim background = Await Task.Run(Function() ReadOverviewBackground(exchangeInstalled, scheduledInstalled))
-                If IsDisposed Then Return
-                inputs.ServiceHost = background.ServiceHost
-                inputs.AutostartOn = background.Autostart
-                inputs.ScheduledPaused = background.Paused
-                inputs.ExchangeServerKind = background.ExchangeKind
-                inputs.Now = DateTime.Now
-                OverviewState.ReadScheduled(background.Operations, inputs.Now, inputs)
-                _lastOverviewInputs = inputs
-                RenderOverview(OverviewState.Build(inputs))
-            Loop While _overviewRefreshAgain AndAlso Not IsDisposed
+            Await ManagerSnapshotService.Instance.RefreshLocalAsync(Threading.CancellationToken.None)
+            RepaintOverviewFromSnapshot()
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager overview: reading the state", ex)
-        Finally
-            _overviewRefreshInFlight = False
         End Try
-    End Function
-
-    Private Function ReadOverviewInputsOnUi() As OverviewInputs
-        Dim inputs As New OverviewInputs()
-        Dim st As WorkerStatus = _overviewSftp
-        inputs.SftpInstalled = WorkerProcess.IsAvailable()
-        inputs.ServerFeaturesOn = ServerFeatures.IsEnabled()
-        inputs.WorkerAnswered = st IsNot Nothing
-        If st IsNot Nothing Then
-            inputs.SftpRunning = st.Running
-            inputs.Port = If(st.Running, st.ListenPort, If(st.DesiredPort > 0, st.DesiredPort, st.ListenPort))
-            inputs.FolderCount = If(st.Roots Is Nothing, 0, st.Roots.Count)
-            inputs.PortWarning = If(ShareController.PortWarning(st), "")
-            If st.Running AndAlso st.ListenPort > 0 Then
-                inputs.PortVerdict = SharePortCheck.VerdictFor(st.ListenPort)
-                inputs.PortBlockedLine = PortCheckWarning(PortVerdict.Blocked, st.ListenPort)
-            End If
-        ElseIf inputs.SftpInstalled AndAlso inputs.ServerFeaturesOn Then
-            ' The sentence for a worker that refused or holds the pipe; "" when it simply is not running.
-            inputs.Refusal = If(ShareController.RefusalMessage(), "")
-        End If
-        inputs.BroadcastsOffered = BroadcastPage.ShouldOffer(st)
-        inputs.LiveOffered = LiveBroadcastHost.Offered()
-        If inputs.LiveOffered Then
-            Dim live As LiveProducerState = LiveBroadcastHost.CurrentState()
-            inputs.LiveRunning = live IsNot Nothing AndAlso live.Running
-            If inputs.LiveRunning Then inputs.LiveSource = If(live.SourceName, "")
-        End If
-        inputs.AccountOffered = ExchangeFeatures.IsEnabled()
-        If inputs.AccountOffered Then
-            Dim account As ExchangeDeviceStatus = ShareManagerObserve.CurrentExchangeStatus()
-            inputs.AccountConfigured = account IsNot Nothing AndAlso account.Configured
-            If account IsNot Nothing Then inputs.AccountState = account.State
-        End If
-        inputs.ExchangeServerInstalled = ExchangeProcess.IsAvailable()
-        inputs.ScheduledInstalled = ScheduledHost.IsOffered()
-        Return inputs
-    End Function
-
-    Private Structure OverviewBackgroundRead
-        Public ServiceHost As Boolean
-        Public Autostart As Boolean
-        Public Paused As Boolean
-        Public Operations As List(Of ScheduledOperation)
-        Public ExchangeKind As ExchangeRunKind
-    End Structure
-
-    ''' <summary>The reads that may block for a moment: the service manager, the registry, the operation files and the
-    ''' local exchange server's process and service state (the same two reads as the tray's item).</summary>
-    Private Shared Function ReadOverviewBackground(exchangeInstalled As Boolean, scheduledInstalled As Boolean) As OverviewBackgroundRead
-        Dim result As New OverviewBackgroundRead With {.ExchangeKind = ExchangeRunKind.Unreadable}
-        Try
-            result.ServiceHost = ServerFeatures.HostMode() = ServerFeatures.ServerHostMode.SystemService
-        Catch ex As Exception
-            AppFileLogger.LogException("Share Manager overview: host mode", ex)
-        End Try
-        Try
-            result.Autostart = AutostartManager.IsEnabled()
-        Catch ex As Exception
-            AppFileLogger.LogException("Share Manager overview: autostart", ex)
-        End Try
-        If scheduledInstalled Then
-            Try
-                result.Paused = ScheduledSettings.Paused
-                result.Operations = New ScheduledStore(ScheduledStore.DefaultFolder()).LoadAll()
-            Catch ex As Exception
-                AppFileLogger.LogException("Share Manager overview: scheduled operations", ex)
-            End Try
-        End If
-        If exchangeInstalled Then
-            Try
-                Dim serviceExists As Boolean = ExchangeService.Exists()
-                Dim state As ServiceControl.ServiceState = If(serviceExists, ExchangeService.QueryState(), ServiceControl.ServiceState.NotInstalled)
-                result.ExchangeKind = ExchangeText.TrayKind(ExchangeProcess.RunningPid() > 0, serviceExists, state)
-            Catch ex As Exception
-                AppFileLogger.LogException("Share Manager overview: exchange server state", ex)
-            End Try
-        End If
-        Return result
     End Function
 
     ' --- rendering -------------------------------------------------------------------------------------
@@ -240,6 +171,11 @@ Partial Public NotInheritable Class MainWindow
     End Sub
 
     Private Sub DisposeOverviewFonts()
+        If _snapshotSubscription IsNot Nothing Then
+            _snapshotSubscription.Dispose()
+            _snapshotSubscription = Nothing
+            ManagerSnapshotService.Instance.SetWindowVisible(False)
+        End If
         Try
             If _fontOverviewGroup IsNot Nothing Then _fontOverviewGroup.Dispose()
             If _fontOverviewTitle IsNot Nothing Then _fontOverviewTitle.Dispose()
@@ -388,9 +324,97 @@ Partial Public NotInheritable Class MainWindow
         Return t
     End Function
 
+    ' --- IShellSession (legacy bridge until 10-J) ------------------------------------------------------
+
+    Private Sub NavigateSession(pageId As String, rowId As String) Implements IShellSession.Navigate
+        If IsDisposed Then Return
+        If InvokeRequired Then
+            BeginInvoke(New Action(Sub() NavigateSession(pageId, rowId)))
+            Return
+        End If
+        Select Case If(pageId, "")
+            Case "folders"
+                Dim t As Task = EnsureFolderViewAsync()
+            Case "phone"
+                Dim t As Task = ShareFromOpenWindowAsync()
+            Case "network"
+                If rowId = "access" Then
+                    OpenSettingsAt(SettingsDestination.Manager, "network", "numPort")
+                Else
+                    OpenSettings(SettingsDestination.Manager, "network")
+                End If
+            Case "internet"
+                Using dlg As New InternetAccessForm(_status)
+                    dlg.ShowDialog(Me)
+                End Using
+            Case "exchange-account"
+                OpenSettings(SettingsRoutes.Destination("exchange-account"), "exchange-account")
+            Case "live"
+                If OpenLiveBroadcastWindow IsNot Nothing Then OpenLiveBroadcastWindow.Invoke()
+            Case "broadcasts"
+                If OpenStreamsBroadcastsWindow IsNot Nothing Then
+                    OpenStreamsBroadcastsWindow.Invoke()
+                Else
+                    OnBroadcastsClicked(Me, EventArgs.Empty)
+                End If
+            Case "overview"
+                If rowId = "check.worker" Then
+                    OpenDiagnostics(DiagnosticPart.Sftp)
+                ElseIf rowId = "first-steps" Then
+                    Dim t As Task = ReplayManagerWelcomeAsync()
+                Else
+                    ShowOverview()
+                End If
+            Case Else
+                ShowOverview()
+        End Select
+    End Sub
+
+    Private Sub OpenWindowSession(windowId As String, pageId As String) Implements IShellSession.OpenWindow
+        If IsDisposed Then Return
+        If InvokeRequired Then
+            BeginInvoke(New Action(Sub() OpenWindowSession(windowId, pageId)))
+            Return
+        End If
+        Select Case If(windowId, "")
+            Case "scheduled-manager"
+                If pageId = "scheduled-history" Then
+                    Using dialog As New Scheduled_History_Form(ScheduledHost.Engine)
+                        dialog.ShowDialog(Me)
+                    End Using
+                Else
+                    OpenScheduledOperations()
+                End If
+            Case "exchange-server"
+                If pageId = "setup" Then
+                    Using dlg As New Exchange_Server_Wizard_Form()
+                        dlg.ShowDialog(Me)
+                    End Using
+                Else
+                    OpenSettingsAt(SettingsDestination.ExchangeServer, "exchange", "exchangeServiceTitle")
+                End If
+        End Select
+    End Sub
+
+    Private Sub NotifySession(text As String, warning As Boolean) Implements IShellSession.Notify
+        If IsDisposed Then Return
+        If InvokeRequired Then
+            BeginInvoke(New Action(Sub() SetHint(If(text, ""))))
+            Return
+        End If
+        SetHint(If(text, ""))
+    End Sub
+
+    Private ReadOnly Property SessionOwnerHandle As IntPtr Implements IShellSession.OwnerHandle
+        Get
+            Return If(Not IsDisposed AndAlso IsHandleCreated, Handle, IntPtr.Zero)
+        End Get
+    End Property
+
     ' --- actions ---------------------------------------------------------------------------------------
 
-    ''' <summary>Every card action goes to an entry point that already exists.</summary>
+    ''' <summary>Every card action goes through <see cref="ShellActions.Run"/> (legacy SharingDetails and
+    ''' EnableSharing dialogs stay until 10-J).</summary>
     Private Async Sub OnOverviewAction(action As OverviewAction)
         If IsDisposed OrElse _busy Then Return
         Try
@@ -400,8 +424,6 @@ Partial Public NotInheritable Class MainWindow
                 Case OverviewAction.ShareFolders
                     Await EnsureFolderViewAsync()
                     If Not IsDisposed Then OnShareClicked(Me, EventArgs.Empty)
-                Case OverviewAction.OpenFolders
-                    Await EnsureFolderViewAsync()
                 Case OverviewAction.SharingDetails
                     Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
                     If IsDisposed Then Return
@@ -411,30 +433,10 @@ Partial Public NotInheritable Class MainWindow
                 Case OverviewAction.PortRepair
                     Await EnsureFolderViewAsync()
                     If Not IsDisposed AndAlso _stateRepairOffered Then OnStateLineClicked(Me, EventArgs.Empty)
-                Case OverviewAction.NetworkSettings
-                    OpenSettings(SettingsDestination.Manager, "network")
-                Case OverviewAction.AccountSettings
-                    OpenSettings(SettingsRoutes.Destination("exchange-account"), "exchange-account")
-                Case OverviewAction.OpenLiveBroadcast
-                    If OpenLiveBroadcastWindow IsNot Nothing Then OpenLiveBroadcastWindow.Invoke()
-                Case OverviewAction.OpenStreamsBroadcasts
-                    If OpenStreamsBroadcastsWindow IsNot Nothing Then
-                        OpenStreamsBroadcastsWindow.Invoke()
-                    Else
-                        OnBroadcastsClicked(Me, EventArgs.Empty)
-                    End If
-                Case OverviewAction.OpenScheduled
-                    OpenScheduledOperations()
-                Case OverviewAction.ScheduledJournal
-                    Using dialog As New Scheduled_History_Form(ScheduledHost.Engine)
-                        dialog.ShowDialog(Me)
-                    End Using
                 Case OverviewAction.EnableAutostart
                     EnableAutostartFromOverview()
-                Case OverviewAction.ResumeSchedule
-                    ScheduledHost.Engine.Paused = False
-                Case OverviewAction.ExchangeServerSettings
-                    OpenSettings(SettingsDestination.ExchangeServer, "exchange")
+                Case Else
+                    Await ShellActions.Run(ShellActions.FromOverview(action), Me)
             End Select
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager overview: action " & action.ToString(), ex)
@@ -449,10 +451,7 @@ Partial Public NotInheritable Class MainWindow
             OpenSettings(SettingsDestination.Manager, "startup")
             Return
         End If
-        AutostartManager.SetEnabled(True)
-        _settings.Load()
-        _settings.AutostartEnabled = AutostartManager.IsEnabled()
-        _settings.Save()
+        Dim t As Task = ShellActions.Run(ShellAction.EnableAutostart, Me)
     End Sub
 
 End Class

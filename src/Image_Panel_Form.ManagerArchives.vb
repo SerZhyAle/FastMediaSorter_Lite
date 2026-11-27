@@ -5,8 +5,6 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Collections.Generic
-Imports System.IO
-Imports System.Linq
 Imports System.Windows.Forms
 
 Partial Public Class Image_Panel_Form
@@ -26,10 +24,10 @@ Partial Public Class Image_Panel_Form
 
     Private Function ManagerArchiveAllowed(extract As Boolean) As Boolean
         If Not manager_Mode OrElse Not ManagerAllows(ManagerCommandKind.Copy) Then Return False
-        If Not extract Then Return True
+        If Not extract Then Return ManagerArchiveRules.Allowed(False, True, Nothing, False)
         Dim selected As List(Of ManagerEntry) = SelectedManagerEntries()
-        Return selected.Count = 1 AndAlso Not selected(0).IsDirectory AndAlso ManagerDestinationWritable() AndAlso
-            {".zip", ".cbz", ".7z", ".rar", ".cbr"}.Contains(Path.GetExtension(selected(0).Name).ToLowerInvariant())
+        Return ManagerArchiveRules.Allowed(True, True, selected,
+                                          selected.Count = 1 AndAlso Not selected(0).IsDirectory AndAlso ManagerDestinationWritable())
     End Function
 
     Private Sub UpdateManagerArchiveCommands()

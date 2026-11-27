@@ -3,7 +3,7 @@ Imports System.Threading.Tasks
 
 Namespace Model
 
-    ''' <summary>D1 - question or confirmation. Default answers: «ОК».</summary>
+    ''' <summary>D1 - question or confirmation. Default answers: "OK".</summary>
     Public NotInheritable Class QuestionDialog
         Inherits DialogSpec
 
@@ -57,7 +57,7 @@ Namespace Model
         Cancelled = 2
     End Enum
 
-    ''' <summary>D2 - progress of one job. Answers: «Отмена» while it runs; «Закрыть», and «Повторить» after a failure.</summary>
+    ''' <summary>D2 - progress of one job. Answers: "Cancel" while it runs; "Close", and "Retry" after a failure.</summary>
     Public NotInheritable Class ProgressDialog
         Inherits DialogSpec
 
@@ -97,7 +97,7 @@ Namespace Model
         Public ReadOnly Property Lines As ReportLine()
     End Class
 
-    ''' <summary>D3 - report. Resizable. Default answers: «Закрыть»; «Копировать» when CopyText is given.</summary>
+    ''' <summary>D3 - report. Resizable. Default answers: "Close"; "Copy" when CopyText is given.</summary>
     Public NotInheritable Class ReportDialog
         Inherits DialogSpec
 
@@ -113,7 +113,7 @@ Namespace Model
         Public Property CopyText As Func(Of String)
     End Class
 
-    ''' <summary>D4 - secret prompt. Default answers: «Отмена», «ОК». The typed secret never leaves through the
+    ''' <summary>D4 - secret prompt. Default answers: "Cancel", "OK". The typed secret never leaves through the
     ''' outcome: Check receives it and keeps or uses it.</summary>
     Public NotInheritable Class SecretDialog
         Inherits DialogSpec
@@ -134,7 +134,7 @@ Namespace Model
         Public Property Remember As DialogOption
     End Class
 
-    ''' <summary>D5 - item editor. Default answers: «Отмена», SaveCaption.</summary>
+    ''' <summary>D5 - item editor. Default answers: "Cancel", SaveCaption.</summary>
     Public NotInheritable Class EditorDialog
         Inherits DialogSpec
 
@@ -189,13 +189,14 @@ Namespace Model
         Candidates = 1
     End Enum
 
-    ''' <summary>D6 - picker. Resizable. Default answers: «Отмена», «ОК».</summary>
+    ''' <summary>D6 - picker. Resizable. Default answers: "Cancel", "OK".</summary>
     Public NotInheritable Class PickerDialog
         Inherits DialogSpec
 
         Public Sub New(id As String, title As String, kind As PickerKind)
             MyBase.New(id, title)
             Me.Kind = kind
+            Me.Width = DialogWidth.Medium
         End Sub
 
         Public ReadOnly Property Kind As PickerKind
@@ -235,6 +236,7 @@ Namespace Model
             MyBase.New(id, title)
             Me.Steps = steps
             Me.Finish = finish
+            Me.Width = DialogWidth.Wide
         End Sub
 
         Public ReadOnly Property Steps As WizardStep()

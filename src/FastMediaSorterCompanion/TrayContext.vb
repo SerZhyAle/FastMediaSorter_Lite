@@ -508,6 +508,10 @@ Partial Friend NotInheritable Class TrayContext
     ''' when a window is already up.</summary>
     Private Sub ShowMainWindow(initialFolder As String, Optional requestWelcome As Boolean = False, Optional allowWelcome As Boolean = False,
                                Optional overviewRequested As Boolean = False)
+        If KitSwitch.UseKit("share-main") Then
+            ShowShareMainKit("overview")
+            Return
+        End If
         Try
             Dim reused As Boolean = _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed
             If Not reused Then
@@ -538,6 +542,34 @@ Partial Friend NotInheritable Class TrayContext
             End If
         Catch
         End Try
+    End Sub
+
+    Private _kitParts As ManagerInstalledParts
+
+    Private Function KitParts() As ManagerInstalledParts
+        If _kitParts Is Nothing Then
+            _kitParts = New ManagerInstalledParts(AddressOf ViewerExePath, Function() False)
+        End If
+        Return _kitParts
+    End Function
+
+    ''' <summary>Opens or activates share-main on a page (KIT_API 8.2: one opener per window).</summary>
+    Private Sub ShowShareMainKit(pageId As String, Optional rowId As String = Nothing)
+        Dim parts As ManagerInstalledParts = KitParts()
+        parts.Reload()
+        ManagerPageContext.SeedContextOnce(
+            SettingsRoutes.ContextKey(SettingsDestination.Manager),
+            SettingsRoutes.SftpContextKey,
+            SettingsRoutes.LegacyContextKey)
+        ManagerPageContext.UseShell(parts, Nothing)
+        Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Open(
+            Nothing,
+            ManagerUiCatalog.ShareMain(ManagerPageContext.Current),
+            pageId,
+            rowId)
+        If window IsNot Nothing Then
+            ManagerPageContext.UseShell(parts, window.Session)
+        End If
     End Sub
 
     ''' <summary>Construct a settings owner without showing the main window's worker-start flow.</summary>
@@ -937,49 +969,29 @@ Partial Friend NotInheritable Class TrayContext
 
     Private Async Function AskUserAboutProposalsAsync() As Task
         Try
-            Await Task.Yield()
-            Dim folder As String = _proposals.TakeNext()
-            While folder.Length > 0 AndAlso Not _disposed
-                Try
-                    Await PutProposalToUserAsync(folder)
-                Finally
-                    _proposals.Complete(folder)
-                End Try
-                folder = _proposals.TakeNext()
-            End While
-        Catch ex As Exception
-            AppFileLogger.LogException("Share Manager: putting a folder request to the user", ex)
+            Await PutProposalToUserAsync()
         Finally
             _askingUser = False
         End Try
     End Function
 
-    Private Async Function PutProposalToUserAsync(folder As String) As Task
-        ' The existence check can block on a share that stopped answering: never on the UI thread.
-        Dim exists As Boolean = Await Task.Run(Function()
-                                                   Try
-                                                       Return IO.Directory.Exists(folder)
-                                                   Catch
-                                                       Return False
-                                                   End Try
-                                               End Function)
-        If _disposed Then Return
-        If Not exists Then
-            AppFileLogger.WriteLine("Share Manager: a requested folder does not exist - dropped")
-            Return
-        End If
-        If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then
-            ' Sharing is not available here; the window explains that. Nothing is queued.
-            ShowMainWindow(Nothing)
-            Return
-        End If
-        Dim answer As DialogResult = ManagerBox.Show(
-            Localization.TF("Другая программа просит открыть папку на телефоне:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
-                            "Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?", folder),
-            ProductNames.ShareManager, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
-            MessageBoxDefaultButton.Button2)
-        If answer <> DialogResult.OK Then Return
-        If _disposed Then Return
+    ''' <summary>The walk, its checks and the add are <see cref="FolderProposalFlow"/>'s (ticket FMSWIN-0400 slice
+    ''' 11-B3); today's question, the window that explains an unavailable share and the window that adds stay here.</summary>
+    Private Function PutProposalToUserAsync() As Task
+        Dim flow As New FolderProposalFlow(_proposals, Function() Not _disposed, Sub() ShowMainWindow(Nothing),
+                                           AddressOf ShareAcceptedProposalAsync)
+        Return flow.NextAsync(Function(folder As String) As Task(Of Boolean)
+                                  Dim answer As DialogResult = ManagerBox.Show(
+                                      Localization.TF("Другая программа просит открыть папку на телефоне:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
+                                                      "Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?", folder),
+                                      ProductNames.ShareManager, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                                      MessageBoxDefaultButton.Button2)
+                                  Return Task.FromResult(answer = DialogResult.OK)
+                              End Function)
+    End Function
+
+    ''' <summary>A yes: the window adds the folder (its row first, then the serve step) and shows it.</summary>
+    Private Async Function ShareAcceptedProposalAsync(folder As String) As Task
         ShowMainWindow(Nothing)
         If _disposed OrElse _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then Return
         Await _mainWindow.ShareFolderFromWakeAsync(folder)
@@ -997,54 +1009,11 @@ Partial Friend NotInheritable Class TrayContext
     ''' silently, because the old code just skipped a missing file.
     ''' </summary>
     Friend Function ViewerExePath() As String
-        Try
-            Dim beside As String = FirstViewerIn(IO.Path.GetDirectoryName(Application.ExecutablePath))
-            If beside.Length > 0 Then Return beside
-        Catch
-        End Try
-
-        ' The User edition's frozen Inno AppId - the same key its own installer writes
-        ' and the Server installer reads to detect it. Per-user installs land in HKCU,
-        ' machine-wide ones in HKLM (and under Wow6432Node on some upgrade paths).
-        Const userEditionKey As String = InstallComponentSelection.UserEditionKey
-        For Each hive As Microsoft.Win32.RegistryKey In {Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine}
-            For Each sub_key As String In {userEditionKey, userEditionKey.Replace("Software\", "Software\WOW6432Node\")}
-                Try
-                    Using k As Microsoft.Win32.RegistryKey = hive.OpenSubKey(sub_key, False)
-                        If k Is Nothing Then Continue For
-                        Dim loc As String = TryCast(k.GetValue("InstallLocation"), String)
-                        If String.IsNullOrWhiteSpace(loc) Then Continue For
-                        Dim found As String = FirstViewerIn(loc.Trim().TrimEnd(IO.Path.DirectorySeparatorChar))
-                        If found.Length > 0 Then Return found
-                    End Using
-                Catch
-                End Try
-            Next
-        Next
-        Return ""
-    End Function
-
-    ''' <summary>The mainline exe in that folder, else its 32-bit sibling, else "".</summary>
-    Private Function FirstViewerIn(dir As String) As String
-        If String.IsNullOrEmpty(dir) Then Return ""
-        For Each name As String In {"FastMediaSorter_LITE.exe", "FastMediaSorter_x86.exe"}
-            Try
-                Dim candidate As String = IO.Path.Combine(dir, name)
-                If IO.File.Exists(candidate) Then Return candidate
-            Catch
-            End Try
-        Next
-        Return ""
+        Return ViewerLauncher.ExePath()
     End Function
 
     Private Sub LaunchViewer()
-        Try
-            Dim exe As String = ViewerExePath()
-            If exe.Length > 0 Then
-                Process.Start(New ProcessStartInfo(exe) With {.UseShellExecute = True})
-            End If
-        Catch
-        End Try
+        ViewerLauncher.Launch()
     End Sub
 
     ' --- scheduled file operations (ticket 222, 7.3) ---------------------------------------------------

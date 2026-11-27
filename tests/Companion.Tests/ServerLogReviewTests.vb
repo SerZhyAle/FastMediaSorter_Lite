@@ -35,7 +35,7 @@ Public Class ServerLogReviewTests
         OnSta(Sub()
                   Dim file = Path.Combine(Path.GetTempPath(), "fms-review-" & Guid.NewGuid().ToString("N") & ".zip")
                   System.IO.File.WriteAllText(file, "archive sentinel")
-                  Dim state As New SendLogsFlow.ExportReviewState()
+                  Dim state As New SendLogsCommand.ExportReviewState()
                   Dim seen As String = Nothing
                   Try
                       Dim package As New LogPackage.LogPackageResult With {.Path = file, .Entries = New List(Of String) From {"report.txt"}}
@@ -48,7 +48,7 @@ Public Class ServerLogReviewTests
                           DirectCast(dialog.Controls.Find("xsl_Reveal", True).Single(), Button).PerformClick()
                           dialog.Close()
                       End Using
-                      SendLogsFlow.FinishReview(file, state)
+                      SendLogsCommand.FinishReview(file, state)
                       Assert.Equal(file, seen)
                       Assert.Equal("archive sentinel", System.IO.File.ReadAllText(file))
                   Finally
@@ -64,9 +64,9 @@ Public Class ServerLogReviewTests
         Dim file = Path.Combine(Path.GetTempPath(), "fms-review-" & Guid.NewGuid().ToString("N") & ".zip")
         System.IO.File.WriteAllText(file, "reviewed archive")
         Try
-            Dim state As New SendLogsFlow.ExportReviewState()
+            Dim state As New SendLogsCommand.ExportReviewState()
             If requested Then state.RequestHandoff()
-            SendLogsFlow.FinishReview(file, state)
+            SendLogsCommand.FinishReview(file, state)
             Assert.Equal(requested, System.IO.File.Exists(file))
         Finally
             System.IO.File.Delete(file)

@@ -150,6 +150,8 @@ End Class
 ''' operation's name or a sentence that names a place; <see cref="ReportTitle"/> and <see cref="ReportReason"/> are
 ''' the only text the JSON carries and are composed by the model from the check and the verdict alone.</summary>
 Friend NotInheritable Class DiagnosticLine
+    Friend Property TakenAt As DateTime?
+    Friend Property OperationIndex As Integer
     Friend Property Part As DiagnosticPart
     Friend Property Check As DiagnosticCheck
     Friend Property Verdict As DiagnosticVerdict
@@ -495,8 +497,10 @@ Friend Module DiagnosticsModel
             Dim shownTitle As String = If(name.Length > 0, Localization.TF("«{0}»: последний запуск", name), reportTitle)
             Dim fallback As String = Localization.T("Последний запуск не удался. Откройте журнал, чтобы увидеть подробности.")
             Dim detail As String = If(op.Reason, "").Trim()
-            lines.Add(ReportLine(part, DiagnosticCheck.OperationLastRun, DiagnosticVerdict.Fails, shownTitle, reportTitle,
-                                 If(detail.Length > 0, detail, fallback), fallback, DiagnosticAction.ScheduledJournal))
+            Dim line As DiagnosticLine = ReportLine(part, DiagnosticCheck.OperationLastRun, DiagnosticVerdict.Fails, shownTitle, reportTitle,
+                                                    If(detail.Length > 0, detail, fallback), fallback, DiagnosticAction.ScheduledJournal)
+            line.OperationIndex = index
+            lines.Add(line)
         Next
         Dim rest As Integer = index - failed
         If rest > 0 Then

@@ -25,7 +25,9 @@ Public Class DialogLayerTests
         ("Main_Form.FileDetails.vb", "file_Details_Dialog.Show(Me)",
          "the #Else branch: the net48 fallback keeps its stock show (maintenance policy); the mainline branch above uses the layer"),
         ("Connection_Diagnosis_Dialog.vb", "dlg.ShowDialog(owner)",
-         "shared diagnosis dialog shown modally with caller-supplied owner across viewer and companion")
+         "shared diagnosis dialog shown modally with caller-supplied owner across viewer and companion"),
+        ("KitDialogs.vb", "dialog.ShowDialog()",
+         "kit dialog frame: owner set by handle, band joined by IKitHost.PrepareDialog (FMSWIN-0393 04-O)")
     }
 
     Private Shared ReadOnly ShowCall As New Regex("(?<recv>[A-Za-z_][A-Za-z0-9_]*)\.(?:ShowDialog\(|Show\((?:Me|owner)\))", RegexOptions.Compiled)

@@ -1,0 +1,427 @@
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Media
+Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Lists
+Imports Fms.UiKit.Model
+Imports Microsoft.Win32
+
+Namespace Dialogs
+
+    ''' <summary>D6 - path or candidate picker dialog view.</summary>
+    Friend NotInheritable Class PickerView
+        Implements IDialogView
+
+        Private ReadOnly _spec As PickerDialog
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _root As Grid
+        Private ReadOnly _answers As DialogAnswer()
+        Private _dialog As KitDialog
+
+        ' Path mode
+        Private _pathBox As TextBox
+        Private _browseButton As Button
+        Private _errorText As TextBlock
+
+        ' Candidates mode
+        Private _list As KitList
+        Private _previewHost As Border
+        Private _candidatesGrid As Grid
+        Private _previewColumn As ColumnDefinition
+        Private _previewRow As RowDefinition
+        Private _previewBeside As Boolean = True
+
+        Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
+
+        Friend Sub New(spec As PickerDialog, host As IKitHost)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            _spec = spec
+            _host = host
+            _answers = If(spec.Answers IsNot Nothing AndAlso spec.Answers.Length > 0,
+                          spec.Answers,
+                          AnswerRules.Defaults(spec, host?.Strings))
+            _root = New Grid()
+
+            If spec.Kind = PickerKind.Path Then
+                BuildPathLayout()
+            Else
+                BuildCandidatesLayout()
+            End If
+        End Sub
+
+        Friend ReadOnly Property PathBox As TextBox
+            Get
+                Return _pathBox
+            End Get
+        End Property
+
+        Friend ReadOnly Property CandidateList As KitList
+            Get
+                Return _list
+            End Get
+        End Property
+
+        Friend ReadOnly Property ErrorMessage As String
+            Get
+                Return If(_errorText?.Text, "")
+            End Get
+        End Property
+
+        Public ReadOnly Property Content As FrameworkElement Implements IDialogView.Content
+            Get
+                Return _root
+            End Get
+        End Property
+
+        Public ReadOnly Property Answers As IReadOnlyList(Of DialogAnswer) Implements IDialogView.Answers
+            Get
+                Return _answers
+            End Get
+        End Property
+
+        Public ReadOnly Property LeadingCommands As IReadOnlyList(Of FrameworkElement) Implements IDialogView.LeadingCommands
+            Get
+                Return Array.Empty(Of FrameworkElement)()
+            End Get
+        End Property
+
+        Public ReadOnly Property InitialFocus As IInputElement Implements IDialogView.InitialFocus
+            Get
+                If _spec.Kind = PickerKind.Path Then Return _pathBox
+                Return _list
+            End Get
+        End Property
+
+        Public ReadOnly Property Resizable As Boolean Implements IDialogView.Resizable
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
+            If answer.Role = AnswerRole.Cancel Then
+                Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
+            End If
+
+            Dim picked As String = CurrentPickedValue()
+            If _spec.Kind = PickerKind.Candidates AndAlso String.IsNullOrEmpty(picked) Then
+                Return Task.FromResult(Of DialogOutcome)(Nothing)
+            End If
+
+            If _spec.Validate IsNot Nothing Then
+                Dim problem = _spec.Validate.Invoke(picked)
+                If Not String.IsNullOrEmpty(problem) Then
+                    ShowError(problem)
+                    Return Task.FromResult(Of DialogOutcome)(Nothing)
+                End If
+            End If
+
+            ShowError("")
+            Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, picked))
+        End Function
+
+        Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
+            _dialog = dialog
+            If _spec.Kind = PickerKind.Candidates Then
+                UpdateOkEnabled()
+                If _dialog IsNot Nothing Then
+                    AddHandler _dialog.SizeChanged, AddressOf OnDialogSizeChanged
+                    ArrangePreviewLayout()
+                End If
+                If _list IsNot Nothing Then
+                    Dim unused = _list.RefreshAsync()
+                End If
+            ElseIf _pathBox IsNot Nothing Then
+                _pathBox.Focus()
+                _pathBox.SelectAll()
+            End If
+        End Sub
+
+        Public Sub Closed() Implements IDialogView.Closed
+            If _dialog IsNot Nothing Then
+                RemoveHandler _dialog.SizeChanged, AddressOf OnDialogSizeChanged
+            End If
+        End Sub
+
+        Friend Sub SelectKnownPlaceForTest(placeId As String)
+            If _pathBox Is Nothing Then Return
+            _pathBox.Text = If(placeId, "")
+            ShowError("")
+        End Sub
+
+        Private Sub BuildPathLayout()
+            Dim m = CurrentMetrics()
+            Dim stack As New StackPanel()
+
+            Dim inputRow As New Grid()
+            inputRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            inputRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+
+            _pathBox = New TextBox With {
+                .Text = If(_spec.Initial, ""),
+                .FlowDirection = FlowDirection.LeftToRight,
+                .MinHeight = m.ControlHeight,
+                .VerticalContentAlignment = VerticalAlignment.Center
+            }
+            _pathBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.PickerPathBox")
+            AutomationProperties.SetAutomationId(_pathBox, "picker-path")
+            AutomationProperties.SetName(_pathBox, KitText.PlainText(_spec.Title))
+            AddHandler _pathBox.TextChanged, Sub(s, e) ShowError("")
+            Grid.SetColumn(_pathBox, 0)
+            inputRow.Children.Add(_pathBox)
+
+            Dim browseText = If(_host?.Strings?.Browse, "Browse..")
+            _browseButton = New Button With {
+                .Content = New AccessText With {.Text = KitText.ToAccessText(browseText)},
+                .MinHeight = m.ControlHeight,
+                .Margin = New Thickness(m.AnswerGap, 0, 0, 0),
+                .Padding = New Thickness(m.ButtonPadX, 0, m.ButtonPadX, 0)
+            }
+            _browseButton.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.AnswerButton")
+            AutomationProperties.SetAutomationId(_browseButton, "picker-browse")
+            AutomationProperties.SetName(_browseButton, KitText.PlainText(browseText))
+            AddHandler _browseButton.Click, AddressOf OnBrowseClick
+            Grid.SetColumn(_browseButton, 1)
+            inputRow.Children.Add(_browseButton)
+
+            stack.Children.Add(inputRow)
+
+            _errorText = New TextBlock With {
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(0, m.ToolbarGap, 0, 0),
+                .Visibility = Visibility.Collapsed
+            }
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            stack.Children.Add(_errorText)
+
+            Dim places = If(_spec.KnownPlaces IsNot Nothing, _spec.KnownPlaces.Invoke(), Nothing)
+            If places IsNot Nothing AndAlso places.Length > 0 Then
+                Dim placesPanel As New StackPanel With {.Margin = New Thickness(0, m.GroupGap, 0, 0)}
+                For Each place As ChoiceItem In places
+                    If place Is Nothing Then Continue For
+                    Dim captured = place
+                    Dim rowContent As New StackPanel With {
+                        .Orientation = Orientation.Horizontal,
+                        .VerticalAlignment = VerticalAlignment.Center
+                    }
+                    Dim glyphId = If(String.IsNullOrEmpty(place.Image), "nav.folder", place.Image)
+                    rowContent.Children.Add(New KitGlyph With {
+                        .GlyphId = glyphId,
+                        .Side = m.Glyph,
+                        .Margin = New Thickness(0, 0, m.AnswerGap, 0),
+                        .VerticalAlignment = VerticalAlignment.Center
+                    })
+                    rowContent.Children.Add(New TextBlock With {
+                        .Text = place.Text,
+                        .VerticalAlignment = VerticalAlignment.Center
+                    })
+                    Dim btn As New Button With {
+                        .Content = rowContent,
+                        .HorizontalContentAlignment = HorizontalAlignment.Left,
+                        .MinHeight = m.RowHeight,
+                        .Margin = New Thickness(0, 0, 0, m.ToolbarGap)
+                    }
+                    btn.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.PickerPlaceButton")
+                    AutomationProperties.SetAutomationId(btn, "place:" & place.Id)
+                    AutomationProperties.SetName(btn, KitText.PlainText(place.Text))
+                    AddHandler btn.Click,
+                        Sub(s, e)
+                            _pathBox.Text = captured.Id
+                            ShowError("")
+                            _pathBox.Focus()
+                        End Sub
+                    placesPanel.Children.Add(btn)
+                Next
+                stack.Children.Add(placesPanel)
+            End If
+
+            _root.Children.Add(stack)
+        End Sub
+
+        Private Sub BuildCandidatesLayout()
+            Dim m = CurrentMetrics()
+            _candidatesGrid = New Grid()
+            _candidatesGrid.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
+            _previewRow = New RowDefinition With {.Height = GridLength.Auto}
+            _candidatesGrid.RowDefinitions.Add(_previewRow)
+            _candidatesGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+
+            _candidatesGrid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            _previewColumn = New ColumnDefinition With {.Width = GridLength.Auto}
+            _candidatesGrid.ColumnDefinitions.Add(_previewColumn)
+
+            If _spec.Candidates IsNot Nothing Then
+                _list = New KitList(_spec.Candidates, Nothing, Nothing, If(_host, Shell.KitApp.Host)) With {
+                    .MaxRows = 0,
+                    .MinHeight = m.RowHeight * 5
+                }
+                AddHandler _list.Selection.Changed, AddressOf OnCandidateSelectionChanged
+                AddHandler _list.MouseDoubleClick, AddressOf OnCandidateDoubleClick
+                AddHandler _list.PreviewKeyDown, AddressOf OnCandidatePreviewKeyDown
+                Grid.SetRow(_list, 0)
+                Grid.SetColumn(_list, 0)
+                _candidatesGrid.Children.Add(_list)
+            End If
+
+            If _spec.Preview IsNot Nothing Then
+                _previewHost = New Border With {
+                    .Visibility = Visibility.Collapsed,
+                    .Padding = New Thickness(m.GroupGap, 0, 0, 0)
+                }
+                Grid.SetRow(_previewHost, 0)
+                Grid.SetColumn(_previewHost, 1)
+                _candidatesGrid.Children.Add(_previewHost)
+            End If
+
+            _errorText = New TextBlock With {
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(0, m.ToolbarGap, 0, 0),
+                .Visibility = Visibility.Collapsed
+            }
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            Grid.SetRow(_errorText, 2)
+            Grid.SetColumnSpan(_errorText, 2)
+            _candidatesGrid.Children.Add(_errorText)
+
+            _root.Children.Add(_candidatesGrid)
+        End Sub
+
+        Private Sub OnBrowseClick(sender As Object, e As RoutedEventArgs)
+            If _spec.PathKind = PathKind.Folder Then
+                Dim dlg As New OpenFolderDialog()
+                If Not String.IsNullOrWhiteSpace(_pathBox.Text) Then
+                    dlg.InitialDirectory = _pathBox.Text
+                End If
+                Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
+                If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FolderName) Then
+                    _pathBox.Text = dlg.FolderName
+                    ShowError("")
+                End If
+            Else
+                Dim dlg As New OpenFileDialog()
+                Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
+                If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FileName) Then
+                    _pathBox.Text = dlg.FileName
+                    ShowError("")
+                End If
+            End If
+        End Sub
+
+        Private Sub OnCandidateSelectionChanged(sender As Object, e As EventArgs)
+            ShowError("")
+            UpdateOkEnabled()
+            UpdatePreview()
+        End Sub
+
+        Private Sub OnCandidateDoubleClick(sender As Object, e As MouseButtonEventArgs)
+            TriggerCandidateAccept()
+        End Sub
+
+        Private Sub OnCandidatePreviewKeyDown(sender As Object, e As KeyEventArgs)
+            If e.Key = Key.Enter AndAlso Keyboard.Modifiers = ModifierKeys.None Then
+                If Not String.IsNullOrEmpty(CurrentPickedValue()) Then
+                    e.Handled = True
+                    TriggerCandidateAccept()
+                End If
+            End If
+        End Sub
+
+        Private Sub TriggerCandidateAccept()
+            If _dialog Is Nothing OrElse String.IsNullOrEmpty(CurrentPickedValue()) Then Return
+            Dim okAns = _answers.FirstOrDefault(Function(a) a.Role = AnswerRole.Affirmative)
+            If okAns IsNot Nothing Then
+                Dim unused = _dialog.PressAnswerForTestAsync(okAns.Id)
+            End If
+        End Sub
+
+        Private Sub OnDialogSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            ArrangePreviewLayout()
+        End Sub
+
+        Private Sub ArrangePreviewLayout()
+            If _previewHost Is Nothing OrElse _candidatesGrid Is Nothing Then Return
+            Dim m = CurrentMetrics()
+            Dim w As Double = If(_dialog IsNot Nothing AndAlso _dialog.ActualWidth > 0, _dialog.ActualWidth, m.DialogMedium)
+            Dim beside As Boolean = (w >= m.DialogWide)
+            If beside = _previewBeside AndAlso _previewHost.Child IsNot Nothing Then Return
+            _previewBeside = beside
+            If beside Then
+                Grid.SetRow(_previewHost, 0)
+                Grid.SetColumn(_previewHost, 1)
+                _previewHost.Padding = New Thickness(m.GroupGap, 0, 0, 0)
+                _previewColumn.Width = New GridLength(Math.Max(180.0, m.DialogNarrow * 0.55))
+            Else
+                Grid.SetRow(_previewHost, 1)
+                Grid.SetColumn(_previewHost, 0)
+                _previewHost.Padding = New Thickness(0, m.GroupGap, 0, 0)
+                _previewColumn.Width = GridLength.Auto
+            End If
+        End Sub
+
+        Private Sub UpdatePreview()
+            If _previewHost Is Nothing OrElse _spec.Preview Is Nothing Then Return
+            Dim key = CurrentPickedValue()
+            If String.IsNullOrEmpty(key) Then
+                _previewHost.Child = Nothing
+                _previewHost.Visibility = Visibility.Collapsed
+                Return
+            End If
+            Dim groups = _spec.Preview.Invoke(key)
+            If groups Is Nothing OrElse groups.Length = 0 Then
+                _previewHost.Child = Nothing
+                _previewHost.Visibility = Visibility.Collapsed
+                Return
+            End If
+            Dim rows As New KitRows(groups, Nothing, If(_host, Shell.KitApp.Host))
+            Dim stack = rows.Stack
+            If stack IsNot Nothing Then
+                For Each g In stack.Groups
+                    g.OpenForVisit()
+                Next
+            End If
+            _previewHost.Child = rows
+            _previewHost.Visibility = Visibility.Visible
+            ArrangePreviewLayout()
+        End Sub
+
+        Private Sub UpdateOkEnabled()
+            If _dialog Is Nothing Then Return
+            Dim hasSel As Boolean = Not String.IsNullOrEmpty(CurrentPickedValue())
+            For Each a In _answers
+                If a.Role = AnswerRole.Affirmative Then
+                    _dialog.Bar.SetAnswerEnabled(a.Id, hasSel)
+                End If
+            Next
+        End Sub
+
+        Private Function CurrentPickedValue() As String
+            If _spec.Kind = PickerKind.Path Then
+                Return If(_pathBox?.Text, "")
+            End If
+            If _list Is Nothing OrElse _list.Selection.Keys.Count = 0 Then Return Nothing
+            Return _list.Selection.Keys(0)
+        End Function
+
+        Private Sub ShowError(message As String)
+            If _errorText Is Nothing Then Return
+            If String.IsNullOrEmpty(message) Then
+                _errorText.Text = ""
+                _errorText.Visibility = Visibility.Collapsed
+            Else
+                _errorText.Text = message
+                _errorText.Visibility = Visibility.Visible
+            End If
+        End Sub
+
+        Private Function CurrentMetrics() As KitMetrics
+            Return If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+        End Function
+
+    End Class
+
+End Namespace

@@ -244,7 +244,7 @@ Friend NotInheritable Class LiveBroadcast_Form
 
     Private Sub LoadRecentList()
         lstRecent.Items.Clear()
-        recentDescriptors = store.LoadAll()
+        recentDescriptors = LiveOpenFlow.RecentRows(store)
         For Each d As LiveBroadcastDescriptor In recentDescriptors
             Dim titleText As String = If(Not String.IsNullOrEmpty(d.Title), d.Title, HostOf(d.Url))
             Dim item As New ListViewItem(titleText)
@@ -376,7 +376,7 @@ Friend NotInheritable Class LiveBroadcast_Form
                         lblStatus.Text = qr.FailureMessage
                         Return
                     End If
-                    res = Read(qr.Text)
+                    res = LiveOpenFlow.Read(qr.Text)
                 Else
                     res = LiveBroadcastReader.ReadFile(ofd.FileName)
                 End If
@@ -390,18 +390,6 @@ Friend NotInheritable Class LiveBroadcast_Form
     End Sub
 
     ''' <summary>Reads what is typed the way the Connect button will, without side effects.</summary>
-    Private Shared Function Read(text As String) As LiveBroadcastReadResult
-        Dim res As LiveBroadcastReadResult = LiveBroadcastIngress.TryRead(text)
-        If res IsNot Nothing Then Return res
-
-        res = LiveBroadcastReader.ReadText(text)
-        If res.Status = LiveReadStatus.NotBroadcast Then
-            Dim link As LiveBroadcastReadResult = LiveBroadcastLinkReader.ReadLink(text)
-            If link.Status = LiveReadStatus.Ok Then Return link
-        End If
-        Return res
-    End Function
-
     Private Sub OnInputTextChanged(sender As Object, e As EventArgs)
         lblStatus.Text = ""
         Dim text As String = txtInput.Text.Trim()
@@ -413,7 +401,7 @@ Friend NotInheritable Class LiveBroadcast_Form
 
         ' Everything that arrives through a hand-off channel, and every address of our own shape, IS live: the box
         ' has nothing left to ask (section 1 item 5). For any other address the user decides.
-        If selectedRecent IsNot Nothing OrElse Read(text).Status = LiveReadStatus.Ok Then
+        If selectedRecent IsNot Nothing OrElse LiveOpenFlow.Read(text).Status = LiveReadStatus.Ok Then
             chkIsLive.Checked = True
             chkIsLive.Enabled = False
         Else
@@ -462,47 +450,24 @@ Friend NotInheritable Class LiveBroadcast_Form
 
     Private Sub OnConnectClick(sender As Object, e As EventArgs)
         Dim text As String = txtInput.Text.Trim()
-        If String.IsNullOrEmpty(text) Then
-            lblStatus.Text = Localization.T("Введите адрес или код трансляции")
-            DialogLayout.FitLabel(lblStatus)
-            Return
-        End If
-
-        ' A remembered entry plays as it was stored (title, sourceId, endpoints), not rebuilt from its address.
+        ' A remembered entry keeps its title, source id and endpoint list.
         If selectedRecent IsNot Nothing AndAlso String.Equals(text, selectedRecent.Url, StringComparison.Ordinal) Then
             Accept(selectedRecent)
             Return
         End If
 
-        Dim res As LiveBroadcastReadResult = Read(text)
-        If res.Status = LiveReadStatus.Ok AndAlso res.Descriptor IsNot Nothing Then
-            Accept(res.Descriptor)
-            Return
+        Dim request = LiveOpenFlow.Classify(text, chkIsLive.Checked)
+        If request.Descriptor IsNot Nothing Then
+            Accept(request.Descriptor)
+        ElseIf request.OnDemandUrl IsNot Nothing Then
+            ResultOnDemandUrl = request.OnDemandUrl
+            DialogResult = DialogResult.OK
+            Close()
+        Else
+            lblStatus.Text = request.Refusal
+            DialogLayout.FitLabel(lblStatus)
         End If
-
-        ' Not a hand-off, not one of our addresses: a plain address. Marked live it plays as a live stream; not
-        ' marked, it is the ordinary "Open URL.." path and nothing here changes it.
-        If res.Status = LiveReadStatus.NotBroadcast AndAlso IsHttpAddress(text) Then
-            If chkIsLive.Checked Then
-                Dim descriptor As LiveBroadcastDescriptor = LiveBroadcastLinkReader.CreateExplicitLiveDescriptor(text)
-                If descriptor IsNot Nothing Then
-                    Accept(descriptor)
-                    Return
-                End If
-            Else
-                ResultOnDemandUrl = text
-                Me.DialogResult = DialogResult.OK
-                Me.Close()
-                Return
-            End If
-        End If
-
-        ShowReadError(res.Status)
     End Sub
-
-    Private Shared Function IsHttpAddress(text As String) As Boolean
-        Return text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-    End Function
 
     Private Sub ShowReadError(status As LiveReadStatus)
         lblStatus.Text = LiveBroadcastMessages.ForReadStatus(status)

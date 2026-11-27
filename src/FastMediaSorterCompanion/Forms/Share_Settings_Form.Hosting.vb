@@ -172,15 +172,21 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Sub
 
     ''' <summary>Test seam (no behaviour change): replaces the live worker probe, which would otherwise connect to the pipe.</summary>
-    Friend Shared HostingProbeOverride As Func(Of WorkerResponse)
+    Friend Shared Property HostingProbeOverride As Func(Of WorkerResponse)
+        Get
+            Return HostingProbe.Override
+        End Get
+        Set(value As Func(Of WorkerResponse))
+            HostingProbe.Override = value
+        End Set
+    End Property
 
     ''' <summary>The live probe off the UI thread, then the repaint it exists for. A probe is painted only while it is the
     ''' newest one: an action's refresh that started after it, or the window closing, drops it (rule 3 of
     ''' SETTINGS-NAVIGATION 2.0 section 5).</summary>
     Private Async Function RefreshHostingStateAsync() As Task
         Dim token As Long = _hostingGuard.Begin()
-        Dim probe As Func(Of WorkerResponse) = HostingProbeOverride
-        Dim live As WorkerResponse = Await Task.Run(Function() If(probe IsNot Nothing, probe(), WorkerProcess.TryGetStatus(1200)))
+        Dim live As WorkerResponse = Await Task.Run(Function() HostingProbe.ReadLive())
         ' The dialog may have closed while the probe was out, or a newer probe may have started.
         If IsDisposed OrElse Disposing OrElse Not _hostingGuard.IsCurrent(token) Then Return
         Await InvokeAsync(Sub()
@@ -210,33 +216,29 @@ Partial Public NotInheritable Class Share_Settings_Form
         If _secHosting Is Nothing Then Return
         Using layout = HoldSettingsPage("hosting")
             _hostingSnapshot = live
-            Dim mode As ServerFeatures.ServerHostMode = ServerFeatures.HostMode()
-            Dim state As ServiceControl.ServiceState = ServiceControl.QueryState()
-            Dim installed As Boolean = state <> ServiceControl.ServiceState.NotInstalled
-            Dim serviceServing As Boolean = state = ServiceControl.ServiceState.Running OrElse
-                                            state = ServiceControl.ServiceState.Starting
+            Dim p As HostingProbe = HostingProbe.Take(live, _status)
+            Dim state As ServiceControl.ServiceState = p.State
+            Dim installed As Boolean = p.Installed
+            Dim serviceServing As Boolean = p.Serving
+            Dim roots As Integer = p.RootCount
 
-            _lblHost.Text = HostingText.HostModeLine(mode)
-            _lblIntro.Text = HostingText.Intro(mode)
+            _lblHost.Text = HostingText.HostModeLine(p.Mode)
+            _lblIntro.Text = HostingText.Intro(p.Mode)
 
-            Dim answering As Boolean = If(live IsNot Nothing, True, _status IsNot Nothing)
-            Dim st As WorkerStatus = If(live IsNot Nothing, live.Status, _status)
-            _lblLive.Text = HostingText.LiveHostLine(serviceServing, answering)
-            _lblLive.ForeColor = If(answering, ThemeService.Palette.Success, ThemeService.Palette.Danger)
+            _lblLive.Text = HostingText.LiveHostLine(serviceServing, p.Answering)
+            _lblLive.ForeColor = If(p.Answering, ThemeService.Palette.Success, ThemeService.Palette.Danger)
 
             _lblService.Text = HostingText.ServiceStateLine(state)
             _lblService.ForeColor = If(state = ServiceControl.ServiceState.Running, ThemeService.Palette.Success, ThemeService.Palette.TextPrimary)
 
-            Dim running As Boolean = st IsNot Nothing AndAlso st.Running
-            Dim roots As Integer = If(st IsNot Nothing AndAlso st.Roots IsNot Nothing, st.Roots.Count, 0)
-            _lblServing.Text = HostingText.ServingLine(running, roots)
-            _lblStore.Text = HostingText.StateStoreLine(ServiceControl.ActiveDataDir())
+            _lblServing.Text = HostingText.ServingLine(p.Running, roots)
+            _lblStore.Text = HostingText.StateStoreLine(p.DataDir)
 
             ' Two ways to reach always-on hosting, and only one of them is offered at a
             ' time. An ordinary installation now carries the elevated helper and can take
             ' the role on itself (one UAC prompt, no second download); a Store package
             ' cannot register a service at all, so there the honest offer is still the page.
-            Dim canSwitch As Boolean = ServiceControl.CanSwitchToService()
+            Dim canSwitch As Boolean = p.CanSwitch
             _btnSwitchToService.Visible = canSwitch
             _btnInstallServer.Visible = (Not installed) AndAlso (Not canSwitch)
             If _noteDownload IsNot Nothing Then
@@ -251,7 +253,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             ' lays down. They key off "installed", not off "running": a stopped or broken
             ' service is precisely when Start / Restart / Repair are needed, and hiding
             ' them there would leave it unfixable from here.
-            Dim canManage As Boolean = installed AndAlso ServiceControl.CanManage()
+            Dim canManage As Boolean = p.CanManage
             _btnStart.Visible = canManage AndAlso Not serviceServing
             _btnStop.Visible = canManage AndAlso serviceServing
             _btnRestart.Visible = canManage
@@ -260,21 +262,11 @@ Partial Public NotInheritable Class Share_Settings_Form
             ' Granting the roots is only meaningful for the service account; in User mode
             ' the worker already runs as the person who picked the folders.
             _btnGrantRoots.Visible = canManage AndAlso roots > 0
-            _grantRoots = New List(Of String)()
-            _grantReadOnlyRoots = New List(Of String)()
-            If st IsNot Nothing AndAlso st.Roots IsNot Nothing Then
-                For Each r As ShareFolder In st.Roots
-                    If Not String.IsNullOrEmpty(r.hostPath) Then
-                        _grantRoots.Add(r.hostPath)
-                        ' A writable root needs write access for the account that actually
-                        ' serves it, so the two lists must come from the SAME status the
-                        ' folder list is showing - not from a default.
-                        If r.readOnly Then _grantReadOnlyRoots.Add(r.hostPath)
-                    End If
-                Next
-            End If
+            ' Both lists come from the SAME status the folder list is showing - not from a default.
+            _grantRoots = p.GrantRoots
+            _grantReadOnlyRoots = p.GrantReadOnlyRoots
 
-            If installed AndAlso Not ServiceControl.CanManage() Then
+            If installed AndAlso Not p.CanManage Then
                 _lblResult.ForeColor = ThemeService.Palette.TextMuted
                 _lblResult.Text = HostingText.ManageUnavailable()
             End If
@@ -357,15 +349,14 @@ Partial Public NotInheritable Class Share_Settings_Form
         Try
             ' Blocks on the UAC prompt and the helper's work - the app itself stays
             ' non-elevated, and now also responsive, while it runs.
-            Dim res As ServiceControl.ManageResult =
-                Await Task.Run(Function() ServiceControl.Manage(action, roots, readOnlyRoots))
+            ' The runner takes it off the UI thread, refreshes the host mode on success and never throws.
+            Dim res As ServiceControl.ManageResult = Await ServiceCommandRunner.RunAsync(action, roots, readOnlyRoots)
 
             ' The dialog may have been closed while the helper was out (ticket 054 H-11).
             If IsDisposed OrElse Disposing Then Return
             If res = ServiceControl.ManageResult.Succeeded Then
                 _changed = True
                 NotifySettingsChanged()
-                ServerFeatures.RefreshHostMode()
             End If
             _lblResult.ForeColor = If(res = ServiceControl.ManageResult.Succeeded, ThemeService.Palette.Success, ThemeService.Palette.Danger)
             _lblResult.Text = HostingText.ManageResultLine(res)

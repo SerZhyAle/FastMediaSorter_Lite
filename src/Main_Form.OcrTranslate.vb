@@ -931,6 +931,12 @@ Partial Public Class Main_Form
     ''' <summary>Opens the unified Settings window on its "OCR и перевод" tab.
     ''' Public-ish (Friend) so the toolbar Translate button's right-click can call it.</summary>
     Friend Sub ShowOcrTranslateSettings()
+#If Not NETFRAMEWORK Then
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings("ocr", "ocr_enabled")
+            Return
+        End If
+#End If
         EnsureOcrSettings()
         EnsureSettingsWindow()
         Table_Form.PrepareForDisplay()

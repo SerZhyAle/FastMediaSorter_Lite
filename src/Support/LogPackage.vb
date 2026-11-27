@@ -1356,7 +1356,7 @@ Public Module LogPackage
     ''' <summary>Emitted in no form at all - not the value, not "hidden", not the name.
     ''' The Share Manager's per-share JSON carries the PINs and the shared host paths.</summary>
     Private ReadOnly NeverEmittedSettingNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
-        "Share_RootParams"
+        "Share_RootParams", "Share_KnownFolders"
     }
 
     Private Function ReadRegistrySettings() As List(Of KeyValuePair(Of String, Object))

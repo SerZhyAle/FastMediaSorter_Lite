@@ -12,7 +12,7 @@ Namespace AppCommands
     Friend Module ViewerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorter_LITE.exe"
-        Friend Const CliVersion As String = "1.3"
+        Friend Const CliVersion As String = "1.4"
         ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
         ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
         Friend Const RemoteSince As String = "1.2"
@@ -20,7 +20,7 @@ Namespace AppCommands
         Friend Const ReplyFolder As String = "FastMediaSorter-commands"
         ''' <summary>The English label of the setting of rule 13, as docs/CLI.md names it.</summary>
         Friend Const SettingLabelEnglish As String = "Allow commands from other programs"
-        Friend Const SettingPlaceEnglish As String = "Settings, Files, Keys and associations"
+        Friend Const SettingPlaceEnglish As String = "Settings, General"
 
         Private Function Ex(code As Integer, meaning As String) As CommandExitCode
             Return New CommandExitCode With {.Code = code, .Meaning = meaning}
@@ -123,6 +123,7 @@ Namespace AppCommands
             AddNavigation(m)
             AddSlideshow(m)
             AddScreenshot(m)
+            AddSettings(m)
 
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
@@ -374,6 +375,28 @@ Namespace AppCommands
                 "Start-Process .\" & ExeName & " -ArgumentList 'screenshot window --out C:\temp\viewer.png --overwrite' -Wait -PassThru",
                 "exit 0; C:\temp\viewer.png is the window as drawn"))
             m.Commands.Add(shot)
+        End Sub
+
+        ''' <summary>The reverse door of the viewer (FMSWIN-0393 30-B2; field values of structure/v-settings-a.md 1.5): open the
+        ''' Settings window on a page. Not remote (REMOTE-CONTROL 0.6 rule 7); safe, so the setting of rule 13 does not hold it.</summary>
+        Private Sub AddSettings(m As CommandManifest)
+            Dim settingsOpen As New CommandSpec With {
+                .Name = "settings open", .Summary = "Open the Settings window on a page, and on a row of it when one is named.",
+                .Synopsis = "settings open <node> [--row <id>] [--json]", .ColdStart = "start", .TimeoutMs = 5000,
+                .Idempotent = True, .Since = "1.4"}
+            settingsOpen.Args.Add(New CommandArg With {.Name = "node", .Kind = "string", .Required = True, .Positional = True,
+                                                       .Description = "a page id of the Settings window, for example general, files, ocr or translation; an old page or group id lands on its new page; case-insensitive"})
+            settingsOpen.Args.Add(New CommandArg With {.Name = "row", .Kind = "string", .Required = False,
+                                                       .Description = "a row id or a group id of that page"})
+            settingsOpen.Args.Add(JsonArg())
+            settingsOpen.Returns.Add(New CommandReturn With {.Name = "node", .Kind = "string",
+                                                             .Description = "the page that opened, after an old id was resolved"})
+            settingsOpen.ExitCodes.Add(Ex(0, "opened"))
+            settingsOpen.ExitCodes.Add(Ex(2, "not proven: no answer inside the bound, or the running copy is older and must be restarted"))
+            settingsOpen.ExitCodes.Add(Ex(10, "no node given, no page has this id (the reply lists the ids), or the page belongs to a part that is not installed or not enabled"))
+            settingsOpen.ExitCodes.Add(Ex(11, "busy: a modal dialog of the viewer is open"))
+            settingsOpen.Examples.Add(Sample("cmd", "start /wait " & ExeName & " settings open ocr", "exit 0 and the page ocr on screen"))
+            m.Commands.Add(settingsOpen)
         End Sub
 
         ''' <summary>The six shipped spellings of the build switch (compared without regard to case).</summary>

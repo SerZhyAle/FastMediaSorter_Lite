@@ -783,6 +783,12 @@ Partial Public Class Main_Form
 
     ''' <summary>F2 - the settings window.</summary>
     Private Sub ShowSettingsWindow()
+#If Not NETFRAMEWORK Then
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings(Nothing)
+            Return
+        End If
+#End If
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1630: F2")
         EnsureSettingsWindow()
         If Table_Form.Visible Then
@@ -818,12 +824,20 @@ Partial Public Class Main_Form
     ''' and not rewritten, so the next plain settings open lands where it always did. The overlay
     ''' keeps its pin, its position and its visibility through the open.</summary>
     Friend Sub ShowSettingsWindowAtRecipientsGrid()
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings("recipients", "recipients_table")
+            Return
+        End If
         EnsureSettingsWindow()
         Table_Form.RequestOpenAtRecipientsGrid()
         ShowSettingsWindow()
     End Sub
 
     Friend Sub ShowSettingsWindowAtFileManager()
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings("file-manager", "file_manager_view_mode")
+            Return
+        End If
         EnsureSettingsWindow()
         Table_Form.RequestOpenAtFileManager()
         ShowSettingsWindow()
@@ -831,6 +845,10 @@ Partial Public Class Main_Form
 
     ''' <summary>The "Open live broadcast" window's link (L0332): the settings window, standing on the automatic-accept row.</summary>
     Friend Sub ShowSettingsWindowAtLiveCast()
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings("file-types", "live_auto_cast")
+            Return
+        End If
         EnsureSettingsWindow()
         Table_Form.RequestOpenAtLiveCast()
         ShowSettingsWindow()
@@ -840,6 +858,10 @@ Partial Public Class Main_Form
     ''' window standing on the Server and resources page, at the group "external-control" under "My devices" (the exchange account of
     ''' the viewer is kept there).</summary>
     Friend Sub ShowSettingsWindowAtResources()
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings("external-control")
+            Return
+        End If
         EnsureSettingsWindow()
         Table_Form.RequestOpenAtResources()
         ShowSettingsWindow()

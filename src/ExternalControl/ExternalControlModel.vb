@@ -166,6 +166,58 @@ Public NotInheritable Class ExternalControlLineWords
 
 End Class
 
+''' <summary>FMSWIN-0402 13-C3: the id of a row of a device (an automation id, a key of a row) built from the entry and the device.</summary>
+Friend NotInheritable Class ExternalControlRowIds
+
+    Private Sub New()
+    End Sub
+
+    ''' <summary>Every character outside the ASCII letters, the digits and "-" becomes "-" (model check M1), so the id has no white space, no
+    ''' "@", no ":" and no "_"; the entry and the device are joined by "|" before the replacement, the way the window's own key
+    ''' entryId|deviceId is built. Nothing counts as an empty text.</summary>
+    Friend Shared Function Device(entryId As String, deviceId As String) As String
+        Dim raw As String = If(entryId, String.Empty) & "|" & If(deviceId, String.Empty)
+        Dim result As New StringBuilder(raw.Length)
+        For Each c As Char In raw
+            Dim keep As Boolean = (c >= "a"c AndAlso c <= "z"c) OrElse (c >= "A"c AndAlso c <= "Z"c) OrElse (c >= "0"c AndAlso c <= "9"c) OrElse c = "-"c
+            result.Append(If(keep, c, "-"c))
+        Next
+        Return result.ToString()
+    End Function
+
+End Class
+
+''' <summary>FMSWIN-0402 13-C3: the key of a row of the log (the log has no row id). FMSWIN-0406 20-A4: one row of the ordered log
+''' (<see cref="ExternalControlModel.OrderedLines"/>) - the line, its key and its rank, 0 for the newest. Public because the ordered list
+''' is the return type of a Public member.</summary>
+Public NotInheritable Class ExternalControlLogRow
+
+    Public ReadOnly Property Line As ExternalControlLogLine
+
+    ''' <summary>The value of <see cref="Key"/> for this row. Named RowKey because the shared function <c>Key</c> (13-C3, called by
+    ''' Companion.Tests) owns the name.</summary>
+    Public ReadOnly Property RowKey As String
+    Public ReadOnly Property Rank As Integer
+
+    Friend Sub New(line As ExternalControlLogLine, rowKey As String, rank As Integer)
+        Me.Line = line
+        Me.RowKey = rowKey
+        Me.Rank = rank
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return NameOf(ExternalControlLogRow)
+    End Function
+
+    ''' <summary>The ticks (UTC) of the line's time plus the occurrence of that time among the equal times of the list (0 for the first), so two
+    ''' lines of one second differ. Nothing for the line is the time zero.</summary>
+    Friend Shared Function Key(line As ExternalControlLogLine, occurrence As Integer) As String
+        Dim ticks As Long = If(line Is Nothing, 0L, line.Time.UtcTicks)
+        Return ticks.ToString(CultureInfo.InvariantCulture) & "-" & occurrence.ToString(CultureInfo.InvariantCulture)
+    End Function
+
+End Class
+
 Public NotInheritable Class ExternalControlModel
 
     Private Sub New()
@@ -178,6 +230,7 @@ Public NotInheritable Class ExternalControlModel
     Public Const UnverifiedMark As String = "?"
 
     Private Const LogSeparator As String = " | "
+    Private Const CaptionSeparator As String = " - "
     Private Const IdShownLength As Integer = 8
 
     ' ---- T1 ---------------------------------------------------------------------------------------------------------------
@@ -379,6 +432,19 @@ Public NotInheritable Class ExternalControlModel
     ''' later-written first. A line that is not in the log's shape is skipped and does not count.</summary>
     Public Shared Function RecentLines(linesOldestFirst As IEnumerable(Of String), words As ExternalControlLineWords, Optional maximum As Integer = RecentLineLimit) As IReadOnlyList(Of String)
         Dim result As New List(Of String)()
+        For Each row As ExternalControlLogRow In OrderedLines(linesOldestFirst, words, maximum)
+            result.Add(FormatLine(row.Line, words))
+        Next
+        Return result.AsReadOnly()
+    End Function
+
+    ''' <summary>FMSWIN-0406 20-A4: the rows behind <see cref="RecentLines"/> - the same order (newest first, lines of one second keep
+    ''' the later-written first), the same skip rule (a line not in the log's shape is skipped and does not count) and the same limit,
+    ''' but each row keeps its parsed line, its <see cref="ExternalControlLogRow.Key"/> (the occurrence of its time counted in the order
+    ''' the lines were written, so a key stays the same when newer lines arrive) and its rank (0 for the newest). The words are not
+    ''' used for the order; they are in the signature so a caller passes one set to both members.</summary>
+    Public Shared Function OrderedLines(linesOldestFirst As IEnumerable(Of String), words As ExternalControlLineWords, Optional maximum As Integer = RecentLineLimit) As IReadOnlyList(Of ExternalControlLogRow)
+        Dim result As New List(Of ExternalControlLogRow)()
         If linesOldestFirst Is Nothing OrElse maximum <= 0 Then Return result.AsReadOnly()
         Dim parsed As New List(Of KeyValuePair(Of Integer, ExternalControlLogLine))()
         Dim index As Integer = 0
@@ -387,10 +453,21 @@ Public NotInheritable Class ExternalControlModel
             If entry IsNot Nothing Then parsed.Add(New KeyValuePair(Of Integer, ExternalControlLogLine)(index, entry))
             index += 1
         Next
+        Dim occurrences As New Dictionary(Of Integer, Integer)()
+        Dim seen As New Dictionary(Of Long, Integer)()
+        For Each pair As KeyValuePair(Of Integer, ExternalControlLogLine) In parsed
+            Dim ticks As Long = pair.Value.Time.UtcTicks
+            Dim count As Integer = 0
+            seen.TryGetValue(ticks, count)
+            occurrences(pair.Key) = count
+            seen(ticks) = count + 1
+        Next
         Dim ordered As IEnumerable(Of KeyValuePair(Of Integer, ExternalControlLogLine)) =
             parsed.OrderByDescending(Function(p) p.Value.Time).ThenByDescending(Function(p) p.Key)
+        Dim rank As Integer = 0
         For Each pair As KeyValuePair(Of Integer, ExternalControlLogLine) In ordered.Take(maximum)
-            result.Add(FormatLine(pair.Value, words))
+            result.Add(New ExternalControlLogRow(pair.Value, ExternalControlLogRow.Key(pair.Value, occurrences(pair.Key)), rank))
+            rank += 1
         Next
         Return result.AsReadOnly()
     End Function

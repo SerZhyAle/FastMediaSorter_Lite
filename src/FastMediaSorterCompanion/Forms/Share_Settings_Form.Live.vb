@@ -108,7 +108,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             Return
         End If
         RevertLiveBox(_chkLiveAllowLan)
-        ShowLiveNote(Live_Broadcast_Form.RefusalSentence(result, controller.State.Port))
+        ShowLiveNote(LiveStartRefusals.Sentence(result, controller.State.Port, isVideo:=False, lanViewersOn:=True))
     End Sub
 
     Private Sub RevertLiveBox(box As CheckBox)

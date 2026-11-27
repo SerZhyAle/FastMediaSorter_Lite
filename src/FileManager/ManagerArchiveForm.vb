@@ -45,7 +45,7 @@ Friend NotInheritable Class ManagerArchiveForm
                                      Dim location As ManagerLocation = choose()
                                      If location IsNot Nothing Then Destination = location : address.Text = location.DirectoryPath
                                  End Sub
-        nameBox.Text = "Archive-" & DateTime.Now.ToString("yyyyMMdd-HHmmss", Globalization.CultureInfo.InvariantCulture) & ".zip"
+        nameBox.Text = ManagerArchiveRules.DefaultName(DateTime.Now)
         deleteBox.Text = Localization.T("Удалить оригиналы после проверки архива")
         deleteBox.Enabled = canDelete
         deleteRow = DialogOptionRow.Create(deleteBox, Nothing, New Rectangle(0, 0, 160, DialogOptionRow.RowHeightLogical),
@@ -57,9 +57,9 @@ Friend NotInheritable Class ManagerArchiveForm
         Dim cancel As New Button With {.Text = Localization.T("Отмена"), .AutoSize = True, .DialogResult = DialogResult.Cancel}
         Dim accept As New Button With {.Text = Localization.T("Создать ZIP"), .AutoSize = True}
         AddHandler accept.Click, Sub()
-                                     If Not ManagerCommandPlanner.ValidLeaf(Destination.Place.Kind, nameBox.Text) OrElse
-                                        Not nameBox.Text.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) Then
-                                         warning.Text = ManagerCommandPlanner.ReasonText(ManagerFailure.InvalidName)
+                                     Dim refusal As String = ManagerArchiveRules.ValidName(Destination.Place.Kind, nameBox.Text)
+                                     If refusal IsNot Nothing Then
+                                         warning.Text = refusal
                                          Return
                                      End If
                                      DialogResult = DialogResult.OK

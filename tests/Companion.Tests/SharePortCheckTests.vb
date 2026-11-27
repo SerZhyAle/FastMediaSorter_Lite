@@ -2,6 +2,7 @@ Option Strict On
 
 Imports System.IO
 Imports System.Text.RegularExpressions
+Imports FastMediaSorterCompanion
 Imports Xunit
 
 ''' <summary>

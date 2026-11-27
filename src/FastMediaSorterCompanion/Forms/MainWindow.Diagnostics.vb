@@ -45,7 +45,7 @@ Partial Public NotInheritable Class MainWindow
         If created Then _diagnostics.StartRun()
     End Sub
 
-    ''' <summary>A line's action: the same entry points the overview cards, the folder view and the settings use.</summary>
+    ''' <summary>A line's action: routes through <see cref="ShellActions.Run"/> (with legacy dialog owners kept until 10-J).</summary>
     Private Async Sub OnDiagnosticAction(line As DiagnosticLine)
         If IsDisposed OrElse _busy OrElse line Is Nothing Then Return
         Dim dialogOwner As IWin32Window = If(_diagnostics IsNot Nothing AndAlso Not _diagnostics.IsDisposed, CType(_diagnostics, IWin32Window), Me)
@@ -56,7 +56,7 @@ Partial Public NotInheritable Class MainWindow
                     If AutostartManager.IsPackaged() Then
                         OpenSettingsAt(SettingsDestination.Manager, "startup", "chkAutostart")
                     Else
-                        EnableAutostartFromOverview()
+                        Await ShellActions.Run(ShellAction.EnableAutostart, Me)
                         runAgain = True
                     End If
                 Case DiagnosticAction.EnableServerFeatures
@@ -64,8 +64,6 @@ Partial Public NotInheritable Class MainWindow
                     runAgain = True
                 Case DiagnosticAction.WorkerDetails
                     ManagerBox.Show(dialogOwner, line.Reason, ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
-                Case DiagnosticAction.RevealNetworkPort
-                    OpenSettingsAt(SettingsDestination.Manager, "network", "numPort")
                 Case DiagnosticAction.PortRepair
                     Await EnsureFolderViewAsync()
                     If Not IsDisposed AndAlso _stateRepairOffered Then OnStateLineClicked(Me, EventArgs.Empty)
@@ -74,19 +72,15 @@ Partial Public NotInheritable Class MainWindow
                     Using dlg As New InternetAccessForm(st)
                         dlg.ShowDialog(dialogOwner)
                     End Using
-                Case DiagnosticAction.ResumeSchedule
-                    ScheduledHost.Engine.Paused = False
-                    runAgain = True
                 Case DiagnosticAction.ScheduledJournal
                     Using dialog As New Scheduled_History_Form(ScheduledHost.Engine)
                         dialog.ShowDialog(dialogOwner)
                     End Using
-                Case DiagnosticAction.RevealScheduled
-                    OpenScheduledOperations()
-                Case DiagnosticAction.RevealAccount
-                    OpenSettings(SettingsRoutes.Destination("exchange-account"), "exchange-account")
-                Case DiagnosticAction.RevealExchangeService
-                    OpenSettingsAt(SettingsDestination.ExchangeServer, "exchange", "exchangeServiceTitle")
+                Case DiagnosticAction.ResumeSchedule
+                    Await ShellActions.Run(ShellAction.ResumeSchedule, Me)
+                    runAgain = True
+                Case Else
+                    Await ShellActions.Run(ShellActions.From(line.Action), Me)
             End Select
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager diagnostics: action " & line.Action.ToString(), ex)

@@ -109,7 +109,7 @@ Friend NotInheritable Class Resource_Credential_Form
             .Location = New Point(14, 162),
             .Size = New Size(432, 16),
             .ForeColor = Color.Firebrick,
-            .Text = If(retry, If(pinMode, Localization.T("PIN-код не подошёл. Введите его ещё раз."), Localization.T("Пароль не подошёл. Введите его ещё раз.")), "")
+            .Text = If(retry, ResourceCredentialRules.RetryLine(pinMode), "")
         }
 
         okButton = New Button With {
@@ -164,8 +164,9 @@ Friend NotInheritable Class Resource_Credential_Form
     ''' <summary>An empty password is refused here: a server that wants none is not an SFTP login we can
     ''' store (ResourceCommit refuses it too), and saying so now is kinder than failing later.</summary>
     Private Sub Confirm(sender As Object, e As EventArgs)
-        If field.Text.Length = 0 Then
-            warning.Text = If(pinMode, Localization.T("PIN-код ресурса"), Localization.T("Введите пароль"))
+        Dim refusal As String = ResourceCredentialRules.Check(field.Text, pinMode)
+        If refusal IsNot Nothing Then
+            warning.Text = refusal
             field.Focus()
             Return
         End If

@@ -425,13 +425,7 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     Private Sub FillAccountDevices(agent As ExchangeDeviceAgent, status As ExchangeDeviceStatus)
         Dim selected As String = SelectedAccountDeviceId()
-        Dim records As List(Of ExchangeDeviceRecord) = agent.GetFullDirectory().Devices.ToList()
-        records.Sort(Function(a, b)
-                         Dim ra As Integer = If(String.Equals(a.DeviceId, status.DeviceId, StringComparison.Ordinal), 0, If(a.IsOnline, 1, 2))
-                         Dim rb As Integer = If(String.Equals(b.DeviceId, status.DeviceId, StringComparison.Ordinal), 0, If(b.IsOnline, 1, 2))
-                         If ra <> rb Then Return ra.CompareTo(rb)
-                         Return String.Compare(a.DeviceName, b.DeviceName, StringComparison.CurrentCultureIgnoreCase)
-                     End Function)
+        Dim records As List(Of ExchangeDeviceRecord) = ExchangeDeviceListModel.Order(status, agent.GetFullDirectory().Devices)
         _accDevices.BeginUpdate()
         Try
             _accDevices.Items.Clear()
@@ -451,10 +445,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         End Try
     End Sub
 
+    ''' <summary>Forwards to <see cref="ExchangeDeviceText.LastSeen"/> (13-A2); removed with the partial in 13-K.</summary>
     Private Shared Function FormatLastSeen(iso As String) As String
-        Dim t As DateTimeOffset
-        If String.IsNullOrEmpty(iso) OrElse Not DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, t) Then Return ""
-        Return t.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+        Return ExchangeDeviceText.LastSeen(iso)
     End Function
 
     Private Function SelectedAccountDeviceId() As String
@@ -729,19 +722,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         End Try
     End Sub
 
+    ''' <summary>Forwards to <see cref="ExchangeDeviceText.AccountDeletion"/> (13-A2); removed with the partial in 13-K.</summary>
     Private Shared Function AccountDeletionMessage(result As ExchangeAccountDeleteResult) As String
-        Select Case result.Outcome
-            Case ExchangeAccountDeleteOutcome.Deleted
-                Return Localization.T("Учётная запись удалена.")
-            Case ExchangeAccountDeleteOutcome.CleanupIncomplete
-                Return Localization.T("Сервер удалил учётную запись, но не удалось удалить все данные на этом ПК. Обратитесь в поддержку.")
-            Case ExchangeAccountDeleteOutcome.Refused
-                Select Case result.Refusal
-                    Case ExchangeRefusal.BadCredentials : Return Localization.T("Пароль учётной записи не подошёл.")
-                    Case ExchangeRefusal.RateLimited : Return ExchangePasswordChangeText.Failure(result.Refusal)
-                End Select
-        End Select
-        Return Localization.T("Удаление не подтверждено. Проверьте подключение или обратитесь к оператору сервера.")
+        Return ExchangeDeviceText.AccountDeletion(result)
     End Function
 
     ''' <summary>Opens the portal instructions for a person who cannot sign in.</summary>

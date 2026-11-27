@@ -253,10 +253,10 @@ Public Class LiveBroadcastStartRefusalTextTests
         For Each code As String In Languages
             InLanguage(code, Sub()
                                  Dim words As String() = {
-                                     Live_Broadcast_Form.StartRefusalReason(ExchangeRefusal.Capacity),
-                                     Live_Broadcast_Form.StartRefusalReason(ExchangeRefusal.NotPermitted),
-                                     Live_Broadcast_Form.StartRefusalReason(ExchangeRefusal.RateLimited),
-                                     Live_Broadcast_Form.StartRefusalReason(ExchangeRefusal.Unknown)}
+                                     LiveStartRefusals.StartRefusalReason(ExchangeRefusal.Capacity),
+                                     LiveStartRefusals.StartRefusalReason(ExchangeRefusal.NotPermitted),
+                                     LiveStartRefusals.StartRefusalReason(ExchangeRefusal.RateLimited),
+                                     LiveStartRefusals.StartRefusalReason(ExchangeRefusal.Unknown)}
                                  Assert.Equal(4, words.Distinct().Count())
                                  Assert.All(words, Sub(w) Assert.False(String.IsNullOrWhiteSpace(w), code))
                              End Sub)
@@ -266,16 +266,16 @@ Public Class LiveBroadcastStartRefusalTextTests
     <Fact>
     Public Sub Every_other_refusal_gets_the_generic_wording_and_no_raw_code_is_ever_printed()
         InLanguage("en", Sub()
-                             Dim generic As String = Live_Broadcast_Form.StartRefusalReason(ExchangeRefusal.Unknown)
+                             Dim generic As String = LiveStartRefusals.StartRefusalReason(ExchangeRefusal.Unknown)
                              Assert.Equal("the server declined the request", generic)
                              For Each refusal As ExchangeRefusal In ExchangeRefusals.All()
-                                 Dim reason As String = Live_Broadcast_Form.StartRefusalReason(refusal)
+                                 Dim reason As String = LiveStartRefusals.StartRefusalReason(refusal)
                                  If refusal <> ExchangeRefusal.Capacity AndAlso refusal <> ExchangeRefusal.NotPermitted AndAlso refusal <> ExchangeRefusal.RateLimited Then
                                      Assert.Equal(generic, reason)
                                  End If
                                  Dim code As String = ExchangeRefusals.WireName(refusal)
-                                 Assert.DoesNotContain(code, Live_Broadcast_Form.StartRefusalLine(refusal, True), StringComparison.OrdinalIgnoreCase)
-                                 Assert.DoesNotContain(code, Live_Broadcast_Form.StartRefusalLine(refusal, False), StringComparison.OrdinalIgnoreCase)
+                                 Assert.DoesNotContain(code, LiveStartRefusals.StartRefusalLine(refusal, True), StringComparison.OrdinalIgnoreCase)
+                                 Assert.DoesNotContain(code, LiveStartRefusals.StartRefusalLine(refusal, False), StringComparison.OrdinalIgnoreCase)
                              Next
                          End Sub)
     End Sub
@@ -283,15 +283,15 @@ Public Class LiveBroadcastStartRefusalTextTests
     <Fact>
     Public Sub The_second_sentence_is_there_only_when_a_lan_endpoint_is_on_air()
         InLanguage("en", Sub()
-                             Dim withLan As String = Live_Broadcast_Form.StartRefusalLine(ExchangeRefusal.Capacity, True)
-                             Dim withoutLan As String = Live_Broadcast_Form.StartRefusalLine(ExchangeRefusal.Capacity, False)
+                             Dim withLan As String = LiveStartRefusals.StartRefusalLine(ExchangeRefusal.Capacity, True)
+                             Dim withoutLan As String = LiveStartRefusals.StartRefusalLine(ExchangeRefusal.Capacity, False)
                              Assert.Equal("The exchange server did not list this broadcast (the server's limit is reached). It is still served on your network.", withLan)
                              Assert.Equal("The exchange server did not list this broadcast (the server's limit is reached).", withoutLan)
                          End Sub)
         For Each code As String In Languages
             InLanguage(code, Sub()
-                                 Dim withLan As String = Live_Broadcast_Form.StartRefusalLine(ExchangeRefusal.RateLimited, True)
-                                 Dim withoutLan As String = Live_Broadcast_Form.StartRefusalLine(ExchangeRefusal.RateLimited, False)
+                                 Dim withLan As String = LiveStartRefusals.StartRefusalLine(ExchangeRefusal.RateLimited, True)
+                                 Dim withoutLan As String = LiveStartRefusals.StartRefusalLine(ExchangeRefusal.RateLimited, False)
                                  Assert.NotEqual(withLan, withoutLan)
                                  Assert.True(withLan.Length > withoutLan.Length, code)
                              End Sub)

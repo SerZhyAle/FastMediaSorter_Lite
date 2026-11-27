@@ -15,11 +15,9 @@ Imports System.Windows.Forms
 Partial Public Class Share_Root_Params_Form
     Inherits Form
 
-    Private Shared ReadOnly ProfileTokens As String() =
-        {"none", "audio_library", "video_library", "photo_storage", "documents", "all_files"}
+    Private Shared ReadOnly ProfileTokens As String() = ResourceParamsDraft.ProfileTokens
 
-    Private Shared ReadOnly MediaTokens As String() =
-        {"image", "video", "audio", "gif", "text", "pdf", "epub", "office"}
+    Private Shared ReadOnly MediaTokens As String() = ResourceParamsDraft.MediaTokens
 
     Private ReadOnly _folderName As String
     Private ReadOnly _params As ShareRootParams
@@ -275,17 +273,13 @@ Partial Public Class Share_Root_Params_Form
     ' --- load / save -----------------------------------------------------------
 
     Private Sub LoadParams()
-        txtLabel.Text = If(_params.Label.Trim().Length > 0, _params.Label, _folderName)
+        txtLabel.Text = ResourceParamsDraft.DisplayLabel(_params, _folderName)
 
-        Dim profIdx As Integer = Array.IndexOf(ProfileTokens, If(_params.Profile, "none"))
-        cmbProfile.SelectedIndex = If(profIdx >= 0, profIdx, 0)
+        cmbProfile.SelectedIndex = ResourceParamsDraft.ProfileIndex(_params)
 
-        If _params.MediaTypes IsNot Nothing Then
-            For Each t As String In _params.MediaTypes
-                Dim i As Integer = Array.IndexOf(MediaTokens, t)
-                If i >= 0 Then _mediaChecks(i).Checked = True
-            Next
-        End If
+        For Each i As Integer In ResourceParamsDraft.MediaIndexes(_params)
+            _mediaChecks(i).Checked = True
+        Next
 
         chkScanSub.Checked = _params.ScanSubdirectories
         chkSubItems.Checked = _params.ShowSubfoldersAsItems
@@ -293,49 +287,41 @@ Partial Public Class Share_Root_Params_Form
         chkHidden.Checked = _params.ShowHiddenFiles
         chkAllFiles.Checked = _params.AllFiles
 
-        Dim writable As Boolean = _params.IsWritable()
+        Dim access As String = ResourceParamsDraft.AccessChoice(_params)
         _syncingWritability = True
-        chkReadOnly.Checked = Not writable
-        chkDestination.Checked = _params.IsDestination
+        chkReadOnly.Checked = (access = ResourceParamsDraft.AccessReadOnly)
+        chkDestination.Checked = (access = ResourceParamsDraft.AccessDestination)
         _syncingWritability = False
         chkSoftReadOnly.Checked = _params.SoftReadOnly
 
         txtComment.Text = _params.Comment
         txtPin.Text = _params.AccessPin
 
-        If _params.SlideshowInterval >= numSlide.Minimum AndAlso _params.SlideshowInterval <= numSlide.Maximum Then
+        If ResourceParamsDraft.SlideshowInRange(_params.SlideshowInterval) Then
             numSlide.Value = _params.SlideshowInterval
         End If
         UpdateDestinationEnabled()
     End Sub
 
     Friend Function ReadDraft() As ShareRootParams
-        Dim label As String = txtLabel.Text.Trim()
-        _params.Label = If(label.Length = 0 OrElse label = _folderName, "", label)
-
         Dim profIdx As Integer = cmbProfile.SelectedIndex
-        _params.Profile = ProfileTokens(If(profIdx >= 0, profIdx, 0))
 
         Dim media As New List(Of String)()
         For i As Integer = 0 To MediaTokens.Length - 1
             If _mediaChecks(i).Checked Then media.Add(MediaTokens(i))
         Next
-        _params.MediaTypes = media
 
-        _params.ScanSubdirectories = chkScanSub.Checked
-        _params.ShowSubfoldersAsItems = chkSubItems.Checked
-        _params.ShowHiddenFiles = chkHidden.Checked
-        _params.AllFiles = chkAllFiles.Checked
-        _params.IsReadOnly = chkReadOnly.Checked
-        _params.SoftReadOnly = chkSoftReadOnly.Checked
-        _params.IsDestination = chkDestination.Checked
-        _params.HasDestinationColor = False   ' the Android app decides the chip colour
+        Dim access As String = ResourceParamsDraft.AccessReadWrite
+        If chkDestination.Checked Then
+            access = ResourceParamsDraft.AccessDestination
+        ElseIf chkReadOnly.Checked Then
+            access = ResourceParamsDraft.AccessReadOnly
+        End If
 
-        _params.Comment = txtComment.Text.Trim()
-        _params.AccessPin = txtPin.Text.Trim()
-        _params.SlideshowInterval = CInt(numSlide.Value)
-
-        Return _params.Clone()
+        Return ResourceParamsDraft.Apply(_params, access, chkSoftReadOnly.Checked,
+                                         txtLabel.Text, _folderName, ProfileTokens(If(profIdx >= 0, profIdx, 0)), media,
+                                         chkScanSub.Checked, chkSubItems.Checked, chkHidden.Checked, chkAllFiles.Checked,
+                                         txtComment.Text, txtPin.Text, CInt(numSlide.Value))
     End Function
 
     Private Sub OnOk(sender As Object, e As EventArgs)

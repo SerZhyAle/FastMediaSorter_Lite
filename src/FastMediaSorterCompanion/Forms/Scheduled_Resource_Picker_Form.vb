@@ -60,15 +60,15 @@ Friend NotInheritable Class Scheduled_Resource_Picker_Form
             For Each descriptor As ResourceDescriptor In resources
                 combo.Items.Add(descriptor.DisplayName)
             Next
-            Dim index As Integer = resources.FindIndex(Function(r As ResourceDescriptor) String.Equals(r.Id, current.ResourceId, StringComparison.OrdinalIgnoreCase))
-            combo.SelectedIndex = If(index >= 0, index, 0)
+            Dim startOn As ResourceDescriptor = ScheduledSidePickerModel.DefaultResource(resources, current)
+            combo.SelectedIndex = Math.Max(0, resources.IndexOf(startOn))
             AddHandler combo.SelectedIndexChanged, Sub() txtFolder.Text = resources(combo.SelectedIndex).RootPath
             table.Controls.Add(combo)
 
             table.Controls.Add(New Label With {.AutoSize = True, .Text = Localization.T("Папка внутри ресурса"), .Margin = New Padding(0, 0, 0, 2)})
             txtFolder = New TextBox With {.Width = 380, .Name = "txtSchedResourceFolder", .Margin = New Padding(0, 0, 0, 8),
                 .AccessibleName = Localization.T("Папка внутри ресурса")}
-            txtFolder.Text = If(index >= 0 AndAlso current.Path.Length > 0, current.Path, resources(combo.SelectedIndex).RootPath)
+            txtFolder.Text = ScheduledSidePickerModel.DefaultFolder(startOn, current)
             table.Controls.Add(txtFolder)
         End If
         table.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(460, 0), .Margin = New Padding(0, 0, 0, 10),

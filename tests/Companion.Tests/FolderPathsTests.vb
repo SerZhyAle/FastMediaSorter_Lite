@@ -25,11 +25,11 @@ Public Class FolderPathsTests
     <Fact>
     Public Sub BlockedReadOnlySubset_MatchesOnAPathBoundary()
         Dim folders As New List(Of ShareFolder) From {Root("D:\Photos", False)}
-        Dim ro As List(Of String) = MainWindow.BlockedReadOnlySubset(
+        Dim ro As List(Of String) = FolderAccessPreflight.BlockedReadOnlySubset(
             New List(Of String) From {"D:\Photos2\x"}, folders)
         ' The raw-prefix match would have granted read/write for a read-only root's child.
         Assert.Empty(ro)
-        Dim rw As List(Of String) = MainWindow.BlockedReadOnlySubset(
+        Dim rw As List(Of String) = FolderAccessPreflight.BlockedReadOnlySubset(
             New List(Of String) From {"D:\Photos\y", "D:\Photos"}, folders)
         Assert.Empty(rw)
     End Sub
@@ -37,7 +37,7 @@ Public Class FolderPathsTests
     <Fact>
     Public Sub BlockedReadOnlySubset_PrefersTheLongestContainingRoot()
         Dim folders As New List(Of ShareFolder) From {Root("D:\A", False), Root("D:\A\B", True)}
-        Dim ro As List(Of String) = MainWindow.BlockedReadOnlySubset(
+        Dim ro As List(Of String) = FolderAccessPreflight.BlockedReadOnlySubset(
             New List(Of String) From {"D:\A\B\c"}, folders)
         Assert.Equal(New List(Of String) From {"D:\A\B\c"}, ro)
     End Sub
@@ -45,7 +45,7 @@ Public Class FolderPathsTests
     <Fact>
     Public Sub BlockedReadOnlySubset_TrailingBackslashesDoNotChangeContainment()
         Dim folders As New List(Of ShareFolder) From {Root("D:\Photos\", True)}
-        Dim ro As List(Of String) = MainWindow.BlockedReadOnlySubset(
+        Dim ro As List(Of String) = FolderAccessPreflight.BlockedReadOnlySubset(
             New List(Of String) From {"D:\Photos\x"}, folders)
         Assert.Equal(New List(Of String) From {"D:\Photos\x"}, ro)
     End Sub
@@ -53,7 +53,7 @@ Public Class FolderPathsTests
     <Fact>
     Public Sub BlockedReadOnlySubset_UnrelatedPathsGetNoOwner()
         Dim folders As New List(Of ShareFolder) From {Root("D:\Photos", True)}
-        Assert.Empty(MainWindow.BlockedReadOnlySubset(New List(Of String) From {"E:\Elsewhere\x"}, folders))
+        Assert.Empty(FolderAccessPreflight.BlockedReadOnlySubset(New List(Of String) From {"E:\Elsewhere\x"}, folders))
     End Sub
 
     ' --- mapped network drives (H-19) ---------------------------------------------

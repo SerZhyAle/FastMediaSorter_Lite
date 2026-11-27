@@ -545,14 +545,14 @@ Friend NotInheritable Class ExternalControlForm
             expanded = ExternalControlModel.HoldsGrants(grant)
             _deviceExpanded(key) = expanded
         End If
-        Dim device As New ExternalControlGroup("externalControlDevice." & key, DeviceCaption(controller), expanded)
+        Dim device As New ExternalControlGroup("externalControlDevice." & key, ExternalControlModel.DeviceCaption(controller), expanded)
         device.Margin = New Padding(0, 0, 0, 4)
         AddHandler device.ExpandedChanged, Sub() _deviceExpanded(key) = device.Expanded
 
         Dim tick As New CheckBox With {
             .Name = "externalControlTick." & key, .AutoSize = True, .Text = W(ExternalControlKeys.AllowDevice),
             .Checked = grant IsNot Nothing, .Anchor = AnchorStyles.Left}
-        tick.AccessibleName = W(ExternalControlKeys.AllowDevice) & ", " & DeviceDisplayName(controller)
+        tick.AccessibleName = W(ExternalControlKeys.AllowDevice) & ", " & ExternalControlModel.DeviceDisplayName(controller)
         Dim feedback As Label = NewText(W(ExternalControlKeys.SaveFailed))
         feedback.Visible = False
         device.Body.Controls.Add(tick)
@@ -585,7 +585,7 @@ Friend NotInheritable Class ExternalControlForm
             Dim radio As New RadioButton With {
                 .Name = "externalControlChoice." & DeviceKey(entry.Id, controller.DeviceId) & "." & CInt(risk).ToString(CultureInfo.InvariantCulture) & "." & CInt(picked).ToString(CultureInfo.InvariantCulture),
                 .AutoSize = True, .Text = ExternalControlWords.ChoiceText(picked), .Checked = (picked = shown), .Margin = New Padding(0, 0, 16, 0)}
-            radio.AccessibleName = className & ", " & radio.Text & ", " & DeviceDisplayName(controller)
+            radio.AccessibleName = className & ", " & radio.Text & ", " & ExternalControlModel.DeviceDisplayName(controller)
             view.Radios(picked) = radio
             AddHandler radio.CheckedChanged, Sub(sender As Object, e As EventArgs)
                                                  If _applying OrElse Not radio.Checked Then Return
@@ -615,7 +615,7 @@ Friend NotInheritable Class ExternalControlForm
                 RestoreChoice(row)
                 Return
             End If
-            saved = Await Task.Run(Function() SaveChoice(entry, controller, risk, choice))
+            saved = Await Task.Run(Function() ExternalControlModel.SaveChoice(entry, _ports.Switch.IsOn, controller, risk, choice))
         Catch ex As Exception When IsExpected(ex)
             AppFileLogger.WriteLine("External control window: a choice was not written: " & ex.GetType().Name)
         Finally
@@ -642,11 +642,6 @@ Friend NotInheritable Class ExternalControlForm
             _applying = False
         End Try
     End Sub
-
-    Private Function SaveChoice(entry As ExternalControlEntry, controller As ExternalControlController, risk As RemoteControlRisk, choice As ExternalControlChoice) As Boolean
-        If entry.UpdateSettings Is Nothing OrElse Not _ports.Switch.IsOn OrElse Not StillListed(entry, controller) Then Return False
-        Return entry.UpdateSettings.Invoke(Function(settings) ExternalControlModel.ApplyChoice(settings, entry.Id, controller.DeviceId, risk, choice))
-    End Function
 
     Private Async Sub OnTickChanged(entry As ExternalControlEntry, controller As ExternalControlController, tick As CheckBox, feedback As Label)
         If _applying Then Return
@@ -688,20 +683,11 @@ Friend NotInheritable Class ExternalControlForm
 
     Private Function SaveTick(entry As ExternalControlEntry, controller As ExternalControlController, wanted As Boolean) As Boolean
         If entry.UpdateSettings Is Nothing OrElse Not _ports.Switch.IsOn Then Return False
-        If wanted AndAlso Not StillListed(entry, controller) Then Return False
+        If wanted AndAlso Not ExternalControlModel.StillListed(If(entry.Controllers Is Nothing, Nothing, entry.Controllers.Invoke()), controller.DeviceId, controller.KeyId) Then Return False
         Return entry.UpdateSettings.Invoke(
             Function(settings) If(wanted,
                 ExternalControlModel.Tick(settings, entry.Id, controller.DeviceId, controller.KeyId, controller.DeviceName),
                 ExternalControlModel.Untick(settings, entry.Id, controller.DeviceId)))
-    End Function
-
-    ''' <summary>The device is still in the account's list with the key the window showed (a device that left, or whose key changed, is never ticked).</summary>
-    Private Shared Function StillListed(entry As ExternalControlEntry, controller As ExternalControlController) As Boolean
-        If entry.Controllers Is Nothing Then Return False
-        Dim listed As IReadOnlyList(Of ExternalControlController) = entry.Controllers.Invoke()
-        If listed Is Nothing Then Return False
-        Return listed.Any(Function(d) String.Equals(d.DeviceId, controller.DeviceId, StringComparison.Ordinal) AndAlso
-                                      String.Equals(d.KeyId, controller.KeyId, StringComparison.Ordinal))
     End Function
 
     ''' <summary>WINDOW.md T3: choosing always for a class but safe asks always-title / always-body with always and cancel, cancel holding the focus.</summary>
@@ -710,7 +696,7 @@ Friend NotInheritable Class ExternalControlForm
         Dim buttons As New List(Of AskButton) From {
             New AskButton(W(ExternalControlKeys.Always), False, ButtonGlyphRole.Caution),
             New AskButton(W(ExternalControlKeys.Cancel), False, ButtonGlyphRole.Dismissing)}
-        Dim spec As New AskSpec(W(ExternalControlKeys.AlwaysTitle), WF(ExternalControlKeys.AlwaysBody, DeviceDisplayName(controller)),
+        Dim spec As New AskSpec(W(ExternalControlKeys.AlwaysTitle), WF(ExternalControlKeys.AlwaysBody, ExternalControlModel.DeviceDisplayName(controller)),
                                 AskIcon.Warning, buttons, 1, 1)
         Try
             Return _ports.Ask.Invoke(Me, spec) = 0
@@ -722,23 +708,6 @@ Friend NotInheritable Class ExternalControlForm
 
     Private Shared Function DeviceKey(entryId As String, deviceId As String) As String
         Return entryId & "|" & deviceId
-    End Function
-
-    Private Shared Function DeviceDisplayName(controller As ExternalControlController) As String
-        Return If(String.IsNullOrWhiteSpace(controller.DeviceName), ExternalControlModel.CutWithDots(controller.DeviceId, 8), controller.DeviceName)
-    End Function
-
-    ''' <summary>The header of a device row: its name, its program name and its presence (online, or offline since the last time it was seen).</summary>
-    Private Shared Function DeviceCaption(controller As ExternalControlController) As String
-        Dim parts As New List(Of String) From {DeviceDisplayName(controller)}
-        If controller.Program.Length > 0 Then parts.Add(controller.Program)
-        Dim presence As ExternalControlPresence = ExternalControlModel.PresenceOf(controller.IsOnline, controller.LastSeen)
-        If presence.IsOnline Then
-            parts.Add(W(ExternalControlKeys.Online))
-        ElseIf presence.OfflineSince.HasValue Then
-            parts.Add(WF(ExternalControlKeys.OfflineSince, presence.OfflineSince.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)))
-        End If
-        Return String.Join(Separator, parts)
     End Function
 
     ' ---- T4 and T5 ----------------------------------------------------------------------------------------------------------

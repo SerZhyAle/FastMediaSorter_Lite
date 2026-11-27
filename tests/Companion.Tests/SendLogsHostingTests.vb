@@ -116,15 +116,20 @@ Public Class SendLogsHostingTests
 
     <Fact>
     Public Sub The_share_managers_manual_route_checks_for_a_handler_before_it_starts_a_mailto_and_prints_the_path()
-        Dim src As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Forms", "SendLogsFlow.vb"))
+        Dim src As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Core", "SendLogsCommand.vb"))
         Dim clipboard As Integer = src.IndexOf("Clipboard.SetFileDropList", StringComparison.Ordinal)
         Dim reveal As Integer = src.IndexOf("RevealPackage(zipPath)", clipboard, StringComparison.Ordinal)
         Dim decision As Integer = src.IndexOf("MailSender.ManualRouteFor(MailSender.HasMailHandler())", StringComparison.Ordinal)
         Dim mailto As Integer = src.IndexOf("""mailto:""", decision, StringComparison.Ordinal)
         Assert.True(clipboard > 0 AndAlso reveal > clipboard, "the clipboard drop and the folder reveal stay")
         Assert.True(decision > reveal AndAlso decision < mailto, "the handler check must sit between the reveal and the blind mailto")
-        Assert.Contains("Полный путь к архиву: {0}", src.Substring(decision, mailto - decision))
-        Assert.Contains("zipPath)", src.Substring(decision, mailto - decision))
+        ' 12-A4: the command returns the outcome; the window (SendLogsFlow) shows the full-path notice for it.
+        Assert.Contains("Return SendOutcome.NoMailHandler", src.Substring(decision, mailto - decision))
+        Dim flow As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Forms", "SendLogsFlow.vb"))
+        Dim noHandler As Integer = flow.IndexOf("SendOutcome.NoMailHandler", StringComparison.Ordinal)
+        Assert.True(noHandler > 0, "the window answers the no-handler outcome")
+        Assert.Contains("Полный путь к архиву: {0}", flow.Substring(noHandler, 300))
+        Assert.Contains("package.Path)", flow.Substring(noHandler, 300))
     End Sub
     ' ------------------------------------------------------------------ the helper's log, in the texts ----
 

@@ -22,11 +22,12 @@ Namespace Lists
         Friend ReadOnly Property Sortable As Boolean
         Friend ReadOnly Property HasEditor As Boolean
         Friend ReadOnly Property HasLazyText As Boolean
+        Friend ReadOnly Property HasSecondary As Boolean
         Private Sub New(id As String, header As String, minWidth As Integer,
                         maxWidth As Integer, weight As Double, priority As Integer,
                         defaultVisible As Boolean, required As Boolean, trim As Model.ColumnTrim,
                         maxLines As Integer, align As Model.ColumnAlign, sortable As Boolean,
-                        hasEditor As Boolean, hasLazyText As Boolean)
+                        hasEditor As Boolean, hasLazyText As Boolean, hasSecondary As Boolean)
             Me.Id = id
             Me.Header = header
             Me.MinWidth = minWidth
@@ -41,13 +42,15 @@ Namespace Lists
             Me.Sortable = sortable
             Me.HasEditor = hasEditor
             Me.HasLazyText = hasLazyText
+            Me.HasSecondary = hasSecondary
         End Sub
 
         Friend Shared Function FromColumn(Of TRow)(column As ListColumn(Of TRow)) As ColumnInfo
             Return New ColumnInfo(column.Id, column.Header, column.MinWidth, column.MaxWidth,
                                   column.Weight, column.Priority, column.DefaultVisible, column.Required,
                                   column.Trim, column.MaxLines, column.Align, column.Sortable,
-                                  column.Editor IsNot Nothing, column.LazyText IsNot Nothing)
+                                  column.Editor IsNot Nothing, column.LazyText IsNot Nothing,
+                                  column.Secondary IsNot Nothing)
         End Function
     End Class
 
@@ -73,10 +76,16 @@ Namespace Lists
         Sub SetChecked(row As KitRow, value As Boolean)
         Function DetailsOf(row As KitRow) As Model.SettingGroup()
         Function LazyTextAsync(row As KitRow, columnId As String, cancel As CancellationToken) As Task(Of String)
-        Function EditorOf(columnId As String) As Object
+        Function EditorOf(columnId As String) As ICellEdit
         Function ImageAsync(row As KitRow, size As Integer, cancel As CancellationToken) _
             As Task(Of System.Windows.Media.ImageSource)
         Function TileCaptionOf(row As KitRow) As String
+        ''' <summary>True only when the spec declares both DragOut and DropOn (KIT_API.md 4.7.8).</summary>
+        ReadOnly Property HasDragDrop As Boolean
+        ''' <summary>DragOut over the data rows, in the given order; Nothing when drag and drop is off or no data row is given.</summary>
+        Function DragDataOf(rows As IReadOnlyList(Of KitRow)) As System.Windows.IDataObject
+        ''' <summary>DropOn for one data row; DropOffer.Refuse when drag and drop is off, for a group row and for no data.</summary>
+        Function DropOfferOn(row As KitRow, data As System.Windows.IDataObject) As Model.DropOffer
     End Interface
 
     Friend NotInheritable Class ListSource(Of TRow)
@@ -232,9 +241,134 @@ Namespace Lists
             Return If(column.LazyText?.Invoke(DirectCast(row.Source, TRow), cancel), Task.FromResult(row.Cell(columnId).Text))
         End Function
 
-        Public Function EditorOf(columnId As String) As Object Implements IListSource.EditorOf
-            Return _columnsById(columnId).Editor
+        Public Function EditorOf(columnId As String) As ICellEdit Implements IListSource.EditorOf
+            Dim col As ListColumn(Of TRow) = Nothing
+            If Not _columnsById.TryGetValue(columnId, col) OrElse col.Editor Is Nothing Then Return Nothing
+            Dim textEd = TryCast(col.Editor, TextCellEditor(Of TRow))
+            If textEd IsNot Nothing Then Return New TextCellEditAdapter(textEd)
+            Dim choiceEd = TryCast(col.Editor, ChoiceCellEditor(Of TRow))
+            If choiceEd IsNot Nothing Then Return New ChoiceCellEditAdapter(choiceEd)
+            Dim shortcutEd = TryCast(col.Editor, ShortcutCellEditor(Of TRow))
+            If shortcutEd IsNot Nothing Then Return New ShortcutCellEditAdapter(shortcutEd)
+            Return Nothing
         End Function
+
+        Private NotInheritable Class TextCellEditAdapter
+            Implements ICellEdit
+            Private ReadOnly _ed As TextCellEditor(Of TRow)
+            Friend Sub New(ed As TextCellEditor(Of TRow))
+                _ed = ed
+            End Sub
+            Public ReadOnly Property Kind As CellEditKind Implements ICellEdit.Kind
+                Get
+                    Return CellEditKind.Text
+                End Get
+            End Property
+            Public Function CanEdit(row As KitRow) As Boolean Implements ICellEdit.CanEdit
+                Return If(_ed.CanEdit?.Invoke(DirectCast(row.Source, TRow)), True)
+            End Function
+            Public Function DisabledReason(row As KitRow) As String Implements ICellEdit.DisabledReason
+                Return _ed.DisabledReason?.Invoke(DirectCast(row.Source, TRow))
+            End Function
+            Public Function Initial(row As KitRow) As String Implements ICellEdit.Initial
+                Return If(_ed.Initial?.Invoke(DirectCast(row.Source, TRow)), "")
+            End Function
+            Public ReadOnly Property SelectStem As Boolean Implements ICellEdit.SelectStem
+                Get
+                    Return _ed.SelectStem
+                End Get
+            End Property
+            Public Function Choices(row As KitRow) As ChoiceItem() Implements ICellEdit.Choices
+                Return Array.Empty(Of ChoiceItem)()
+            End Function
+            Public Function Format(chord As KeyChord) As String Implements ICellEdit.Format
+                Return Nothing
+            End Function
+            Public Function Check(row As KitRow, value As String) As String Implements ICellEdit.Check
+                Return _ed.Check?.Invoke(DirectCast(row.Source, TRow), value)
+            End Function
+            Public Function CommitAsync(row As KitRow, value As String) As Task(Of String) Implements ICellEdit.CommitAsync
+                Return If(_ed.Commit?.Invoke(DirectCast(row.Source, TRow), value), Task.FromResult(Of String)(Nothing))
+            End Function
+        End Class
+
+        Private NotInheritable Class ChoiceCellEditAdapter
+            Implements ICellEdit
+            Private ReadOnly _ed As ChoiceCellEditor(Of TRow)
+            Friend Sub New(ed As ChoiceCellEditor(Of TRow))
+                _ed = ed
+            End Sub
+            Public ReadOnly Property Kind As CellEditKind Implements ICellEdit.Kind
+                Get
+                    Return CellEditKind.Choice
+                End Get
+            End Property
+            Public Function CanEdit(row As KitRow) As Boolean Implements ICellEdit.CanEdit
+                Return If(_ed.CanEdit?.Invoke(DirectCast(row.Source, TRow)), True)
+            End Function
+            Public Function DisabledReason(row As KitRow) As String Implements ICellEdit.DisabledReason
+                Return _ed.DisabledReason?.Invoke(DirectCast(row.Source, TRow))
+            End Function
+            Public Function Initial(row As KitRow) As String Implements ICellEdit.Initial
+                Return If(_ed.Selected?.Invoke(DirectCast(row.Source, TRow)), "")
+            End Function
+            Public ReadOnly Property SelectStem As Boolean Implements ICellEdit.SelectStem
+                Get
+                    Return False
+                End Get
+            End Property
+            Public Function Choices(row As KitRow) As ChoiceItem() Implements ICellEdit.Choices
+                Return If(_ed.Choices?.Invoke(DirectCast(row.Source, TRow)), Array.Empty(Of ChoiceItem)())
+            End Function
+            Public Function Format(chord As KeyChord) As String Implements ICellEdit.Format
+                Return Nothing
+            End Function
+            Public Function Check(row As KitRow, value As String) As String Implements ICellEdit.Check
+                Return Nothing
+            End Function
+            Public Function CommitAsync(row As KitRow, value As String) As Task(Of String) Implements ICellEdit.CommitAsync
+                Return If(_ed.Commit?.Invoke(DirectCast(row.Source, TRow), value), Task.FromResult(Of String)(Nothing))
+            End Function
+        End Class
+
+        Private NotInheritable Class ShortcutCellEditAdapter
+            Implements ICellEdit
+            Private ReadOnly _ed As ShortcutCellEditor(Of TRow)
+            Friend Sub New(ed As ShortcutCellEditor(Of TRow))
+                _ed = ed
+            End Sub
+            Public ReadOnly Property Kind As CellEditKind Implements ICellEdit.Kind
+                Get
+                    Return CellEditKind.Shortcut
+                End Get
+            End Property
+            Public Function CanEdit(row As KitRow) As Boolean Implements ICellEdit.CanEdit
+                Return If(_ed.CanEdit?.Invoke(DirectCast(row.Source, TRow)), True)
+            End Function
+            Public Function DisabledReason(row As KitRow) As String Implements ICellEdit.DisabledReason
+                Return _ed.DisabledReason?.Invoke(DirectCast(row.Source, TRow))
+            End Function
+            Public Function Initial(row As KitRow) As String Implements ICellEdit.Initial
+                Return ""
+            End Function
+            Public ReadOnly Property SelectStem As Boolean Implements ICellEdit.SelectStem
+                Get
+                    Return False
+                End Get
+            End Property
+            Public Function Choices(row As KitRow) As ChoiceItem() Implements ICellEdit.Choices
+                Return Array.Empty(Of ChoiceItem)()
+            End Function
+            Public Function Format(chord As KeyChord) As String Implements ICellEdit.Format
+                Return _ed.Format?.Invoke(chord)
+            End Function
+            Public Function Check(row As KitRow, value As String) As String Implements ICellEdit.Check
+                Return _ed.Check?.Invoke(DirectCast(row.Source, TRow), value)
+            End Function
+            Public Function CommitAsync(row As KitRow, value As String) As Task(Of String) Implements ICellEdit.CommitAsync
+                Return If(_ed.Commit?.Invoke(DirectCast(row.Source, TRow), value), Task.FromResult(Of String)(Nothing))
+            End Function
+        End Class
 
         Public Function ImageAsync(row As KitRow, size As Integer, cancel As CancellationToken) As Task(Of ImageSource) Implements IListSource.ImageAsync
             Return If(_spec.Image?.Invoke(DirectCast(row.Source, TRow), size, cancel), Task.FromResult(Of ImageSource)(Nothing))
@@ -243,6 +377,25 @@ Namespace Lists
         Public Function TileCaptionOf(row As KitRow) As String Implements IListSource.TileCaptionOf
             If _spec.TileCaption IsNot Nothing Then Return _spec.TileCaption(DirectCast(row.Source, TRow))
             Return row.Cells.FirstOrDefault()?.Text
+        End Function
+
+        Public ReadOnly Property HasDragDrop As Boolean Implements IListSource.HasDragDrop
+            Get
+                Return _spec.DragOut IsNot Nothing AndAlso _spec.DropOn IsNot Nothing
+            End Get
+        End Property
+
+        Public Function DragDataOf(rows As IReadOnlyList(Of KitRow)) As System.Windows.IDataObject Implements IListSource.DragDataOf
+            If Not HasDragDrop OrElse rows Is Nothing Then Return Nothing
+            Dim typed As TRow() = rows.Where(Function(row) row IsNot Nothing AndAlso Not row.IsGroup).
+                                       Select(Function(row) DirectCast(row.Source, TRow)).ToArray()
+            If typed.Length = 0 Then Return Nothing
+            Return _spec.DragOut(typed)
+        End Function
+
+        Public Function DropOfferOn(row As KitRow, data As System.Windows.IDataObject) As DropOffer Implements IListSource.DropOfferOn
+            If Not HasDragDrop OrElse row Is Nothing OrElse row.IsGroup OrElse data Is Nothing Then Return DropOffer.Refuse
+            Return If(_spec.DropOn(DirectCast(row.Source, TRow), data), DropOffer.Refuse)
         End Function
     End Class
 

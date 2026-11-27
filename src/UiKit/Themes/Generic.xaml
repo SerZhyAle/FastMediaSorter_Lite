@@ -1785,4 +1785,40 @@
         <Setter Property="Template" Value="{StaticResource Kit.CommandBarTemplate}" />
     </Style>
     <!-- 04-E end: KitCommandBar -->
+    <!-- 04-F begin: KitList -->
+    <Style TargetType="{x:Type controls:KitList}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.ListTemplate}" />
+    </Style>
+    <!-- 04-F end: KitList -->
+    <!-- 04-I begin: KitEmptyState -->
+    <Style TargetType="{x:Type controls:KitEmptyState}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.EmptyStateTemplate}" />
+    </Style>
+    <!-- 04-I end: KitEmptyState -->
+    <!-- 04-N begin: KitTree -->
+    <Style TargetType="{x:Type controls:KitTree}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.TreeTemplate}" />
+    </Style>
+    <!-- 04-N end: KitTree -->
+    <!-- 04-N begin: KitPathBar -->
+    <Style TargetType="{x:Type controls:KitPathBar}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.PathBarTemplate}" />
+    </Style>
+    <!-- 04-N end: KitPathBar -->
+    <!-- 04-N begin: KitChipStrip -->
+    <Style TargetType="{x:Type controls:KitChipStrip}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.ChipStripTemplate}" />
+    </Style>
+    <!-- 04-N end: KitChipStrip -->
+    <!-- 04-N begin: KitSplit -->
+    <Style TargetType="{x:Type controls:KitSplit}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.SplitTemplate}" />
+    </Style>
+    <!-- 04-N end: KitSplit -->
 </ResourceDictionary>

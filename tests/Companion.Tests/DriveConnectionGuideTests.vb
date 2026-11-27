@@ -28,7 +28,8 @@ Public Class DriveConnectionGuideTests
         Dim root As String = ExchangeTestSupport.RepoRoot()
         For Each code As String In Locales
             Dim html As String = File.ReadAllText(Path.Combine(root, "docs", "help", code, "share-settings.html"))
-            Dim section As Match = Regex.Match(html, "<details id=""drive"" open><summary>[^<]*</summary><ol class=""order"">(?<steps>.*?)</ol>", RegexOptions.Singleline)
+            ' CONTEXT-HELP 0.6 section 11 item R: the name of an entry may be preceded by the glyph(s) declared for it; the steps still come first.
+            Dim section As Match = Regex.Match(html, "<details id=""drive"" open><summary>(?:<svg class=""element-glyph""[^>]*>.*?</svg>)*[^<]*</summary><ol class=""order"">(?<steps>.*?)</ol>", RegexOptions.Singleline)
             Assert.True(section.Success, code & ": the Google Drive section is not opened with its steps first")
             Assert.Equal(6, Regex.Matches(section.Groups("steps").Value, "<li>").Count)
         Next

@@ -137,8 +137,17 @@ Public Class ShareSettings
     ''' clobber a consent the runtime opt-in just recorded.</summary>
     Public Property ServerFeaturesEnabled As Boolean = False ' Share_ServerFeaturesEnabled (read-only mirror)
 
+    Friend Const FirstStepsDismissedValue As String = "Share_FirstStepsDismissed"
+    Friend Const FirstStepsPhoneSeenValue As String = "Share_FirstStepsPhoneSeen"
+
     ''' <summary>The server welcome's "Later" for the share half (spec 185 section 3.1). Written here with the rest of the hive.</summary>
     Public Property WelcomeShareDismissed As Boolean = False ' Welcome_ShareDismissed
+
+    ''' <summary>Whether the "Первые шаги" group was dismissed or seeded from the old welcome flags (spec 10-A2).</summary>
+    Public Property FirstStepsDismissed As Boolean = False ' Share_FirstStepsDismissed
+
+    ''' <summary>Sticky "a phone has connected at least once" flag kept across counter resets (spec 10-A2).</summary>
+    Public Property FirstStepsPhoneSeen As Boolean = False ' Share_FirstStepsPhoneSeen
 
     ''' <summary>The server welcome's "Later" for the Media Exchange Server half (spec 185 section 3.1).</summary>
     Public Property WelcomeExchangeDismissed As Boolean = False ' Welcome_ExchangeDismissed
@@ -170,6 +179,8 @@ Public Class ShareSettings
         ListHeight = ListHeightMath.ClampStored(ReadInt("Share_ListHeight", 0))
         ServerFeaturesEnabled = ReadBool(ServerFeatures.EnabledRegValue, False)
         WelcomeShareDismissed = ReadBool(ServerWelcomeModel.DismissShareValue, False)
+        FirstStepsDismissed = ReadBool(FirstStepsDismissedValue, False)
+        FirstStepsPhoneSeen = ReadBool(FirstStepsPhoneSeenValue, False)
         WelcomeExchangeDismissed = ReadBool(ServerWelcomeModel.DismissExchangeValue, False)
         WelcomeManagerState = ReadString(ManagerWelcomeModel.DoneValue, "")
     End Sub
@@ -217,10 +228,22 @@ Public Class ShareSettings
     End Sub
 
     Friend Shared Sub WriteManagerWelcomeState(value As String)
-        If value <> ManagerWelcomeModel.Pending AndAlso value <> ManagerWelcomeModel.Done Then
+        If value <> ManagerWelcomeModel.Pending AndAlso value <> ManagerWelcomeModel.Done AndAlso value <> ManagerWelcomeModel.Landed Then
             Throw New ArgumentException("Unsupported manager welcome state.", NameOf(value))
         End If
         WriteString(ManagerWelcomeModel.DoneValue, value)
+    End Sub
+
+    Friend Shared Function HasFirstStepsDismissed() As Boolean
+        Return Not String.IsNullOrEmpty(ReadString(FirstStepsDismissedValue, ""))
+    End Function
+
+    Friend Shared Sub WriteFirstStepsDismissed(value As Boolean)
+        WriteBool(FirstStepsDismissedValue, value)
+    End Sub
+
+    Friend Shared Sub WriteFirstStepsPhoneSeen(value As Boolean)
+        WriteBool(FirstStepsPhoneSeenValue, value)
     End Sub
 
     Friend Shared Sub WriteExchangeWelcomeDismissed()

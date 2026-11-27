@@ -122,7 +122,10 @@ Friend NotInheritable Class Scheduled_History_Form
         list.BeginUpdate()
         Try
             list.Items.Clear()
-            Dim entries As List(Of JournalEntry) = engine.Journal.ReadRecent()
+            ' An unreadable journal still shows the empty list here (the error state is the new page's); the all-operations facet.
+            Dim recent As List(Of JournalEntry) = Nothing
+            engine.Journal.TryReadRecent(recent)
+            Dim entries As IReadOnlyList(Of JournalEntry) = ScheduledHistoryRows.Build(recent, "")
             For Each entry As JournalEntry In entries
                 Dim row As New ListViewItem(entry.Timestamp.ToString("g", CultureInfo.CurrentCulture))
                 row.SubItems.Add(entry.OperationName)

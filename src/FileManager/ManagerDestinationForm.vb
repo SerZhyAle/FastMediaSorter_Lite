@@ -51,9 +51,10 @@ Friend NotInheritable Class ManagerDestinationForm
         AddHandler accept.Click, Sub()
                                      Dim place As ManagerPlace = TryCast(places.SelectedItem, ManagerPlace)
                                      If place Is Nothing Then Return
-                                     Dim normalized As String = ManagerPathRules.Normalize(place.Kind, address.Text)
-                                     If normalized Is Nothing OrElse Not ManagerPathRules.Contains(place.Kind, place.RootPath, normalized) Then
-                                         warning.Text = ManagerCommandPlanner.ReasonText(ManagerFailure.LinkOrRoot)
+                                     Dim normalized As String = Nothing
+                                     Dim refusal As String = ManagerDestinationRules.Validate(place, address.Text, normalized)
+                                     If refusal IsNot Nothing Then
+                                         warning.Text = refusal
                                          Return
                                      End If
                                      SelectedLocation = New ManagerLocation(place, normalized)

@@ -19,8 +19,11 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Xunit.StaFact" Version="1.2.69" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Lite.Tests\DialogLogicMoveTests.vb" Link="Viewer\DialogLogicMoveTests.vb" />
+    <Compile Include="..\Lite.Tests\PhoneCodeReceiveTests.vb" Link="Viewer\PhoneCodeReceiveTests.vb" />
     <ProjectReference Include="..\..\src\UiKit\Fms.UiKit.vbproj" />
     <ProjectReference Include="..\..\src\Modern\FastMediaSorter.Modern.vbproj" />
     <ProjectReference Include="..\..\src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj" />

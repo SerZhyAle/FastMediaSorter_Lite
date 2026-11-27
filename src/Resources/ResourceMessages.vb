@@ -10,6 +10,18 @@ Option Strict On
 ''' </summary>
 Friend Module ResourceMessages
 
+    Friend Function ExportRefusalText(result As FmsExportResult) As String
+        If result.Succeeded Then Return ""
+        If result.SelfCheckFailure <> FmsConfigFailure.None Then Return Localization.T("Не удалось подготовить файл настроек.")
+        Select Case result.Refusal
+            Case FmsExportRefusal.Smb : Return Localization.T("Передать можно только сервер SFTP: файл настроек не описывает сетевую папку Windows.")
+            Case FmsExportRefusal.NotPinned : Return Localization.T("Ключ сервера ещё не запомнен. Откройте ресурс один раз и подтвердите ключ - тогда его можно передать.")
+            Case FmsExportRefusal.UnsupportedProtection : Return Localization.T("заблокировано: защита не поддерживается")
+            Case FmsExportRefusal.NoAddress : Return Localization.T("У ресурса нет адреса, который можно передать.")
+            Case Else : Return Localization.T("Папка ресурса записана так, что файл настроек её не примет. Исправьте её через «Изменить..».")
+        End Select
+    End Function
+
     Friend Function ForMoveFailure(reason As TransferReason) As String
         Select Case reason
             Case TransferReason.SourceChanged

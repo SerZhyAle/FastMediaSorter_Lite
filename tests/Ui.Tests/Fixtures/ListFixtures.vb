@@ -113,4 +113,61 @@ Friend NotInheritable Class ListFixtures
                          New InfoSetting("d-result", "Последний результат") With {.Value = Function() row.LastResult}}}}
         Return list
     End Function
+
+    Friend Shared Function Grouped(data As List(Of FixtureOperation),
+                                   ran As List(Of String)) As ListSpec(Of FixtureOperation)
+        Dim list = Operations(data, ran)
+        list.GroupKey = Function(row) row.Action
+        list.GroupCaption = Function(key) key
+        list.Facets = {
+            New ListFacet(Of FixtureOperation)(
+                "state",
+                "Состояние",
+                Function() {
+                    New ChoiceItem("", "Все"),
+                    New ChoiceItem("on", "Включённые"),
+                    New ChoiceItem("off", "Выключенные")
+                },
+                Function(row, choiceId)
+                    If String.Equals(choiceId, "on", StringComparison.Ordinal) Then Return row.Enabled
+                    If String.Equals(choiceId, "off", StringComparison.Ordinal) Then Return Not row.Enabled
+                    Return True
+                End Function)
+        }
+        Return list
+    End Function
+
+    Friend Shared Function Editable(data As List(Of FixtureOperation),
+                                    ran As List(Of String)) As ListSpec(Of FixtureOperation)
+        Dim list = Operations(data, ran)
+        Dim nameCol = list.Columns.First(Function(c) c.Id = "name")
+        nameCol.Editor = New TextCellEditor(Of FixtureOperation) With {
+            .Initial = Function(r) r.Name,
+            .Check = Function(r, text) If(String.IsNullOrWhiteSpace(text), "Введите название.", Nothing),
+            .Commit = Function(r, text)
+                          r.Name = text
+                          ran.Add("rename:" & r.Id & ":" & text)
+                          Return Task.FromResult(Of String)(Nothing)
+                      End Function
+        }
+        Dim idCol = list.Columns.First(Function(c) c.Id = "id")
+        idCol.DefaultVisible = True
+        idCol.Required = True
+        idCol.Editor = New ShortcutCellEditor(Of FixtureOperation) With {
+            .Format = Function(chord)
+                          Dim parts As New List(Of String)()
+                          If chord.Control Then parts.Add("Ctrl")
+                          If chord.Shift Then parts.Add("Shift")
+                          If chord.Alt Then parts.Add("Alt")
+                          If chord.VirtualKey > 0 Then parts.Add(ChrW(chord.VirtualKey).ToString())
+                          Return String.Join("+", parts)
+                      End Function,
+            .Commit = Function(r, text)
+                          r.LastResult = text
+                          ran.Add("shortcut:" & r.Id & ":" & text)
+                          Return Task.FromResult(Of String)(Nothing)
+                      End Function
+        }
+        Return list
+    End Function
 End Class

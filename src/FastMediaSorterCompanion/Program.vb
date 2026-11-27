@@ -120,6 +120,7 @@ Friend Module Program
 
     <STAThread>
     Friend Sub Main(args As String())
+        ManagerAskKitSeam.Install()
         AppFileLogger.Initialize()
         ' APP-COMMANDS (ticket L0316): a command line that IS a command (a verb word that names no file) is answered here, or
         ' handed to the running manager, before the mutex is touched or anything is shown. Every other line - the empty one,

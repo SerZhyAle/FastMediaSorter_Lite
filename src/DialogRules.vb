@@ -200,6 +200,30 @@ Friend NotInheritable Class DialogPlacement
 
 End Class
 
+Friend NotInheritable Class NotifyToastLayout
+    Friend Const LogicalPadding As Integer = 14
+    Friend Const LogicalAccentWidth As Integer = 4
+
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function Measure(text As String, mediaBounds As Rectangle, dpiScale As Single,
+                                   measureText As Func(Of String, Integer, Size)) As Rectangle
+        Return Measure(text, mediaBounds, Function(logical) UiScale.Px(logical, dpiScale), measureText)
+    End Function
+
+    Friend Shared Function Measure(text As String, mediaBounds As Rectangle, toPixels As Func(Of Integer, Integer),
+                                   measureText As Func(Of String, Integer, Size)) As Rectangle
+        Dim pad As Integer = toPixels(LogicalPadding)
+        Dim bar As Integer = toPixels(LogicalAccentWidth)
+        Dim margin As Integer = toPixels(24)
+        Dim maxWidth As Integer = Math.Max(toPixels(160), Math.Min(toPixels(560), mediaBounds.Width - 2 * margin))
+        Dim textBox As Size = measureText(text, maxWidth - 2 * pad - bar)
+        Dim cardSize As New Size(textBox.Width + 2 * pad + bar, textBox.Height + 2 * pad)
+        Return DialogPlacement.ToastBounds(mediaBounds, cardSize, toPixels(64))
+    End Function
+End Class
+
 ''' <summary>Makes a hand-authored absolute layout survive a longer caption (124 UX-203): a label that
 ''' wrapped onto a second line needs room, so everything below it moves down by exactly that much; a button
 ''' whose caption outgrew it widens towards the start edge of the row, pushing its neighbours aside. Pure

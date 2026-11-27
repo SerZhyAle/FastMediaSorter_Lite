@@ -100,7 +100,7 @@ Partial Public Class Table_Form
                     AddSettingRow(flow, key, number, 130, True)
                 ElseIf prop.Name = "DocumentTtsVoice" Then
                     Dim voices = DocumentSpeech.InstalledVoices()
-                    AddPreferenceChoice(flow, key, Function() New PreferenceChoice() {Choice("", "Как в системе")}.Concat(voices.Select(Function(name) New PreferenceChoice(name, name))).ToArray(),
+                    AddPreferenceChoice(flow, key, Function() ToChoices(DocumentChoiceLists.Voices(CStr(prop.GetValue(Main_Form.GetModernPreferences())), voices)),
                         Function() CStr(prop.GetValue(Main_Form.GetModernPreferences())), Sub(value) prop.SetValue(Main_Form.GetModernPreferences(), value))
                 ElseIf parts.Length >= 3 Then
                     AddPreferenceChoice(flow, key, Function() Enumerable.Range(0, (parts.Length - 2) \ 2).Select(Function(index) Choice(parts(2 + index * 2), parts(3 + index * 2))).ToArray(),
@@ -119,8 +119,9 @@ Partial Public Class Table_Form
             Dim value = formatName
             RegisterSettingsRow("doc_reset_" & value, Sub()
                 Dim reset As New Button With {.AutoSize = True, .Text = Localization.T("Сбросить")}
-                AddHandler reset.Click, Sub()
-                                            Main_Form.GetModernPreferences().ResetDocumentAppearance(value)
+                AddHandler reset.Click, Async Sub()
+                                            Await If(value = "pdf", DocumentSettingsCommands.ResetPdfAsync(Main_Form.GetModernPreferences()),
+                                                     DocumentSettingsCommands.ResetEpubAsync(Main_Form.GetModernPreferences()))
                                             ApplyExpandedPreferences()
                                             RefreshExpandedSettingsRows()
                                         End Sub
@@ -129,8 +130,8 @@ Partial Public Class Table_Form
         Next
         RegisterSettingsRow("doc_clear_history", Sub()
             Dim clear As New Button With {.AutoSize = True, .Text = Localization.T("Очистить")}
-            AddHandler clear.Click, Sub()
-                                        Main_Form.GetModernPreferences().DocumentPageHistory = "[]"
+            AddHandler clear.Click, Async Sub()
+                                        Await DocumentSettingsCommands.ClearReadingHistoryAsync(Main_Form.GetModernPreferences())
                                         ApplyExpandedPreferences()
                                     End Sub
             AddSettingRow(flow, "doc_clear_history", clear, 150, True)
@@ -285,25 +286,12 @@ Partial Public Class Table_Form
     ''' <summary>The installed families, then the stored name when it is none of them: an imported choice stays visible instead
     ''' of quietly turning into the first font.</summary>
     Private Function TextFontChoices(current As String) As PreferenceChoice()
-        If textDocumentInstalledFonts Is Nothing Then
-            textDocumentInstalledFonts = New List(Of String)()
-            Using installed As New Drawing.Text.InstalledFontCollection()
-                For Each family As Drawing.FontFamily In installed.Families
-                    textDocumentInstalledFonts.Add(family.Name)
-                Next
-            End Using
-        End If
-        Dim names As New List(Of String)(textDocumentInstalledFonts)
-        If Not names.Contains(current) Then names.Insert(0, current)
-        Return names.Select(Function(name) New PreferenceChoice(name, name)).ToArray()
+        If textDocumentInstalledFonts Is Nothing Then textDocumentInstalledFonts = DocumentChoiceLists.InstalledFamilyNames()
+        Return ToChoices(DocumentChoiceLists.FontFamilies(current, textDocumentInstalledFonts))
     End Function
 
     Private Function TextFallbackEncodingChoices() As PreferenceChoice()
-        Dim list As New List(Of PreferenceChoice) From {Choice("0", "Системная (ANSI)")}
-        For Each candidate As EncodingCandidate In TextEncodingDetector.ManualCandidates
-            list.Add(New PreferenceChoice(candidate.CodePage.ToString(CultureInfo.InvariantCulture), candidate.Name))
-        Next
-        Return list.ToArray()
+        Return ToChoices(DocumentChoiceLists.FallbackEncodings())
     End Function
 
     ''' <summary>Forgets the encodings and places remembered per file, off the UI thread. The files stay as they are; the
@@ -311,24 +299,7 @@ Partial Public Class Table_Form
     Private Async Sub ClearTextDocumentHistoryClicked(sender As Object, e As EventArgs)
         Dim button As Button = TryCast(sender, Button)
         If button IsNot Nothing Then button.Enabled = False
-        Dim answer As String
-        Try
-            Dim problem As String = Await Task.Run(
-                Function()
-                    Dim encodings As TextEncodingMemory = TextEncodingMemory.Current
-                    encodings.Clear()
-                    Dim places As TextPositionMemory = TextPositionMemory.Current
-                    places.Clear()
-                    places.Save()
-                    Return encodings.Diagnostic & places.Diagnostic
-                End Function).ConfigureAwait(True)
-            If problem.Length > 0 Then AppFileLogger.LogMessage("Clearing the text file history: " & problem)
-            answer = If(problem.Length = 0, Localization.T("История текстовых файлов очищена."),
-                        Localization.T("Историю не удалось очистить: файл записей недоступен для записи."))
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: clearing the text file history", ex)
-            answer = Localization.T("Историю не удалось очистить: файл записей недоступен для записи.")
-        End Try
+        Dim answer As String = (Await DocumentSettingsCommands.ClearTextHistoryAsync().ConfigureAwait(True)).Text
         If IsDisposed OrElse Disposing Then Return
         If button IsNot Nothing AndAlso Not button.IsDisposed Then button.Enabled = True
         textDocumentClearResult = answer
@@ -520,15 +491,7 @@ Partial Public Class Table_Form
         Dim button As Button = TryCast(sender, Button)
         documentResultsClearing = True
         If button IsNot Nothing Then button.Enabled = False
-        Dim answer As String
-        Try
-            Dim cleared = Await Main_Form.ClearDocumentResultsAsync().ConfigureAwait(True)
-            answer = If(cleared.Kept > 0, Localization.TF("Удалено готовых страниц: {0}; заняты и оставлены: {1}.", cleared.Removed, cleared.Kept),
-                        Localization.TF("Удалено готовых страниц: {0}.", cleared.Removed))
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: clearing doc-html-translate results", ex)
-            answer = Localization.T("Не удалось очистить готовые страницы.")
-        End Try
+        Dim answer As String = (Await DocumentSettingsCommands.ClearConverterPagesAsync(Function() Main_Form.ClearDocumentResultsAsync()).ConfigureAwait(True)).Text
         documentResultsClearing = False
         If IsDisposed OrElse Disposing Then Return
         If button IsNot Nothing AndAlso Not button.IsDisposed Then button.Enabled = True
@@ -548,22 +511,7 @@ Partial Public Class Table_Form
         documentConverterChecking = True
         If button IsNot Nothing Then button.Enabled = False
         Dim location As String = Main_Form.GetModernPreferences().DocumentConverterLocation
-        Dim answer As String
-        Try
-            Dim probe = Await Task.Run(Function() DocHtmlConverterLocator.Probe(location)).ConfigureAwait(True)
-            Select Case probe.State
-                Case DocHtmlConverterState.Ready
-                    answer = Localization.TF("Готово: {0}", probe.VersionText)
-                Case DocHtmlConverterState.NotRunnable
-                    answer = Localization.TF("Программа не ответила на проверку версии: {0}", probe.ExePath)
-                Case Else
-                    answer = If(probe.FromExplicitChoice, Localization.TF("Выбранная программа не найдена: {0}", probe.ExePath),
-                                Localization.T("doc-html-translate не найдена на этом компьютере."))
-            End Select
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: checking doc-html-translate", ex)
-            answer = Localization.T("Не удалось проверить doc-html-translate.")
-        End Try
+        Dim answer As String = (Await DocumentSettingsCommands.CheckConverterAsync(location).ConfigureAwait(True)).Text
         documentConverterChecking = False
         If IsDisposed OrElse Disposing Then Return
         If button IsNot Nothing AndAlso Not button.IsDisposed Then button.Enabled = True
@@ -635,9 +583,6 @@ Partial Public Class Table_Form
     ''' <summary>The one address the runtime row can open, and only from a click: the Microsoft page that offers the
     ''' Evergreen Runtime. The program downloads and installs nothing itself.</summary>
     Private Const HtmlRepairAddress As String = "https://developer.microsoft.com/microsoft-edge/webview2/"
-
-    ''' <summary>The column-width stops: 0 is the whole window, the rest are characters per line.</summary>
-    Private Shared ReadOnly htmlColumnWidths As Integer() = {0, 40, 50, 60, 70, 80, 90, 100, 110, 120}
 
     ''' <summary>What the last explicit check said; empty until the user asks. Kept so a language change or a rebuilt
     ''' row shows the answer again instead of the hint.</summary>
@@ -761,14 +706,7 @@ Partial Public Class Table_Form
     ''' <summary>The three generic families, then the stored name when it is none of them (an imported or earlier
     ''' choice must stay visible, not silently turn into "As in document").</summary>
     Private Function HtmlFontChoices() As PreferenceChoice()
-        Dim list As New List(Of PreferenceChoice) From {
-            Choice("authored", "Как в документе"), Choice("serif", "С засечками"),
-            Choice("sans-serif", "Без засечек"), Choice("monospace", "Моноширинный")}
-        Dim current As String = Main_Form.GetModernPreferences().HtmlFontFamily
-        If Not list.Any(Function(item) String.Equals(item.Value, current, StringComparison.Ordinal)) Then
-            list.Add(New PreferenceChoice(current, current))
-        End If
-        Return list.ToArray()
+        Return ToChoices(DocumentChoiceLists.HtmlFonts(Main_Form.GetModernPreferences().HtmlFontFamily))
     End Function
 
     Private Function HtmlColumnWidthChoices() As PreferenceChoice()
@@ -780,13 +718,11 @@ Partial Public Class Table_Form
     End Function
 
     Private Shared Function ColumnWidthChoices(current As Integer) As PreferenceChoice()
-        Dim widths As New List(Of Integer)(htmlColumnWidths)
-        If Not widths.Contains(current) Then
-            widths.Add(current)
-            widths.Sort()
-        End If
-        Return widths.Select(Function(width) New PreferenceChoice(width.ToString(CultureInfo.InvariantCulture),
-            If(width = 0, Localization.T("На всю ширину"), Localization.TF("{0} симв.", width)))).ToArray()
+        Return ToChoices(DocumentChoiceLists.ColumnWidths(current.ToString(CultureInfo.InvariantCulture)))
+    End Function
+
+    Private Shared Function ToChoices(items As (Id As String, Text As String)()) As PreferenceChoice()
+        Return items.Select(Function(item) New PreferenceChoice(item.Id, item.Text)).ToArray()
     End Function
 
     ''' <summary>A command button that is a row's editor. Its caption is re-read with the other choices when the
@@ -804,18 +740,11 @@ Partial Public Class Table_Form
     ''' <summary>Returns the HTML appearance to its defaults and removes the per-document overrides; reading
     ''' positions stay. The state file is opened only now, on the user's click.</summary>
     Private Async Sub ResetHtmlAppearanceClicked(sender As Object, e As EventArgs)
-        Main_Form.GetModernPreferences().ResetHtmlAppearance()
+        ' The preference part of the command runs before it returns its task, so the order of the old handler holds.
+        Dim stateReset As Task(Of CommandResult) = DocumentSettingsCommands.ResetHtmlAppearanceAsync(Main_Form.GetModernPreferences())
         ApplyExpandedPreferences()
         RefreshExpandedSettingsRows()
-        Try
-            Await Task.Run(Sub()
-                               Dim state As HtmlReaderState = HtmlReaderState.Current
-                               state.ResetAllAppearance()
-                               state.Save()
-                           End Sub).ConfigureAwait(True)
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: resetting the HTML document appearance", ex)
-        End Try
+        Await stateReset.ConfigureAwait(True)
     End Sub
 
     ''' <summary>The explicit clear: the scope is named first, the answer is Cancel by default, and the records
@@ -824,37 +753,20 @@ Partial Public Class Table_Form
         Dim button As Button = TryCast(sender, Button)
         If AskDialogs.Choose(Me, AskSpecs.HtmlHistoryClear()) <> AskSpecs.HtmlHistoryClearExecute Then Return
         If button IsNot Nothing Then button.Enabled = False
-        Dim failed As Boolean
-        Try
-            failed = Await Task.Run(Function()
-                                        Dim state As HtmlReaderState = HtmlReaderState.Current
-                                        state.Clear()
-                                        Return state.Diagnostic.Length > 0
-                                    End Function).ConfigureAwait(True)
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: clearing the HTML reading history", ex)
-            failed = True
-        End Try
+        Dim result As CommandResult = Await DocumentSettingsCommands.ClearHtmlHistoryAsync().ConfigureAwait(True)
         If IsDisposed OrElse Disposing Then Return
         If button IsNot Nothing AndAlso Not button.IsDisposed Then button.Enabled = True
-        AskDialogs.Tell(Me, Localization.T("Очистить историю HTML-страниц"),
-            If(failed, Localization.T("Историю не удалось очистить: файл записей недоступен для записи."), Localization.T("История HTML-страниц очищена.")),
-            If(failed, AskIcon.Warning, AskIcon.Info))
+        AskDialogs.Tell(Me, Localization.T("Очистить историю HTML-страниц"), result.Text,
+            If(result.Tone = CommandResult.ToneOk, AskIcon.Info, AskIcon.Warning))
     End Sub
 
     ''' <summary>Clears only the folders this program owns for its own runs, on the UI thread that owns the
     ''' environments. A page that is open keeps its folder and the answer says so.</summary>
     Private Sub ClearHtmlRuntimeClicked(sender As Object, e As EventArgs)
-        Dim complete As Boolean
-        Try
-            complete = HtmlRuntimeService.ClearOwnedData()
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: clearing the HTML runtime data", ex)
-        End Try
-        AskDialogs.Tell(Me, Localization.T("Очистить временные данные просмотра"),
-            If(complete, Localization.T("Временные данные просмотра HTML-страниц удалены."),
-               Localization.T("Часть данных используется открытой страницей и останется. Закройте HTML-страницы и повторите очистку.")),
-            If(complete, AskIcon.Info, AskIcon.Warning))
+        ' The command runs on this (UI) thread and returns a completed task.
+        Dim result As CommandResult = DocumentSettingsCommands.ClearHtmlRuntimeAsync().Result
+        AskDialogs.Tell(Me, Localization.T("Очистить временные данные просмотра"), result.Text,
+            If(result.Tone = CommandResult.ToneOk, AskIcon.Info, AskIcon.Warning))
     End Sub
 
     ''' <summary>The explicit runtime check: detection only, off the UI thread, no download and no install. The
@@ -864,13 +776,7 @@ Partial Public Class Table_Form
         Dim button As Button = TryCast(sender, Button)
         htmlRuntimeChecking = True
         If button IsNot Nothing Then button.Enabled = False
-        Dim answer As String
-        Try
-            answer = Await Task.Run(Function() HtmlRuntimeService.DescribeAvailability()).ConfigureAwait(True)
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings: checking the HTML runtime", ex)
-            answer = Localization.T("Не удалось проверить компонент просмотра HTML-страниц.")
-        End Try
+        Dim answer As String = (Await DocumentSettingsCommands.CheckHtmlRuntimeAsync().ConfigureAwait(True)).Text
         htmlRuntimeChecking = False
         If IsDisposed OrElse Disposing Then Return
         If button IsNot Nothing AndAlso Not button.IsDisposed Then button.Enabled = True

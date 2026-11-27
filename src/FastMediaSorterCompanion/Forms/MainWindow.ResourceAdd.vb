@@ -76,22 +76,17 @@ Partial Public NotInheritable Class MainWindow
     Friend Async Function RelayPhoneCodeAsync(code As String) As Task
         If String.IsNullOrWhiteSpace(code) OrElse IsDisposed Then Return
         Dim payload As String = code.Trim()
-        Dim outcome As PhoneCodeRelay.RelayOutcome = Await System.Threading.Tasks.Task.Run(
-            Function() New PhoneCodeRelay(ViewerExePathForPhoneRelay).RelayCode(payload))
-        Select Case outcome
-            Case PhoneCodeRelay.RelayOutcome.Delivered
-                ManagerBox.Show(Me, Localization.T("Код передан: подтвердите добавление в окне Fast Media Sorter."),
-                                ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Case PhoneCodeRelay.RelayOutcome.NoViewer
-                PhoneCodeClipboardFallback(payload, Localization.T("Fast Media Sorter не найден на этом компьютере. Код помещён в буфер обмена - установите программу и вставьте код через «Импорт из буфера» в панели ресурсов."))
-            Case Else
-                PhoneCodeClipboardFallback(payload, Localization.T("Не удалось передать код: Fast Media Sorter старой версии или не ответил. Код помещён в буфер обмена - вставьте его через «Импорт из буфера» в панели ресурсов."))
-        End Select
+        Dim outcome As PhoneCodeRelay.RelayOutcome = Await New PhoneCodeHandOver(ViewerExePathForPhoneRelay).RelayAsync(payload)
+        If outcome = PhoneCodeRelay.RelayOutcome.Delivered Then
+            ManagerBox.Show(Me, PhoneCodeHandOver.OutcomeText(outcome), ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Else
+            PhoneCodeClipboardFallback(payload, PhoneCodeHandOver.OutcomeText(outcome))
+        End If
     End Function
 
     Private Sub PhoneCodeClipboardFallback(code As String, message As String)
-        If Not SecureClipboard.SetSecret(code) Then
-            ManagerBox.Show(Me, Localization.T("Буфер обмена занят другой программой"),
+        If Not PhoneCodeHandOver.ClipboardFallback(code) Then
+            ManagerBox.Show(Me, PhoneCodeHandOver.ClipboardBusyText(),
                             ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
@@ -148,23 +143,29 @@ Partial Public NotInheritable Class MainWindow
         End Function
         Public Async Function CommitAsync(owner As Form, path As String, parameters As ShareRootParams, exchange As Boolean, publish As Boolean) As Task(Of ResourceAddResult) Implements IResourceAddActions.CommitAsync
             If Duplicate(path) Then Return New ResourceAddResult()
-            ' User-approved atomic boundary: no store, row or worker change before Finish.
-            If Not ShareRootParamsStore.TrySetFor(path, parameters) Then Return New ResourceAddResult()
-            If Not host.AddShareRow(path, paramsAreConfirmed:=True) Then Return New ResourceAddResult()
+            ' User-approved atomic boundary: no store, row or worker change before Finish. The folder half is
+            ' FolderCommands.AddAsync (ticket FMSWIN-0400 slice 11-B2): the parameters are stored first, the row is made
+            ' next, and the serve step below runs inside its failure guard.
+            Dim commands As New FolderCommands(New RegistryFolderStore(AddressOf host.ListedHosts),
+                Async Function(served As IEnumerable(Of String), startServing As Boolean) As Task(Of ServeOutcome)
+                    ' Withdraw a changed publication choice before the worker can expose the new folder to the watch.
+                    If exchange AndAlso ExchangeFirstRunModel.GateOpen() AndAlso ExchangeDeviceHost.Current?.Publisher IsNot Nothing Then
+                        ExchangeDeviceHost.Current.Publisher.Settings.SetPublishShares(publish)
+                    End If
+                    Dim outcome As ServeOutcome = Await host.ApplySharedFoldersAsync(owner, startServing:=startServing)
+                    Await host.RefreshFolderAccessAsync()
+                    Return outcome
+                End Function)
+            Dim added As FolderCommandResult = Await commands.AddAsync(path, parameters, ServerFeatures.IsEnabled(),
+                                                                       Function() host.AddShareRow(path, paramsAreConfirmed:=True))
+            If Not added.Done Then Return New ResourceAddResult()
             Dim result As New ResourceAddResult With {.Added = True}
-            Try
-                ' Withdraw a changed publication choice before the worker can expose the new folder to the watch.
-                If exchange AndAlso ExchangeFirstRunModel.GateOpen() AndAlso ExchangeDeviceHost.Current?.Publisher IsNot Nothing Then
-                    ExchangeDeviceHost.Current.Publisher.Settings.SetPublishShares(publish)
-                End If
-                Await host.ApplySharedFoldersAsync(owner, startServing:=ServerFeatures.IsEnabled())
-                Await host.RefreshFolderAccessAsync()
-            Catch
+            If added.ApplyFailed Then
                 ' The local row exists. Retrying Finish would duplicate the act; repair through the owning settings.
                 host.SetBusy(False)
                 result.Delivery = ResourceAddDelivery.NotServing
                 Return result
-            End Try
+            End If
             result.Delivery = ResourceAddModel.Delivery(ServerFeatures.IsEnabled(), host._status IsNot Nothing AndAlso host._status.Running AndAlso host._status.Roots IsNot Nothing AndAlso
                 host._status.Roots.Any(Function(r) r.IsFmsOwned AndAlso String.Equals(r.hostPath, path, StringComparison.OrdinalIgnoreCase)),
                 If(host._status IsNot Nothing AndAlso host._status.Stats IsNot Nothing AndAlso host._status.Stats.TotalConnections > 0, 1, 0), host._rootsWithoutAccess = 0)

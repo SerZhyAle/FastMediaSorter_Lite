@@ -146,12 +146,7 @@ Friend NotInheritable Class Exchange_Link_Form
 
     ''' <summary>A share name is a folder name, but a file name must not carry what Windows refuses.</summary>
     Private Shared Function SafeFileName(name As String) As String
-        Dim sb As New System.Text.StringBuilder()
-        For Each c As Char In If(name, "")
-            If Array.IndexOf(Path.GetInvalidFileNameChars(), c) >= 0 Then sb.Append("_"c) Else sb.Append(c)
-        Next
-        Dim s As String = sb.ToString().Trim()
-        Return If(s.Length = 0, "share", s)
+        Return LinkHandOverModel.SafeFileName(name)
     End Function
 
 End Class

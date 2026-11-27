@@ -1200,5 +1200,56 @@ Partial Public NotInheritable Class Localization
             "Copying, moving and backups the program runs by itself on a schedule.", "Копіювання, перенесення та резервні копії, які програма виконує сама за розкладом.", "Kopieren, Verschieben und Sicherungen, die das Programm selbstständig nach Zeitplan ausführt.", "Copia, spostamento e backup eseguiti automaticamente dal programma secondo una pianificazione.",
             "Copia, traslado y copias de seguridad que el programa ejecuta automáticamente según un horario.", "Copie, déplacement et sauvegardes que le programme exécute automatiquement selon un calendrier.", "Cópia, movimentação e backups que o programa executa sozinho conforme um agendamento.", "عمليات النسخ والنقل والنسخ الاحتياطي التي ينفذها البرنامج تلقائيًا وفق جدول زمني.",
             "कॉपी, मूव और बैकअप जिन्हें प्रोग्राम शेड्यूल के अनुसार स्वयं चलाता है।", "কপি, সরানো এবং ব্যাকআপ যা প্রোগ্রাম সময়সূচী অনুযায়ী নিজেই চালায়।", "کاپی، منتقلی اور بیک اپ جو پروگرام شیڈول کے مطابق خود چلاتا ہے۔", "程序按计划自动执行的复制、移动和备份操作。")
+        ' --- 14-A4: journal durations (structure/sm-scheduled.md 9, rows 32, 33) ---
+        ' Row 32 «{0} с» exists only in the viewer's Localization.Dialogs.vb, which the Share Manager does not link: added here.
+        Add("{0} с",
+            "{0} s", "{0} с", "{0} s", "{0} s",
+            "{0} s", "{0} s", "{0} s", "{0} ث",
+            "{0} सेकंड", "{0} সেকেন্ড", "{0} سیکنڈ", "{0} 秒")
+        Add("{0} мин {1} с",
+            "{0} min {1} s", "{0} хв {1} с", "{0} Min. {1} s", "{0} min {1} s",
+            "{0} min {1} s", "{0} min {1} s", "{0} min {1} s", "{0} د {1} ث",
+            "{0} मिनट {1} सेकंड", "{0} মিনিট {1} সেকেন্ড", "{0} منٹ {1} سیکنڈ", "{0} 分钟 {1} 秒")
+        ' --- 14-A1: page model (structure/sm-scheduled.md 9, rows 3, 5-8, 11, 19, 20, 44; mockup review item 2) ---
+        Add("Операций: {0} - включено: {1} - выполняется: {2} - с ошибкой: {3} - следующая: {4}",
+            "Operations: {0} - enabled: {1} - running: {2} - failed: {3} - next: {4}", "Операцій: {0} - увімкнено: {1} - виконується: {2} - з помилкою: {3} - наступна: {4}", "Vorgänge: {0} - aktiviert: {1} - laufend: {2} - mit Fehler: {3} - nächster: {4}", "Operazioni: {0} - abilitate: {1} - in esecuzione: {2} - con errore: {3} - prossima: {4}",
+            "Operaciones: {0} - habilitadas: {1} - en curso: {2} - con error: {3} - próxima: {4}", "Opérations : {0} - activées : {1} - en cours : {2} - en erreur : {3} - prochaine : {4}", "Operações: {0} - ativadas: {1} - em execução: {2} - com erro: {3} - próxima: {4}", "العمليات: {0} - المفعّلة: {1} - قيد التنفيذ: {2} - بها خطأ: {3} - التالية: {4}",
+            "ऑपरेशन: {0} - चालू: {1} - चल रहे: {2} - त्रुटि वाले: {3} - अगला: {4}", "অপারেশন: {0} - চালু: {1} - চলছে: {2} - ত্রুটিসহ: {3} - পরবর্তী: {4}", "آپریشنز: {0} - فعال: {1} - جاری: {2} - خرابی والے: {3} - اگلا: {4}", "操作：{0} - 已启用：{1} - 运行中：{2} - 出错：{3} - 下一次：{4}")
+        Add("{0} - операций: {1} - следующая: {2}",
+            "{0} - operations: {1} - next: {2}", "{0} - операцій: {1} - наступна: {2}", "{0} - Vorgänge: {1} - nächster: {2}", "{0} - operazioni: {1} - prossima: {2}",
+            "{0} - operaciones: {1} - próxima: {2}", "{0} - opérations : {1} - prochaine : {2}", "{0} - operações: {1} - próxima: {2}", "{0} - العمليات: {1} - التالية: {2}",
+            "{0} - ऑपरेशन: {1} - अगला: {2}", "{0} - অপারেশন: {1} - পরবর্তী: {2}", "{0} - آپریشنز: {1} - اگلا: {2}", "{0} - 操作：{1} - 下一次：{2}")
+        Add("{0} - операций нет",
+            "{0} - no operations", "{0} - операцій немає", "{0} - keine Vorgänge", "{0} - nessuna operazione",
+            "{0} - sin operaciones", "{0} - aucune opération", "{0} - nenhuma operação", "{0} - لا توجد عمليات",
+            "{0} - कोई ऑपरेशन नहीं", "{0} - কোনো অপারেশন নেই", "{0} - کوئی آپریشن نہیں", "{0} - 没有操作")
+        Add("включено",
+            "on", "увімкнено", "ein", "attivato",
+            "activado", "activé", "ligado", "مفعّل",
+            "चालू", "চালু", "فعال", "已开启")
+        Add("приостановлено",
+            "paused", "призупинено", "pausiert", "sospeso",
+            "en pausa", "suspendu", "pausado", "متوقف مؤقتًا",
+            "रुका हुआ", "বিরতিতে", "موقوف", "已暂停")
+        Add("Механизм выполнения не запущен. Закройте менеджер общего доступа и откройте его снова.",
+            "The run engine has not started. Close Share Manager and open it again.", "Механізм виконання не запущено. Закрийте менеджер спільного доступу й відкрийте його знову.", "Die Ausführung ist nicht gestartet. Schließen Sie den Freigabe-Manager und öffnen Sie ihn erneut.", "Il motore di esecuzione non è avviato. Chiudere Gestione condivisione e riaprirla.",
+            "El motor de ejecución no se ha iniciado. Cierre el gestor de uso compartido y vuelva a abrirlo.", "Le moteur d'exécution n'est pas démarré. Fermez le gestionnaire de partage et rouvrez-le.", "O mecanismo de execução não foi iniciado. Feche o Share Manager e abra-o novamente.", "محرك التنفيذ لم يبدأ. أغلق مدير المشاركة ثم افتحه من جديد.",
+            "चलाने वाला तंत्र शुरू नहीं हुआ है। शेयर प्रबंधक बंद करके फिर से खोलें।", "চালানোর ব্যবস্থা চালু হয়নি। শেয়ার ম্যানেজার বন্ধ করে আবার খুলুন।", "چلانے والا نظام شروع نہیں ہوا۔ شیئر مینیجر بند کر کے دوبارہ کھولیں۔", "执行引擎未启动。请关闭共享管理器后重新打开。")
+        Add("Запуск был пропущен после последнего успешного.",
+            "A run was skipped after the last successful one.", "Запуск було пропущено після останнього успішного.", "Seit der letzten erfolgreichen Ausführung wurde eine Ausführung übersprungen.", "Un'esecuzione è stata saltata dopo l'ultima riuscita.",
+            "Se omitió una ejecución después de la última correcta.", "Une exécution a été ignorée depuis la dernière réussie.", "Uma execução foi ignorada depois da última bem-sucedida.", "تم تخطي تشغيل بعد آخر تشغيل ناجح.",
+            "पिछले सफल रन के बाद एक रन छूट गया।", "শেষ সফল রানের পরে একটি রান বাদ পড়েছে।", "پچھلے کامیاب رن کے بعد ایک رن چھوٹ گیا۔", "上次成功运行之后有一次运行被跳过。")
+        Add("Нет операций для экспорта.",
+            "There are no operations to export.", "Немає операцій для експорту.", "Es gibt keine Vorgänge zum Exportieren.", "Non ci sono operazioni da esportare.",
+            "No hay operaciones para exportar.", "Aucune opération à exporter.", "Não há operações para exportar.", "لا توجد عمليات للتصدير.",
+            "निर्यात के लिए कोई ऑपरेशन नहीं है।", "রপ্তানির জন্য কোনো অপারেশন নেই।", "برآمد کے لیے کوئی آپریشن نہیں ہے۔", "没有可导出的操作。")
+        Add("Резервная копия",
+            "Backup", "Резервна копія", "Sicherung", "Backup",
+            "Copia de seguridad", "Sauvegarde", "Backup", "نسخة احتياطية",
+            "बैकअप", "ব্যাকআপ", "بیک اپ", "备份")
+        Add("Заполнение места",
+            "Fill space", "Заповнення місця", "Platz füllen", "Riempimento spazio",
+            "Relleno de espacio", "Remplissage de l'espace", "Preenchimento de espaço", "ملء المساحة",
+            "स्थान भरना", "জায়গা পূরণ", "جگہ بھرنا", "填充空间")
     End Sub
 End Class

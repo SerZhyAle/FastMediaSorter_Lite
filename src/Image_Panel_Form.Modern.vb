@@ -773,16 +773,7 @@ Partial Public Class Image_Panel_Form
     ' ========================================================================= keys ====
 
     Private Shared Function SlotFromKey(e As KeyEventArgs, ByRef topRow As Boolean) As Integer
-        topRow = False
-        Dim digit As Integer = -1
-        If e.KeyCode >= Keys.D0 AndAlso e.KeyCode <= Keys.D9 Then
-            digit = e.KeyCode - Keys.D0
-            topRow = True
-        ElseIf e.KeyCode >= Keys.NumPad0 AndAlso e.KeyCode <= Keys.NumPad9 Then
-            digit = e.KeyCode - Keys.NumPad0
-        End If
-        If digit < 0 Then Return -1
-        Return If(digit = 0, 10, digit)
+        Return PanelKeys.SlotFromVirtualKey(CInt(e.KeyCode), topRow)
     End Function
 
     Private Sub OnFormKeyDown(sender As Object, e As KeyEventArgs)
@@ -978,9 +969,8 @@ Partial Public Class Image_Panel_Form
         End Select
         AfterSelectionChange()
 
-        Dim line As String = report.SummaryLine()
-        If Not report.IsClean Then line &= "  -  " & Localization.T("нажмите, чтобы увидеть подробности")
-        ShowStrip(line, running:=False, clickable:=Not report.IsClean OrElse report.Results.Count > 0, warning:=Not report.IsClean)
+        Dim line As String = PanelReportLine.Compose(report)
+        ShowStrip(line, running:=False, clickable:=PanelReportLine.IsClickable(report), warning:=Not report.IsClean)
         HideBusyBand()
         FocusActiveView()
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " p0085: batch finished: " & report.SummaryLine())

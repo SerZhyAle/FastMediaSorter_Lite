@@ -20,11 +20,33 @@ Public Module ShareIcons
         Return LoadIcon(ProductIconResource, SystemInformation.IconSize)
     End Function
 
+    ''' <summary>Resource name for one taskbar ink and tray state (structure/sm-shell.md 7.3, spec 10-F).</summary>
+    Friend Function TrayIconResource(lightTaskbar As Boolean, state As TrayState) As String
+        Dim ink As String = If(lightTaskbar, "dark", "light")
+        Select Case state
+            Case TrayState.Sharing
+                Return "share-tray-sharing-" & ink & ".ico"
+            Case TrayState.OnAir
+                Return "share-tray-onair-" & ink & ".ico"
+            Case Else
+                Return "share-tray-" & ink & ".ico"
+        End Select
+    End Function
+
     ''' <summary>The product Icon at the notification area's size. NotifyIcon hands the icon's handle to the shell as
     ''' it is, so the file's small frame is chosen here rather than a large one the shell would shrink.</summary>
     Friend Function CreateTrayIcon(lightTaskbar As Boolean) As Icon
-        Dim resource As String = If(lightTaskbar, "share-tray-dark.ico", "share-tray-light.ico")
-        Return LoadIcon(resource, SystemInformation.SmallIconSize)
+        Return CreateTrayIcon(lightTaskbar, TrayState.Idle)
+    End Function
+
+    ''' <summary>State-aware tray icon; falls back to the idle icon of the same ink when the state file is not embedded.</summary>
+    Friend Function CreateTrayIcon(lightTaskbar As Boolean, state As TrayState) As Icon
+        Dim primary As String = TrayIconResource(lightTaskbar, state)
+        Using stream As Stream = CompanionAssets.OpenBundledAsset(primary)
+            If stream IsNot Nothing Then Return New Icon(stream, SystemInformation.SmallIconSize)
+        End Using
+        Dim fallback As String = TrayIconResource(lightTaskbar, TrayState.Idle)
+        Return LoadIcon(fallback, SystemInformation.SmallIconSize)
     End Function
 
     Friend Function IsLightTaskbar() As Boolean

@@ -603,62 +603,34 @@ Friend NotInheritable Class Exchange_Devices_Panel
     Private Sub Render()
         If IsDisposed Then Return
         Dim all As List(Of ResourceDescriptor) = SafeResources()
-        Dim anyRows As Boolean = False
         _list.BeginUpdate()
         Try
             Dim keptKey As String = SelectedKey()
             _list.Items.Clear()
+            Dim listSources As New List(Of DeviceListSource)
             For Each src As ServerSource In _sources
                 Dim state As ExchangeDevicesState = src.Feed.Current
                 src.Last = state
-                Dim agentState As ExchangeAgentState = StateOfSource(src)
                 src.Moved = ExchangeEntryMove.Announced(src.Entry.Server, src.Session.PublicEndpoint)
+                listSources.Add(New DeviceListSource(src.Entry.Id, state, src.Moved))
+            Next
+            ' The rows are ExchangeDevicesList's (FMSWIN-0393 slice 20-A6, the one implementation the Settings page shares);
+            ' this method only draws them as list items.
+            Dim rows As IReadOnlyList(Of DeviceListRow) = ExchangeDevicesList.Load(listSources, Function() all, String.Empty, DriveFeedState())
+            For index As Integer = 0 To _sources.Count - 1
+                Dim src As ServerSource = _sources(index)
+                Dim state As ExchangeDevicesState = listSources(index).State
+                Dim agentState As ExchangeAgentState = ExchangeDevicesList.AccountState(state)
                 _list.Items.Add(New ListViewItem(ExchangeEntryText.EntryHeader(src.Entry.DisplayName, src.Entry.Login, ExchangeEntryText.StateText(agentState))) With {
                     .Tag = New ItemData With {.Kind = ItemKind.ServerHeader, .Source = src}, .ToolTipText = src.Entry.Server})
-                If src.Moved.Length > 0 Then
-                    ' ask 2: the announced address is SHOWN here; the edit below it is offered, never taken silently
-                    _list.Items.Add(New ListViewItem(ExchangeEntryText.AnnouncedAddress(src.Moved)) With {
-                        .Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src}})
-                End If
-                If state.Availability = ExchangeDevicesAvailability.Ready AndAlso state.Snapshot IsNot Nothing Then
-                    Dim mine As List(Of ResourceDescriptor) = all.Where(Function(r) String.Equals(If(r.ExchangeEntryId, ""), src.Entry.Id, StringComparison.Ordinal)).ToList()
-                    Dim groups As List(Of ExchangeDeviceGroup) = ExchangeDevicesModel.Build(state.Snapshot, mine, state.OwnDeviceId)
-                    Dim hasRows As Boolean = groups.Any(Function(g) g.Rows.Count > 0)
-                    anyRows = anyRows OrElse hasRows
-                    If groups.Count = 0 Then
-                        _list.Items.Add(New ListViewItem(ExchangeResourceText.Availability(state, False)) With {
-                            .Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src}})
-                    End If
-                    For Each g As ExchangeDeviceGroup In groups
-                        Dim header As String = ExchangeResourceText.DeviceHeader(g.Name, g.Online, g.SharePaused)
-                        _list.Items.Add(New ListViewItem(header) With {
-                            .Tag = New ItemData With {.Kind = ItemKind.Header, .Source = src, .Group = g},
-                            .ToolTipText = If(g.SharePaused, header, "")})
-                        If g.Rows.Count = 0 Then
-                            _list.Items.Add(New ListViewItem(ExchangeResourceText.NoFolders()) With {
-                                .Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src, .Group = g}})
-                        End If
-                        For Each r As ExchangeDeviceRow In g.Rows
-                            Dim rid As String = r.ResourceId
-                            Dim record As ExchangeResourceRecord = state.Snapshot.Resources.FirstOrDefault(Function(x) String.Equals(x.ResourceId, rid, StringComparison.Ordinal))
-                            Dim item As New ListViewItem(r.Name) With {
-                                .Tag = New ItemData With {.Kind = ItemKind.Resource, .Source = src, .Group = g, .Row = r, .Record = record},
-                                .ToolTipText = r.Name & If(ExchangeResourceText.RowState(r).Length > 0, " - " & ExchangeResourceText.RowState(r), "")}
-                            _list.Items.Add(item)
-                        Next
-                    Next
-                    If hasRows = False AndAlso groups.Count > 0 AndAlso groups.All(Function(g) g.Rows.Count = 0) Then
-                        ' devices with no folders yet: each device already says so
-                    End If
-                Else
-                    Dim reason As String = ExchangeResourceText.Availability(state, False)
-                    If agentState = ExchangeAgentState.Online OrElse agentState = ExchangeAgentState.Connecting OrElse agentState = ExchangeAgentState.Reconnecting Then reason = ""
-                    If reason.Length > 0 Then
-                        _list.Items.Add(New ListViewItem(reason) With {.Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src}})
-                    End If
-                End If
+                Dim lastGroup As ExchangeDeviceGroup = Nothing
+                For Each row As DeviceListRow In rows
+                    If row.ViaDrive OrElse Not String.Equals(row.EntryId, src.Entry.Id, StringComparison.Ordinal) Then Continue For
+                    If IsUnwantedStatusNote(src, state, row) Then Continue For
+                    AddAccountListItem(src, row, lastGroup)
+                Next
             Next
-            _driveShown = AddDriveRows(all)
+            _driveShown = AddDriveRows(rows)
             RestoreSelection(keptKey)
         Finally
             _list.EndUpdate()
@@ -691,33 +663,59 @@ Friend NotInheritable Class Exchange_Devices_Panel
         End If
     End Sub
 
-    ''' <summary>The group headed "via Google Drive", drawn only when the agent reads a Drive listing and that listing has a folder no other road
-    ''' reaches; otherwise the section looks as it always did (the channel is dormant, item CT). True when it drew anything.</summary>
-    Private Function AddDriveRows(all As List(Of ResourceDescriptor)) As Boolean
-        Dim state As ExchangeDevicesState = DriveFeedState()
-        If state.Availability <> ExchangeDevicesAvailability.Ready OrElse state.Snapshot Is Nothing OrElse state.Agent Is Nothing OrElse Not state.Agent.Drive Then Return False
-        Dim listedElsewhere As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each src As ServerSource In _sources
-            Dim listed As ExchangeDirectorySnapshot = src.Feed.Current.Snapshot
-            If listed Is Nothing Then Continue For
-            For Each record As ExchangeResourceRecord In listed.Resources
-                listedElsewhere.Add(record.ResourceId)
-            Next
-        Next
-        Dim groups As List(Of ExchangeDeviceGroup) = ExchangeDevicesModel.BuildDriveGroups(state.Snapshot, listedElsewhere, all, state.OwnDeviceId)
-        If groups.Count = 0 Then Return False
+    ''' <summary>The group headed "via Google Drive", drawn only when the list has a row of it (<c>ExchangeDevicesList</c> offers one only when the
+    ''' agent reads a Drive listing with a folder no other road reaches); otherwise the section looks as it always did (the channel is dormant,
+    ''' item CT). True when it drew anything.</summary>
+    Private Function AddDriveRows(rows As IReadOnlyList(Of DeviceListRow)) As Boolean
+        Dim driveRows As List(Of DeviceListRow) = rows.Where(Function(r) r.ViaDrive).ToList()
+        If driveRows.Count = 0 Then Return False
         _list.Items.Add(New ListViewItem(Localization.T("через Google Drive")) With {.Tag = New ItemData With {.Kind = ItemKind.DriveHeader, .ViaDrive = True}})
-        For Each g As ExchangeDeviceGroup In groups
-            _list.Items.Add(New ListViewItem(ExchangeResourceText.DeviceHeader(g.Name, g.Online, g.SharePaused)) With {
-                .Tag = New ItemData With {.Kind = ItemKind.Header, .Group = g, .ViaDrive = True}})
-            For Each r As ExchangeDeviceRow In g.Rows
-                Dim rowState As String = ExchangeResourceText.RowStateViaDrive(r)
-                _list.Items.Add(New ListViewItem(r.Name) With {
-                    .Tag = New ItemData With {.Kind = ItemKind.Resource, .Group = g, .Row = r, .ViaDrive = True},
-                    .ToolTipText = r.Name & If(rowState.Length > 0, " - " & rowState, "")})
-            Next
+        Dim lastGroup As ExchangeDeviceGroup = Nothing
+        For Each row As DeviceListRow In driveRows
+            If Not ReferenceEquals(row.Group, lastGroup) Then
+                lastGroup = row.Group
+                _list.Items.Add(New ListViewItem(ExchangeResourceText.DeviceHeader(row.Group.Name, row.Group.Online, row.Group.SharePaused)) With {
+                    .Tag = New ItemData With {.Kind = ItemKind.Header, .Group = row.Group, .ViaDrive = True}})
+            End If
+            _list.Items.Add(New ListViewItem(row.Text) With {
+                .Tag = New ItemData With {.Kind = ItemKind.Resource, .Group = row.Group, .Row = row.Row, .ViaDrive = True},
+                .ToolTipText = row.Text & If(row.StateText.Length > 0, " - " & row.StateText, "")})
         Next
         Return True
+    End Function
+
+    ''' <summary>Turns one row of <c>ExchangeDevicesList</c> of an account into its list item(s): the device header the first time a device
+    ''' shows up, then the folder, the "no folders" line or the sentence.</summary>
+    Private Sub AddAccountListItem(src As ServerSource, row As DeviceListRow, ByRef lastGroup As ExchangeDeviceGroup)
+        If row.Kind <> DeviceRowKind.Note AndAlso Not ReferenceEquals(row.Group, lastGroup) Then
+            lastGroup = row.Group
+            Dim header As String = ExchangeResourceText.DeviceHeader(row.Group.Name, row.Group.Online, row.Group.SharePaused)
+            _list.Items.Add(New ListViewItem(header) With {
+                .Tag = New ItemData With {.Kind = ItemKind.Header, .Source = src, .Group = row.Group},
+                .ToolTipText = If(row.Group.SharePaused, header, "")})
+        End If
+        Select Case row.Kind
+            Case DeviceRowKind.Note
+                _list.Items.Add(New ListViewItem(row.Text) With {.Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src}})
+            Case DeviceRowKind.NoFolders
+                _list.Items.Add(New ListViewItem(row.Text) With {
+                    .Tag = New ItemData With {.Kind = ItemKind.Placeholder, .Source = src, .Group = row.Group}})
+            Case Else
+                _list.Items.Add(New ListViewItem(row.Text) With {
+                    .Tag = New ItemData With {.Kind = ItemKind.Resource, .Source = src, .Group = row.Group, .Row = row.Row, .Record = row.Record},
+                    .ToolTipText = row.Text & If(row.StateText.Length > 0, " - " & row.StateText, "")})
+        End Select
+    End Sub
+
+    ''' <summary>True for the "why there is nothing" sentence <c>ExchangeDevicesList</c> adds for an account that lists no folders and is
+    ''' connecting, online or says nothing of its own: this panel has never drawn one there, and keeps not drawing it.</summary>
+    Private Shared Function IsUnwantedStatusNote(src As ServerSource, state As ExchangeDevicesState, row As DeviceListRow) As Boolean
+        If row.Kind <> DeviceRowKind.Note Then Return False
+        If Not String.Equals(row.Key, src.Entry.Id & "|note:" & ExchangeDevicesList.NoteStatus.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) Then Return False
+        If state.Availability = ExchangeDevicesAvailability.Ready AndAlso state.Snapshot IsNot Nothing Then Return False
+        Dim agentState As ExchangeAgentState = ExchangeDevicesList.AccountState(state)
+        If agentState = ExchangeAgentState.Online OrElse agentState = ExchangeAgentState.Connecting OrElse agentState = ExchangeAgentState.Reconnecting Then Return True
+        Return ExchangeResourceText.Availability(state, False).Length = 0
     End Function
 
     Private Function SafeResources() As List(Of ResourceDescriptor)
@@ -1215,20 +1213,5 @@ Friend NotInheritable Class Exchange_Devices_Panel
         If _entries.Upsert(updated) Then src.Entry = updated
     End Sub
 
-End Class
-
-''' <summary>The window half of the add flow, in one place so the panel, the drop handler and the folder box open the same dialog.</summary>
-Friend NotInheritable Class ExchangeConnectFlowUi
-    Private Sub New()
-    End Sub
-
-    ''' <summary>Shows the dialog; returns the entry that was added (or signed in again), or Nothing.</summary>
-    Friend Shared Function Run(owner As Form, initialText As String, signInAgain As ExchangeEntry) As ExchangeEntry
-        If Not ExchangeFeatures.IsEnabled() Then Return Nothing
-        Using dialog As New Exchange_Connect_Form(initialText, signInAgain)
-            DialogLayer.ShowViewerDialog(dialog, owner)
-            Return dialog.Added
-        End Using
-    End Function
 End Class
 #End If

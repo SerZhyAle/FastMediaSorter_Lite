@@ -123,19 +123,19 @@ Public NotInheritable Class File_Types_Form
     Private Sub Fill(current As IEnumerable(Of String))
         ' An empty stored list is the "everything" sentinel, so it must arrive here as
         ' every box ticked - not as an empty dialog.
-        Dim allowed As HashSet(Of String) = FileTypeSelection.TickedOnOpen(
-            current, groups.SelectMany(Function(g) g.Value))
-        Dim everything As Boolean = False
+        Dim model As New ExtensionListModel(groups)
+        Dim allowed As HashSet(Of String) = model.TickedOnOpen(current)
 
         suspendCascade = True
-        For Each group As KeyValuePair(Of String, String()) In groups
-            Dim parent As New TreeNode(Localization.T(group.Key))
-            For Each extension As String In group.Value
-                Dim leaf As New TreeNode(extension) With {.Tag = extension}
-                leaf.Checked = everything OrElse allowed.Contains(extension)
+        For Each kind As String In model.KindIds()
+            Dim parent As New TreeNode(Localization.T(kind)) With {.Tag = kind}
+            For Each row As ExtensionRow In model.Rows()
+                If Not String.Equals(row.Kind, kind, StringComparison.Ordinal) Then Continue For
+                Dim leaf As New TreeNode(row.Extension) With {.Tag = row.Extension}
+                leaf.Checked = allowed.Contains(row.Extension)
                 parent.Nodes.Add(leaf)
             Next
-            parent.Checked = parent.Nodes.Cast(Of TreeNode)().All(Function(leaf) leaf.Checked)
+            parent.Checked = model.AllTicked(kind, allowed)
             tree.Nodes.Add(parent)
             parent.Expand()
         Next
@@ -157,7 +157,9 @@ Public NotInheritable Class File_Types_Form
                     leaf.Checked = e.Node.Checked
                 Next
             Else
-                e.Node.Parent.Checked = e.Node.Parent.Nodes.Cast(Of TreeNode)().All(Function(leaf) leaf.Checked)
+                Dim ticked As List(Of String) = e.Node.Parent.Nodes.Cast(Of TreeNode)().
+                    Where(Function(leaf) leaf.Checked).Select(Function(leaf) Convert.ToString(leaf.Tag)).ToList()
+                e.Node.Parent.Checked = New ExtensionListModel(groups).AllTicked(Convert.ToString(e.Node.Parent.Tag), ticked)
             End If
         Finally
             suspendCascade = False
@@ -314,17 +316,19 @@ Public NotInheritable Class History_Form
     ''' so only the file list is reversed; reversing both showed the oldest folder at the
     ''' top (053 F-04).</summary>
     Private Sub Fill()
+        Dim history As New RecentHistoryModel(files, folders)
+
         fileList.BeginUpdate()
         fileList.Items.Clear()
-        For Each entry As String In Utils.RecentNewestFirst(files, storedNewestFirst:=False)
-            fileList.Items.Add(entry)
+        For Each row As HistoryRow In history.Rows(False)
+            fileList.Items.Add(row.Path)
         Next
         fileList.EndUpdate()
 
         folderList.BeginUpdate()
         folderList.Items.Clear()
-        For Each entry As String In Utils.RecentNewestFirst(folders, storedNewestFirst:=True)
-            folderList.Items.Add(entry)
+        For Each row As HistoryRow In history.Rows(True)
+            folderList.Items.Add(row.Path)
         Next
         folderList.EndUpdate()
     End Sub
@@ -431,15 +435,30 @@ Public NotInheritable Class History_Form
         Dim list As ListBox = CurrentList()
         If list.SelectedIndex < 0 Then Return
         Dim entry As String = Convert.ToString(list.SelectedItem)
-        If list Is folderList Then folders.Remove(entry) Else files.Remove(entry)
+        Dim history As New RecentHistoryModel(files, folders)
+        history.Remove({entry}, list Is folderList)
+        StoreBack(history)
         Fill()
     End Sub
 
     Private Sub ClearCurrent(sender As Object, e As EventArgs)
         If ViewerBox.Show(Me, Localization.T("Очистить весь список?"), Text,
                            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-        If CurrentList() Is folderList Then folders.Clear() Else files.Clear()
+        Dim history As New RecentHistoryModel(files, folders)
+        history.Clear(CurrentList() Is folderList)
+        StoreBack(history)
         Fill()
+    End Sub
+
+    ''' <summary>The model works on copies; the two lists this window hands back (<c>Files_Result</c>, <c>Folders_Result</c>)
+    ''' take its lists, in the stored order.</summary>
+    Private Sub StoreBack(history As RecentHistoryModel)
+        Dim keptFiles As List(Of String) = history.Files()
+        Dim keptFolders As List(Of String) = history.Folders()
+        files.Clear()
+        files.AddRange(keptFiles)
+        folders.Clear()
+        folders.AddRange(keptFolders)
     End Sub
 
 End Class

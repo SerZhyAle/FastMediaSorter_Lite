@@ -30,7 +30,7 @@ Partial Public Class Image_Panel_Form
         Dim caps As ProviderCapabilities = browser.KnownCapabilities(nav.Current.Place)
         If caps Is Nothing Then Return False
         Try
-            Return ManagerCommandPlanner.Allows(kind, CurrentManagerPolicy(nav.Current.Place, caps, browser.ConnectedDescriptor(nav.Current.Place)), SelectedManagerEntries(), nav.Current)
+            Return ManagerPolicyProjection.Allows(kind, CurrentManagerPolicy(nav.Current.Place, caps, browser.ConnectedDescriptor(nav.Current.Place)), SelectedManagerEntries(), nav.Current)
         Catch
             Return False
         End Try
@@ -40,33 +40,8 @@ Partial Public Class Image_Panel_Form
                                           Optional connected As ResourceDescriptor = Nothing,
                                           Optional freshExchange As Boolean = False) As ProviderCapabilities
         If Not place.NeedsConnection Then Return caps
-        Dim descriptor As ResourceDescriptor = LoadResources().FirstOrDefault(Function(d) String.Equals(d.Id, place.ResourceId, StringComparison.OrdinalIgnoreCase))
-        If descriptor Is Nothing OrElse descriptor.Kind <> place.Kind OrElse Not ManagerPathRules.AreEqual(place.Kind, descriptor.RootPath, place.RootPath) OrElse
-           ManagerPlace.ForResource(descriptor).ExchangeIdentity <> place.ExchangeIdentity Then
-            Throw ManagerCommandPlanner.Failure(place.Title, ManagerFailure.Permission)
-        End If
-        If place.ExchangeEntryId.Length > 0 Then
-            If freshExchange Then
-                ManagerExchangeAccess.Validate(place, descriptor, CancellationToken.None)
-            Else
-                ManagerExchangeAccess.RequireAvailable(ManagerExchangeAccess.CachedState(place, manager_Exchange))
-            End If
-        End If
-        If place.ExchangeEntryId.Length > 0 Then
-            If descriptor.ProtectionUnsupported Then Throw New ManagerExchangeException(ManagerExchangeAvailability.Unsupported)
-            If descriptor.PinRequired OrElse descriptor.PinChanged Then Throw New ManagerExchangeException(ManagerExchangeAvailability.Locked)
-        ElseIf descriptor.PinRequired OrElse descriptor.PinChanged OrElse descriptor.ProtectionUnsupported Then
-            Throw ManagerCommandPlanner.Failure(place.Title, ManagerFailure.Permission)
-        End If
-        If connected IsNot Nothing AndAlso (Not String.Equals(connected.Host, descriptor.Host, StringComparison.OrdinalIgnoreCase) OrElse
-            connected.Port <> descriptor.Port OrElse Not String.Equals(connected.UserName, descriptor.UserName, StringComparison.Ordinal) OrElse
-            Not String.Equals(connected.PinnedFingerprint, descriptor.PinnedFingerprint, StringComparison.Ordinal) OrElse
-            connected.SecretHandle <> descriptor.SecretHandle OrElse ManagerPlace.ForResource(connected).ExchangeIdentity <> place.ExchangeIdentity) Then
-            Throw ManagerCommandPlanner.Failure(place.Title, ManagerFailure.Permission)
-        End If
-        If Not descriptor.ReadOnlyHint Then Return caps
-        Return New ProviderCapabilities(canWrite:=False, canDelete:=False, canRename:=False, canCreateFolder:=False,
-                                        hasRecycleBin:=False, needsMaterialisation:=caps.NeedsMaterialisation, isMetered:=caps.IsMetered, costHint:=caps.CostHint)
+        Return ManagerPolicyProjection.Project(place, caps, If(place.NeedsConnection, LoadResources(), Nothing),
+                                               manager_Exchange, connected, freshExchange)
     End Function
 
     Private Async Function CaptureManagerEndpoint(location As ManagerLocation, capturedBrowser As ManagerBrowser) As Task(Of ManagerEndpointLease)
@@ -158,10 +133,7 @@ Partial Public Class Image_Panel_Form
     End Sub
 
     Private Function ChooseManagerDestination() As ManagerLocation
-        Dim allowed As List(Of ManagerPlace) = place_List.Where(
-            Function(p) Not p.NeedsConnection OrElse resource_List.Any(Function(d) d.Id = p.ResourceId AndAlso Not d.ReadOnlyHint AndAlso
-                                                                       Not d.PinRequired AndAlso Not d.PinChanged AndAlso Not d.ProtectionUnsupported AndAlso
-                                                                       (p.ExchangeEntryId.Length = 0 OrElse ManagerExchangeAccess.CachedState(p, manager_Exchange) = ManagerExchangeAvailability.Available))).ToList()
+        Dim allowed As List(Of ManagerPlace) = ManagerDestinationPlaces.Allowed(place_List, resource_List, manager_Exchange)
         Using picker As New ManagerDestinationForm(allowed.Select(AddressOf ManagerDestinationTitle), nav.Current)
             If DialogLayer.ShowViewerDialog(picker, Me) <> DialogResult.OK Then Return Nothing
             Return picker.SelectedLocation
@@ -169,14 +141,7 @@ Partial Public Class Image_Panel_Form
     End Function
 
     Private Function ManagerDestinationTitle(place As ManagerPlace) As ManagerPlace
-        If manager_Exchange Is Nothing OrElse place.ExchangeEntryId.Length = 0 Then Return place
-        Dim nodes = manager_Exchange.Current.Nodes
-        Dim root As ManagerExchangeNode = nodes.FirstOrDefault(Function(n) n.Place IsNot Nothing AndAlso n.Place.ExchangeIdentity = place.ExchangeIdentity)
-        If root Is Nothing Then Return place
-        Dim device As ManagerExchangeNode = nodes.FirstOrDefault(Function(n) n.Id = root.ParentId)
-        Dim account As ManagerExchangeNode = nodes.FirstOrDefault(Function(n) n.Id = device?.ParentId)
-        Dim title As String = String.Join(" / ", {account?.Title, device?.Title, root.Title})
-        Return New ManagerPlace(place.Id, title, place.Kind, place.RootPath, place.ResourceId, place.ExchangeEntryId, place.ExchangeDeviceId, place.ExchangeResourceId)
+        Return ManagerDestinationPlaces.Titled(place, manager_Exchange)
     End Function
 
     Private Async Sub RunManagerCommand(kind As ManagerCommandKind, Optional chooseDestination As Boolean = False,

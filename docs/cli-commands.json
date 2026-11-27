@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.3",
+  "cliVersion": "1.4",
   "commands": [
     {
       "name": "commands",
@@ -1264,6 +1264,72 @@
         }
       ],
       "since": "1.1"
+    },
+    {
+      "name": "settings open",
+      "aliases": [],
+      "summary": "Open the Settings window on a page, and on a row of it when one is named.",
+      "synopsis": "settings open <node> [--row <id>] [--json]",
+      "args": [
+        {
+          "name": "node",
+          "kind": "string",
+          "required": true,
+          "description": "a page id of the Settings window, for example general, files, ocr or translation; an old page or group id lands on its new page; case-insensitive"
+        },
+        {
+          "name": "row",
+          "kind": "string",
+          "required": false,
+          "description": "a row id or a group id of that page"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        }
+      ],
+      "returns": [
+        {
+          "name": "node",
+          "kind": "string",
+          "description": "the page that opened, after an old id was resolved"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "opened"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: no answer inside the bound, or the running copy is older and must be restarted"
+        },
+        {
+          "code": 10,
+          "meaning": "no node given, no page has this id (the reply lists the ids), or the page belongs to a part that is not installed or not enabled"
+        },
+        {
+          "code": 11,
+          "meaning": "busy: a modal dialog of the viewer is open"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe settings open ocr",
+          "expect": "exit 0 and the page ocr on screen"
+        }
+      ],
+      "since": "1.4"
     }
   ]
 }

@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:kit="clr-namespace:Fms.UiKit"
+                    xmlns:lists="clr-namespace:Fms.UiKit.Lists"
                     xmlns:controls="clr-namespace:Fms.UiKit.Controls">
     <!-- 04-E begin: CommandBar -->
     <ControlTemplate x:Key="Kit.CommandBarTemplate" TargetType="{x:Type controls:KitCommandBar}">
@@ -120,4 +121,367 @@
         </Setter>
     </Style>
     <!-- 04-E end: NoteLine -->
+
+    <!-- 04-F begin: List -->
+    <ControlTemplate x:Key="Kit.ListTemplate" TargetType="{x:Type controls:KitList}">
+        <Border x:Name="PART_Frame"
+                Background="{DynamicResource Theme.SurfaceRaised}"
+                BorderBrush="{DynamicResource Theme.Border}"
+                BorderThickness="{DynamicResource Metric.BorderThickness}">
+            <Grid x:Name="PART_Root">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <ContentControl x:Name="PART_FailedHost" Grid.Row="0" Focusable="False" Visibility="Collapsed" />
+                <ContentControl x:Name="PART_ToolHost" Grid.Row="1" Focusable="False" Visibility="Collapsed" />
+                <ContentControl x:Name="PART_HeaderHost" Grid.Row="2" Focusable="False" Visibility="Collapsed" />
+                <Grid Grid.Row="3">
+                    <ContentControl x:Name="PART_ListHost" Focusable="False"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                    <ContentControl x:Name="PART_StateOverlay" Focusable="False" Visibility="Collapsed"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" />
+                </Grid>
+            </Grid>
+        </Border>
+    </ControlTemplate>
+
+    <Style x:Key="Kit.ListBoxStyle" TargetType="{x:Type lists:KitListBox}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel IsVirtualizing="True" VirtualizationMode="Recycling" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:KitListBox}">
+                    <ScrollViewer x:Name="PART_ScrollViewer"
+                                  Focusable="False"
+                                  Background="{TemplateBinding Background}"
+                                  CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                                  HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                  VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                        <ItemsPresenter />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 04-F end: List -->
+
+    <!-- 04-F begin: ListRow -->
+    <Style x:Key="Kit.ListRowStyle" TargetType="{x:Type lists:KitListBoxItem}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:KitListBoxItem}">
+                    <Grid>
+                        <Border x:Name="RowFace"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <lists:KitRowPresenter Row="{Binding}"
+                                                   Layout="{Binding RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBox}}, Path=Layout}"
+                                                   LayoutRevision="{Binding RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBox}}, Path=LayoutRevision}" />
+                        </Border>
+                        <Border x:Name="RowRuleLine"
+                                VerticalAlignment="Bottom"
+                                Height="{DynamicResource Metric.Border}"
+                                Background="{DynamicResource Theme.BorderDim}"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False" />
+                        <Rectangle x:Name="FocusFrame"
+                                   Fill="Transparent"
+                                   Stroke="{TemplateBinding Foreground}"
+                                   StrokeThickness="{DynamicResource Metric.Border}"
+                                   StrokeDashArray="1 2"
+                                   Visibility="Collapsed"
+                                   IsHitTestVisible="False" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ShowRowRule" Value="True">
+                            <Setter TargetName="RowRuleLine" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusFrame" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                <Setter Property="Background" Value="{DynamicResource Theme.RowAlternate}" />
+            </Trigger>
+            <Trigger Property="IsGroupRow" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Theme.Band}" />
+            </Trigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsSelected" Value="False" />
+                    <Condition Property="IsGroupRow" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+            </MultiTrigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsSelected" Value="True" />
+                    <Condition Property="IsListFocused" Value="False" />
+                    <Condition Property="IsGroupRow" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource Theme.SurfaceSelected}" />
+                <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.SelectionFill}" />
+                <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+            </MultiTrigger>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsSelected" Value="True" />
+                    <Condition Property="IsListFocused" Value="True" />
+                    <Condition Property="IsGroupRow" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter Property="Background" Value="{DynamicResource Theme.SelectionFill}" />
+                <Setter Property="Foreground" Value="{DynamicResource Theme.SelectionInk}" />
+            </MultiTrigger>
+        </Style.Triggers>
+    </Style>
+    <!-- 04-F end: ListRow -->
+
+    <!-- 04-G begin: ListHeader -->
+    <Style x:Key="Kit.ListHeaderStyle" TargetType="{x:Type lists:ListHeader}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceSunken}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ListHeaderHeight}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:ListHeader}">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{DynamicResource Theme.BorderDim}"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel x:Name="PART_HeaderPanel" Orientation="Horizontal" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Kit.ListHeaderCell" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <Grid>
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Rectangle x:Name="FocusRect"
+                                       Fill="Transparent"
+                                       Stroke="{DynamicResource Theme.AccentRing}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 04-G end: ListHeader -->
+
+    <!-- 04-H begin: ToolRow -->
+    <Style x:Key="Kit.ListToolRowStyle" TargetType="{x:Type lists:ListToolRow}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:ListToolRow}">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{DynamicResource Theme.BorderDim}"
+                            BorderThickness="0,0,0,1"
+                            Padding="{DynamicResource Metric.ButtonPadding}">
+                        <DockPanel LastChildFill="True">
+                            <ContentControl x:Name="PART_FilterHost" DockPanel.Dock="Right" Focusable="False"
+                                            VerticalAlignment="Center" Visibility="Collapsed" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="PART_ToolStart" Orientation="Horizontal" VerticalAlignment="Center" />
+                                <ContentControl x:Name="PART_PresentationHost" Focusable="False"
+                                                VerticalAlignment="Center" Visibility="Collapsed" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 04-H end: ToolRow -->
+
+    <!-- 04-H begin: GroupRow -->
+    <Style x:Key="Kit.ListGroupExpander" TargetType="{x:Type Button}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <!-- 04-H end: GroupRow -->
+
+    <!-- 04-I begin: ListStates -->
+    <ControlTemplate x:Key="Kit.EmptyStateTemplate" TargetType="{x:Type controls:KitEmptyState}">
+        <Border Background="{DynamicResource Theme.SurfaceRaised}">
+            <ContentControl x:Name="PART_EmptyContent" Focusable="False"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" />
+        </Border>
+    </ControlTemplate>
+    <!-- 04-I end: ListStates -->
+
+    <!-- 04-J begin: DetailsPane -->
+    <Style x:Key="Kit.DetailsPaneStyle" TargetType="{x:Type lists:DetailsPane}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:DetailsPane}">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- 04-J end: DetailsPane -->
+
+    <!-- 04-K begin: CellEditors -->
+    <Style x:Key="Kit.CellTextEditor" TargetType="{x:Type TextBox}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="Padding" Value="{DynamicResource Metric.ButtonPadding}" />
+    </Style>
+
+    <Style x:Key="Kit.CellShortcutEditor" TargetType="{x:Type TextBox}" BasedOn="{StaticResource Kit.CellTextEditor}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextMuted}" />
+    </Style>
+    <!-- 04-K end: CellEditors -->
+
+    <!-- 04-L begin: Tiles -->
+    <Style x:Key="Kit.TileItem" TargetType="{x:Type lists:KitListBoxItem}" BasedOn="{StaticResource Kit.ListRowStyle}">
+        <Setter Property="Padding" Value="{DynamicResource Metric.ButtonPadding}" />
+    </Style>
+    <!-- 04-L end: Tiles -->
+
+    <!-- 04-N begin: Tree -->
+    <ControlTemplate x:Key="Kit.TreeTemplate" TargetType="{x:Type controls:KitTree}">
+        <Border Background="{DynamicResource Theme.SurfaceRaised}"
+                BorderBrush="{DynamicResource Theme.Border}"
+                BorderThickness="{DynamicResource Metric.BorderThickness}">
+            <ListBox x:Name="PART_TreeList"
+                     Background="Transparent"
+                     Foreground="{DynamicResource Theme.TextPrimary}"
+                     BorderThickness="0"
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.CanContentScroll="True"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel IsVirtualizing="True" VirtualizationMode="Recycling" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+            </ListBox>
+        </Border>
+    </ControlTemplate>
+    <!-- 04-N end: Tree -->
+
+    <!-- 04-N begin: PathBar -->
+    <ControlTemplate x:Key="Kit.PathBarTemplate" TargetType="{x:Type controls:KitPathBar}">
+        <StackPanel Orientation="Vertical">
+            <Border Background="{DynamicResource Theme.SurfaceRaised}"
+                    BorderBrush="{DynamicResource Theme.Border}"
+                    BorderThickness="{DynamicResource Metric.BorderThickness}"
+                    MinHeight="{DynamicResource Metric.ControlHeight}">
+                <Grid>
+                    <DockPanel LastChildFill="True">
+                        <StackPanel x:Name="PART_Crumbs" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" />
+                        <Border x:Name="PART_FreeSpace" Background="Transparent" />
+                    </DockPanel>
+                    <TextBox x:Name="PART_EditBox"
+                             Visibility="Collapsed"
+                             BorderThickness="0"
+                             Background="{DynamicResource Theme.SurfaceRaised}"
+                             Foreground="{DynamicResource Theme.TextPrimary}"
+                             CaretBrush="{DynamicResource Theme.TextPrimary}"
+                             VerticalContentAlignment="Center"
+                             Padding="{DynamicResource Metric.ButtonPadding}" />
+                </Grid>
+            </Border>
+            <ContentControl x:Name="PART_ErrorHost" Focusable="False" Visibility="Collapsed" />
+        </StackPanel>
+    </ControlTemplate>
+    <!-- 04-N end: PathBar -->
+
+    <!-- 04-N begin: ChipStrip -->
+    <ControlTemplate x:Key="Kit.ChipStripTemplate" TargetType="{x:Type controls:KitChipStrip}">
+        <WrapPanel x:Name="PART_ChipPanel" Orientation="Horizontal" />
+    </ControlTemplate>
+    <!-- 04-N end: ChipStrip -->
+
+    <!-- 04-N begin: Split -->
+    <ControlTemplate x:Key="Kit.SplitTemplate" TargetType="{x:Type controls:KitSplit}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="PART_ColFirst" Width="*" />
+                <ColumnDefinition x:Name="PART_ColDivider" Width="Auto" />
+                <ColumnDefinition x:Name="PART_ColSecond" Width="*" />
+            </Grid.ColumnDefinitions>
+            <ContentPresenter Grid.Column="0" Content="{TemplateBinding First}" />
+            <Thumb x:Name="PART_Divider" Grid.Column="1" Focusable="True" Cursor="SizeWE">
+                <Thumb.Template>
+                    <ControlTemplate TargetType="{x:Type Thumb}">
+                        <Border Background="{DynamicResource Theme.BorderDim}" />
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+            <ContentPresenter Grid.Column="2" Content="{TemplateBinding Second}" />
+        </Grid>
+    </ControlTemplate>
+    <!-- 04-N end: Split -->
 </ResourceDictionary>

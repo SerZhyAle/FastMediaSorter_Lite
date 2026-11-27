@@ -157,6 +157,29 @@ Public Class DialogRulesTests
         Assert.True(media.Contains(bounds))
     End Sub
 
+    <Fact>
+    Public Sub Toast_layout_wraps_text_and_preserves_scaled_card_bounds()
+        Dim media As New Rectangle(10, 20, 1200, 800)
+        Dim caption As String = New String("x"c, 250)
+        Dim bounds As Rectangle = NotifyToastLayout.Measure(caption, media, 1.5F,
+            Function(text, width)
+                Assert.Equal(caption, text)
+                Assert.Equal(792, width)
+                Return New Size(width, 50)
+            End Function)
+
+        Assert.Equal(DialogPlacement.ToastBounds(media, New Size(840, 92), 96), bounds)
+        Assert.True(media.Contains(bounds))
+    End Sub
+
+    <Fact>
+    Public Sub Toast_layout_stays_inside_a_small_media_area()
+        Dim media As New Rectangle(10, 20, 100, 50)
+        Dim bounds As Rectangle = NotifyToastLayout.Measure("message", media, 1.0F,
+                                                          Function(text, width) New Size(width, 100))
+        Assert.Equal(media, bounds)
+    End Sub
+
     ' --- reflow ---------------------------------------------------------------------------------
 
     <Fact>

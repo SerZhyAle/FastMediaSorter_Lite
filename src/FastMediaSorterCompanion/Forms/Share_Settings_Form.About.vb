@@ -21,11 +21,6 @@ Imports System.Windows.Forms
 ''' </summary>
 Partial Public NotInheritable Class Share_Settings_Form
 
-    ''' <summary>The licence's name as the About rows show it - a name, not a sentence, so it is not translated; it is
-    ''' a constant (and not a literal argument) so that a placeholder can carry it and the parity scan does not read it
-    ''' as a key.</summary>
-    Private Const LicenseName As String = "MIT"
-
     ''' <summary>The help surface of this page in help-map.json (<c>share-settings.help</c>).</summary>
     Private Const AboutHelpSurface As String = "share-settings.help"
 
@@ -46,7 +41,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _aboutHeadingFont As Font
 
     Private Shared Function AboutVersion() As String
-        Return Application.ProductVersion.Split("+"c)(0)
+        Return AboutText.Version()
     End Function
 
     ''' <summary>Gives <paramref name="target"/> its text and remembers how to make it again after a language switch.</summary>
@@ -114,7 +109,7 @@ Partial Public NotInheritable Class Share_Settings_Form
 
         ' The licence is read here, from the file bundled with the program: no link, no network.
         Dim license As New Label With {.AutoSize = True, .Dock = DockStyle.Top, .Name = "managerLicense"}
-        BindAboutText(license, Function() Localization.TF("Лицензия: {0}", LicenseName))
+        BindAboutText(license, Function() Localization.TF("Лицензия: {0}", AboutText.LicenseName))
         section.AddBodyRow(license)
         Dim licenseText As String
         Using stream = CompanionAssets.OpenBundledAsset("LICENSE"), reader As New IO.StreamReader(stream)
@@ -194,16 +189,10 @@ Partial Public NotInheritable Class Share_Settings_Form
         Dim link As LinkLabel = TryCast(sender, LinkLabel)
         Dim target As AboutTarget = If(link Is Nothing, Nothing, TryCast(link.Tag, AboutTarget))
         If target Is Nothing Then Return
-        Dim language As String = Localization.CurrentCode
-        Dim address As String = ProductLinks.Url(target.LinkKey, language, target.HelpSurface)
-        Try
-            AboutResources.Open(address, language)
-        Catch ex As Exception
-            AppFileLogger.LogException("Manager About: opening a link", ex)
-            Dim manual As String = If(address.StartsWith("mailto:", StringComparison.Ordinal), MailSender.AuthorAddress,
-                                      AboutResources.ManualAddress(address, language))
-            ManagerBox.Show(Me, Localization.TF("Не удалось открыть ссылку в браузере. Откройте её вручную: {0}", manual),
+        Dim r As AddressOpenResult = AddressOpener.OpenProductLink(target.LinkKey, target.HelpSurface)
+        If Not r.Opened Then
+            ManagerBox.Show(Me, Localization.TF("Не удалось открыть ссылку в браузере. Откройте её вручную: {0}", r.ManualAddress),
                             Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        End Try
+        End If
     End Sub
 End Class

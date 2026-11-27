@@ -45,9 +45,11 @@ Public Class BroadcastWiringTests
     <Fact>
     Public Sub The_tray_item_starts_absent_and_is_decided_on_opening()
         Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("TrayContext.vb"))
-        Assert.Matches(New Regex("miBroadcasts As New ToolStripMenuItem\([^\r\n]*\)\s*With\s*\{\.Visible\s*=\s*False\}"), code)
-        Assert.Contains("RefreshBroadcastTrayItem(miBroadcasts)", code)
-        Assert.Contains("item.Visible = BroadcastPage.ShouldOffer", code)
+        Assert.Matches(New Regex("miBroadcasts As New ToolStripMenuItem\([^\r\n]*\)\s*With\s*\{[^}]*\.Visible\s*=\s*False[^}]*\}"), code)
+        Assert.Contains("AddHandler menu.Opening, AddressOf OnTrayMenuOpening", code)
+        Assert.Contains("Row(menu, ""trayBroadcasts"").Visible = snapshot.BroadcastsOffered", code)
+        Dim snapshotInputs As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\ManagerSnapshotInputs.vb"))
+        Assert.Contains("BroadcastPage.ShouldOffer", snapshotInputs)
     End Sub
 
     ''' <summary>The main window's button is created hidden and shown from the status, in the one place that applies it.</summary>

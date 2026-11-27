@@ -203,24 +203,14 @@ Public NotInheritable Class Share_Status_Form
         lblFirst.Text = If(firstAt.Length = 0, never, firstAt)
     End Sub
 
-    ''' <summary>RFC3339 UTC -> local "dd.MM.yyyy HH:mm"; "" when empty/unparseable.</summary>
+    ''' <summary>RFC3339 UTC -> local "dd.MM.yyyy HH:mm" (<see cref="SharingFormat.LocalTime"/>, spec 10-A3).</summary>
     Public Shared Function FormatTime(iso As String) As String
-        If String.IsNullOrEmpty(iso) Then Return ""
-        Dim dto As DateTimeOffset
-        If DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal Or DateTimeStyles.AdjustToUniversal, dto) Then
-            Return dto.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
-        End If
-        Return ""
+        Return SharingFormat.LocalTime(iso)
     End Function
 
-    ''' <summary>Compact local "dd.MM HH:mm" for the tray tooltip; "" when empty.</summary>
+    ''' <summary>Compact local "dd.MM HH:mm" for the tray tooltip (<see cref="SharingFormat.ShortTime"/>).</summary>
     Public Shared Function ShortTime(iso As String) As String
-        If String.IsNullOrEmpty(iso) Then Return ""
-        Dim dto As DateTimeOffset
-        If DateTimeOffset.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal Or DateTimeStyles.AdjustToUniversal, dto) Then
-            Return dto.ToLocalTime().ToString("dd.MM HH:mm")
-        End If
-        Return ""
+        Return SharingFormat.ShortTime(iso)
     End Function
 
 End Class

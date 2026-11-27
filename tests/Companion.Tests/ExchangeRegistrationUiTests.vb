@@ -41,15 +41,19 @@ Public Class ExchangeRegistrationUiTests
     <InlineData("invalid")>
     <InlineData("plain")>
     Public Sub Replacing_An_Invitation_Leaves_Registration_And_Forgets_The_Code(replacement As String)
+        ' the register-mode state is the flow's (13-A1); the form only has to give the repeated password box back
+        Dim flow As New AccountSignInFlow(Nothing, Nothing)
+        flow.ReadString(Connection(invitation:=True))
+        Assert.True(flow.Register)
+        flow.ReadString(If(replacement = "plain", Connection(), replacement))
+        Assert.False(flow.Register)
+        Assert.Equal("", flow.InvitationCode)
         OnUi(Sub()
                  Using rig As New ExchangeDeviceAgentTests.Rig(), agent As ExchangeDeviceAgent = rig.NewAgent(), form As New Exchange_Account_Form(agent)
                      Dim input As TextBox = Field(Of TextBox)(form, "_txtString")
                      input.Text = Connection(invitation:=True)
-                     Assert.True(Field(Of Boolean)(form, "_register"))
                      Field(Of TextBox)(form, "_txtSecretRepeat").Text = "typed-secret"
                      input.Text = If(replacement = "plain", Connection(), replacement)
-                     Assert.False(Field(Of Boolean)(form, "_register"))
-                     Assert.Equal("", Field(Of String)(form, "_invitationCode"))
                      Assert.Equal("", Field(Of TextBox)(form, "_txtSecretRepeat").Text)
                  End Using
              End Sub)
@@ -57,34 +61,27 @@ Public Class ExchangeRegistrationUiTests
 
     <Fact>
     Public Sub Replacing_A_Pinned_String_With_An_Unpinned_String_Requires_New_Trust()
-        OnUi(Sub()
-                 Using rig As New ExchangeDeviceAgentTests.Rig(), agent As ExchangeDeviceAgent = rig.NewAgent(), form As New Exchange_Account_Form(agent)
-                     Dim input As TextBox = Field(Of TextBox)(form, "_txtString")
-                     input.Text = Connection()
-                     Assert.True(Field(Of Boolean)(form, "_trusted"))
-                     input.Text = Connection(pin:=False)
-                     Assert.False(Field(Of Boolean)(form, "_trusted"))
-                     Assert.Null(Field(Of ExchangeCertificateInfo)(form, "_probe"))
-                 End Using
-             End Sub)
+        Dim flow As New AccountSignInFlow(Nothing, Nothing)
+        flow.ReadString(Connection())
+        Assert.True(flow.Trusted)
+        flow.ReadString(Connection(pin:=False))
+        Assert.False(flow.Trusted)
+        Assert.Null(flow.Probe)
     End Sub
 
     <Theory>
     <InlineData("")>
     <InlineData("previous-account")>
     Public Sub Login_Hints_Refresh_The_Previous_Hint_And_Preserve_User_Typing(presetLogin As String)
-        OnUi(Sub()
-                 Using rig As New ExchangeDeviceAgentTests.Rig(), agent As ExchangeDeviceAgent = rig.NewAgent(), form As New Exchange_Account_Form(agent, presetLogin:=presetLogin)
-                     Dim input As TextBox = Field(Of TextBox)(form, "_txtString")
-                     Dim login As TextBox = Field(Of TextBox)(form, "_txtLogin")
-                     input.Text = Connection(login:="alice")
-                     input.Text = Connection(login:="bob")
-                     Assert.Equal("bob", login.Text)
-                     login.Text = "my-choice"
-                     input.Text = Connection(login:="carol")
-                     Assert.Equal("my-choice", login.Text)
-                 End Using
-             End Sub)
+        Dim flow As New AccountSignInFlow(Nothing, Nothing)
+        flow.SeedLoginHint(presetLogin)
+        Dim login As String = presetLogin
+        login = flow.LoginFor(login, flow.ReadString(Connection(login:="alice")))
+        login = flow.LoginFor(login, flow.ReadString(Connection(login:="bob")))
+        Assert.Equal("bob", login)
+        login = "my-choice"
+        login = flow.LoginFor(login, flow.ReadString(Connection(login:="carol")))
+        Assert.Equal("my-choice", login)
     End Sub
 
     <Fact>

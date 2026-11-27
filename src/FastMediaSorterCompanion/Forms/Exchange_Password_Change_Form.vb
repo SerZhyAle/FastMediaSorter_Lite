@@ -99,7 +99,7 @@ Friend NotInheritable Class Exchange_Password_Change_Form
         body.Controls.Add(OptionRows.InFlow(_chkShow))
 
         body.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(ContentWidth, 0), .ForeColor = ThemeService.Palette.TextMuted,
-            .Margin = New Padding(0, 0, 0, 6), .Text = Localization.T("Пароль: не короче 10 символов, с заглавной латинской буквой, со строчной латинской буквой и с цифрой.")})
+            .Margin = New Padding(0, 0, 0, 6), .Text = ExchangeJoinText.PolicyLongForm()})
 
         _lblStatus = New Label With {.AutoSize = True, .MaximumSize = New Size(ContentWidth, 0), .ForeColor = CollapsibleSection.AttentionColor,
             .Margin = New Padding(0, 0, 0, 4), .Text = ""}
@@ -154,12 +154,7 @@ Friend NotInheritable Class Exchange_Password_Change_Form
         End If
         Dim policy As ExchangePasswordPolicy.Verdict = ExchangePasswordPolicy.Check(_txtNew.Text)
         If policy <> ExchangePasswordPolicy.Verdict.Accepted Then
-            Select Case policy
-                Case ExchangePasswordPolicy.Verdict.TooShort : _lblStatus.Text = Localization.T("Пароль короче 10 символов.")
-                Case ExchangePasswordPolicy.Verdict.NoUpper : _lblStatus.Text = Localization.T("В пароле нет заглавной латинской буквы.")
-                Case ExchangePasswordPolicy.Verdict.NoLower : _lblStatus.Text = Localization.T("В пароле нет строчной латинской буквы.")
-                Case Else : _lblStatus.Text = Localization.T("В пароле нет цифры.")
-            End Select
+            _lblStatus.Text = ExchangeJoinText.PolicyFailure(policy)
             _txtNew.Focus()
             Return
         End If

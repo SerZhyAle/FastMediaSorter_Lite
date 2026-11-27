@@ -1,0 +1,87 @@
+Option Strict On
+
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Lists
+Imports Xunit
+
+<Trait("Kind", "UiKit")>
+<Collection("UiSerial")>
+Public NotInheritable Class ListHeaderFacts
+
+    <Fact>
+    Public Sub Two_clicks_on_name_header_sort_descending_and_keep_selection()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim data = ListFixtures.Rows(10)
+                Dim ran As New List(Of String)()
+                Dim session As New FixtureSession()
+                Dim spec = ListFixtures.Operations(data, ran)
+                spec.DefaultSort = Nothing
+                Dim list As New KitList(spec, session, "hdr-ctx", host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    list.Selection.[Select]({"op00004"})
+
+                    list.Header.ClickHeaderForTest("name")
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.False(list.StateStore.State.SortDescending)
+                    Assert.Equal("ascending", AutomationProperties.GetItemStatus(list.Header.FindHeaderButton("name")))
+
+                    list.Header.ClickHeaderForTest("name")
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.True(list.StateStore.State.SortDescending)
+                    Assert.Equal("descending", AutomationProperties.GetItemStatus(list.Header.FindHeaderButton("name")))
+                    Assert.Equal({"op00004"}, list.Selection.Keys)
+                    Assert.True(String.Compare(list.Core.Rows(0).Cell("name").Text,
+                                               list.Core.Rows(list.Core.Rows.Count - 1).Cell("name").Text,
+                                               StringComparison.CurrentCultureIgnoreCase) >= 0)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Chooser_items_match_columns_and_hiding_column_redistributes_to_viewport()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim data = ListFixtures.Rows(10)
+                Dim ran As New List(Of String)()
+                Dim session As New FixtureSession()
+                Dim spec = ListFixtures.Operations(data, ran)
+                Dim list As New KitList(spec, session, Nothing, host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+
+                    Dim items = ColumnChooser.Items(list.Source, list.StateStore, host.Strings)
+                    Assert.Equal(7, items.Count) ' 5 columns + separator + Reset
+                    Dim first = Assert.IsType(Of MenuItem)(items(0))
+                    Assert.True(first.IsChecked)
+                    Assert.False(first.IsEnabled)
+                    Assert.IsType(Of Separator)(items(5))
+                    Dim resetItem = Assert.IsType(Of MenuItem)(items(6))
+                    Assert.Equal(host.Strings.Reset, CStr(resetItem.Header))
+
+                    list.StateStore.SetVisible("source", False)
+                    ListTestHost.Pump(win.Dispatcher)
+                    win.UpdateLayout()
+
+                    Assert.DoesNotContain(list.VisibleColumns, Function(c) c.Id = "source")
+                    Dim vp As Double = list.EffectiveViewportWidth()
+                    Dim checkW As Double = host.Metrics().StateColumnWidth
+                    Dim sumCols As Double = list.ColumnWidths.Where(Function(c) Not c.Left).Sum(Function(c) c.Width)
+                    Assert.True(Math.Abs((sumCols + checkW) - vp) <= 1.5,
+                                $"sumCols({sumCols}) + check({checkW}) <> vp({vp})")
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+End Class

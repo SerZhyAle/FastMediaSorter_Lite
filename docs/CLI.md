@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.3, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.4, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -28,6 +28,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`slideshow start`](#slideshow-start) | Start the slideshow as the toolbar button does, or at random with --random. | `safe` | exit 11, not running | 5000 ms |
 | [`slideshow stop`](#slideshow-stop) | Stop the slideshow. | `safe` | exit 11, not running | 5000 ms |
 | [`screenshot window`](#screenshot-window) | Save what the viewer window shows now as a PNG image. | `reads-user-data` | exit 11, not running | 10000 ms |
+| [`settings open`](#settings-open) | Open the Settings window on a page, and on a row of it when one is named. | `safe` | starts the program | 5000 ms |
 
 ## Exit codes
 
@@ -45,7 +46,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 
 ## Risk classes and the setting
 
-A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, Files, Keys and associations) is off. It is off until the person turns it on, and no command changes it.
+A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, General) is off. It is off until the person turns it on, and no command changes it.
 
 ## Remote commands
 
@@ -559,6 +560,39 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'screenshot window --out 
 ```
 
 Expect: exit 0; C:\temp\viewer.png is the window as drawn.
+
+## settings open
+
+Open the Settings window on a page, and on a row of it when one is named.
+
+```
+settings open <node> [--row <id>] [--json]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.4.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<node>` | string | yes | a page id of the Settings window, for example general, files, ocr or translation; an old page or group id lands on its new page; case-insensitive |
+| `--row` | string | no | a row id or a group id of that page |
+| `--json` | bool | no | print the response line instead of a sentence |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `node` | string | the page that opened, after an old id was resolved |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | opened |
+| 2 | not proven: no answer inside the bound, or the running copy is older and must be restarted |
+| 10 | no node given, no page has this id (the reply lists the ids), or the page belongs to a part that is not installed or not enabled |
+| 11 | busy: a modal dialog of the viewer is open |
+
+```bat
+start /wait FastMediaSorter_LITE.exe settings open ocr
+```
+
+Expect: exit 0 and the page ocr on screen.
 
 ## Developer commands
 

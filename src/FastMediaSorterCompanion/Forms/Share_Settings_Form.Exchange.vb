@@ -551,14 +551,14 @@ Partial Public NotInheritable Class Share_Settings_Form
         If _exBusy Then Return
         SetXBusy(True)
         Try
-            Dim outcome As ExchangeProcess.StartOutcome = Await Task.Run(Function() ExchangeProcess.Start())
-            If IsDisposed OrElse Disposing Then Return
-            If outcome = ExchangeProcess.StartOutcome.Started Then
-                _exSettings.EverStarted = True
-                Try : _exSettings.Save() : NotifySettingsChanged() : Catch : End Try
-            End If
             Dim port As Integer = If(_exModel IsNot Nothing, _exModel.ShownPort(), ExchangeSettings.DefaultPort)
-            ShowXResult(ExchangeResultTarget.Server, ExchangeText.StartResult(outcome, port), outcome = ExchangeProcess.StartOutcome.Started OrElse outcome = ExchangeProcess.StartOutcome.AlreadyRunning)
+            Dim saved As Boolean = False
+            Dim run As New ExchangeRunController(_exSettings, Function() ExchangeProcess.Start(), Function() ExchangeProcess.StopServer())
+            AddHandler run.SettingsSaved, Sub() saved = True
+            Dim r As ServerActionResult = Await run.StartAsync(port, Threading.CancellationToken.None)
+            If IsDisposed OrElse Disposing Then Return
+            If saved Then NotifySettingsChanged()
+            ShowXResult(ExchangeResultTarget.Server, r.Text, r.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: start", ex)
@@ -571,9 +571,10 @@ Partial Public NotInheritable Class Share_Settings_Form
         If _exBusy Then Return
         SetXBusy(True)
         Try
-            Dim outcome As ExchangeProcess.StopOutcome = Await Task.Run(Function() ExchangeProcess.StopServer())
+            Dim run As New ExchangeRunController(_exSettings, Function() ExchangeProcess.Start(), Function() ExchangeProcess.StopServer())
+            Dim r As ServerActionResult = Await run.StopAsync(Threading.CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeResultTarget.Server, ExchangeText.StopResult(outcome), outcome = ExchangeProcess.StopOutcome.Stopped OrElse outcome = ExchangeProcess.StopOutcome.NotRunning)
+            ShowXResult(ExchangeResultTarget.Server, r.Text, r.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: stop", ex)

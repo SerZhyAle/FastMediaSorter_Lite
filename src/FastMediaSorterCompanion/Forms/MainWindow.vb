@@ -28,6 +28,7 @@ Imports System.Windows.Forms
 ''' </summary>
 Partial Public NotInheritable Class MainWindow
     Inherits Form
+    Implements IShellSession
 
     ' --- state ------------------------------------------------------------------
     Private ReadOnly _initialFolder As String
@@ -48,14 +49,8 @@ Partial Public NotInheritable Class MainWindow
     ''' status refresh. Drives the state line's colour: a share whose folders the server
     ''' cannot open is not a working share, however healthy the listener is.</summary>
     Private _rootsWithoutAccess As Integer
-    ''' <summary>The grant offer is made once per window session. Declining is a real
-    ''' answer (the console can still fix it later), and re-asking on every status
-    ''' refresh would turn a choice into nagging.</summary>
-    Private _grantOffered As Boolean
-    ''' <summary>The folder set whose SUBTREES have already been walked. Same reason as
-    ''' <see cref="_grantOffered"/>, plus a second one: the walk touches the disk, so
-    ''' repeating it for an unchanged list would be a cost as well as a nag.</summary>
-    Private _subtreeCheckedKey As String = ""
+    ' The grant offer (once per window session) and the walked subtree set live in FolderAccessPreflight
+    ' (ticket FMSWIN-0400 slice 11-B1): declining is a real answer, and re-asking would be nagging.
     ''' <summary>Host path of the row created or edited last, so the list can put the
     ''' selection back on it - the row a user has just been working with is the one the
     ''' next action is almost always meant for.</summary>
@@ -264,8 +259,9 @@ Partial Public NotInheritable Class MainWindow
         If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then Return
         If Not Await Task.Run(Function() Directory.Exists(folder)) OrElse IsDisposed Then Return
 
-        ' Same three steps OnShownFirst takes for a folder handed to the constructor.
-        If AddShareRow(folder) Then Await ApplySharedFoldersAsync()
+        ' Same three steps OnShownFirst takes for a folder handed to the constructor: the command adds the
+        ' requested folder (ticket FMSWIN-0400 slice 11-B2), this window's row is made before it is served.
+        Await WindowFolderCommands().AddFromProposalAsync(folder, Function() AddShareRow(folder))
         OnShareClicked(Me, EventArgs.Empty)
     End Function
 

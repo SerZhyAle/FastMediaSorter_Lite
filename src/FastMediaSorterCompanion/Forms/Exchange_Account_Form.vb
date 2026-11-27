@@ -45,8 +45,6 @@ Friend NotInheritable Class Exchange_Account_Form
     Private _lblSecretRepeat As Label
     Private _txtSecretRepeat As TextBox
     Private _lblPolicy As Label
-    Private _register As Boolean
-    Private _invitationCode As String = ""
     Private _chkShow As CheckBox
     Private _txtName As TextBox
     Private _btnCheck As Button
@@ -57,27 +55,26 @@ Friend NotInheritable Class Exchange_Account_Form
     Private _chkStart As CheckBox
     Private _txtString As TextBox
     Private _stringButtons As FlowLayoutPanel
-    Private _loginHintApplied As String = ""
     Private _lblString As Label
     Private _chkPublish As CheckBox
-    ''' <summary>The fingerprint the pasted string named: the trust anchor, no prompt. "" when the string had none (or there was none).</summary>
-    Private _pinnedFromString As String = ""
     Private ReadOnly _publishNow As Boolean
     Private _lblResult As Label
     Private _btnSignIn As Button
     Private _btnDiagnose As Button
     Private _btnCancel As Button
     Private _answerRow As DialogButtonRow
-    Private _lastDiagnosisMessage As ConnectionDiagnosisMessage = Nothing
 
-    Private _probe As ExchangeCertificateInfo
-    Private _trusted As Boolean
+    ''' <summary>Everything the sign-in decides without a control (13-A1): the probe, the trust, the register mode, the request.</summary>
+    Private ReadOnly _flow As AccountSignInFlow
+    ''' <summary>True while the string fills the server box: that fill is part of reading the string, not a new hand-off.</summary>
+    Private _fillingFromString As Boolean
     Private _busy As Boolean
     Private ReadOnly _cts As New CancellationTokenSource()
 
     Friend Sub New(agent As ExchangeDeviceAgent, Optional presetServer As String = "", Optional presetLogin As String = "", Optional publishNow As Boolean = False)
         _agent = agent
         _publishNow = publishNow
+        _flow = New AccountSignInFlow(agent, Nothing)
         BuildUi(presetServer, presetLogin)
     End Sub
 
@@ -107,7 +104,7 @@ Friend NotInheritable Class Exchange_Account_Form
                 Try
                     _txtSecret.Text = ""
                     _txtSecretRepeat.Text = ""
-                    _invitationCode = ""
+                    _flow.Wipe()
                     _txtString.Text = ""
                 Catch
                 End Try
@@ -172,7 +169,7 @@ Friend NotInheritable Class Exchange_Account_Form
         ' who
         body.Controls.Add(Caption(Localization.T("Логин:")))
         _txtLogin = New TextBox With {.Width = ContentWidth, .Text = presetLogin, .Margin = New Padding(0, 0, 0, 2)}
-        _loginHintApplied = If(presetLogin, "")
+        _flow.SeedLoginHint(presetLogin)
         body.Controls.Add(_txtLogin)
 
         _rbPassword = New RadioButton With {.AutoSize = True, .Checked = True, .Margin = New Padding(0, 8, 0, 0), .Text = Localization.T("Войти с паролем")}
@@ -198,7 +195,7 @@ Friend NotInheritable Class Exchange_Account_Form
         body.Controls.Add(_lblSecretRepeat)
         _txtSecretRepeat = New TextBox With {.Width = ContentWidth, .UseSystemPasswordChar = True, .Margin = New Padding(0, 0, 0, 2), .Visible = False}
         body.Controls.Add(_txtSecretRepeat)
-        _lblPolicy = Note(Localization.T("Пароль: не короче 10 символов, с заглавной латинской буквой, со строчной латинской буквой и с цифрой."))
+        _lblPolicy = Note(ExchangeJoinText.PolicyLongForm())
         _lblPolicy.Visible = False
         body.Controls.Add(_lblPolicy)
 
@@ -313,55 +310,63 @@ Friend NotInheritable Class Exchange_Account_Form
 
     ''' <summary>A new server text forgets the certificate that was shown for the old one.</summary>
     Private Sub OnServerChanged(sender As Object, e As EventArgs)
-        _pinnedFromString = ""
-        _probe = Nothing
-        _trusted = False
+        ' the string's own fill of the server box is part of reading it (OnStringChanged forgot the probe already)
+        If _fillingFromString Then Return
+        Dim wasRegister As Boolean = _flow.Register
+        _flow.ForgetProbe()
+        _flow.LeaveRegister()
+        ResetCertificateUi()
+        If wasRegister Then ShowRegisterUi(False)
+    End Sub
+
+    ''' <summary>The window half of a forgotten probe: the certificate panel goes, the check button returns, nothing accepts Enter.</summary>
+    Private Sub ResetCertificateUi()
         _pnlCert.Visible = False
         _btnCheck.Visible = True
         Me.AcceptButton = Nothing
         ShowResult("")
-        ApplyRegisterMode("")
     End Sub
 
     ' --- the connection string ---
 
     Private Sub OnStringChanged(sender As Object, e As EventArgs)
-        Dim input As ExchangeConnectInput = ExchangeConnectInput.Classify(_txtString.Text)
-        ' A new hand-off is a new trust decision, even when its endpoint text is unchanged.
-        OnServerChanged(Me, EventArgs.Empty)
-        Select Case input.Kind
-            Case ExchangeConnectInputKind.Empty
-                _lblString.Visible = False
-            Case ExchangeConnectInputKind.Refused
-                _lblString.ForeColor = CollapsibleSection.AttentionColor
-                _lblString.Text = ExchangeJoinText.InputRefusal(input.Reason, input.Looks)
-                _lblString.Visible = True
-            Case Else
-                ' it FILLS the form and stops: no connection, no byte sent
+        Dim wasRegister As Boolean = _flow.Register
+        ' A new hand-off is a new trust decision, even when its endpoint text is unchanged (the flow forgets the probe and leaves
+        ' the register mode, and says what the text is).
+        Dim input As ExchangeConnectInput = _flow.ReadString(_txtString.Text)
+        ResetCertificateUi()
+        If wasRegister Then ShowRegisterUi(False)
+        If input Is Nothing Then
+            _lblString.Visible = False
+        ElseIf input.Kind = ExchangeConnectInputKind.Refused Then
+            _lblString.ForeColor = CollapsibleSection.AttentionColor
+            _lblString.Text = ExchangeJoinText.InputRefusal(input.Reason, input.Looks)
+            _lblString.Visible = True
+        Else
+            ' it FILLS the form and stops: no connection, no byte sent
+            _fillingFromString = True
+            Try
                 _txtServer.Text = input.Value.Endpoint
-                If input.Value.Login.Length > 0 AndAlso (_txtLogin.Text.Length = 0 OrElse _txtLogin.Text = _loginHintApplied) Then
-                    _txtLogin.Text = input.Value.Login
-                    _loginHintApplied = input.Value.Login
-                End If
-                _lblString.ForeColor = ThemeService.Palette.TextMuted
-                _lblString.Text = ExchangeJoinText.StringRead(input.Value.Endpoint)
-                _lblString.Visible = True
-                ' 226 rule 1: an invitation string offers the REGISTRATION - the third way beside a sign-in and a pairing code.
-                ' The code is a secret holder: it lives in this window and in the one frame, and nowhere after that.
-                If input.HasInvitation Then ApplyRegisterMode(input.Value.Invitation)
-                If input.HasPin Then
-                    ' the string's fp is the trust anchor: nothing to compare by hand, a different leaf is refused at enrollment
-                    _pinnedFromString = input.Value.Fingerprint
-                    _probe = New ExchangeCertificateInfo(_pinnedFromString, False)
-                    _trusted = True
-                    _pnlCert.Visible = True
-                    _txtFingerprint.Text = _pinnedFromString
-                    _lblCertNote.Text = ExchangeJoinText.PinNote()
-                    _btnTrust.Visible = False
-                    _btnCheck.Visible = False
-                    _btnSignIn.Visible = True
-                End If
-        End Select
+            Finally
+                _fillingFromString = False
+            End Try
+            Dim login As String = _flow.LoginFor(_txtLogin.Text, input)
+            If Not String.Equals(login, _txtLogin.Text, StringComparison.Ordinal) Then _txtLogin.Text = login
+            _lblString.ForeColor = ThemeService.Palette.TextMuted
+            _lblString.Text = ExchangeJoinText.StringRead(input.Value.Endpoint)
+            _lblString.Visible = True
+            ' 226 rule 1: an invitation string offers the REGISTRATION - the third way beside a sign-in and a pairing code.
+            If _flow.Register Then ShowRegisterUi(True)
+            If _flow.PinnedFromString.Length > 0 Then
+                ' the string's fp is the trust anchor: nothing to compare by hand, a different leaf is refused at enrollment
+                _pnlCert.Visible = True
+                _txtFingerprint.Text = _flow.PinnedFromString
+                _lblCertNote.Text = ExchangeJoinText.PinNote()
+                _btnTrust.Visible = False
+                _btnCheck.Visible = False
+                _btnSignIn.Visible = True
+            End If
+        End If
         FitAccountToWorkingArea()
     End Sub
 
@@ -438,11 +443,7 @@ Friend NotInheritable Class Exchange_Account_Form
 
     ''' <summary>The register mode: the password is the account's NEW one, typed twice, and the button says what happens. A
     ''' registration is offered only while the string carries the invitation - typing an address stays a sign-in.</summary>
-    Private Sub ApplyRegisterMode(invitationCode As String)
-        Dim registering As Boolean = invitationCode.Length > 0
-        If _register = registering AndAlso String.Equals(_invitationCode, invitationCode, StringComparison.Ordinal) Then Return
-        _register = registering
-        _invitationCode = invitationCode
+    Private Sub ShowRegisterUi(registering As Boolean)
         _rbPassword.Checked = True
         _txtSecret.Text = ""
         _txtSecretRepeat.Text = ""
@@ -469,16 +470,19 @@ Friend NotInheritable Class Exchange_Account_Form
         SetBusy(True)
         Try
             Dim target As String = _txtServer.Text.Trim()
-            Dim probe As ExchangeCertificateInfo = Await _agent.ProbeCertificateAsync(target, _cts.Token)
-            If IsDisposed OrElse Not String.Equals(target, _txtServer.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then Return False
-            _probe = probe
-            ShowCertificate()
-            Return True
-        Catch ex As ExchangeConnectException
-            _probe = Nothing
+            ' a second press of the check button fetches again; a leaf the string pinned is never fetched
+            If _flow.PinnedFromString.Length = 0 Then _flow.ForgetProbe()
+            Dim refusal As String = Await _flow.ProbeAsync(target, _cts.Token)
+            If IsDisposed OrElse Not String.Equals(target, _txtServer.Text.Trim(), StringComparison.OrdinalIgnoreCase) Then
+                _flow.ForgetProbe()
+                Return False
+            End If
+            If refusal Is Nothing Then
+                ShowCertificate()
+                Return True
+            End If
             _lblResult.ForeColor = CollapsibleSection.AttentionColor
-            _lastDiagnosisMessage = ConnectFailureRow(ex.Failure)
-            ShowResult(ExchangeDeviceText.TableText(_lastDiagnosisMessage))
+            ShowResult(refusal)
             If _btnDiagnose IsNot Nothing Then
                 _btnDiagnose.Text = ConnectionDiagnosisLocalization.DoorButtonText(Localization.CurrentCode)
                 _btnDiagnose.Visible = True
@@ -499,29 +503,20 @@ Friend NotInheritable Class Exchange_Account_Form
     ''' <summary>The row of the common message table (item CZ) a failed first contact reads as: the server did not answer is `unanswered`
     ''' (the `timeout` row belongs to a cast and its other device), a handshake that failed is `tls-failed`, anything else cannot be reached.</summary>
     Friend Shared Function ConnectFailureRow(failure As ExchangeConnectFailure) As ConnectionDiagnosisMessage
-        Select Case failure
-            Case ExchangeConnectFailure.TlsFailed
-                Return ConnectionDiagnosisMessages.TlsFailed
-            Case ExchangeConnectFailure.TimedOut
-                Return ConnectionDiagnosisMessages.Unanswered
-            Case Else
-                Return ConnectionDiagnosisMessages.UnreachableServer
-        End Select
+        Return AccountSignInFlow.ConnectFailureRow(failure)   ' deleted in 13-K
     End Function
 
     Private Sub ShowCertificate()
         _pnlCert.Visible = True
-        _txtFingerprint.Text = _probe.Fingerprint
-        If _probe.PlatformValid Then
-            ' the system trusts it: recorded as such, nothing to pin, nothing to compare
+        _txtFingerprint.Text = _flow.Probe.Fingerprint
+        If _flow.Probe.PlatformValid Then
+            ' the system trusts it: recorded as such (by the flow), nothing to pin, nothing to compare
             _lblCertNote.Text = Localization.T("Сертификат подтверждён системой, закреплять его не нужно.")
             _btnTrust.Visible = False
-            _trusted = True
             Me.AcceptButton = _btnSignIn
         Else
             _lblCertNote.Text = Localization.T("Сверьте его с отпечатком, который дал вам оператор сервера.")
             _btnTrust.Visible = True
-            _trusted = False
             Me.AcceptButton = Nothing
         End If
         _btnSignIn.Visible = True
@@ -531,8 +526,8 @@ Friend NotInheritable Class Exchange_Account_Form
 
     ''' <summary>The explicit act: only this accepts a certificate the system does not know.</summary>
     Private Sub OnTrustClicked(sender As Object, e As EventArgs)
-        If _probe Is Nothing Then Return
-        _trusted = True
+        If _flow.Probe Is Nothing Then Return
+        _flow.TrustTicked(True)
         _btnTrust.Visible = False
         _btnSignIn.Visible = True
         Me.AcceptButton = _btnSignIn
@@ -548,14 +543,14 @@ Friend NotInheritable Class Exchange_Account_Form
             ShowResult(Localization.T("Проверьте адрес (хост:порт), логин и пароль или код."))
             Return
         End If
-        If _register AndAlso Not ValidateRegistrationPassword() Then Return
+        If _flow.Register AndAlso Not ValidateRegistrationPassword() Then Return
 
-        If _probe Is Nothing Then
+        If _flow.Probe Is Nothing Then
             Dim checked As Boolean = Await CheckCertificateInternalAsync()
             If Not checked OrElse IsDisposed Then Return
         End If
 
-        If Not _trusted Then
+        If Not _flow.Trusted Then
             ShowResult(Localization.T("Сертификат сервера не принят. Проверьте его и подтвердите отпечаток."))
             If _btnTrust IsNot Nothing AndAlso _btnTrust.Visible Then
                 _btnTrust.Focus()
@@ -564,100 +559,59 @@ Friend NotInheritable Class Exchange_Account_Form
         End If
 
         ' one publisher (rule 9): a join while another server is held asks to replace it, and replacing leaves the first one cleanly
-        Dim held As ExchangeDeviceStatus = _agent.GetStatus()
-        If held.Configured AndAlso Not (String.Equals(held.Server, _txtServer.Text.Trim(), StringComparison.OrdinalIgnoreCase) AndAlso
-                                        String.Equals(held.Login, _txtLogin.Text.Trim(), StringComparison.OrdinalIgnoreCase)) Then
-            If ManagerBox.Show(Me, ExchangeJoinText.ReplaceQuestion(held.Server, held.Login, _txtServer.Text.Trim()), ExchangeDeviceText.GroupTitle(),
+        Dim server As String = _txtServer.Text.Trim()
+        Dim login As String = _txtLogin.Text.Trim()
+        Dim leaveHeldFirst As Boolean = False
+        If _flow.ReplacesHeld(server, login) Then
+            Dim held As ExchangeDeviceStatus = _agent.GetStatus()
+            If ManagerBox.Show(Me, ExchangeJoinText.ReplaceQuestion(held.Server, held.Login, server), ExchangeDeviceText.GroupTitle(),
                                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-            SetBusy(True)
-            Try
-                Await _agent.LeaveAccountAsync(_cts.Token)
-            Catch ex As OperationCanceledException
-                Return
-            Finally
-                If Not IsDisposed Then SetBusy(False)
-            End Try
+            leaveHeldFirst = True
         End If
 
-        ' 226 rule 1: in the register mode the password is the account's NEW one, the twins must match and the policy must pass
-        Dim result As ExchangeEnrollResult = Nothing
-        If _register Then
-            Dim register As New ExchangeRegisterRequest With {
-                .Server = _txtServer.Text.Trim(), .Login = _txtLogin.Text.Trim(), .DeviceName = _txtName.Text,
-                .PlatformValid = _probe.PlatformValid, .AcceptedFingerprint = _probe.Fingerprint,
-                .InvitationCode = _invitationCode, .Password = _txtSecret.Text}
-            _txtSecret.Text = ""
-            _txtSecretRepeat.Text = ""
-            _lblResult.ForeColor = ThemeService.Palette.TextMuted
-            ShowResult(Localization.T("Подключение.."))
-            SetBusy(True)
-            Try
-                result = Await _agent.RegisterAsync(register, _cts.Token)
-            Catch ex As OperationCanceledException
-                Return
-            Finally
-                register.Wipe()
-                If Not IsDisposed Then SetBusy(False)
-            End Try
-        Else
-            Dim request As New ExchangeEnrollRequest With {
-                .Server = _txtServer.Text.Trim(), .Login = _txtLogin.Text.Trim(), .DeviceName = _txtName.Text,
-                .PlatformValid = _probe.PlatformValid, .AcceptedFingerprint = _probe.Fingerprint}
-            If _rbPassword.Checked Then request.Password = _txtSecret.Text Else request.PairingCode = _txtSecret.Text
-            ' the field is cleared as soon as the value has left it - whatever the outcome
-            _txtSecret.Text = ""
-            _lblResult.ForeColor = ThemeService.Palette.TextMuted
-            ShowResult(Localization.T("Подключение.."))
-            SetBusy(True)
-            Try
-                result = Await _agent.EnrollAsync(request, _cts.Token)
-            Catch ex As OperationCanceledException
-                Return
-            Finally
-                request.Wipe()
-                If Not IsDisposed Then SetBusy(False)
-            End Try
-        End If
+        ' 226 rule 1: in the register mode the password is the account's NEW one (the flow knows the mode and holds the code).
+        ' The secret leaves the field as soon as it is a SecureString - whatever the outcome - and the flow spends it.
+        Dim registering As Boolean = _flow.Register
+        Dim mode As String = If(Not registering AndAlso _rbCode.Checked, "code", "password")
+        Dim secret As Security.SecureString = New Net.NetworkCredential(String.Empty, _txtSecret.Text).SecurePassword
+        _txtSecret.Text = ""
+        If registering Then _txtSecretRepeat.Text = ""
+        _lblResult.ForeColor = ThemeService.Palette.TextMuted
+        ShowResult(Localization.T("Подключение.."))
+        SetBusy(True)
+        Dim outcome As AccountSignInFlow.Outcome = Nothing
+        Try
+            outcome = Await _flow.SignInAsync(server, login, mode, secret, _txtName.Text, _chkPublish.Checked, _chkStart.Checked,
+                                              leaveHeldFirst, _cts.Token)
+        Catch ex As OperationCanceledException
+            Return
+        Finally
+            If Not IsDisposed Then SetBusy(False)
+        End Try
 
-        If result.Outcome = ExchangeEnrollOutcome.Enrolled Then
-            ' publishing is the person's explicit choice, made in this dialog; it is recorded only now that there is an account
-            If _chkPublish.Checked AndAlso _agent.Publisher IsNot Nothing Then
-                _agent.Publisher.Settings.SetPublishShares(True)
-                _agent.Publisher.Notify()
-            End If
-            If _chkStart.Checked Then
-                Try
-                    AutostartManager.SetEnabled(True)
-                Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is Security.SecurityException
-                    AppFileLogger.WriteLine("Exchange sign-in: the autostart choice could not be applied - " & ex.GetType().Name)
-                End Try
-            End If
+        If outcome.Succeeded Then
             Me.DialogResult = DialogResult.OK
+            Return
+        End If
+        If outcome.At <> AccountSignInFlow.Field.Secret AndAlso outcome.At <> AccountSignInFlow.Field.ConnectionString Then
+            ' refused before anything was sent: the checks above make this a guard only
+            _lblResult.ForeColor = CollapsibleSection.AttentionColor
+            ShowResult(outcome.Refusal)
             Return
         End If
 
         ' the string named a leaf and the server presented another: both fingerprints, nothing pinned, no password sent (rule 3)
-        If result.Outcome = ExchangeEnrollOutcome.PinMismatch AndAlso _pinnedFromString.Length > 0 Then
-            ManagerBox.Show(Me, ExchangeJoinText.PinMismatch(_pinnedFromString, result.Fingerprint), ExchangeDeviceText.GroupTitle(), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        If outcome.At = AccountSignInFlow.Field.ConnectionString Then
+            ManagerBox.Show(Me, outcome.PinNotice, ExchangeDeviceText.GroupTitle(), MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End If
-        ' a certificate that changed between the check and the sign-in is a new first contact
-        If result.Outcome = ExchangeEnrollOutcome.PinMismatch OrElse result.Outcome = ExchangeEnrollOutcome.Untrusted Then
-            _pinnedFromString = ""
-            _probe = Nothing
-            _trusted = False
+        ' a certificate that changed between the check and the sign-in is a new first contact (the flow forgot it)
+        If _flow.Probe Is Nothing Then
             _pnlCert.Visible = False
             Me.AcceptButton = Nothing
         End If
-        ' the row of the common message table the failure reads as (item CZ): the diagnosis walks it, and the line below says its words
-        Dim oneTimeCode As Boolean = Not _register AndAlso _rbCode.Checked
-        _lastDiagnosisMessage = ExchangeDeviceText.EnrollRow(result, oneTimeCode)
-        If _lastDiagnosisMessage Is Nothing Then
-            _lastDiagnosisMessage = If(result.Outcome = ExchangeEnrollOutcome.Untrusted,
-                                       ConnectionDiagnosisMessages.CertificateChanged, ConnectionDiagnosisMessages.UnreachableServer)
-        End If
 
         _lblResult.ForeColor = CollapsibleSection.AttentionColor
-        ShowResult(If(_register, ExchangeJoinText.RegisterFailure(result), ExchangeDeviceText.EnrollFailure(result, oneTimeCode)))
+        ShowResult(outcome.FailureLine)
         If _btnDiagnose IsNot Nothing Then
             _btnDiagnose.Text = ConnectionDiagnosisLocalization.DoorButtonText(Localization.CurrentCode)
             _btnDiagnose.Visible = True
@@ -666,16 +620,7 @@ Friend NotInheritable Class Exchange_Account_Form
     End Sub
 
     Private Sub OnDiagnoseClicked(sender As Object, e As EventArgs)
-        Dim serverText As String = If(_txtServer IsNot Nothing, _txtServer.Text.Trim(), "")
-        Dim host As String = serverText
-        Dim port As Integer = 443
-        If host.Contains(":"c) Then
-            Dim parts = host.Split(":"c)
-            host = parts(0)
-            Integer.TryParse(parts(1), port)
-        End If
-        Dim msg As ConnectionDiagnosisMessage = If(_lastDiagnosisMessage, ConnectionDiagnosisMessages.UnreachableServer)
-        Dim ctx As New ConnectionDiagnosisContext(host, port, ConnectionDiagnosisTarget.Server, msg)
+        Dim ctx As ConnectionDiagnosisContext = _flow.DiagnosisContext(If(_txtServer IsNot Nothing, _txtServer.Text.Trim(), ""))
         Dim ignored = Connection_Diagnosis_Dialog.RunAndShowAsync(Me, ctx)
     End Sub
 

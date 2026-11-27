@@ -538,13 +538,18 @@ Namespace Fixtures
             If contextKey IsNot Nothing AndAlso state IsNot Nothing Then NavStates(contextKey) = state
         End Sub
 
+        Public LoadListStateCalls As Integer
+        Public SaveListStateCalls As Integer
+
         Public Function LoadListState(contextKey As String, listId As String) As ListState Implements IKitHost.LoadListState
+            LoadListStateCalls += 1
             Dim st As ListState = Nothing
             If ListStates.TryGetValue(contextKey & "|" & listId, st) Then Return st
             Return Nothing
         End Function
 
         Public Sub SaveListState(contextKey As String, listId As String, state As ListState) Implements IKitHost.SaveListState
+            SaveListStateCalls += 1
             ListStates(contextKey & "|" & listId) = state
         End Sub
 

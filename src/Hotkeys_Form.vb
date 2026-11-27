@@ -217,15 +217,11 @@ Public NotInheritable Class Hotkeys_Form
     ''' names all ten, which is also ten fewer entries to translate into twelve
     ''' languages.</summary>
     Private Shared Function ActionCaption(action As HotkeyAction) As String
-        Dim slot As Integer = CustomHotkeys.RecipientSlotOf(action.Id)
-        If slot > 0 Then Return Localization.TF("Переместить в папку {0}", action.DefaultCombo)
-        Dim copySlot As Integer = CustomHotkeys.CopySlotOf(action.Id)
-        If copySlot > 0 Then Return Localization.TF("Копировать в папку {0}", CustomHotkeys.SlotDigit(copySlot))
-        Return Localization.T(action.Caption)
+        Return HotkeyBindings.CaptionOf(action)
     End Function
 
     Private Function ComboText(action As HotkeyAction) As String
-        Dim combo As String = CustomHotkeys.EffectiveCombo(working, action)
+        Dim combo As String = New HotkeyBindings(working).ComboOf(action.Id)
         If combo.Length = 0 Then Return Localization.T("Не назначено")
         Return combo
     End Function
@@ -255,23 +251,26 @@ Public NotInheritable Class Hotkeys_Form
         Dim action As HotkeyAction = SelectedAction()
         If action Is Nothing Then Return
 
-        Dim combo As String = CustomHotkeys.FormatForBinding(keyData)
-        If combo.Length = 0 Then
-            If CustomHotkeys.IsReserved(keyData) Then
+        Dim bindings As New HotkeyBindings(working)
+        Select Case bindings.Refusal(keyData)
+            Case HotkeyRefusal.Reserved
                 ViewerBox.Show(Me,
                     Localization.T("Это сочетание зарезервировано системой или программой и не может быть назначено."),
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            ElseIf CustomHotkeys.Format(keyData).Length > 0 Then
+                Return
+            Case HotkeyRefusal.NoStandardName
                 ' INPUT-CHORD rule 1 (L0327): the key works in the viewer but has no canonical token to store.
                 ViewerBox.Show(Me,
                     Localization.T("Эту клавишу нельзя назначить: у неё нет стандартного имени, которое понимают другие программы."),
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Information)
-            End If
-            Return
-        End If
+                Return
+        End Select
 
-        Dim ownerId As String = CustomHotkeys.OwnerOfCombo(working, combo)
-        If ownerId.Length > 0 AndAlso Not String.Equals(ownerId, action.Id, StringComparison.Ordinal) Then
+        Dim combo As String = CustomHotkeys.FormatForBinding(keyData)
+        If combo.Length = 0 Then Return
+
+        Dim ownerId As String = bindings.OwnerOf(combo, action.Id)
+        If ownerId.Length > 0 Then
             If Not ResolveConflict(action, CustomHotkeys.Find(ownerId), combo) Then Return
         End If
 
@@ -292,7 +291,7 @@ Public NotInheritable Class Hotkeys_Form
             Case AskSpecs.ConflictSwap
                 ' The swap gives the previous owner what THIS action answers to now, which
                 ' may itself be "nothing" - and that is a legitimate binding.
-                Dim freed As String = CustomHotkeys.EffectiveCombo(working, action)
+                Dim freed As String = New HotkeyBindings(working).ComboOf(action.Id)
                 Assign(owner, If(freed.Length = 0, CustomHotkeys.NoShortcut, freed))
             Case AskSpecs.ConflictClear
                 Assign(owner, CustomHotkeys.NoShortcut)
@@ -306,11 +305,8 @@ Public NotInheritable Class Hotkeys_Form
     ''' only, so the way to say that is to have no entry.</summary>
     Private Sub Assign(action As HotkeyAction, combo As String)
         If action Is Nothing Then Return
-        If combo Is Nothing OrElse String.Equals(combo, CustomHotkeys.Canonical(action.DefaultCombo), StringComparison.OrdinalIgnoreCase) Then
-            working.Remove(action.Id)
-        Else
-            working(action.Id) = combo
-        End If
+        Dim bindings As New HotkeyBindings(working)
+        bindings.Assign(action.Id, combo)
     End Sub
 
     Private Sub ApplyToSelection(combo As String)
@@ -322,7 +318,8 @@ Public NotInheritable Class Hotkeys_Form
 
     Private Sub ResetAll(sender As Object, e As EventArgs)
         If AskDialogs.Choose(Me, AskSpecs.ResetHotkeys()) <> 0 Then Return
-        working.Clear()
+        Dim bindings As New HotkeyBindings(working)
+        bindings.ResetAll()
         Refill()
     End Sub
 

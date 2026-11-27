@@ -24,20 +24,20 @@ Public Class LiveProducerHandOffWindowTests
     <Fact>
     Public Sub A_state_with_a_hand_out_has_no_refusal()
         Dim state As New LiveProducerState With {.Running = True, .DescriptorJson = "{""schemaVersion"":1}", .BarcodeText = "FMSBCAST1:AAAA"}
-        Assert.Equal("", Live_Broadcast_Form.HandOffRefusal(state))
+        Assert.Equal("", LiveStartRefusals.HandOffRefusal(state))
     End Sub
 
     <Fact>
     Public Sub An_empty_hand_out_is_refused_with_one_line_never_copied_as_a_blank_link()
-        Dim refusal As String = Live_Broadcast_Form.HandOffRefusal(New LiveProducerState With {.Running = True, .HandOffWithheld = True})
+        Dim refusal As String = LiveStartRefusals.HandOffRefusal(New LiveProducerState With {.Running = True, .HandOffWithheld = True})
         Assert.False(String.IsNullOrWhiteSpace(refusal))
         Assert.DoesNotContain(vbLf, refusal)
         Assert.DoesNotContain(vbCr, refusal)
 
         ' either half missing is as good as both missing; a missing state too
-        Assert.Equal(refusal, Live_Broadcast_Form.HandOffRefusal(New LiveProducerState With {.DescriptorJson = "{}", .BarcodeText = ""}))
-        Assert.Equal(refusal, Live_Broadcast_Form.HandOffRefusal(New LiveProducerState With {.DescriptorJson = "", .BarcodeText = "FMSBCAST1:AAAA"}))
-        Assert.Equal(refusal, Live_Broadcast_Form.HandOffRefusal(Nothing))
+        Assert.Equal(refusal, LiveStartRefusals.HandOffRefusal(New LiveProducerState With {.DescriptorJson = "{}", .BarcodeText = ""}))
+        Assert.Equal(refusal, LiveStartRefusals.HandOffRefusal(New LiveProducerState With {.DescriptorJson = "", .BarcodeText = "FMSBCAST1:AAAA"}))
+        Assert.Equal(refusal, LiveStartRefusals.HandOffRefusal(Nothing))
     End Sub
 
     <Fact>
@@ -49,7 +49,7 @@ Public Class LiveProducerHandOffWindowTests
             Dim hints As New HashSet(Of String)(StringComparer.Ordinal)
             For Each code As String In Localization.Codes
                 Localization.CurrentCode = code
-                Dim refusal As String = Live_Broadcast_Form.HandOffRefusal(Nothing)
+                Dim refusal As String = LiveStartRefusals.HandOffRefusal(Nothing)
                 Dim hintText As String = Localization.T(HintKey)
                 Assert.False(String.IsNullOrWhiteSpace(refusal), code)
                 Assert.False(String.IsNullOrWhiteSpace(hintText), code)
@@ -132,8 +132,9 @@ Public Class LiveProducerHandOffWindowTests
 
     <Fact>
     Public Sub The_three_channels_hand_out_the_hand_out_descriptor_and_never_the_account_record()
-        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Live_Broadcast_Form.vb"))
-        For Each declaration As String In {"Private Sub OnCopyLink(", "Private Sub OnCopyCode(", "Private Sub OnSaveFile(", "Private Sub OnShowQr("}
+        ' FMSWIN-0393 16-A1b: the four channels moved from the window into the session; the window's handlers only show its sentence.
+        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\LiveBroadcastSession.vb"))
+        For Each declaration As String In {"Friend Function CopyLink(", "Friend Function CopyCode(", "Friend Function WriteFile(", "Friend Function QrImage("}
             Dim body As String = ExchangeTestSupport.MethodBody(code, declaration)
             Assert.Contains("HandOffReady(state)", body)
             Assert.DoesNotContain("RecordDescriptorJson", body)
@@ -146,9 +147,15 @@ Public Class LiveProducerHandOffWindowTests
     <Fact>
     Public Sub Only_the_cast_to_the_accounts_own_devices_may_read_the_record_descriptor()
         ' Casting goes to another device of the SAME account through the exchange, like the directory record; it is not a hand-off.
-        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Live_Broadcast_Form.vb"))
-        Dim offenders As List(Of String) = code.Split({vbLf}, StringSplitOptions.None).
-            Where(Function(line) line.Contains("RecordDescriptorJson") AndAlso Not line.Contains("GetCastCandidates")).ToList()
+        ' The cast is LiveCastFlow's (16-A1b); the session and the window must not read the record descriptor at all.
+        Dim cast As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\LiveCastFlow.vb"))
+        Dim offenders As New List(Of String)()
+        offenders.AddRange(cast.Split({vbLf}, StringSplitOptions.None).
+            Where(Function(line) line.Contains("RecordDescriptorJson") AndAlso Not line.Contains("GetCastCandidates")))
+        For Each other As String In {"Core\LiveBroadcastSession.vb", "Forms\Live_Broadcast_Form.vb"}
+            Dim text As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(other))
+            offenders.AddRange(text.Split({vbLf}, StringSplitOptions.None).Where(Function(line) line.Contains("RecordDescriptorJson")))
+        Next
         Assert.True(offenders.Count = 0, "the record descriptor is read outside the cast: " & String.Join(" | ", offenders))
     End Sub
 

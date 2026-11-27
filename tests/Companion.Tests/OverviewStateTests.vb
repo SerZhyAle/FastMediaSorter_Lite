@@ -161,11 +161,11 @@ Public Class OverviewStateTests
         Assert.Equal(2, inputs.ScheduledCount)
         Assert.Equal(2, inputs.ScheduledArmed)
         Assert.True(inputs.NextRun.HasValue)
-        Dim card As OverviewCard = Card(OverviewState.Build(inputs), OverviewPart.Scheduled)
-        Assert.Equal(OverviewAction.ScheduledJournal, card.Warning.Action)
-        Assert.Contains("Архив фото", card.Warning.Text)
-        Assert.DoesNotContain(Marker, card.Warning.Text)
-        Assert.DoesNotContain(Marker, card.StateLine)
+        Dim failedCard As OverviewCard = Card(OverviewState.Build(inputs), OverviewPart.Scheduled)
+        Assert.Equal(OverviewAction.ScheduledJournal, failedCard.Warning.Action)
+        Assert.Contains("Архив фото", failedCard.Warning.Text)
+        Assert.DoesNotContain(Marker, failedCard.Warning.Text)
+        Assert.DoesNotContain(Marker, failedCard.StateLine)
 
         ' A definition this build cannot run (class 10) is parked: the same warning, with the recorded reason.
         Dim parked As ScheduledOperation = NewOperation("Parked", True)
@@ -207,9 +207,9 @@ Public Class OverviewStateTests
     Public Sub Stopped_exchange_service_warns_with_server_settings()
         Dim inputs As OverviewInputs = AllOn()
         inputs.ExchangeServerKind = ExchangeRunKind.ServiceStopped
-        Dim card As OverviewCard = Card(OverviewState.Build(inputs), OverviewPart.ExchangeServer)
-        Assert.Equal(OverviewAction.ExchangeServerSettings, card.Warning.Action)
-        Assert.Equal(ExchangeText.TrayItem(ExchangeRunKind.ServiceStopped), card.Warning.Text)
+        Dim serverCard As OverviewCard = Card(OverviewState.Build(inputs), OverviewPart.ExchangeServer)
+        Assert.Equal(OverviewAction.ExchangeServerSettings, serverCard.Warning.Action)
+        Assert.Equal(ExchangeText.TrayItem(ExchangeRunKind.ServiceStopped), serverCard.Warning.Text)
         inputs.ExchangeServerKind = ExchangeRunKind.ServiceRunning
         Assert.Null(Card(OverviewState.Build(inputs), OverviewPart.ExchangeServer).Warning)
     End Sub

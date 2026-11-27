@@ -46,8 +46,9 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _drvQueueButtons As FlowLayoutPanel
     Private _btnDrvQueueDelete As Button
     Private _drvQueueResult As Label
-    Private _drvQueueShown As String = ""
-    Private _drvQueueDeleting As Boolean
+    Private _drvQueueShown As IReadOnlyList(Of String) = Array.Empty(Of String)()
+    ''' <summary>N-14 (FMSWIN-0402 13-C2): the queue's rows, its diff and its delete flag live in the page model.</summary>
+    Private ReadOnly _drvModel As New DrivePageModel(Function() DriveChannelHosts.Current())
     Private ReadOnly _drvQueueCts As New Threading.CancellationTokenSource()
 
     Private Const DriveContentWidth As Integer = 500
@@ -230,7 +231,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         _lnkDrvHelp.Text = DriveChannelText.HelpLink()
         _drvAccess.Text = DriveChannelText.AccessNote()
 
-        Dim result As String = DriveResultText(host, state)
+        Dim result As String = DriveChannelText.Result(host, state)
         _drvResult.Text = result
         _drvResult.Visible = result.Length > 0
 
@@ -257,22 +258,22 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' sign-in made while it is open brings a service that starts at 60 s.</summary>
     Private Sub ApplyDriveQueueActivity()
         If _secDrive Is Nothing OrElse Not DriveChannelHosts.IsCreated() Then Return
-        DriveChannelHosts.Current().SetActive(_selectedPage = "drive" AndAlso SelectedItemId("drive") = AdvancedGroupId)
+        _drvModel.SetActive(_selectedPage = "drive" AndAlso SelectedItemId("drive") = AdvancedGroupId)
     End Sub
 
     ''' <summary>Draws what the host's last round found. The list is rebuilt only when its rows changed, so a selection survives the rounds.</summary>
     Private Sub ApplyDriveQueue(host As DriveChannelHost, state As DriveChannelState, failure As ExchangeDriveFailure)
         Dim view As DriveQueueView = host.QueueView
         Dim signedIn As Boolean = state = DriveChannelState.SignedIn OrElse state = DriveChannelState.Unavailable
-        Dim rows As IReadOnlyList(Of DriveQueueRow) = If(view Is Nothing OrElse Not signedIn, Array.Empty(Of DriveQueueRow)(), view.Rows)
+        Dim rows As IReadOnlyList(Of DriveQueueRow) = DrivePageModel.RowsOf(state, view)
         Dim line As String = DriveChannelText.QueueState(state, failure, view)
         Dim extras As String = If(signedIn, DriveChannelText.QueueExtras(view), "")
         Dim stateText As String = If(line.Length > 0 AndAlso extras.Length > 0, line & " " & extras, line & extras)
         _drvQueueState.Text = stateText
         _drvQueueState.Visible = stateText.Length > 0
 
-        Dim shown As String = String.Join("|", rows.Select(Function(r) r.Key))
-        If Not String.Equals(shown, _drvQueueShown, StringComparison.Ordinal) Then
+        Dim shown As IReadOnlyList(Of String) = DrivePageModel.KeysOf(rows)
+        If Not DrivePageModel.SameKeys(shown, _drvQueueShown) Then
             _drvQueueShown = shown
             RefillDriveQueueList(rows)
         End If
@@ -293,7 +294,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim item As New ListViewItem(DriveChannelText.QueueRoleWord(row.Role)) With {.Tag = row}
                 item.SubItems.Add(DriveChannelText.QueueKindWord(packet.Manifest.PayloadKind))
                 item.SubItems.Add(DriveChannelText.QueuePeer(row.Role, packet.Manifest))
-                item.SubItems.Add(FormatBytes(packet.DriveBytes))
+                item.SubItems.Add(ByteSizeText.Format(packet.DriveBytes))
                 item.SubItems.Add(created)
                 _lvDrvQueue.Items.Add(item)
                 If String.Equals(packet.FolderId, keep, StringComparison.Ordinal) Then item.Selected = True
@@ -316,43 +317,31 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Sub
 
     Private Sub ApplyDriveQueueCommand()
-        _btnDrvQueueDelete.Enabled = Not _drvQueueDeleting AndAlso _lvDrvQueue.SelectedItems.Count > 0
+        _btnDrvQueueDelete.Enabled = Not _drvModel.Deleting AndAlso _lvDrvQueue.SelectedItems.Count > 0
     End Sub
 
     Private Async Sub OnDriveQueueDelete()
-        If _drvQueueDeleting OrElse _lvDrvQueue.SelectedItems.Count = 0 Then Return
+        If _drvModel.Deleting OrElse _lvDrvQueue.SelectedItems.Count = 0 Then Return
         Dim row As DriveQueueRow = DirectCast(_lvDrvQueue.SelectedItems(0).Tag, DriveQueueRow)
         ' one plain question naming the consequence; the safe answer (No) is the default
         If ManagerBox.Show(Me, DriveChannelText.QueueDeleteQuestion(), DriveChannelText.QueueGroupTitle(),
                            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-        _drvQueueDeleting = True
+        ' the model sets its delete flag before its first await: the command is off from here on
+        Dim deleting As Threading.Tasks.Task(Of String) = _drvModel.DeleteAsync(row, _drvQueueCts.Token)
         ApplyDriveQueueCommand()
-        Dim failure As ExchangeDriveFailure
+        Dim failed As String
         Try
-            failure = Await DriveChannelHosts.Current().DeleteQueuedPacketAsync(row.Packet, _drvQueueCts.Token)
+            failed = Await deleting
         Catch ex As OperationCanceledException
             ' the window closed under the delete: nobody is left to tell
             Return
         End Try
         If IsDisposed Then Return
-        _drvQueueDeleting = False
-        Dim result As String = DriveChannelText.QueueDeleteFailed(failure)
+        Dim result As String = If(failed, "")
         _drvQueueResult.Text = result
         _drvQueueResult.Visible = result.Length > 0
         ApplyDriveState()
     End Sub
-
-    ''' <summary>The line under the buttons: how the last sign-out or sign-in ended, while nothing is running.</summary>
-    Private Shared Function DriveResultText(host As DriveChannelHost, state As DriveChannelState) As String
-        If state = DriveChannelState.SigningIn OrElse state = DriveChannelState.SigningOut Then Return ""
-        Dim signOut As ExchangeDriveSignOutResult = host.LastSignOut
-        If signOut IsNot Nothing Then Return DriveChannelText.SignOutOutcome(signOut)
-        Dim outcome As ExchangeDriveSignInOutcome? = host.LastOutcome
-        If outcome.HasValue AndAlso state <> DriveChannelState.NotConfigured Then
-            Return DriveChannelText.SignInOutcome(outcome.Value, host.LastOutcomeWasCancelled)
-        End If
-        Return ""
-    End Function
 
     ' --- actions ---
 

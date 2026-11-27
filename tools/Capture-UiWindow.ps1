@@ -1,0 +1,139 @@
+<#
+.SYNOPSIS
+  Renders kit window review captures (headless over fixture data) or acceptance captures (-Shown).
+  Contract of the switches and of the verdict line: KIT_API.md section 7.7 (ticket FMSWIN-0393).
+.EXAMPLE
+  pwsh -NoProfile -File .\tools\Capture-UiWindow.ps1 -Window settings -Theme light,dark -Scale 100,175 -Language ru,ar
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Window,
+    [string[]]$Page,
+    [string[]]$Dialog,
+    [string[]]$Theme = 'light',
+    [string[]]$Scale = '100',
+    [string[]]$Language = 'ru',
+    [string[]]$Set,
+    [string[]]$State = 'default',
+    [string]$Size = 'default',
+    [Alias('Profile')][ValidateSet('compact', 'ordinary')][string]$UiProfile = 'compact',
+    [int]$Interface = 100,
+    [int]$Text = 100,
+    [switch]$Shown,
+    [switch]$NoBuild,
+    [string]$OutDir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'temp\ui-captures')
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
+trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Capture-UiWindow' 2 'the script itself failed' }
+
+$program = Get-UiWindowProgram -WindowId $Window
+$themeList = Split-UiList $Theme
+if (-not $themeList) { $themeList = @('light') }
+foreach ($t in $themeList) {
+    if ($t -notin 'light', 'dark', 'contrast') { throw "-Theme accepts light, dark, contrast; got '$t'" }
+}
+$scaleList = @(Split-UiList $Scale | ForEach-Object {
+        if ($_ -notmatch '^\d{2,3}$') { throw "-Scale takes whole percents, got '$_'" }
+        [int]$_ })
+if (-not $scaleList) { $scaleList = @(100) }
+$langList = Split-UiList $Language
+if (-not $langList) { $langList = @('ru') }
+$setList = Split-UiList $Set
+$stateList = Split-UiList $State
+if (-not $stateList) { $stateList = @('default') }
+$pageList = Split-UiList $Page
+$dialogList = Split-UiList $Dialog
+
+$treeLabel = Get-TreeLabel $root
+$modeWord = if ($Shown) { 'shown' } else { 'review' }
+Write-Subject 'Capture-UiWindow' "$Window ($modeWord); $treeLabel"
+
+if ($Shown) {
+    if (-not $setList) {
+        Exit-Verdict 'Capture-UiWindow' 2 '-Set is required with -Shown'
+    }
+    if ('live' -in $setList) {
+        if ($program -eq 'viewer') {
+            $exeRel = 'FastMediaSorter_LITE.exe'
+            $exePath = Join-Path $root "bin\Release\$exeRel"
+        } elseif ($program -eq 'manager') {
+            $exeRel = 'companion\FastMediaSorterCompanion.exe'
+            $exePath = Join-Path $root "bin\Release\$exeRel"
+        } else {
+            Exit-Verdict 'Capture-UiWindow' 2 "window '$Window' has no product host"
+        }
+        if (-not (Test-Path -LiteralPath $exePath)) {
+            Exit-Verdict 'Capture-UiWindow' 2 "bin\Release has no $exeRel; run the build first"
+        }
+    }
+}
+
+if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Capture-UiWindow' 2 'dotnet is not on PATH' }
+$proj = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
+if (-not (Test-Path $proj)) { Exit-Verdict 'Capture-UiWindow' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent' }
+
+$resolvedOut = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path (Get-Location).Path $OutDir }
+$resolvedOut = [System.IO.Path]::GetFullPath($resolvedOut)
+
+$work = Join-Path $env:TEMP 'fms-tests'
+New-Item -ItemType Directory -Force $work | Out-Null
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$resultFile = Join-Path $work "ui-capture-$stamp.results.jsonl"
+$request = Join-Path $work "ui-capture-$stamp.request.json"
+$log = Join-Path $work "ui-capture-$stamp.log"
+
+[ordered]@{
+    window = $Window
+    pages = @($pageList)
+    dialogs = @($dialogList)
+    themes = @($themeList)
+    scales = @($scaleList)
+    languages = @($langList)
+    sets = @($setList)
+    states = @($stateList)
+    size = $Size
+    profile = $UiProfile
+    interface = $Interface
+    text = $Text
+    shown = [bool]$Shown
+    outDir = $resolvedOut
+    resultFile = $resultFile
+    treeLabel = $treeLabel
+} | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding utf8NoBOM
+
+$filter = if ($Shown) { 'Kind=UiLayout&FullyQualifiedName~ShownCapture' } else { 'Kind=UiLayout&FullyQualifiedName~ReviewCapture' }
+$logText = Invoke-UiTestHost -ProjectPath $proj -Filter $filter -Variable 'FMS_UI_CAPTURE_REQUEST' `
+    -RequestPath $request -LogPath $log -NoBuild:$NoBuild
+
+if ($logText -match 'No test matches the given testcase filter') {
+    Exit-Verdict 'Capture-UiWindow' 2 "no capture fact matched $filter"
+}
+if (-not (Test-Path -LiteralPath $resultFile)) {
+    Exit-Verdict 'Capture-UiWindow' 2 "capture produced no result file: $log"
+}
+
+$rows = @(Get-Content -LiteralPath $resultFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+if (-not $rows) {
+    Exit-Verdict 'Capture-UiWindow' 2 "capture result file is empty: $log"
+}
+
+$blank = @($rows | Where-Object { $_.status -eq 'blank' })
+if ($blank) {
+    Exit-Verdict 'Capture-UiWindow' 2 'blank render'
+}
+$errors = @($rows | Where-Object { $_.status -eq 'error' })
+if ($errors) {
+    $detail = if ($errors[0].detail) { $errors[0].detail } else { "capture error: $log" }
+    Exit-Verdict 'Capture-UiWindow' 2 $detail
+}
+$ok = @($rows | Where-Object { $_.status -eq 'ok' })
+if ($ok.Count -eq 1) {
+    Exit-Verdict 'Capture-UiWindow' 0 "1 capture, $($ok[0].file)"
+}
+if ($ok.Count -gt 1) {
+    Exit-Verdict 'Capture-UiWindow' 0 "$($ok.Count) captures, $resolvedOut"
+}
+Exit-NotApplicable 'Capture-UiWindow' "$Window has no such page, set or state"

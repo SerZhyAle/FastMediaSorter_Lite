@@ -1,0 +1,247 @@
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
+
+Namespace Dialogs
+
+    ''' <summary>D4 - secret prompt: masked PasswordBox (never TextBox, never reveal control),
+    ''' optional repeat confirmation, optional Remember checkbox. Secret leaves only via Check.</summary>
+    Friend NotInheritable Class SecretView
+        Implements IDialogView
+
+        Private ReadOnly _spec As SecretDialog
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _root As StackPanel
+        Private ReadOnly _passwordBox As PasswordBox
+        Private ReadOnly _confirmBox As PasswordBox
+        Private ReadOnly _errorText As TextBlock
+        Private ReadOnly _rememberCheck As CheckBox
+        Private ReadOnly _answers As DialogAnswer()
+        Private _dialog As KitDialog
+        Private _checkCts As CancellationTokenSource
+
+        Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
+
+        Friend Sub New(spec As SecretDialog, host As IKitHost)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            _spec = spec
+            _host = host
+            _answers = If(spec.Answers IsNot Nothing AndAlso spec.Answers.Length > 0,
+                          spec.Answers,
+                          AnswerRules.Defaults(spec, host?.Strings))
+
+            Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim strings = host?.Strings
+            _root = New StackPanel With {.Orientation = Orientation.Vertical}
+
+            If Not String.IsNullOrEmpty(spec.Subject) Then
+                Dim subjTb As New TextBlock With {
+                    .Text = spec.Subject,
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, 0, 0, m.Gap)
+                }
+                subjTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                _root.Children.Add(subjTb)
+            End If
+
+            If Not String.IsNullOrEmpty(spec.FieldCaption) Then
+                Dim capTb As New TextBlock With {
+                    .Text = spec.FieldCaption,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                capTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                _root.Children.Add(capTb)
+            End If
+
+            _passwordBox = New PasswordBox With {
+                .MinHeight = m.ControlHeight,
+                .VerticalContentAlignment = VerticalAlignment.Center
+            }
+            _passwordBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.SecretBox")
+            AutomationProperties.SetAutomationId(_passwordBox, "secret-input")
+            AutomationProperties.SetName(_passwordBox, If(spec.FieldCaption, spec.Title))
+            _root.Children.Add(_passwordBox)
+
+            If Not String.IsNullOrEmpty(spec.Hint) Then
+                Dim hintTb As New TextBlock With {
+                    .Text = spec.Hint,
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, m.GroupGap, 0, 0)
+                }
+                hintTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                _root.Children.Add(hintTb)
+            End If
+
+            If spec.Confirm Then
+                Dim repCaption As String = If(strings?.SecretRepeat, "Repeat")
+                Dim repTb As New TextBlock With {
+                    .Text = repCaption,
+                    .Margin = New Thickness(0, m.Gap, 0, m.GroupGap)
+                }
+                repTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                _root.Children.Add(repTb)
+
+                _confirmBox = New PasswordBox With {
+                    .MinHeight = m.ControlHeight,
+                    .VerticalContentAlignment = VerticalAlignment.Center
+                }
+                _confirmBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.SecretBox")
+                AutomationProperties.SetAutomationId(_confirmBox, "secret-confirm")
+                AutomationProperties.SetName(_confirmBox, repCaption)
+                _root.Children.Add(_confirmBox)
+            End If
+
+            _errorText = New TextBlock With {
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(0, m.GroupGap, 0, 0),
+                .Visibility = Visibility.Collapsed
+            }
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            _root.Children.Add(_errorText)
+
+            If spec.Remember IsNot Nothing Then
+                _rememberCheck = New CheckBox With {
+                    .Content = spec.Remember.Caption,
+                    .IsChecked = spec.Remember.InitialChecked,
+                    .Margin = New Thickness(0, m.Gap, 0, 0),
+                    .HorizontalAlignment = HorizontalAlignment.Left
+                }
+                _root.Children.Add(_rememberCheck)
+            End If
+        End Sub
+
+        Friend ReadOnly Property SecretBox As PasswordBox
+            Get
+                Return _passwordBox
+            End Get
+        End Property
+
+        Friend ReadOnly Property ConfirmSecretBox As PasswordBox
+            Get
+                Return _confirmBox
+            End Get
+        End Property
+
+        Friend ReadOnly Property ErrorMessage As String
+            Get
+                Return If(_errorText.Text, "")
+            End Get
+        End Property
+
+        Public ReadOnly Property Content As FrameworkElement Implements IDialogView.Content
+            Get
+                Return _root
+            End Get
+        End Property
+
+        Public ReadOnly Property Answers As IReadOnlyList(Of DialogAnswer) Implements IDialogView.Answers
+            Get
+                Return _answers
+            End Get
+        End Property
+
+        Public ReadOnly Property LeadingCommands As IReadOnlyList(Of FrameworkElement) Implements IDialogView.LeadingCommands
+            Get
+                Return Array.Empty(Of FrameworkElement)()
+            End Get
+        End Property
+
+        Public ReadOnly Property InitialFocus As IInputElement Implements IDialogView.InitialFocus
+            Get
+                Return _passwordBox
+            End Get
+        End Property
+
+        Public ReadOnly Property Resizable As Boolean Implements IDialogView.Resizable
+            Get
+                Return False
+            End Get
+        End Property
+
+        Public Async Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
+            If answer.Role = AnswerRole.Cancel Then
+                CancelPendingCheck()
+                Return New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing)
+            End If
+
+            Dim secret As String = If(_passwordBox.Password, "")
+            Dim strings = _host?.Strings
+            If _spec.MinLength > 0 AndAlso secret.Length < _spec.MinLength Then
+                ShowError(If(strings IsNot Nothing, strings.SecretTooShort(_spec.MinLength), "Too short."))
+                RefocusSecret()
+                Return Nothing
+            End If
+
+            If _spec.Confirm AndAlso _confirmBox IsNot Nothing Then
+                Dim repeatVal As String = If(_confirmBox.Password, "")
+                If Not String.Equals(secret, repeatVal, StringComparison.Ordinal) Then
+                    ShowError(If(strings?.SecretMismatch, "Entries do not match."))
+                    RefocusSecret()
+                    Return Nothing
+                End If
+            End If
+
+            ShowError("")
+            _dialog?.ShowLine(If(strings?.Checking, "Checking.."), Tone.Info)
+
+            CancelPendingCheck()
+            _checkCts = New CancellationTokenSource()
+            Dim problem As String = Nothing
+            Try
+                If _spec.Check IsNot Nothing Then
+                    problem = Await _spec.Check.Invoke(secret, _checkCts.Token)
+                End If
+            Catch ex As OperationCanceledException
+                _dialog?.ShowLine("", Tone.Neutral)
+                Return Nothing
+            End Try
+
+            _dialog?.ShowLine("", Tone.Neutral)
+            If Not String.IsNullOrEmpty(problem) Then
+                ShowError(problem)
+                RefocusSecret()
+                Return Nothing
+            End If
+
+            Dim rememberChecked As Boolean = If(_rememberCheck IsNot Nothing, _rememberCheck.IsChecked.GetValueOrDefault(False), False)
+            Return New DialogOutcome(answer.Id, answer.Role, rememberChecked, Nothing, Nothing)
+        End Function
+
+        Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
+            _dialog = dialog
+        End Sub
+
+        Public Sub Closed() Implements IDialogView.Closed
+            CancelPendingCheck()
+            _passwordBox.Clear()
+            _confirmBox?.Clear()
+        End Sub
+
+        Private Sub ShowError(message As String)
+            _errorText.Text = If(message, "")
+            _errorText.Visibility = If(String.IsNullOrEmpty(message), Visibility.Collapsed, Visibility.Visible)
+        End Sub
+
+        Private Sub RefocusSecret()
+            _passwordBox.Focus()
+            _passwordBox.SelectAll()
+        End Sub
+
+        Private Sub CancelPendingCheck()
+            If _checkCts IsNot Nothing Then
+                Try
+                    _checkCts.Cancel()
+                    _checkCts.Dispose()
+                Catch
+                End Try
+                _checkCts = Nothing
+            End If
+        End Sub
+
+    End Class
+
+End Namespace

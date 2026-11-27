@@ -13,9 +13,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _lblXAwakeState As Label
     Private _lblXRetention As Label
     Private _loadingXHost As Boolean
-    Private _baselineXAwake As Boolean
-    Private _baselineXDays As Integer = 31
-    Private _baselineXMaxAccounts As Integer = 10
+    Private ReadOnly _xHost As New ExchangeHostSettings()
 
     Private Sub BuildXHostSettings()
         _chkXAwake = New CheckBox With {.Name = NameOf(_chkXAwake), .AutoSize = True, .Text = Localization.T("Не давать ПК уснуть, пока сервер работает")}
@@ -58,7 +56,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Sub
 
     Private Function XHostPending() As Boolean
-        Return _chkXAwake.Checked <> _baselineXAwake OrElse CInt(_numXLogDays.Value) <> _baselineXDays OrElse CInt(_numXMaxAccounts.Value) <> _baselineXMaxAccounts
+        Return _xHost.IsPending(_chkXAwake.Checked, CInt(_numXLogDays.Value), CInt(_numXMaxAccounts.Value))
     End Function
 
     Private Sub UpdateXHostPending()
@@ -70,18 +68,16 @@ Partial Public NotInheritable Class Share_Settings_Form
         If Not XHostPending() Then
             _loadingXHost = True
             Try
-                _baselineXAwake = snap.Report.KeepAwake
-                _baselineXDays = Math.Max(1, Math.Min(36500, snap.Report.LogRetentionDays))
-                _baselineXMaxAccounts = Math.Max(1, Math.Min(1000, snap.Report.MaxAccounts))
-                _chkXAwake.Checked = _baselineXAwake
-                _numXLogDays.Value = _baselineXDays
-                _numXMaxAccounts.Value = _baselineXMaxAccounts
+                _xHost.TakeBaseline(snap.Report)
+                _chkXAwake.Checked = _xHost.BaselineAwake
+                _numXLogDays.Value = _xHost.BaselineDays
+                _numXMaxAccounts.Value = _xHost.BaselineMaxAccounts
             Finally
                 _loadingXHost = False
             End Try
         End If
         If _txtXStatement IsNot Nothing Then _txtXStatement.Text = String.Join(vbCrLf & vbCrLf, ExchangeStatement.Paragraphs(snap.Report.LogRetentionDays, snap.Report.Sealed))
-        _lblXRetention.Text = Localization.TF("Журналы хранятся {0} дней. Файлы создаются по дням UTC и очищаются ежедневно.", snap.Report.LogRetentionDays)
+        _lblXRetention.Text = ExchangeHostSettings.RetentionNote(snap.Report.LogRetentionDays)
         UpdateXHostPending()
     End Sub
 
@@ -96,35 +92,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         Dim maxAccounts As Integer = CInt(_numXMaxAccounts.Value)
         SetXBusy(True)
         Try
-            Dim outcome As ExchangeProcess.ConfigOutcome
-            If ExchangeAdmin.ServiceDataDir().Length > 0 OrElse ExchangeProcess.RunningPid() > 0 Then
-                Dim request As New ExchangeAdminRequest("host.settings") With {.KeepAwake = awake, .LogRetentionDays = days}
-                Dim reply As ExchangeAdminReply = Await ExchangeAdmin.SendAsync(request, Threading.CancellationToken.None)
-                outcome = If(reply.Ok, ExchangeProcess.ConfigOutcome.Saved, ExchangeProcess.ConfigOutcome.Failed)
-                If reply.Ok Then
-                    _baselineXAwake = awake
-                    _baselineXDays = days
-                End If
-            Else
-                outcome = Await Task.Run(Function() ExchangeProcess.SetKeepAwake(awake))
-                If outcome = ExchangeProcess.ConfigOutcome.Saved Then
-                    _baselineXAwake = awake
-                    outcome = Await Task.Run(Function() ExchangeProcess.SetLogRetention(days))
-                    If outcome = ExchangeProcess.ConfigOutcome.Saved Then _baselineXDays = days
-                End If
-            End If
-            ' the cap on accounts is a third setting of the same button: when it is the one that fails the result says
-            ' so (a "saved" next to a cap that was not written would be a false answer)
-            If outcome = ExchangeProcess.ConfigOutcome.Saved AndAlso maxAccounts <> _baselineXMaxAccounts Then
-                Dim accOutcome As ExchangeProcess.ConfigOutcome = Await Task.Run(Function() ExchangeProcess.SetMaxAccounts(maxAccounts))
-                If accOutcome = ExchangeProcess.ConfigOutcome.Saved Then
-                    _baselineXMaxAccounts = maxAccounts
-                Else
-                    outcome = accOutcome
-                End If
-            End If
+            Dim r As ServerActionResult = Await _xHost.ApplyAsync(awake, days, maxAccounts, Threading.CancellationToken.None)
             If IsDisposed OrElse Disposing Then Return
-            ShowXResult(ExchangeResultTarget.Advanced, ExchangeAdminText.ConfigResult(outcome, Localization.T("Настройки сохранены. Применяются при следующем запуске сервера.")), outcome = ExchangeProcess.ConfigOutcome.Saved)
+            ShowXResult(ExchangeResultTarget.Advanced, r.Text, r.Ok)
             Await RefreshExchangeAsync()
         Catch ex As Exception
             AppFileLogger.LogException("Exchange: host settings", ex)

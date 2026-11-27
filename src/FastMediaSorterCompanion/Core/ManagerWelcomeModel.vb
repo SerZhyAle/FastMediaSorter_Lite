@@ -20,10 +20,10 @@ Friend Module ManagerWelcomeModel
     Friend Const DoneValue As String = "Welcome_ManagerDone"
     Friend Const Pending As String = "pending"
     Friend Const Done As String = "1"
+    Friend Const Landed As String = "landed"
 
     Friend Function StepsFor() As IReadOnlyList(Of ManagerWelcomeStep)
-        Return New List(Of ManagerWelcomeStep) From {ManagerWelcomeStep.Introduction, ManagerWelcomeStep.Enable,
-            ManagerWelcomeStep.Folder, ManagerWelcomeStep.Port, ManagerWelcomeStep.Basics, ManagerWelcomeStep.Finish}
+        Return FirstStepsModel.LegacySteps()
     End Function
 
     Friend Function HasManagerValues(names As IEnumerable(Of String)) As Boolean
@@ -34,7 +34,7 @@ Friend Module ManagerWelcomeModel
     End Function
 
     Friend Function ShouldOpen(state As String, fresh As Boolean, silent As Boolean, folderRequest As Boolean) As Boolean
-        Return Not silent AndAlso Not folderRequest AndAlso state <> Done AndAlso (fresh OrElse state = Pending)
+        Return Not silent AndAlso Not folderRequest AndAlso state <> Done AndAlso state <> Landed AndAlso (fresh OrElse state = Pending)
     End Function
 
     Friend Function IsGreen(running As Boolean, folderCount As Integer, rootsWithoutAccess As Integer,
@@ -43,16 +43,11 @@ Friend Module ManagerWelcomeModel
     End Function
 
     Friend Function CanAdvance(stepKind As ManagerWelcomeStep, enabled As Boolean, folderCount As Integer) As Boolean
-        Select Case stepKind
-            Case ManagerWelcomeStep.Enable : Return enabled
-            Case ManagerWelcomeStep.Folder : Return folderCount > 0
-            Case Else : Return True
-        End Select
+        Return FirstStepsModel.LegacyCanAdvance(stepKind, enabled, folderCount)
     End Function
 
     Friend Function StartStep(enabled As Boolean, green As Boolean) As ManagerWelcomeStep
-        If green Then Return ManagerWelcomeStep.Finish
-        Return If(enabled, ManagerWelcomeStep.Folder, ManagerWelcomeStep.Introduction)
+        Return FirstStepsModel.LegacyStartStep(enabled, green)
     End Function
 
     Friend Function RecordDone(stepKind As ManagerWelcomeStep, explicitDecline As Boolean) As Boolean

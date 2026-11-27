@@ -278,6 +278,19 @@ Friend NotInheritable Class DriveChannelText
         End Select
     End Function
 
+    ''' <summary>The line under the page's buttons: how the last sign-out or sign-in ended, while nothing is running; "" otherwise.
+    ''' N-14 (ticket FMSWIN-0402 part 13-C2): moved from the settings partial so the page of 13-J1 says the same.</summary>
+    Public Shared Function Result(host As DriveChannelHost, state As DriveChannelState) As String
+        If state = DriveChannelState.SigningIn OrElse state = DriveChannelState.SigningOut Then Return ""
+        Dim signOut As ExchangeDriveSignOutResult = host.LastSignOut
+        If signOut IsNot Nothing Then Return SignOutOutcome(signOut)
+        Dim outcome As ExchangeDriveSignInOutcome? = host.LastOutcome
+        If outcome.HasValue AndAlso state <> DriveChannelState.NotConfigured Then
+            Return SignInOutcome(outcome.Value, host.LastOutcomeWasCancelled)
+        End If
+        Return ""
+    End Function
+
     ''' <summary>The page the browser shows after Google redirects back. The same page whatever the answer was (it is sent before
     ''' the answer is examined), so it says neither "signed in" nor "failed". No script, no external resource.</summary>
     Public Shared Function LandingPage() As String

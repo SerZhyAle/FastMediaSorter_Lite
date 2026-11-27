@@ -96,6 +96,23 @@ Friend Module ScheduledText
         Return text
     End Function
 
+    ''' <summary>The Manager settings scheduled page's read-only reflection of the machine switch (L0352): the state line the
+    ''' thin invocation page shows, never a second editor of the same preference.</summary>
+    Friend Function FeatureStateText(enabled As Boolean) As String
+        Return If(enabled, Localization.T("Расписание на этом компьютере включено."),
+                  Localization.T("Расписание на этом компьютере выключено."))
+    End Function
+
+    ''' <summary>The action as the list's action column says it (14-A1, mockup review item 2): the two actions whose
+    ''' long names do not fit a column are shortened, every other one is <see cref="ActionName"/>.</summary>
+    Friend Function ShortActionName(action As ScheduledAction) As String
+        Select Case action
+            Case ScheduledAction.FillFreeSpace : Return Localization.T("Заполнение места")
+            Case ScheduledAction.Backup : Return Localization.T("Резервная копия")
+            Case Else : Return ActionName(action)
+        End Select
+    End Function
+
     ' --- failures and notes ----------------------------------------------------------------------------
 
     ''' <summary>Splits "code|argument".</summary>

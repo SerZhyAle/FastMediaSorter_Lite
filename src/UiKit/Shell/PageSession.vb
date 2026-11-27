@@ -126,11 +126,11 @@ Namespace Shell
         End Sub
 
         Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
-            Throw New NotSupportedException("KitDialogs is not yet implemented (FMSWIN-0397).")
+            Return Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(_window, dialog)
         End Function
 
         Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
-            Throw New NotSupportedException("KitDialogs is not yet implemented (FMSWIN-0397).")
+            Return Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(_window, job)
         End Function
 
         Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow

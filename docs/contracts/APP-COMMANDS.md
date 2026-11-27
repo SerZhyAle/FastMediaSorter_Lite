@@ -106,6 +106,16 @@
   (`CommandFiles.WriteWhole(.., createFolder:=False)` throws `DirectoryNotFoundException` for the late race). The
   reply and `--result` folders are the product's own and are still created. A full disk answers `no-space` (item M, ticket L0324).
 
+## The viewer's settings deep link (FMSWIN-0393 slice 30-B2, manifest 1.4)
+
+- **`settings open <node> [--row <id>]`** (`safe`, `coldStart: start`, since 1.4) opens the Settings window on a page id
+  resolved by `KitDeepLink` (`src/UiKitHost/KitDeepLink.vb`: case-insensitive, one hop through a retired id, a page
+  of a part that is not installed refused). An id no page carries is exit 10 `bad-argument` and the reply data member
+  `nodes` lists the drawn ids; a page of an absent part is exit 10 with the "component unavailable" sentence; the
+  answer member `node` names the page that opened. A cold start keeps the node and row until the first window is up
+  (`ViewerCommandClient.TakeColdSettingsNode`). While the old Settings window is still the one shown (`KitSwitch`),
+  the verb opens that window on its first page.
+
 ## The Share Manager (ticket L0316)
 
 - **Its own table, the same renders (rules 18 and 20).** `ShareManagerCommandTable.vb` declares `commands`,
@@ -159,4 +169,5 @@ drive-and-observe verbs on a real window (local folder, network share, archive),
 against a running and a stopped viewer,
 both programs, the older-copy answer against the x86 exe and a manager without the profile; the two desktop
 shortcuts and the viewer's folder menu against a running and a stopped manager. Also unverified (FMSWIN-0421): its
-changes under the two filters above, and a request taken late by a real window of both programs.
+changes under the two filters above, and a request taken late by a real window of both programs. Also unverified
+(FMSWIN-0393 30-B2): `settings open` against a running and a stopped viewer, with the kit Settings window and the old one.

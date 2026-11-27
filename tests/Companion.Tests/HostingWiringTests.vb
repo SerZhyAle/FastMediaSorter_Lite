@@ -71,7 +71,7 @@ Public Class HostingWiringTests
     <Fact>
     Public Sub ThePushLivesWithTheSwitch_NotWithTheExport()
         ' The Settings - Network switch pushes the moment it moves (ticket 054 H-06)...
-        Dim settings As String = ReadSource(Path.Combine("Forms", "Share_Settings_Form.vb"))
+        Dim settings As String = ReadSource(Path.Combine("Core", "NetworkPolicyApply.vb"))
         Assert.Contains("PushNetworkPolicyAsync", settings)
         ' ...and the wizard's checkbox shapes only its export.
         Dim wizard As String = ReadSource(Path.Combine("Forms", "PackageWizardForm.vb"))

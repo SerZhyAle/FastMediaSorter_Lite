@@ -146,6 +146,8 @@ In the 64-bit viewer, right-click a video or audio file or its folder and choose
 
 Short, practical walkthroughs on the site - one per task (English, Russian and Ukrainian):
 
+In the 64-bit viewer and Share Manager, right-click the help button or focus it and press Shift+F10. Choose **Open the online task guide** on supported screens, or open the local help for related guides.
+
 | Guide | What it covers |
 | --- | --- |
 | [Viewer](https://serzhyale.github.io/FastMediaSorter_Lite/docs/how-to-viewer.html) | Review and sort a media folder without losing your flow |

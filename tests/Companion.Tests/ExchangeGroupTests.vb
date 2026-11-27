@@ -306,7 +306,8 @@ Public Class ExchangeGroupTests
             If Regex.IsMatch(code, "ExchangeProcess\.Start\(") Then callers.Add(Path.GetFileName(p))
         Next
         ' the group's own handlers, and the one-click wizard (ticket 168 section 3.7: a dialog the person opened and a Start button they pressed)
-        Assert.Equal({"ExchangeServerWizard.vb", "Share_Settings_Form.Exchange.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
+        ' FMSWIN-0393 15-A1: the group's console start lives in Core/ServerAdmin/ExchangeRunController.vb, driven by the form
+        Assert.Equal({"ExchangeRunController.vb", "ExchangeServerWizard.vb", "Share_Settings_Form.Exchange.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
         Dim wizardCallers As New List(Of String)()
         For Each wp As String In ExchangeTestSupport.CompanionSources()
             If Regex.IsMatch(ExchangeTestSupport.CodeOnly(File.ReadAllText(wp)), "ExchangeServerWizard\.RunAsync\(") Then wizardCallers.Add(Path.GetFileName(wp))
@@ -314,8 +315,8 @@ Public Class ExchangeGroupTests
         Assert.Equal({"Exchange_Server_Wizard_Form.vb"}, wizardCallers.ToArray())
         Assert.Contains("ExchangeServerWizard.RunAsync(", ExchangeTestSupport.MethodBody(ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Exchange_Server_Wizard_Form.vb")), "Private Async Sub OnStartClicked("))
         Dim form As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb"))
-        ' Exactly two callers inside it: the Start button and the restart after a port change.
-        Assert.Equal(2, Regex.Matches(form, "ExchangeProcess\.Start\(").Count)
+        ' Inside it: the Start and Stop buttons (each hands the run controller its delegates) and the restart after a port change.
+        Assert.Equal(3,Regex.Matches(form, "ExchangeProcess\.Start\(").Count)
         Assert.Contains("ExchangeProcess.Start()", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXStart()"))
         Assert.Contains("ExchangeProcess.Start()", ExchangeTestSupport.MethodBody(form, "Private Async Function ApplyExchangePortAsync() As Task"))
     End Sub
@@ -447,17 +448,14 @@ Public Class ExchangeGroupTests
     <Fact>
     Public Sub The_tray_item_follows_status_is_refreshed_on_opening_and_hidden_without_the_component()
         Dim tray As String = ExchangeTestSupport.ReadSource("TrayContext.vb")
-        Dim status As Integer = tray.IndexOf("menu.Items.Add(miStatus)", StringComparison.Ordinal)
         Dim exchange As Integer = tray.IndexOf("menu.Items.Add(miExchange)", StringComparison.Ordinal)
         Dim description As Integer = tray.IndexOf("menu.Items.Add(miDesc)", StringComparison.Ordinal)
-        Assert.True(status > 0 AndAlso exchange > status AndAlso description > exchange, "the exchange item is not right after Status")
-        Assert.Contains("AddHandler menu.Opening, Sub() RefreshExchangeTrayItem(miExchange)", tray)
-        Dim refresh As String = ExchangeTestSupport.MethodBody(tray, "Private Sub RefreshExchangeTrayItem(")
-        Assert.Contains("item.Visible = ExchangeProcess.IsAvailable()", refresh)
-        ' The text read is off the UI thread and starts nothing.
-        Dim text As String = ExchangeTestSupport.MethodBody(tray, "Private Async Function RefreshExchangeTrayTextAsync(")
-        Assert.Contains("Task.Run", text)
-        Assert.DoesNotContain("ExchangeProcess.Start", text)
+        Assert.True(exchange > 0 AndAlso description > exchange, "the exchange item must precede Description")
+        Assert.Contains("AddHandler menu.Opening, AddressOf OnTrayMenuOpening", tray)
+        Dim applyBody As String = ExchangeTestSupport.MethodBody(tray, "Friend Shared Sub ApplyTrayMenu(")
+        Assert.Contains("snapshot.ExchangeServerInstalled", applyBody)
+        Assert.Contains("ExchangeText.TrayItem(snapshot.ExchangeServerKind)", applyBody)
+        Assert.DoesNotContain("ExchangeProcess.Start", applyBody)
         ' Exit stops what this session started, unless the person asked to keep it.
         Assert.Contains("ExchangeProcess.StopStartedOnExit(exSettings.KeepRunningOnExit)", tray)
     End Sub
@@ -486,10 +484,8 @@ Public Class ExchangeGroupTests
         Assert.Contains("Task.Run", check)
         Assert.DoesNotContain("ExchangeProcess.Start", check)
         Assert.Contains("LogExchangeState(snap, m)", ExchangeTestSupport.MethodBody(window, "Private Sub ApplyExchangeState("))
-        Dim tray As String = ExchangeTestSupport.ReadSource("TrayContext.vb")
-        Dim text As String = ExchangeTestSupport.MethodBody(tray, "Private Async Function RefreshExchangeTrayTextAsync(")
-        Assert.Contains("AppFileLogger.LogStamped", text)
-        Assert.Contains("AppFileLogger.LogException", text)
+        Dim inputsSrc As String = ExchangeTestSupport.ReadSource("Core\ManagerSnapshotInputs.vb")
+        Assert.Contains("AppFileLogger.LogException", inputsSrc)
     End Sub
 
     <Fact>

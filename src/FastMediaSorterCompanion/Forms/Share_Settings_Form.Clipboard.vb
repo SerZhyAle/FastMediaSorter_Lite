@@ -26,12 +26,15 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _clipSend As Button
     Private _clipGet As Button
     Private _clipRefresh As Button
-    Private _clipQueryRunning As Boolean
-    Private _clipMetadata As New ClipboardExchange()
-    Private ReadOnly _clipLifetime As New CancellationTokenSource()
-    Private _clipLifetimeDisposed As Boolean
+    ''' <summary>N-4: the block's busy state, progress, last result and measured size (<see cref="ClipboardPageModel"/>).</summary>
+    Private _clipModel As ClipboardPageModel
+    Private _clipSubscription As IDisposable
+    ''' <summary>The last finished transfer this window has shown: a change call that carries another one is a new result.</summary>
+    Private _clipShownResult As ClipboardFinishedEventArgs
 
     Private Sub BuildClipboardRows(sec As CollapsibleSection)
+        ' The window's own guard: its release (ReleaseLiveResources) supersedes a measurement still being read.
+        _clipModel = New ClipboardPageModel(sizeGuard:=_clipSizeGuard)
         _clipTitle = New Label With {.AutoSize = True, .Margin = New Padding(0, 10, 0, 2), .Font = _accBoldFont,
                                       .Text = Localization.T("Буфер на сервере")}
         AddClipboardRow(sec, _clipTitle)
@@ -51,18 +54,14 @@ Partial Public NotInheritable Class Share_Settings_Form
         _clipRefresh.Name = "settingsClipboardRefresh"
         actions.Controls.AddRange(New Control() {_clipSend, _clipGet, _clipRefresh})
         AddClipboardRow(sec, actions)
-        _clipSize = AccNote(Localization.T("Размер буфера неизвестен. Нажмите «Обновить»."))
+        _clipSize = AccNote(_clipModel.SizeText)
         AddClipboardRow(sec, _clipSize)
-        AddHandler ClipboardCoordinator.Current.StateChanged, AddressOf OnSettingsClipboardState
-        AddHandler ClipboardCoordinator.Current.Finished, AddressOf OnSettingsClipboardFinished
+        _clipSubscription = _clipModel.Subscribe(AddressOf OnSettingsClipboardChanged)
         AddHandler Disposed,
             Sub()
-                If _clipLifetimeDisposed Then Return
-                _clipLifetimeDisposed = True
-                _clipLifetime.Cancel()
-                _clipLifetime.Dispose()
-                RemoveHandler ClipboardCoordinator.Current.StateChanged, AddressOf OnSettingsClipboardState
-                RemoveHandler ClipboardCoordinator.Current.Finished, AddressOf OnSettingsClipboardFinished
+                ' Both are idempotent: the subscription ends, a measurement still being read is cancelled.
+                _clipSubscription.Dispose()
+                _clipModel.Dispose()
             End Sub
 
         If AutostartManager.IsPackaged() Then
@@ -126,55 +125,43 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Sub
 
     Private Sub RunSettingsClipboard(isSend As Boolean)
-        Dim operation As Task = ClipboardCoordinator.Current.RunAsync(isSend)
+        Dim operation As Task = _clipModel.RunAsync(isSend)
     End Sub
 
     Private Sub ApplySettingsClipboardBusy()
         If _clipSend Is Nothing Then Return
-        Dim ready As Boolean = Not _clipQueryRunning AndAlso Not ClipboardCoordinator.Current.IsRunning
+        Dim ready As Boolean = Not _clipModel.IsBusy()
         _clipSend.Enabled = ready
         _clipGet.Enabled = ready
         _clipRefresh.Enabled = ready
     End Sub
 
-    Private Sub OnSettingsClipboardState(sender As Object, e As EventArgs)
+    ''' <summary>A transfer began, moved or ended: the buttons follow the busy state; a new result replaces the line and the size
+    ''' goes back to unknown (the model has made an old measurement stale); a running transfer shows its progress.</summary>
+    Private Sub OnSettingsClipboardChanged()
         If IsDisposed OrElse Disposing Then Return
         ApplySettingsClipboardBusy()
-        If ClipboardCoordinator.Current.IsRunning Then ShowClipboardResult(ClipboardCoordinator.Current.ProgressText, False)
-    End Sub
-
-    Private Sub OnSettingsClipboardFinished(sender As Object, e As ClipboardFinishedEventArgs)
-        If IsDisposed OrElse Disposing Then Return
-        ShowClipboardResult(e.Text, Not e.Succeeded)
-        ' The slot may have changed; an old measurement must never look current after a transfer - not even one that is
-        ' still being read: its token goes stale here, so it is dropped when it returns.
-        _clipSizeGuard.Invalidate()
-        _clipSize.Text = Localization.T("Размер буфера неизвестен. Нажмите «Обновить».")
+        Dim result As ClipboardFinishedEventArgs = _clipModel.LastResult
+        If result IsNot Nothing AndAlso result IsNot _clipShownResult Then
+            _clipShownResult = result
+            ShowClipboardResult(result.Text, Not result.Succeeded)
+            _clipSize.Text = _clipModel.SizeText
+        ElseIf _clipModel.ProgressText.Length > 0 Then
+            ShowClipboardResult(_clipModel.ProgressText, False)
+        End If
     End Sub
 
     Private Async Sub RefreshClipboardSize()
-        If _clipQueryRunning OrElse ClipboardCoordinator.Current.IsRunning Then Return
-        _clipQueryRunning = True
+        If _clipModel.IsBusy() Then Return
+        ' The model marks itself busy and the size unknown before its first await.
+        Dim measuring As Task = _clipModel.MeasureAsync(CancellationToken.None)
         ApplySettingsClipboardBusy()
-        Dim token As Long = _clipSizeGuard.Begin()
-        Try
-            _clipSize.Text = Localization.T("Размер буфера неизвестен. Нажмите «Обновить».")
-            Dim slots As IReadOnlyList(Of ClipboardSlotStatus) = Await _clipMetadata.QueryClipboardSizeAsync(_clipLifetime.Token)
-            If IsDisposed OrElse Disposing Then Return
-            If Not _clipSizeGuard.IsCurrent(token) Then Return   ' a transfer finished while the size was being read: it predates it
-            Dim lines As New List(Of String)()
-            For Each slot As ClipboardSlotStatus In slots
-                lines.Add(slot.DisplayText())
-            Next
-            _clipSize.Text = If(lines.Count = 0, ClipboardMessages.TextOf(New ClipboardLine(ClipboardLineCode.NoServer)), String.Join(Environment.NewLine, lines))
-        Catch ex As OperationCanceledException
-            ' Closing the window cancels the metadata sessions.
-        Catch ex As Exception
-            If Not IsDisposed AndAlso Not Disposing Then ShowClipboardResult(ClipboardMessages.TextOf(New ClipboardLine(ClipboardLineCode.ClipboardUnreadable)), True)
-        Finally
-            _clipQueryRunning = False
-            If Not IsDisposed AndAlso Not Disposing Then ApplySettingsClipboardBusy()
-        End Try
+        _clipSize.Text = _clipModel.SizeText
+        Await measuring
+        If IsDisposed OrElse Disposing Then Return
+        _clipSize.Text = _clipModel.SizeText
+        If _clipModel.MeasureFailure.Length > 0 Then ShowClipboardResult(_clipModel.MeasureFailure, True)
+        ApplySettingsClipboardBusy()
     End Sub
 
     Private Sub OnClipboardShortcuts()
@@ -207,9 +194,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private Sub CommitClipboardFolder()
         If _clipFolder Is Nothing Then Return
         Dim text As String = _clipFolder.Text.Trim()
-        If text.Length = 0 OrElse (Path.IsPathRooted(text) AndAlso text.IndexOfAny(Path.GetInvalidPathChars()) < 0) Then
-            ClipboardSettings.SaveReceivedFolder(text)
-        End If
+        If ClipboardSettings.IsUsableFolderText(text) Then ClipboardSettings.SaveReceivedFolder(text)
         _clipFolder.Text = ClipboardSettings.StoredFolder()
     End Sub
 

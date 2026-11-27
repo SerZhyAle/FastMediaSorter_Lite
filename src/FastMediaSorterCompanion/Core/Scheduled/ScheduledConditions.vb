@@ -201,13 +201,24 @@ Friend Enum ScheduledIssueCode
     BackupPasswordMissing = 24
 End Enum
 
+''' <summary>The side of an operation an issue is about (ticket FMSWIN-0403, 14-A3); <c>None</c> for an issue of the
+''' operation as a whole.</summary>
+Friend Enum ScheduledIssueSide
+    None = 0
+    Source = 1
+    Destination = 2
+End Enum
+
 Friend NotInheritable Class ScheduledIssue
     Friend Property Code As ScheduledIssueCode
     ''' <summary>The path or name the issue is about, for the sentence.</summary>
     Friend Property Detail As String = ""
-    Friend Sub New(code As ScheduledIssueCode, Optional detail As String = "")
+    ''' <summary>The side the issue is about, set by the resource check; <c>None</c> elsewhere.</summary>
+    Friend Property Side As ScheduledIssueSide = ScheduledIssueSide.None
+    Friend Sub New(code As ScheduledIssueCode, Optional detail As String = "", Optional side As ScheduledIssueSide = ScheduledIssueSide.None)
         Me.Code = code
         Me.Detail = If(detail, "")
+        Me.Side = side
     End Sub
 End Class
 
@@ -307,26 +318,27 @@ Friend Module ScheduledValidation
     ''' read-only root is only ever copied OUT of.</summary>
     Private Sub CheckResource(op As ScheduledOperation, location As ScheduledLocation, isDestination As Boolean,
                               resources As Func(Of String, ScheduledResourceFacts), issues As List(Of ScheduledIssue))
+        Dim side As ScheduledIssueSide = If(isDestination, ScheduledIssueSide.Destination, ScheduledIssueSide.Source)
         Dim facts As ScheduledResourceFacts = resources(location.ResourceId)
         If facts Is Nothing OrElse Not facts.Exists Then
-            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceMissing, location.ResourceName))
+            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceMissing, location.ResourceName, side))
             Return
         End If
         If facts.IsUnsupported Then
-            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceUnsupported, facts.DisplayName))
+            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceUnsupported, facts.DisplayName, side))
             Return
         End If
         If facts.IsPinLocked Then
-            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourcePinLocked, facts.DisplayName))
+            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourcePinLocked, facts.DisplayName, side))
             Return
         End If
         If Not String.IsNullOrWhiteSpace(location.Path) AndAlso facts.RootPath.Length > 0 AndAlso
            Not InsideRoot(location.Path, facts.RootPath) Then
-            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceFolderOutsideRoot, facts.RootPath))
+            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceFolderOutsideRoot, facts.RootPath, side))
         End If
         ' A read-only root is copied OUT of; writing into it, moving from it or deleting in it is refused.
         If facts.IsReadOnly AndAlso (isDestination OrElse op.IsDestructive) Then
-            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceReadOnly, facts.DisplayName))
+            issues.Add(New ScheduledIssue(ScheduledIssueCode.ResourceReadOnly, facts.DisplayName, side))
         End If
     End Sub
 

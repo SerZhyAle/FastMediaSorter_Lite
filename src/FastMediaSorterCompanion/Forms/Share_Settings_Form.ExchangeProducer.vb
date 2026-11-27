@@ -44,10 +44,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private _lblPxLinkNote As Label
     Private _lblPxResult As Label
     Private _pxTimer As System.Windows.Forms.Timer
-    Private _pxPublisher As ExchangePublisher
-    Private _pxAgent As ExchangeDeviceAgent
+    ''' <summary>The publishing state and acts (ticket FMSWIN-0402, 13-B1): the subscription, the two choices, the links.</summary>
+    Private ReadOnly _publishing As New ExchangePublishingPageModel(Function() ExchangeDeviceHost.Current, AddressOf CopyPlainText)
+    Private _publishingSubscription As IDisposable
     Private _pxLoading As Boolean
-    Private _pxBusy As Boolean
     Private _pxBoldFont As Font
 
     Private Const ProducerContentWidth As Integer = 500
@@ -175,25 +175,19 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ' --- reading the producer ---
 
-    Private Sub SubscribeProducer(agent As ExchangeDeviceAgent)
-        Dim publisher As ExchangePublisher = agent?.Publisher
-        If Object.ReferenceEquals(publisher, _pxPublisher) AndAlso Object.ReferenceEquals(agent, _pxAgent) Then Return
-        UnsubscribeProducer()
-        _pxAgent = agent
-        _pxPublisher = publisher
-        If publisher IsNot Nothing Then AddHandler publisher.Changed, AddressOf OnProducerChanged
-        If agent IsNot Nothing Then AddHandler agent.StatusChanged, AddressOf OnProducerChanged
+    ''' <summary>Opens the model's subscription once; the model re-hooks itself to the agent of the moment on every read.</summary>
+    Private Sub SubscribeProducer()
+        If _publishingSubscription Is Nothing Then _publishingSubscription = _publishing.Subscribe(AddressOf OnProducerChanged)
     End Sub
 
     Private Sub UnsubscribeProducer()
-        If _pxPublisher IsNot Nothing Then RemoveHandler _pxPublisher.Changed, AddressOf OnProducerChanged
-        If _pxAgent IsNot Nothing Then RemoveHandler _pxAgent.StatusChanged, AddressOf OnProducerChanged
-        _pxPublisher = Nothing
-        _pxAgent = Nothing
+        Dim subscription As IDisposable = _publishingSubscription
+        _publishingSubscription = Nothing
+        If subscription IsNot Nothing Then subscription.Dispose()
     End Sub
 
     ''' <summary>The producer's events arrive on its own threads: the window is only touched from its own.</summary>
-    Private Sub OnProducerChanged(sender As Object, e As EventArgs)
+    Private Sub OnProducerChanged()
         Try
             If IsDisposed OrElse Not IsHandleCreated Then Return
             BeginInvoke(New Action(AddressOf ApplyProducerState))
@@ -205,16 +199,8 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>Reads the agent and its producer (never creates either) and redraws from the model.</summary>
     Private Sub ApplyProducerState()
         If _pxGroup Is Nothing OrElse IsDisposed Then Return
-        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-        SubscribeProducer(agent)
-        Dim status As ExchangeDeviceStatus = If(agent Is Nothing, Nothing, agent.GetStatus())
-        Dim publisher As ExchangePublisher = _pxPublisher
-        Dim configured As Boolean = status IsNot Nothing AndAlso status.Configured AndAlso publisher IsNot Nothing
-        Dim online As Boolean = configured AndAlso status.State = ExchangeAgentState.Online
-        Dim publish As Boolean = configured AndAlso publisher.Settings.PublishShares()
-        Dim third As Boolean = configured AndAlso publisher.Settings.ThirdPartyPort()
-        Dim snapshot As ExchangePublishSnapshot = If(publisher Is Nothing, ExchangePublishSnapshot.Empty, publisher.Snapshot)
-        Dim model As ExchangePublishModel = ExchangePublishModel.Build(configured, online, publish, third, snapshot)
+        SubscribeProducer()
+        Dim model As ExchangePublishModel = _publishing.Model()
 
         _pxLoading = True
         Try
@@ -229,19 +215,19 @@ Partial Public NotInheritable Class Share_Settings_Form
         _pxThirdBlock.Visible = model.ShowThirdParty
         _pxEndpointRow.Visible = model.ShowEndpoint
         _lblPxEndpoint.Text = model.EndpointLine
-        _btnPxCopy.Visible = model.ShowEndpoint AndAlso snapshot.ThirdPartyEndpoint.Length > 0
+        _btnPxCopy.Visible = model.ShowEndpoint AndAlso _publishing.Endpoint().Length > 0
         _pxSharesBlock.Visible = model.ShowShares
-        If model.ShowShares Then FillProducerShares(snapshot)
+        If model.ShowShares Then FillProducerShares(_publishing.Shares())
         UpdateProducerLinkButtons()
         If _built Then _root.PerformLayout()
     End Sub
 
-    Private Sub FillProducerShares(snapshot As ExchangePublishSnapshot)
+    Private Sub FillProducerShares(rows As IReadOnlyList(Of ExchangePublishRow))
         Dim selected As String = SelectedProducerShare()
         _lvPxShares.BeginUpdate()
         Try
             _lvPxShares.Items.Clear()
-            For Each row As ExchangePublishRow In snapshot.Rows
+            For Each row As ExchangePublishRow In rows
                 Dim item As New ListViewItem(row.Name) With {.Tag = row.Name}
                 item.SubItems.Add(ExchangePublishText.RowState(row))
                 item.SubItems.Add(If(row.HasLink, ExchangePublishText.LinkCreatedCell(), ""))
@@ -261,7 +247,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>Which link buttons exist for the selected share (hidden, not disabled).</summary>
     Private Sub UpdateProducerLinkButtons()
         If _btnPxCreate Is Nothing Then Return
-        Dim row As ExchangePublishRow = If(_pxPublisher Is Nothing, Nothing, _pxPublisher.Snapshot.RowFor(SelectedProducerShare()))
+        Dim row As ExchangePublishRow = _publishing.RowFor(SelectedProducerShare())
         Dim create As Boolean, rotate As Boolean, remove As Boolean
         ExchangePublishModel.LinkButtons(row, create, rotate, remove)
         _btnPxCreate.Visible = create
@@ -288,80 +274,67 @@ Partial Public NotInheritable Class Share_Settings_Form
     ' --- the two choices ---
 
     Private Async Sub OnPxPublishChanged(sender As Object, e As EventArgs)
-        If _pxLoading OrElse _pxPublisher Is Nothing Then Return
-        _pxPublisher.Settings.SetPublishShares(_chkPxPublish.Checked)
+        If _pxLoading OrElse _publishing.Publisher Is Nothing Then Return
+        ' the model saves the choice before its first await, then the producer acts on it
+        Dim applying As Task = _publishing.SetPublishSharesAsync(_chkPxPublish.Checked, CancellationToken.None)
         _pxPushed = True
         ShowProducerResult("", True)
-        Await ApplyProducerChoiceAsync()
+        Await ApplyProducerChoiceAsync(applying)
     End Sub
 
     Private Async Sub OnPxThirdChanged(sender As Object, e As EventArgs)
-        If _pxLoading OrElse _pxPublisher Is Nothing Then Return
-        _pxPublisher.Settings.SetThirdPartyPort(_chkPxThird.Checked)
+        If _pxLoading OrElse _publishing.Publisher Is Nothing Then Return
+        Dim applying As Task = _publishing.SetThirdPartyPortAsync(_chkPxThird.Checked, CancellationToken.None)
         _pxPushed = True
         ShowProducerResult("", True)
-        Await ApplyProducerChoiceAsync()
+        Await ApplyProducerChoiceAsync(applying)
     End Sub
 
     ''' <summary>The choice is already saved; the producer acts on it now (publish, or unpublish), off the UI thread's wait.</summary>
-    Private Async Function ApplyProducerChoiceAsync() As Task
-        Dim publisher As ExchangePublisher = _pxPublisher
-        If publisher Is Nothing Then Return
-        _pxBusy = True
-        Try
-            Await publisher.ApplyNowAsync(CancellationToken.None)
-        Finally
-            _pxBusy = False
-        End Try
+    Private Async Function ApplyProducerChoiceAsync(applying As Task) As Task
+        Await applying
         If Not IsDisposed Then ApplyProducerState()
     End Function
 
     Private Sub OnPxCopyEndpoint()
-        Dim publisher As ExchangePublisher = _pxPublisher
-        If publisher Is Nothing Then Return
-        Dim endpoint As String = publisher.Snapshot.ThirdPartyEndpoint
-        If endpoint.Length = 0 Then Return
-        ' Not a secret (a host and a port): a plain copy, through the one clipboard door.
-        Dim data As New DataObject()
-        data.SetText(endpoint, TextDataFormat.UnicodeText)
-        If SecureClipboard.TrySetDataObject(data) Then ShowProducerResult(ExchangePublishText.EndpointCopied(), True)
+        If _publishing.CopyEndpoint() Then ShowProducerResult(ExchangePublishText.EndpointCopied(), True)
     End Sub
+
+    ''' <summary>The clipboard sink of the model: a plain copy of a text that is not a secret (a host and a port), through the one clipboard door.</summary>
+    Private Shared Function CopyPlainText(text As String) As Boolean
+        Dim data As New DataObject()
+        data.SetText(text, TextDataFormat.UnicodeText)
+        Return SecureClipboard.TrySetDataObject(data)
+    End Function
 
     ' --- the outsider links ---
 
     Private Async Sub OnPxCreateLink()
         Dim name As String = SelectedProducerShare()
-        If name.Length = 0 OrElse _pxBusy OrElse _pxPublisher Is Nothing OrElse Not OutwardAccessFeatures.IsOffered() Then Return
-        Await RunLinkActionAsync(name, ExchangePublishText.LinkCreated(name), Function(p, n) p.CreateLinkAsync(n, CancellationToken.None), showWindow:=True)
+        If name.Length = 0 OrElse _publishing.Busy OrElse _publishing.Publisher Is Nothing OrElse Not OutwardAccessFeatures.IsOffered() Then Return
+        Await RunLinkActionAsync(name, ExchangePublishText.LinkCreated(name), Function(n) _publishing.CreateLinkAsync(n, "", CancellationToken.None), showWindow:=True)
     End Sub
 
     Private Async Sub OnPxRotateLink()
         Dim name As String = SelectedProducerShare()
-        If name.Length = 0 OrElse _pxBusy OrElse _pxPublisher Is Nothing OrElse Not OutwardAccessFeatures.IsOffered() Then Return
+        If name.Length = 0 OrElse _publishing.Busy OrElse _publishing.Publisher Is Nothing OrElse Not OutwardAccessFeatures.IsOffered() Then Return
         ' names the consequence; the safe answer (No) is the default
         If ManagerBox.Show(Me, ExchangePublishText.RotateQuestion(name), ExchangePublishText.GroupTitle(), MessageBoxButtons.YesNo,
                            MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-        Await RunLinkActionAsync(name, ExchangePublishText.LinkRotated(name), Function(p, n) p.RotateLinkAsync(n, CancellationToken.None), showWindow:=True)
+        Await RunLinkActionAsync(name, ExchangePublishText.LinkRotated(name), Function(n) _publishing.LinkActResultAsync(ExchangePublishingPageModel.LinkAct.Rotate, n, CancellationToken.None), showWindow:=True)
     End Sub
 
     Private Async Sub OnPxRemoveLink()
         Dim name As String = SelectedProducerShare()
-        If name.Length = 0 OrElse _pxBusy OrElse _pxPublisher Is Nothing Then Return
+        If name.Length = 0 OrElse _publishing.Busy OrElse _publishing.Publisher Is Nothing Then Return
         If ManagerBox.Show(Me, ExchangePublishText.RemoveQuestion(name), ExchangePublishText.GroupTitle(), MessageBoxButtons.YesNo,
                            MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-        Await RunLinkActionAsync(name, ExchangePublishText.LinkRemoved(name), Function(p, n) p.RemoveLinkAsync(n, CancellationToken.None), showWindow:=False)
+        Await RunLinkActionAsync(name, ExchangePublishText.LinkRemoved(name), Function(n) _publishing.LinkActResultAsync(ExchangePublishingPageModel.LinkAct.Remove, n, CancellationToken.None), showWindow:=False)
     End Sub
 
-    Private Async Function RunLinkActionAsync(name As String, okText As String, action As Func(Of ExchangePublisher, String, Task(Of ExchangeLinkResult)),
+    Private Async Function RunLinkActionAsync(name As String, okText As String, action As Func(Of String, Task(Of ExchangeLinkResult)),
                                               showWindow As Boolean) As Task
-        Dim publisher As ExchangePublisher = _pxPublisher
-        _pxBusy = True
-        Dim result As ExchangeLinkResult
-        Try
-            result = Await action(publisher, name)
-        Finally
-            _pxBusy = False
-        End Try
+        Dim result As ExchangeLinkResult = Await action(name)
         If IsDisposed Then Return
         If result.Outcome <> ExchangeLinkOutcome.Done Then
             ShowProducerResult(ExchangePublishText.LinkFailure(result), False)
@@ -376,34 +349,30 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     ''' <summary>The window that hands the link over: the code (copied through the guarded door), its QR and a .fmscfg of this share.</summary>
     Private Async Function ShowLinkWindowAsync(name As String) As Task
-        Dim publisher As ExchangePublisher = _pxPublisher
+        Dim publisher As ExchangePublisher = _publishing.Publisher   ' transitional: N-10 (13-B2) moves the link hand-over out of the window
         If publisher Is Nothing Then Return
-        Dim codeText As String = ""
-        publisher.TryGetLinkCode(name, codeText)
-        Dim configJson As String = ""
-        Dim qr As Byte() = Nothing
+        Dim status As WorkerStatus = Nothing
         Try
-            Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
-            Dim built As ShareConfigResult = publisher.BuildLinkExport(name, status)
-            If built Is Nothing AndAlso ShareConfigBuilder.HasInvalidFingerprint(status) Then
-                ShowProducerResult(Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."), False)
-            End If
-            If built IsNot Nothing Then configJson = built.ConfigJson
+            status = Await ShareController.GetStatusAsync()
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             AppFileLogger.LogException("Exchange producer: building the link file", ex)
         End Try
-        qr = ShareConfigBuilder.QrPngForText(codeText)
+        ' requireCode:=False - this window also opens on the file alone, as before
+        Dim handOver As LinkHandOver = LinkHandOverModel.Build(publisher, status, name, requireCode:=False)
+        If handOver Is Nothing Then Return
+        If handOver.FingerprintInvalid Then
+            ShowProducerResult(Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."), False)
+        End If
         If IsDisposed Then Return
-        If codeText.Length = 0 AndAlso configJson.Length = 0 Then
+        If handOver.Code.Length = 0 AndAlso handOver.FileContent.Length = 0 Then
             ShowProducerResult(ExchangePublishText.NoQr(), False)
             Return
         End If
-        If qr Is Nothing AndAlso codeText.Length > 0 Then ShowProducerResult(ExchangePublishText.QrTooLarge(), False)
-        Using dlg As New Exchange_Link_Form(name, codeText, configJson, qr)
+        If handOver.QrPng Is Nothing AndAlso handOver.Code.Length > 0 Then ShowProducerResult(ExchangePublishText.QrTooLarge(), False)
+        Using dlg As New Exchange_Link_Form(name, handOver.Code, handOver.FileContent, handOver.QrPng)
             dlg.ShowDialog(Me)
         End Using
-        codeText = ""
-        configJson = ""
+        handOver = Nothing
     End Function
 
 End Class

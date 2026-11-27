@@ -31,6 +31,12 @@ Public Structure TextEncodingPreview
 End Structure
 
 Public Module TextEncodingChoice
+    Public Function VerdictText(unreadable As Integer) As String
+        Return If(unreadable = 0,
+                  Localization.T("Все знаки начала файла читаются в этой кодировке"),
+                  Localization.TF("Не читаются в этой кодировке: {0} знаков в начале файла", unreadable.ToString()))
+    End Function
+
     Public Const PreviewLineCount As Integer = 5
     Public Const PreviewColumnLimit As Integer = 200
     ''' <summary>Bytes read from the start of the file for the preview; five lines fit in far less.</summary>

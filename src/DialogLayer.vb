@@ -95,9 +95,16 @@ Friend NotInheritable Class AskDialogs
     Private Sub New()
     End Sub
 
+    ''' <summary>Set by the program at start (AskKitSeam.Install). Nothing = the WinForms window, as before.
+    ''' Delegates, so that a project that links this file without the kit adapter still compiles.</summary>
+    Friend Shared Property UseKit As Func(Of Boolean)
+    Friend Shared Property KitChoose As Func(Of IWin32Window, AskSpec, Integer)
+    Friend Shared Property KitPrompt As Func(Of IWin32Window, PromptSpec, String)
+
     ''' <summary>Asks a question with named buttons; returns the index of the answer (Escape and the close box
     ''' answer with the spec's cancel index).</summary>
     Friend Shared Function Choose(owner As IWin32Window, spec As AskSpec) As Integer
+        If UseKit IsNot Nothing AndAlso KitChoose IsNot Nothing AndAlso UseKit.Invoke() Then Return KitChoose.Invoke(owner, spec)
         Using dialog As New Ask_Dialog(spec)
             DialogLayer.ShowViewerDialog(dialog, owner)
             Return If(dialog.Answer >= 0, dialog.Answer, AskRules.ClosingAnswer(spec))
@@ -107,6 +114,7 @@ Friend NotInheritable Class AskDialogs
     ''' <summary>Asks for one line of text. Returns the text, or Nothing when the user cancelled - an empty
     ''' answer is not a cancel (the spec's validator decides whether an empty text is acceptable).</summary>
     Friend Shared Function Prompt(owner As IWin32Window, spec As PromptSpec) As String
+        If UseKit IsNot Nothing AndAlso KitPrompt IsNot Nothing AndAlso UseKit.Invoke() Then Return KitPrompt.Invoke(owner, spec)
         Using dialog As New Ask_Dialog(spec)
             DialogLayer.ShowViewerDialog(dialog, owner)
             Return If(dialog.Answer = 0, dialog.TypedText, Nothing)

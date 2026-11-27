@@ -354,23 +354,17 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     Private Async Sub OnRouterSearchClicked()
         _secHelp.Summary = Localization.T("Определяем роутер..")
-        Dim rt As RouterIdentity = Await Task.Run(Function() RouterInfo.Detect())
+        Dim rt As RouterIdentity = Await RouterGuide.OpenSearchAsync()
         If IsDisposed Then Return
-        NetworkInfo.OpenInBrowser(RouterInfo.SearchUrl(rt))
         _secHelp.Summary = If(rt.DisplayName().Length > 0, Localization.TF("Роутер: {0}", rt.DisplayName()),
             Localization.T("Модель не определена - открыт общий поиск."))
     End Sub
 
     Private Sub OnOpenViewerClicked()
-        Dim exe As String = IO.Path.Combine(IO.Path.GetDirectoryName(Application.ExecutablePath),
-                                            "FastMediaSorter_LITE.exe")
-        If IO.File.Exists(exe) Then
-            Try
-                Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo(exe) With {.UseShellExecute = True})
-            Catch
-            End Try
+        If ViewerLauncher.ExePath().Length > 0 Then
+            ViewerLauncher.Launch()
         Else
-            ManagerBox.Show(Me, Localization.TF("{0} не найден рядом.", ProductNames.CompactForLabel),
+            ManagerBox.Show(Me, Localization.TF("{0} не найден рядом.", ProductNames.ShortLegacy),
                             ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
     End Sub
@@ -618,15 +612,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' started sharing at all.
     ''' </summary>
     Private Sub LoadPortState()
-        Dim shown As Integer = ShareController.EffectivePort(_status)
-        If shown < ShareSettings.MinFixedPort OrElse shown > ShareSettings.MaxFixedPort Then
-            shown = ShareSettings.SuggestedFixedPort
-            _committedPort = 0
-        Else
-            _committedPort = shown
-        End If
-        _baselinePort = shown
-        numPort.Value = CDec(shown)
+        _networkBaseline = NetworkPolicyBaseline.Read(_status)
+        _committedPort = _networkBaseline.PortInForce
+        _baselinePort = _networkBaseline.ShownPort
+        numPort.Value = CDec(_networkBaseline.ShownPort)
         UpdatePortApply()
         UpdatePortNote()
     End Sub
@@ -635,6 +624,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' port in force, or on a machine that never shared, the suggestion - which the worker
     ''' may replace with its own first choice, so it is not something to "apply".</summary>
     Private _baselinePort As Integer
+
+    ''' <summary>The baseline read when the page was last filled (slice 12-A2); a run builds its own from the
+    ''' controls, this one only gives <see cref="NetworkStateText.PortLine"/> its parameter.</summary>
+    Private _networkBaseline As NetworkPolicyBaseline
 
     Private Function PortPending() As Boolean
         Return numPort IsNot Nothing AndAlso CInt(numPort.Value) <> _baselinePort
@@ -649,8 +642,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>The port the server is actually on, or 0. A snapshot from when this dialog
     ''' opened - the main window owns the live line.</summary>
     Private Function LivePort() As Integer
-        If _status Is Nothing OrElse Not _status.Running Then Return 0
-        Return _status.ListenPort
+        Return NetworkStateText.LivePort(_status)
     End Function
 
     ''' <summary>The line under the autostart checkbox. It exists for exactly two states -
@@ -660,14 +652,9 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' </summary>
     Private Sub UpdateAutostartNote()
         If lblAutostartNote Is Nothing Then Return
-        If AutostartManager.State() = AutostartState.BlockedByShell Then
-            lblAutostartNote.Text = Localization.T("Этот пункт автозагрузки отключён в Windows (Диспетчер задач - Автозагрузка приложений), поэтому значок не появляется при входе. Поставьте галочку заново, чтобы включить его.")
-            lblAutostartNote.ForeColor = CollapsibleSection.AttentionColor
-        ElseIf AutostartManager.IsTargetMissing() Then
-            ' A Run value whose exe is gone (ticket 054 H-16): the entry exists, so the
-            ' checkbox reads "on", and nothing will ever start. State() unticks it and this
-            ' line says why - re-ticking repairs it by pointing the entry here.
-            lblAutostartNote.Text = Localization.T("Автозапуск указывает на удалённый файл - значок не появится при входе. Поставьте галочку заново, чтобы вернуть его.")
+        Dim note As String = StartupPreferences.AutostartNote()
+        If note.Length > 0 Then
+            lblAutostartNote.Text = note
             lblAutostartNote.ForeColor = CollapsibleSection.AttentionColor
         Else
             lblAutostartNote.Text = ""
@@ -681,32 +668,26 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' nothing to say the line disappears.</summary>
     Private Sub UpdatePortNote()
         If lblPortNote Is Nothing Then Return
-        Dim warn As String = ShareController.PortWarning(_status)
-        If warn <> "" Then
-            lblPortNote.Text = warn
+        ' The pending branch stays here until slice 12-G; the other two lines come from NetworkStateText.
+        Dim pending As Boolean = PortPending()
+        Dim line As String = ""
+        If pending Then
+            line = ShareController.PortWarning(_status)
+        Else
+            line = NetworkStateText.PortLine(_status, _networkBaseline, _baselinePort)
+        End If
+        If line <> "" Then
+            lblPortNote.Text = line
             lblPortNote.ForeColor = CollapsibleSection.AttentionColor
-        ElseIf PortPending() Then
+        ElseIf pending Then
             ' A pending number must not look applied: closing the dialog now discards it.
             lblPortNote.Text = Localization.TF("Порт {0} ещё не применён - нажмите «Применить порт».", CInt(numPort.Value))
-            lblPortNote.ForeColor = CollapsibleSection.AttentionColor
-        ElseIf LivePort() > 0 AndAlso LivePort() <> _baselinePort Then
-            lblPortNote.Text = ShareText.PortReexportHint()
             lblPortNote.ForeColor = CollapsibleSection.AttentionColor
         Else
             lblPortNote.Text = ""
             lblPortNote.ForeColor = ThemeService.Palette.TextMuted
         End If
         lblPortNote.Visible = lblPortNote.Text <> ""
-    End Sub
-
-    ''' <summary>Records the port on this side. The worker keeps its own copy and is the one
-    ''' that guarantees it; this is what the window shows and what gets re-pushed on the next
-    ''' resume, so the two must not drift.</summary>
-    Private Sub SavePortChoice()
-        _settings.Load()
-        _settings.ListenPort = ShareSettings.ClampPort(CInt(numPort.Value))
-        _settings.Save()
-            NotifySettingsChanged()
     End Sub
 
     ''' <summary>Fills the field with a port that is free right now. Advisory - anything can
@@ -738,42 +719,26 @@ Partial Public NotInheritable Class Share_Settings_Form
         _applyingPort = True
         Try
         Dim newPort As Integer = CInt(numPort.Value)
-        If _committedPort > 0 Then
-            Dim question As String = Localization.TF(
-                "Сменить порт {0} на {1}?" & vbCrLf & vbCrLf &
-                "Все QR-коды и файлы .fmscfg, уже выданные телефонам, и правило проброса порта на роутере перестанут работать - их придётся создать заново. Работающая раздача перезапустится на новом порту.",
-                _committedPort, newPort)
-            If ManagerBox.Show(Me, question, Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                               MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
-        End If
-        Try
-            SavePortChoice()
-        Catch ex As Exception
-            AppFileLogger.LogException("Share settings: saving port", ex)
-            Return
-        End Try
-        If ServerFeatures.IsEnabled() AndAlso LiveServerRunning() Then
-            Dim reply = Await ShareController.PushNetworkPolicyAsync()
-            If reply Is Nothing OrElse Not reply.Ok Then
+        Dim before As WorkerStatus = _status
+        Dim outcome As NetworkApplyOutcome = Await NetworkPolicyApply.RunAsync(
+            NetworkDraftNow(newPort), NetworkBaselineNow(chkLanOnly.Checked), before,
+            New FormNetworkQuestions(Me), System.Threading.CancellationToken.None)
+        AfterNetworkRun(outcome, before)
+        Select Case outcome.Result
+            Case NetworkApplyResult.Declined, NetworkApplyResult.SaveFailed
+                Return
+            Case NetworkApplyResult.PushRefused
                 UpdatePortNote()
                 Return
-            End If
-            If ServerFeatures.HostMode() = ServerFeatures.ServerHostMode.SystemService Then
-                Await EnsurePortServedAsync(newPort)
-            Else
-                Await WaitForServedPortAsync(newPort, TimeSpan.FromSeconds(5))
-            End If
-        End If
+        End Select
         If IsDisposed OrElse Disposing Then Return
-        If _status IsNot Nothing AndAlso _status.Running AndAlso _status.ListenPort <> newPort Then Return
-        If LiveServerRunning() AndAlso ShareController.PortWarning(_status).Length > 0 Then Return
+        If outcome.Result = NetworkApplyResult.NotServed Then Return
         _committedPort = newPort
         _baselinePort = newPort
         _portPushed = True
         UpdatePortApply()
         UpdatePortNote()
         UpdateSummaries()
-        NotifySettingsChanged()
         Finally
             _applyingPort = False
             Dim closeNow = _closeAfterPort AndAlso Not PortPending()
@@ -781,51 +746,6 @@ Partial Public NotInheritable Class Share_Settings_Form
             If closeNow AndAlso Not IsDisposed Then Close()
         End Try
     End Sub
-
-    ''' <summary>Makes the new port the one being served, without a second step the user has to know
-    ''' about. The worker is asked to rebind by the policy push; when it has not come up on the number
-    ''' within 10 s, the Windows service is restarted - without UAC where the install granted the
-    ''' management user that right, otherwise through the one elevated helper. The verdict is read back
-    ''' from the worker each time, never assumed. Only the service host needs this: a user-session
-    ''' worker is restarted by the push itself.</summary>
-    Private Async Function EnsurePortServedAsync(newPort As Integer) As Task
-        If ServerFeatures.HostMode() <> ServerFeatures.ServerHostMode.SystemService Then Return
-        If Await WaitForServedPortAsync(newPort, TimeSpan.FromSeconds(10)) Then
-            AppFileLogger.WriteLine("Share settings: port " & newPort.ToString() & " is served")
-            Return
-        End If
-        AppFileLogger.WriteLine("Share settings: port " & newPort.ToString() & " not served after the push - restarting the service")
-        ' The sc.exe calls and the UAC wait both block, so they run off the UI thread.
-        Dim restarted As Boolean? = Await Task.Run(Function() ServiceControl.TryRestartWithoutElevation(TimeSpan.FromSeconds(30)))
-        If restarted.HasValue AndAlso Not restarted.Value Then
-            ' No grant on this install (or the service refused): the elevated helper, one UAC prompt.
-            Dim outcome As ManageResult = Await Task.Run(Function() ServiceControl.Manage(ManageAction.RestartService))
-            If outcome <> ManageResult.Succeeded Then
-                AppFileLogger.WriteLine("Share settings: service restart did not happen (" & outcome.ToString() & ")")
-            End If
-        End If
-        If Await WaitForServedPortAsync(newPort, TimeSpan.FromSeconds(20)) Then
-            AppFileLogger.WriteLine("Share settings: port " & newPort.ToString() & " is served after the restart")
-        Else
-            AppFileLogger.WriteLine("Share settings: port " & newPort.ToString() & " still not served after the restart")
-        End If
-    End Function
-
-    ''' <summary>Polls the worker until it reports Running on <paramref name="port"/>, or the time runs out.
-    ''' Every poll refreshes the status the port note reads, so the note tells the same story.</summary>
-    Private Async Function WaitForServedPortAsync(port As Integer, within As TimeSpan) As Task(Of Boolean)
-        Dim deadline As DateTime = DateTime.UtcNow.Add(within)
-        Do
-            Try
-                _status = Await ShareController.GetStatusAsync()
-            Catch ex As Exception
-                AppFileLogger.LogException("Share settings: read the status", ex)
-            End Try
-            If _status IsNot Nothing AndAlso _status.Running AndAlso _status.ListenPort = port Then Return True
-            If DateTime.UtcNow >= deadline Then Return False
-            Await Task.Delay(500)
-        Loop
-    End Function
 
     ' --- handlers (moved verbatim from MainWindow) ------------------------------
 
@@ -846,18 +766,64 @@ Partial Public NotInheritable Class Share_Settings_Form
 
     Private Async Sub OnMaxConnsCommit(sender As Object, e As EventArgs)
         If _loading Then Return
-        Try
-            _settings.Load()
-            _settings.MaxConnections = ShareSettings.ClampConnections(CInt(numMaxConns.Value))
-            _settings.Save()
-            NotifySettingsChanged()
-        Catch
-        End Try
-        Try
-            Await ShareController.PushNetworkPolicyAsync()
-        Catch
-        End Try
+        Dim before As WorkerStatus = _status
+        Dim outcome As NetworkApplyOutcome = Await NetworkPolicyApply.RunAsync(
+            NetworkDraftNow(_baselinePort), NetworkBaselineNow(chkLanOnly.Checked), before,
+            New FormNetworkQuestions(Me), System.Threading.CancellationToken.None)
+        AfterNetworkRun(outcome, before)
     End Sub
+
+    ''' <summary>The draft of the three network values as the controls hold them now; the port is the one given (the
+    ''' pending field for "Apply", the port in view for the two handlers that never carry a typed, unapplied number).</summary>
+    Private Function NetworkDraftNow(port As Integer) As NetworkPolicyDraft
+        Return New NetworkPolicyDraft With {.Port = port, .MaxConnections = CInt(numMaxConns.Value), .LanOnly = chkLanOnly.Checked}
+    End Function
+
+    ''' <summary>What is in force for one run: the port numbers this window showed, the cap as the field holds it (the
+    ''' window saves it per step) and the given LAN-only state.</summary>
+    Private Function NetworkBaselineNow(lanOnly As Boolean) As NetworkPolicyBaseline
+        Return New NetworkPolicyBaseline(_committedPort, _baselinePort, CInt(numMaxConns.Value), lanOnly)
+    End Function
+
+    ''' <summary>What every run leaves behind: the status it read (unless a refresh replaced ours meanwhile), the stored
+    ''' values and the "settings changed" event when anything was saved.</summary>
+    Private Sub AfterNetworkRun(outcome As NetworkApplyOutcome, before As WorkerStatus)
+        If outcome.Status IsNot Nothing AndAlso Not ReferenceEquals(outcome.Status, before) Then _status = outcome.Status
+        If outcome.Result = NetworkApplyResult.Declined OrElse outcome.Result = NetworkApplyResult.SaveFailed Then Return
+        _settings.Load()
+        NotifySettingsChanged()
+    End Sub
+
+    ''' <summary>The two questions of the network policy, asked in the boxes this window always used (text unchanged).</summary>
+    Private NotInheritable Class FormNetworkQuestions
+        Implements INetworkPolicyQuestions
+
+        Private ReadOnly _owner As Share_Settings_Form
+
+        Friend Sub New(owner As Share_Settings_Form)
+            _owner = owner
+        End Sub
+
+        Public Function ConfirmPortChangeAsync(oldPort As Integer, newPort As Integer, serviceHost As Boolean) As Task(Of Boolean) _
+            Implements INetworkPolicyQuestions.ConfirmPortChangeAsync
+            Dim question As String = Localization.TF(
+                "Сменить порт {0} на {1}?" & vbCrLf & vbCrLf &
+                "Все QR-коды и файлы .fmscfg, уже выданные телефонам, и правило проброса порта на роутере перестанут работать - их придётся создать заново. Работающая раздача перезапустится на новом порту.",
+                oldPort, newPort)
+            Dim answer As DialogResult = ManagerBox.Show(_owner, question, _owner.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                                                         MessageBoxDefaultButton.Button2)
+            Return Task.FromResult(answer = DialogResult.Yes)
+        End Function
+
+        Public Function ConfirmLanOnlyAsync() As Task(Of Boolean) Implements INetworkPolicyQuestions.ConfirmLanOnlyAsync
+            Dim question As String = Localization.T(
+                "Включить режим «только локальная сеть»?" & vbCrLf & vbCrLf &
+                "Программа перестанет просить роутер открыть порт (UPnP/NAT-PMP) и не будет выдавать адрес из интернета. Адрес из интернета в уже выданных кодах перестанет работать; по локальной сети всё продолжит работать. Работающая раздача перезапустится.")
+            Dim answer As DialogResult = ManagerBox.Show(_owner, question, _owner.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                                                         MessageBoxDefaultButton.Button2)
+            Return Task.FromResult(answer = DialogResult.Yes)
+        End Function
+    End Class
 
     ''' <summary>
     ''' The server-wide LAN-only switch (ticket 054 H-06): persisted AND pushed the moment
@@ -868,48 +834,36 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' </summary>
     Private Async Sub OnLanOnlyChanged(sender As Object, e As EventArgs)
         If _loading Then Return
-        If chkLanOnly.Checked AndAlso LiveServerRunning() Then
-            Dim question As String = Localization.T(
-                "Включить режим «только локальная сеть»?" & vbCrLf & vbCrLf &
-                "Программа перестанет просить роутер открыть порт (UPnP/NAT-PMP) и не будет выдавать адрес из интернета. Адрес из интернета в уже выданных кодах перестанет работать; по локальной сети всё продолжит работать. Работающая раздача перезапустится.")
-            If ManagerBox.Show(Me, question, Me.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                               MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
-                Dim prev As Boolean = _loading
-                _loading = True
-                chkLanOnly.Checked = False
-                _loading = prev
-                Return
-            End If
+        ' The box has just moved, so what was in force is the opposite of what it shows now.
+        Dim before As WorkerStatus = _status
+        Dim outcome As NetworkApplyOutcome = Await NetworkPolicyApply.RunAsync(
+            NetworkDraftNow(_baselinePort), NetworkBaselineNow(Not chkLanOnly.Checked), before,
+            New FormNetworkQuestions(Me), System.Threading.CancellationToken.None)
+        If outcome.Result = NetworkApplyResult.Declined Then
+            Dim prev As Boolean = _loading
+            _loading = True
+            chkLanOnly.Checked = False
+            _loading = prev
+            Return
         End If
-        Try
-            _settings.Load()
-            _settings.LanOnly = chkLanOnly.Checked
-            _settings.Save()
-            NotifySettingsChanged()
-        Catch
-        End Try
         _policyPushed = True
-        Try
-            Await ShareController.PushNetworkPolicyAsync()
-        Catch
-        End Try
+        AfterNetworkRun(outcome, before)
         ' The dialog may have closed while the push was out (ticket 054 H-11).
         If IsDisposed OrElse Disposing Then Return
         UpdateLanOnlyNote()
-        NotifySettingsChanged()
     End Sub
 
     ''' <summary>Whether the status this dialog was opened with showed a running server -
     ''' what decides that switching LAN-only on deserves the question above.</summary>
     Private Function LiveServerRunning() As Boolean
-        Return _status IsNot Nothing AndAlso _status.Running
+        Return NetworkPolicyApply.LiveServerRunning(_status)
     End Function
 
     ''' <summary>The line under the LAN-only switch. Only the older-worker refusal has
     ''' anything to say here - a push the worker answered keeps quiet.</summary>
     Private Sub UpdateLanOnlyNote()
         If lblLanOnlyNote Is Nothing Then Return
-        Dim warn As String = ShareController.PolicyWarning()
+        Dim warn As String = NetworkStateText.LanOnlyLine()
         lblLanOnlyNote.Text = warn
         lblLanOnlyNote.ForeColor = CollapsibleSection.AttentionColor
         lblLanOnlyNote.Visible = warn <> ""
@@ -918,18 +872,15 @@ Partial Public NotInheritable Class Share_Settings_Form
     Private Sub OnAutostartChanged(sender As Object, e As EventArgs)
         If _loading Then Return
         If AutostartManager.IsPackaged() Then Return
-        Try
-            AutostartManager.SetEnabled(chkAutostart.Checked)
+        If StartupPreferences.SetAutostart(chkAutostart.Checked) Then
             _settings.Load()
-            _settings.AutostartEnabled = AutostartManager.IsEnabled()
-            _settings.Save()
             NotifySettingsChanged()
-        Catch
+        Else
             Dim prev As Boolean = _loading
             _loading = True
             chkAutostart.Checked = AutostartManager.IsEnabled()
             _loading = prev
-        End Try
+        End If
         UpdateAutostartNote()
         UpdateSummaries()
         ' The note is two wrapped lines tall when it is there and nothing when it is not,
@@ -941,13 +892,10 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <see cref="TrayContext"/> on the next silent (--tray) launch.</summary>
     Private Sub OnOpenOnStartChanged(sender As Object, e As EventArgs)
         If _loading Then Return
-        Try
+        If StartupPreferences.SetOpenWindowOnStartup(chkOpenOnStart.Checked) Then
             _settings.Load()
-            _settings.OpenWindowOnStartup = chkOpenOnStart.Checked
-            _settings.Save()
             NotifySettingsChanged()
-        Catch
-        End Try
+        End If
     End Sub
 
 End Class

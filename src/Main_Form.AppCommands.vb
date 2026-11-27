@@ -165,9 +165,43 @@ Partial Public Class Main_Form
                 Return ExecuteSlideshow(request, parsed)
             Case "screenshot window"
                 Return ExecuteScreenshot(request, parsed)
+            Case "settings open"
+                Return ExecuteSettingsOpen(request.RequestId, parsed.Positionals(0), parsed.Value("row"))
             Case Else
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
         End Select
+    End Function
+
+    ' ---------------------------------------------------------------------------------------------
+    ' settings open (FMSWIN-0393, 30-B1): the command line's door to one page of the Settings window.
+    ' The id is resolved before anything opens, so an unknown or an absent page is an answer, not a
+    ' silent landing on the first page.
+    ' ---------------------------------------------------------------------------------------------
+    Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As CommandResponse
+        Dim catalog As Fms.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
+        Dim link As DeepLinkTarget = KitDeepLink.Resolve(catalog, node, KitHost.Current.Parts, windowId:=SettingsWindow.Id)
+        Select Case link.Outcome
+            Case DeepLinkOutcome.Unknown
+                Dim unknown As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                    Localization.TF("Недопустимое значение параметра «{0}».", "node"))
+                Dim ids As New fmsl.AppCommands.JsonObject()
+                ids.Add("nodes", String.Join(" ", KitDeepLink.DrawnPageIds(catalog, KitHost.Current.Parts, SettingsWindow.Id)))
+                unknown.Data = ids
+                Return unknown
+            Case DeepLinkOutcome.Absent
+                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                    Localization.T("Компонент недоступен. Проверьте установку приложения."))
+        End Select
+        If KitSwitch.UseKit(SettingsWindow.Id) Then
+            OpenSettings(link.PageId, If(String.IsNullOrEmpty(row), link.GroupId, row))
+        Else
+            ' Until the settings flip (KIT 8.3) the old window opens as F2 opens it and learns no kit page id. It is
+            ' modal, so it opens after this reply is written.
+            BeginInvoke(New MethodInvoker(AddressOf ShowSettingsWindow))
+        End If
+        Dim data As New fmsl.AppCommands.JsonObject()
+        data.Add("node", link.PageId)
+        Return CommandResponse.Done(requestId, Localization.T("Окно показано."), data)
     End Function
 
     ' ---------------------------------------------------------------------------------------------
@@ -392,9 +426,18 @@ Partial Public Class Main_Form
         Return CommandResponse.Done(requestId, Localization.T("Окно импорта показано."))
     End Function
 
-    ''' <summary>A cold <c>phone-code receive</c> made this process the viewer: once its window is up, the file is taken
-    ''' as a running copy takes it. Called from Main_Form_Shown.</summary>
+    ''' <summary>A cold <c>phone-code receive</c> or <c>settings open</c> made this process the viewer: once its window is
+    ''' up, the file is taken or the page opened as a running copy does it. Called from Main_Form_Shown.</summary>
     Private Sub RunColdAppCommand()
+        Dim coldRow As String = Nothing
+        Dim coldNode As String = ViewerCommandClient.TakeColdSettingsNode(coldRow)
+        If coldNode IsNot Nothing Then
+            Dim opened As CommandResponse = ExecuteSettingsOpen(Guid.NewGuid().ToString("D"), coldNode, coldRow)
+            If opened.ExitCode <> CommandExit.Done Then
+                AppFileLogger.WriteLine("App command: settings open at start - " & opened.Status & "/" & opened.Reason)
+            End If
+            Return
+        End If
         Dim file As String = ViewerCommandClient.TakeColdPhoneCodeFile()
         If file Is Nothing Then Return
         Dim response As CommandResponse = StartPhoneCodeReceive(Guid.NewGuid().ToString("D"), file)

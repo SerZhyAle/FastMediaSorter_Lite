@@ -908,6 +908,14 @@ Friend NotInheritable Class ClipboardSettings
         End Try
     End Function
 
+    ''' <summary>Whether a typed folder may be stored (N-4): empty is the default, a rooted path without an invalid character is
+    ''' kept; anything else is refused, so a half-typed word never becomes a place files are written to. Judged on the trimmed text
+    ''' alone, no file system access.</summary>
+    Friend Shared Function IsUsableFolderText(text As String) As Boolean
+        Dim trimmed As String = If(text, "").Trim()
+        Return trimmed.Length = 0 OrElse (Path.IsPathRooted(trimmed) AndAlso trimmed.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+    End Function
+
     ''' <summary>"" means the default (Downloads).</summary>
     Public Shared Sub SaveReceivedFolder(folder As String)
         Try

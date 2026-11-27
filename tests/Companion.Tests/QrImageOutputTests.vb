@@ -61,7 +61,7 @@ Public Class QrImageOutputTests
     <InlineData(511, 1022)>     ' x2 - one pixel short of the floor still doubles
     Public Sub A_code_below_the_floor_grows_by_a_whole_number_factor(srcSide As Integer, expected As Integer)
         Using src As Bitmap = FakeCode(srcSide)
-            Using out As Bitmap = Qr_Zoom_Form.RenderForOutput(src)
+            Using out As Bitmap = QrHandOver.RenderForOutput(src)
                 Assert.Equal(expected, out.Width)
                 Assert.Equal(expected, out.Height)
                 Assert.True(out.Width >= MinSavedSide, "Saved code is under the 512 px floor.")
@@ -76,7 +76,7 @@ Public Class QrImageOutputTests
     <InlineData(1000)>
     Public Sub A_code_at_or_above_the_floor_is_kept_pixel_for_pixel(srcSide As Integer)
         Using src As Bitmap = FakeCode(srcSide)
-            Using out As Bitmap = Qr_Zoom_Form.RenderForOutput(src)
+            Using out As Bitmap = QrHandOver.RenderForOutput(src)
                 ' Never downscaled: shrinking a code is the one resize that destroys modules.
                 Assert.Equal(srcSide, out.Width)
                 Assert.Equal(srcSide, out.Height)
@@ -89,7 +89,7 @@ Public Class QrImageOutputTests
     <Fact>
     Public Sub The_output_is_opaque_and_white_backed()
         Using src As Bitmap = FakeCode(200)
-            Using out As Bitmap = Qr_Zoom_Form.RenderForOutput(src)
+            Using out As Bitmap = QrHandOver.RenderForOutput(src)
                 Assert.Equal(PixelFormat.Format24bppRgb, out.PixelFormat)
                 ' The quiet zone survives: the corner is still white, edge to edge.
                 Assert.Equal(Color.White.ToArgb(), out.GetPixel(0, 0).ToArgb())
@@ -103,7 +103,7 @@ Public Class QrImageOutputTests
     <Fact>
     Public Sub Modules_stay_hard_black_and_white()
         Using src As Bitmap = FakeCode(160)
-            Using out As Bitmap = Qr_Zoom_Form.RenderForOutput(src)
+            Using out As Bitmap = QrHandOver.RenderForOutput(src)
                 Dim grey As Integer = 0
                 For y As Integer = 0 To out.Height - 1 Step 3
                     For x As Integer = 0 To out.Width - 1 Step 3
@@ -119,14 +119,14 @@ Public Class QrImageOutputTests
 
     <Fact>
     Public Sub No_source_gives_no_picture()
-        Assert.Null(Qr_Zoom_Form.RenderForOutput(Nothing))
+        Assert.Null(QrHandOver.RenderForOutput(Nothing))
     End Sub
 
     ' ---------------------------------------------------------------- file name ----
 
     <Fact>
     Public Sub The_plain_name_is_the_timestamped_form()
-        Dim name As String = Qr_Zoom_Form.OutputFileName("", New DateTime(2026, 8, 8, 21, 53, 0))
+        Dim name As String = QrHandOver.OutputFileName("", New DateTime(2026, 8, 8, 21, 53, 0))
         Assert.Equal("fms-qr-20260808-2153.png", name)
         Assert.Matches(New Regex("^fms-qr-\d{8}-\d{4}\.png$"), name)
     End Sub
@@ -134,15 +134,15 @@ Public Class QrImageOutputTests
     <Fact>
     Public Sub A_caller_supplied_name_rides_in_front_of_the_stamp()
         Assert.Equal("fms-qr-dune-20260808-2153.png",
-                     Qr_Zoom_Form.OutputFileName("Dune", New DateTime(2026, 8, 8, 21, 53, 0)))
+                     QrHandOver.OutputFileName("Dune", New DateTime(2026, 8, 8, 21, 53, 0)))
     End Sub
 
     ''' <summary>Two windows opened a minute apart never overwrite each other's file, while
     ''' one window (which latches the name once) always overwrites its own.</summary>
     <Fact>
     Public Sub A_later_window_gets_a_different_name()
-        Dim a As String = Qr_Zoom_Form.OutputFileName("", New DateTime(2026, 8, 8, 21, 53, 0))
-        Dim b As String = Qr_Zoom_Form.OutputFileName("", New DateTime(2026, 8, 8, 21, 54, 0))
+        Dim a As String = QrHandOver.OutputFileName("", New DateTime(2026, 8, 8, 21, 53, 0))
+        Dim b As String = QrHandOver.OutputFileName("", New DateTime(2026, 8, 8, 21, 54, 0))
         Assert.NotEqual(a, b)
     End Sub
 
@@ -153,12 +153,12 @@ Public Class QrImageOutputTests
     <InlineData("", "")>
     <InlineData(Nothing, "")>
     Public Sub A_base_name_is_reduced_to_a_safe_file_name_part(input As String, expected As String)
-        Assert.Equal(expected, Qr_Zoom_Form.SanitizeBase(input))
+        Assert.Equal(expected, QrHandOver.SanitizeBase(input))
     End Sub
 
     <Fact>
     Public Sub A_long_base_name_is_truncated()
-        Dim part As String = Qr_Zoom_Form.SanitizeBase(New String("a"c, 200))
+        Dim part As String = QrHandOver.SanitizeBase(New String("a"c, 200))
         Assert.True(part.Length <= 32, "Base name grew to " & part.Length & " characters.")
     End Sub
 

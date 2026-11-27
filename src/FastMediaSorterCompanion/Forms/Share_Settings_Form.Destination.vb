@@ -76,7 +76,9 @@ Partial Public NotInheritable Class Share_Settings_Form
     End Function
 
     Private Sub NotifySettingsChanged()
-        If Not _loading AndAlso Not IsDisposed Then RaiseEvent SettingsChanged(Destination)
+        If _loading OrElse IsDisposed Then Return
+        RaiseEvent SettingsChanged(Destination)
+        SettingsChangedNotice.Raise()
     End Sub
 
     ''' <summary>The Network page follows the worker's answer whenever the page exists (253 R-5), whatever window holds it.</summary>

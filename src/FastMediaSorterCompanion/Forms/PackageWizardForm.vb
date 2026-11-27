@@ -60,7 +60,8 @@ Public NotInheritable Class PackageWizardForm
     Private ReadOnly _preselect As List(Of String)
     Private ReadOnly _settings As New ShareSettings()
     Private _status As WorkerStatus
-    Private _config As ShareConfigResult
+    Private _code As PhoneCode   ' the code of the last build that made one (PhoneCodeBuilder); Nothing before it and after a refusal
+    Private ReadOnly _builder As New PhoneCodeBuilder()
     Private _loading As Boolean
     Private _syncing As Boolean   ' guards the RO<->destination mutual-exclusion write-back
     Private _rebuildTimer As Timer   ' trailing debounce - coalesces per-keystroke QR re-renders
@@ -96,17 +97,14 @@ Public NotInheritable Class PackageWizardForm
     '
     ' WHO may be handed the code is PreflightTracker's decision (108 H02): a verdict belongs to
     ' the selection the scan looked at, a payload to a revision, and pending / timed-out /
-    ' failed / cancelled are never permission. This form only carries it out.
-    Private ReadOnly _preflight As New PreflightTracker()
-    Private _accessScan As FolderAccess.SubtreeScan
-    Private _exportServiceAccount As Boolean
-    Private _scanTicket As Integer
+    ' failed / cancelled are never permission. This form only carries it out; the check itself
+    ' (the scan, its budgets, the verdict, the hint) lives in PhoneCodeAccessCheck (part 11-E1).
+    Private ReadOnly _check As PhoneCodeAccessCheck
     Private btnRetryCheck As Button
-    ''' <summary>The first scan keeps the 2 s budget; an explicit "check again" gets room for a big tree.</summary>
-    Private _retryBudget As Boolean
 
     Public Sub New(preselect As List(Of String))
         _preselect = If(preselect, New List(Of String)())
+        _check = New PhoneCodeAccessCheck(Function() Not IsDisposed AndAlso Not Disposing, Sub() RefreshOfferState())
         Try
             _settings.Load()
         Catch
@@ -601,10 +599,8 @@ Public NotInheritable Class PackageWizardForm
     End Sub
 
     Private Sub ScheduleRebuild()
-        _preflight.InvalidatePayload()
-        _preflight.Cancel()
-        Threading.Volatile.Write(_scanTicket, 0)
-        AccessProbes.CancelOwner(Me)
+        _check.Tracker.InvalidatePayload()
+        _check.Abandon()
         ShowQr(Nothing)
         RefreshOfferState()
         _rebuildTimer.Stop()
@@ -612,7 +608,7 @@ Public NotInheritable Class PackageWizardForm
     End Sub
 
     ''' <summary>Commits any in-edit cell and runs the debounced Rebuild NOW, so an export
-    ''' action (Save/Email/QR) never ships the stale _config from before the last edit -
+    ''' action (Save/Email/QR) never ships the stale _code from before the last edit -
     ''' the click handlers run synchronously without letting the 250ms timer tick.</summary>
     Private Sub FlushPendingRebuild()
         Try
@@ -624,81 +620,42 @@ Public NotInheritable Class PackageWizardForm
     End Sub
 
     ''' <summary>Rebuilds the .fmscfg + QR for the CHECKED rows, each folder carrying its OWN
-    ''' full edited params (perRootParams) - a truly per-recipient resource configuration.</summary>
+    ''' full edited params (perRootParams) - a truly per-recipient resource configuration. The build itself is
+    ''' PhoneCodeBuilder's (part 11-E1); the grid of overrides stays in this form.</summary>
     Private Sub Rebuild()
         If _status Is Nothing Then Return
-        Dim selected As New List(Of ShareFolder)()
-        Dim perRoot As New Dictionary(Of String, ShareRootParams)(StringComparer.OrdinalIgnoreCase)
-        For Each row As DataGridViewRow In dgv.Rows
-            If Not CellBool(row, "inc") Then Continue For
-            Dim st As RowState = TryCast(row.Tag, RowState)
-            If st Is Nothing Then Continue For
-            Dim rf As ShareFolder = Nothing
-            If _status.Roots IsNot Nothing Then
-                For Each x As ShareFolder In _status.Roots
-                    If String.Equals(If(x.hostPath, ""), st.HostPath, StringComparison.OrdinalIgnoreCase) Then
-                        rf = x
-                        Exit For
-                    End If
-                Next
-            End If
-            If rf Is Nothing Then Continue For
-            selected.Add(rf)
-            ' A copy so the grid's live state is not consumed by the builder; normalize the
-            ' label default (blank when the user left it as the folder name).
-            Dim p As ShareRootParams = st.P.Clone()
-            If p.Label.Trim().Length = 0 OrElse String.Equals(p.Label.Trim(), st.FolderName, StringComparison.Ordinal) Then p.Label = ""
-            If Not perRoot.ContainsKey(st.HostPath) Then perRoot.Add(st.HostPath, p)
-        Next
+        _builder.LanOnly = chkLanOnly.Checked
+        _builder.NoPassword = chkNoPassword.Checked
+        Dim result As PhoneCodeResult = _builder.Build(_status, IncludedFolders())
+        Dim selected As List(Of ShareFolder) = result.Selection.Selected
 
         ' Every edit is a new revision: the previous payload is void from this line on, whatever
         ' the check says about the folders (108 H02).
-        _preflight.Edit(AccessKeyOf(selected) & System.Text.Json.JsonSerializer.Serialize(perRoot) &
-                        "|lan=" & chkLanOnly.Checked.ToString() & "|password=" & chkNoPassword.Checked.ToString())
-        _exportServiceAccount = ServerFeatures.HostMode() = ServerFeatures.ServerHostMode.SystemService
+        _check.Tracker.Edit(_builder.RevisionKey(result.Selection, PhoneCodeAccessCheck.AccessKeyOf(selected)))
+        _check.NoteHostMode()
 
-        If selected.Count = 0 Then
-            _config = Nothing
+        If result.Code Is Nothing Then
+            ' No folder ticked, a bad key fingerprint or no address: the sentence is the builder's.
+            _code = Nothing
             ShowQr(Nothing)
             RefreshOfferState()
-            SetHint(Localization.T("Отметьте хотя бы одну папку."))
+            SetHint(result.Text)
             Return
         End If
 
-        Dim snapshot As New WorkerStatus With {
-            .Running = _status.Running, .ListenPort = _status.ListenPort,
-            .Username = _status.Username, .Password = _status.Password,
-            .Fingerprint = _status.Fingerprint, .Reachability = _status.Reachability,
-            .Roots = selected}
-
-        ' Tickets 148 and 170: the relay port and the tunnel path of the first selected share that has a live outsider
-        ' link in the exchange account. Nothing with no agent, no account or no link: the export is then
-        ' byte-identical to what it was (ANYWHERE-ACCESS section 8.5).
-        _config = ShareConfigBuilder.Build(snapshot, includeExternal:=Not chkLanOnly.Checked,
-                                           includePassword:=Not chkNoPassword.Checked, perRootParams:=perRoot,
-                                           exchange:=ProducerExport(snapshot))
-
-        If _config Is Nothing Then
-            ShowQr(Nothing)
-            RefreshOfferState()
-            SetHint(If(ShareConfigBuilder.HasInvalidFingerprint(snapshot),
-                Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."),
-                Localization.T("Нет доступного адреса для раздачи.")))
-            Return
-        End If
-
-        _preflight.PayloadBuilt()
-        ShowQr(_config)
+        _code = result.Code
+        _check.Tracker.PayloadBuilt()
+        ShowQr(_code)
         ' The check is started (or joined, or its verdict reused) and every surface is gated by the
         ' ONE decision: nothing is offered while it is pending (spec 057.S22-4).
-        BeginAccessCheck(selected)
+        _check.Begin(selected, result.Selection.RequestedPaths)
         RefreshOfferState()
         btnCopyLogin.Enabled = Not String.IsNullOrEmpty(_status.Password)
 
-        If PreflightHint().Length > 0 Then
-            SetHint(PreflightHint())
-        ElseIf _config.QrOverflow Then
-            SetHint(Localization.T("Код слишком большой для QR - сохраните файл .fmscfg и передайте его."))
+        If _check.Hint().Length > 0 Then
+            SetHint(_check.Hint())
+        ElseIf _code.TooBigForQr Then
+            SetHint(result.Text)
         ElseIf chkNoPassword.Checked AndAlso Not String.IsNullOrEmpty(_status.Password) Then
             SetHint(Localization.TF("Пароль (передайте отдельно): {0}", _status.Password))
         Else
@@ -706,70 +663,24 @@ Public NotInheritable Class PackageWizardForm
         End If
     End Sub
 
-    ' --- access preflight -------------------------------------------------------
+    ''' <summary>The checked rows of the grid as the builder's folder rows: each with this recipient's own edited parameters.</summary>
+    Private Function IncludedFolders() As List(Of FolderRow)
+        Dim rows As New List(Of FolderRow)()
+        For Each row As DataGridViewRow In dgv.Rows
+            If Not CellBool(row, "inc") Then Continue For
+            Dim st As RowState = TryCast(row.Tag, RowState)
+            If st Is Nothing Then Continue For
+            rows.Add(New FolderRow With {.HostPath = st.HostPath, .Name = st.FolderName, .Params = st.P, .Served = True})
+        Next
+        Return rows
+    End Function
 
-    ''' <summary>
-    ''' Starts - or joins, or reuses the verdict of - the access check for the current selection.
-    ''' Handing out a code for a tree the serving account cannot read is the failure this exists to
-    ''' remove: the recipient scans it, gets an empty folder, and nothing on this PC ever says why.
-    ''' Run off the UI thread: the walk is bounded but far too slow for a 250 ms debounce, and a scan
-    ''' for a selection that has since changed can never answer for the new one (PreflightTracker).
-    ''' </summary>
-    Private Sub BeginAccessCheck(selected As List(Of ShareFolder))
-        _lastSelected = New List(Of ShareFolder)(selected)
-        Dim id As Integer = _preflight.Begin()
-        If id = 0 Then Return ' a verdict for this exact selection is in hand, or its scan is in flight
-        StartScan(id, _lastSelected, If(_retryBudget, Retry_Check_Budget, Access_Check_Budget))
-    End Sub
-
-    Private _lastSelected As New List(Of ShareFolder)()
-
-    Private Shared ReadOnly AccessProbes As New ProbeScheduler(Of FolderAccess.SubtreeScan)(
-        New ProbePolicy With {.MaxActive = 2, .MaxPending = 8, .ReplacePendingOfSameOwner = True})
-    Private Shared ReadOnly AccessRunner As New PreflightScanRunner(Of FolderAccess.SubtreeScan)(AccessProbes)
-
-    Private Async Sub StartScan(id As Integer, selected As List(Of ShareFolder), budget As TimeSpan)
-        Threading.Volatile.Write(_scanTicket, id)
-        _accessScan = Nothing
-        ' Held back, not shown-then-withdrawn: a code that appears and then turns out to be
-        ' worthless may already have been scanned.
-        SetHint(HostingText.CheckingAccessHint())
-        Dim roots As List(Of ShareFolder) = selected.Select(Function(root) New ShareFolder With {
-            .hostPath = root.hostPath, .readOnly = root.readOnly}).ToList()
-        Dim serviceAccount As Boolean = _exportServiceAccount
-        Try
-            Dim result As ProbeResult(Of FolderAccess.SubtreeScan) = Await AccessRunner.Run(Me, id.ToString(),
-                Function() FolderAccess.ScanRoots(roots, budget, forServiceAccount:=serviceAccount),
-                budget, Function() Threading.Volatile.Read(_scanTicket) = id AndAlso Not IsDisposed AndAlso Not Disposing,
-                Sub(ex) AppFileLogger.LogException("Package wizard: late access preflight", ex))
-            If result.Failure IsNot Nothing Then AppFileLogger.LogException("Package wizard: access preflight", result.Failure)
-            OnScanFinished(id, result.Value, result.Status = ProbeStatus.Faulted)
-        Catch ex As Exception
-            AppFileLogger.LogException("Package wizard: access preflight", ex)
-            OnScanFinished(id, Nothing, True)
-        End Try
-    End Sub
-
-    Private Sub OnScanFinished(id As Integer, scan As FolderAccess.SubtreeScan, faulted As Boolean)
-        If Me.IsDisposed Then Return
-        Dim outcome As PreflightOutcome = PreflightLogic.Judge(
-            faulted, scan IsNot Nothing AndAlso scan.Completed,
-            If(scan Is Nothing, 0, scan.Blocked.Count), scan IsNot Nothing AndAlso AllRootsBlocked(scan))
-        If Not _preflight.Complete(id, outcome) Then Return ' stale: the selection moved on or the wizard closed
-        _accessScan = scan
-        RefreshOfferState()
-    End Sub
-
-    ''' <summary>The wizard gets a tighter budget than the default: it runs while someone is clicking
-    ''' checkboxes. Running out of it is a TIMEOUT - not a pass; the user can ask again with room.</summary>
-    Private Shared ReadOnly Access_Check_Budget As TimeSpan = TimeSpan.FromSeconds(2)
-    Private Shared ReadOnly Retry_Check_Budget As TimeSpan = TimeSpan.FromSeconds(20)
+    ' --- access preflight (the check is PhoneCodeAccessCheck's) -------------------
 
     ''' <summary>The ONE question every surface asks: may the code, the file or the e-mail go out for
     ''' the current revision? Never "is the button enabled".</summary>
     Private Function CanOfferNow() As Boolean
-        Return Not IsDisposed AndAlso Not Disposing AndAlso _config IsNot Nothing AndAlso _preflight.CanOffer() AndAlso
-               _exportServiceAccount = (ServerFeatures.HostMode() = ServerFeatures.ServerHostMode.SystemService)
+        Return Not IsDisposed AndAlso Not Disposing AndAlso _code IsNot Nothing AndAlso _check.CanOffer()
     End Function
 
     ''' <summary>Pure function: may the QR code be offered right now?</summary>
@@ -777,90 +688,27 @@ Public NotInheritable Class PackageWizardForm
         Return CanOfferNow() AndAlso _qrImage IsNot Nothing
     End Function
 
-    ''' <summary>Identity of what the scan looks at: the roots, their read/write flags (a folder shared
-    ''' writable needs more from the serving account than a read-only one) and the host mode - the
-    ''' account that will actually serve them.</summary>
-    Private Shared Function AccessKeyOf(selected As List(Of ShareFolder)) As String
-        Dim sb As New StringBuilder()
-        Try
-            sb.Append("mode=").Append(ServerFeatures.HostMode().ToString()).Append(vbLf)
-        Catch
-            sb.Append("mode=?").Append(vbLf)
-        End Try
-        For Each r As ShareFolder In selected
-            If r Is Nothing Then Continue For
-            sb.Append(If(r.hostPath, "")).Append(If(r.readOnly, "|ro", "|rw")).Append(vbLf)
-        Next
-        Return sb.ToString()
-    End Function
-
     ''' <summary>Applies the verdict to every surface at once: QR, save, e-mail, the retry button and
     ''' the explaining line. Nothing else may enable a handout.</summary>
-    ''' <summary>The exchange part of an export (tickets 148 and 170), or Nothing: no agent, no account, publication off or no live
-    ''' outsider link - then the export is byte-identical to the build before. Never throws - an export must not fail on this.</summary>
-    Private Shared Function ProducerExport(status As WorkerStatus) As ExchangeExport
-        Try
-            Return ExchangeDeviceHost.Current?.Publisher?.ExportFor(status)
-        Catch ex As Exception
-            AppFileLogger.LogException("Package wizard: the exchange part of the export", ex)
-            Return Nothing
-        End Try
-    End Function
-
     Private Sub RefreshOfferState()
         Dim can As Boolean = MayOfferQr()
         SetQrAvailable(can)
         EnableExport(CanOfferNow()) ' A QR overflow still permits a verified file export.
-        If btnRetryCheck IsNot Nothing Then btnRetryCheck.Visible = _config IsNot Nothing AndAlso _preflight.CanRetry
-        Dim hint As String = PreflightHint()
+        If btnRetryCheck IsNot Nothing Then btnRetryCheck.Visible = _code IsNot Nothing AndAlso _check.Tracker.CanRetry
+        Dim hint As String = _check.Hint()
         If hint.Length > 0 Then
             SetHint(hint)
         ElseIf lblHint.Text = HostingText.CheckingAccessHint() Then
-            ' The check is over and passed: the progress line set by StartScan must not outlive it.
+            ' The check is over and passed: the progress line of the scan must not outlive it.
             SetHint("")
         End If
     End Sub
 
-    ''' <summary>What the current state asks the user to know ("" = nothing to add).</summary>
-    Private Function PreflightHint() As String
-        Select Case _preflight.State
-            Case PreflightState.Checking
-                Return HostingText.CheckingAccessHint()
-            Case PreflightState.Blocked
-                Return HostingText.SubtreeNothingReadable()
-            Case PreflightState.TimedOut, PreflightState.Failed, PreflightState.Cancelled
-                Return Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова».")
-            Case PreflightState.Allowed
-                If _accessScan IsNot Nothing AndAlso _accessScan.Blocked.Count > 0 Then
-                    ' Part of the tree is served: the code is real, shown with what it will NOT deliver.
-                    Return HostingText.SubtreeBlockedWarning(_accessScan.Blocked.Count)
-                End If
-        End Select
-        Return ""
-    End Function
-
     Private Sub OnRetryCheck(sender As Object, e As EventArgs)
-        If _config Is Nothing Then Return
-        _retryBudget = True
-        Dim id As Integer = _preflight.Retry()
-        If id <> 0 Then StartScan(id, _lastSelected, Retry_Check_Budget)
+        If _code Is Nothing Then Return
+        _check.Retry()
         RefreshOfferState()
     End Sub
-    ''' <summary>True when every selected folder is blocked at its own root - the case
-    ''' where the code promises nothing at all.</summary>
-    Private Function AllRootsBlocked(scan As FolderAccess.SubtreeScan) As Boolean
-        If _status Is Nothing OrElse _status.Roots Is Nothing Then Return False
-        Dim blocked As New HashSet(Of String)(scan.Blocked, StringComparer.OrdinalIgnoreCase)
-        Dim any As Boolean = False
-        For Each row As DataGridViewRow In dgv.Rows
-            If Not CellBool(row, "inc") Then Continue For
-            Dim st As RowState = TryCast(row.Tag, RowState)
-            If st Is Nothing Then Continue For
-            any = True
-            If Not blocked.Contains(st.HostPath) Then Return False
-        Next
-        Return any
-    End Function
 
     Private Sub OnRebuildToggle(sender As Object, e As EventArgs)
         If _loading Then Return
@@ -897,98 +745,36 @@ Public NotInheritable Class PackageWizardForm
         ' The flush may have started a NEW revision and a new check: ask the one decision again,
         ' for the current revision, rather than trusting what the button looked like a moment ago.
         If Not MayOfferQr() Then Return
-        Qr_Zoom_Form.ShowImage(Me, _qrImage, QrFileBaseName())
+        Qr_Zoom_Form.ShowImage(Me, _qrImage, PhoneCodeFiles.SuggestedName(IncludedFolders()))
     End Sub
-
-    ''' <summary>A meaningful name part for the PNG the zoom window can save: the folder this
-    ''' code is for, when it is for exactly one. With several folders there is no honest name,
-    ''' so the plain timestamped form is used instead.</summary>
-    Private Function QrFileBaseName() As String
-        Dim only1 As String = Nothing
-        For Each row As DataGridViewRow In dgv.Rows
-            If Not CellBool(row, "inc") Then Continue For
-            Dim st As RowState = TryCast(row.Tag, RowState)
-            If st Is Nothing Then Continue For
-            If only1 IsNot Nothing Then Return ""
-            only1 = If(String.IsNullOrWhiteSpace(st.P.Label), st.FolderName, st.P.Label)
-        Next
-        Return If(only1, "")
-    End Function
 
     Private Sub OnSaveConfig(sender As Object, e As EventArgs)
         FlushPendingRebuild()
-        If Not CanOfferNow() OrElse String.IsNullOrEmpty(_config.ConfigJson) Then Return
-        Dim revision As Integer = _preflight.Revision
-        Dim json As String = _config.ConfigJson
+        If Not CanOfferNow() OrElse String.IsNullOrEmpty(_code.Json) Then Return
+        Dim revision As Integer = _check.Tracker.Revision
+        Dim code As PhoneCode = _code
         Using dlg As New SaveFileDialog() With {.Filter = "FMS config (*.fmscfg)|*.fmscfg", .FileName = "FastMediaSorter.fmscfg"}
             If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
-            If Not CanOfferNow() OrElse revision <> _preflight.Revision Then Return
-            Try
-                ShareConfigBuilder.WriteConfigFile(dlg.FileName, json)
-                SetHint(Localization.T("Файл сохранён."))
-            Catch ex As ConfigWriteRefusedException
-                ' Refused for a reason the user can act on - and never reported as saved.
-                AppFileLogger.WriteLine("Package wizard: the .fmscfg was not written (" & ex.Outcome.ToString() & ")")
-                Select Case ex.Outcome
-                    Case ConfigWriteOutcome.RefusedNoAcls
-                        SetHint(Localization.T("Эта файловая система не умеет ограничивать доступ к файлу, а в нём ключ доступа. Выберите диск с NTFS."))
-                    Case ConfigWriteOutcome.RefusedUnsafeTarget
-                        SetHint(Localization.T("В эту папку могут писать и удалять из неё другие пользователи, а в файле ключ доступа. Выберите папку, доступную только вам."))
-                    Case Else
-                        SetHint(Localization.T("Не удалось сохранить файл."))
-                End Select
-            Catch ex As Exception
-                AppFileLogger.LogException("Package wizard: saving the .fmscfg failed", ex)
-                SetHint(Localization.T("Не удалось сохранить файл."))
-            End Try
+            If Not CanOfferNow() OrElse revision <> _check.Tracker.Revision Then Return
+            SetHint(PhoneCodeFiles.Save(code, dlg.FileName))
         End Using
     End Sub
 
-    ''' <summary>
-    ''' Hands the code to the mail client. The attachment is a key (FMSCFG rule 6), so the body
-    ''' says so, and the temporary copy lives only for the call: Simple MAPI has taken the
-    ''' attachment by the time MAPISendMail returns, and a copy left in %TEMP% for good is a
-    ''' plaintext credential nobody knows is there (ticket 034 phase 1). Each send gets its own
-    ''' folder, so the recipient still sees the plain file name.
-    ''' </summary>
+    ''' <summary>Hands the code to the mail client (PhoneCodeFiles.Mail: the attachment is a key, FMSCFG rule 6, and the
+    ''' temporary copy lives only for the call).</summary>
     Private Sub OnEmail(sender As Object, e As EventArgs)
         FlushPendingRebuild()
-        If Not CanOfferNow() OrElse String.IsNullOrEmpty(_config.ConfigJson) Then Return
-        Dim root As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastMediaSorterCompanion", "mail")
-        Dim dir As String = Path.Combine(root, "mail-" & Guid.NewGuid().ToString("N"))
-        Dim ownedDirectory As Boolean = False
-        Try
-            If Not ProtectedConfigWriter.CreatePrivateDirectory(root) Then Throw New ConfigWriteRefusedException(ConfigWriteOutcome.RefusedUnsafeTarget)
-            ShareConfigBuilder.DeleteStaleConfigCopies(root)
-            ' A folder only this user can touch: a shared TEMP is not a safe place for a key.
-            If Not ProtectedConfigWriter.CreatePrivateDirectory(dir) Then Throw New ConfigWriteRefusedException(ConfigWriteOutcome.Failed)
-            ownedDirectory = True
-            Dim cfgFile As String = Path.Combine(dir, "FastMediaSorter.fmscfg")
-            ShareConfigBuilder.WriteConfigFile(cfgFile, _config.ConfigJson)
-            Dim subject As String = Localization.TF("Доступ к папкам {0}", ProductNames.Compact)
-            Dim body As String = Localization.T("Импортируйте вложенный файл .fmscfg в приложении для Android.") &
-                Environment.NewLine & Environment.NewLine &
-                Localization.T("Этот файл открывает доступ к папкам: не пересылайте его и удалите после импорта.")
-            If Not MailSender.SendFile(cfgFile, subject, body) Then
-                SetHint(Localization.T("Не удалось открыть почтовый клиент."))
-            End If
-        Catch ex As Exception
-            AppFileLogger.LogException("Package wizard: preparing the e-mail failed", ex)
-            SetHint(Localization.T("Не удалось отправить письмо."))
-        Finally
-            Try
-                If ownedDirectory AndAlso Directory.Exists(dir) Then Directory.Delete(dir, recursive:=True)
-            Catch
-            End Try
-        End Try
+        If Not CanOfferNow() OrElse String.IsNullOrEmpty(_code.Json) Then Return
+        Dim refusal As String = PhoneCodeFiles.Mail(_code)
+        If refusal IsNot Nothing Then SetHint(refusal)
     End Sub
 
-    Private Sub ShowQr(cfg As ShareConfigResult)
+    Private Sub ShowQr(code As PhoneCode)
         Dim old As Image = _qrImage
         Dim newImg As Image = Nothing
         Try
-            If cfg IsNot Nothing AndAlso cfg.QrPng IsNot Nothing Then
-                Using ms As New MemoryStream(cfg.QrPng)
+            If code IsNot Nothing AndAlso code.Qr IsNot Nothing Then
+                Using ms As New MemoryStream(code.Qr.Png)
                     Using tmp As Image = Image.FromStream(ms)
                         newImg = New Bitmap(tmp)
                     End Using
@@ -1057,9 +843,7 @@ Public NotInheritable Class PackageWizardForm
 
     Private Sub HandleFormClosed(sender As Object, e As FormClosedEventArgs)
         ' A scan still running must never answer into a closed wizard.
-        _preflight.Cancel()
-        Threading.Volatile.Write(_scanTicket, 0)
-        AccessProbes.CancelOwner(Me)
+        _check.Abandon()
         Dim old As Image = _qrImage
         _qrImage = Nothing
         If old IsNot Nothing Then old.Dispose()

@@ -4,6 +4,11 @@ Option Strict On
 Partial Public NotInheritable Class Localization
 
     Private Shared Sub AddUiKitStrings()
+        Add("Введите PIN-код",
+            "Enter the PIN", "Введіть PIN-код", "Geben Sie die PIN ein",
+            "Inserisci il PIN", "Introduce el PIN", "Saisissez le code PIN",
+            "Digite o PIN", "أدخل رمز PIN", "पिन डालें",
+            "পিন লিখুন", "پن درج کریں", "请输入 PIN")
         Add("Фильтр",
             "Filter", "Фільтр", "Filter",
             "Filtro", "Filtro", "Filtre",

@@ -1,0 +1,446 @@
+Imports System.Runtime.InteropServices
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Interop
+Imports System.Windows.Media
+Imports System.Windows.Threading
+Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Lists
+Imports Fms.UiKit.Model
+
+Namespace Dialogs
+
+    ''' <summary>Non-activating floating window for D9 notices (Toast, Consent, Chip).</summary>
+    Friend NotInheritable Class FloatingNotice
+        Inherits Window
+        Implements IDisposable
+
+        Private Const GwlExStyle As Integer = -20
+        Private Const WsExNoActivate As Long = &H8000000L
+        Private Const WsExToolWindow As Long = &H80L
+        Private Const DefaultToastSeconds As Double = 4.0
+
+        Private ReadOnly _spec As NoticeSpec
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _session As NoticeSession
+        Private ReadOnly _runner As CommandRunner
+        Private _textBlock As TextBlock
+        Private _chipTimer As DispatcherTimer
+        Private _timeoutTimer As DispatcherTimer
+        Private _overrideText As String
+        Private _overrideUntilUtc As DateTime
+        Private _disposed As Boolean
+        Private _shown As Boolean
+        Private _remainingTimeout As TimeSpan
+        Private _lastTickUtc As DateTime
+
+        Friend Sub New(spec As NoticeSpec, host As IKitHost)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 2 Then
+                Throw New ArgumentException("NoticeSpec supports at most two commands.", NameOf(spec))
+            End If
+            _spec = spec
+            _host = If(host, Shell.KitApp.Host)
+
+            WindowStyle = WindowStyle.None
+            ResizeMode = ResizeMode.NoResize
+            ShowInTaskbar = False
+            ShowActivated = False
+            Topmost = True
+            SizeToContent = SizeToContent.WidthAndHeight
+            Focusable = False
+            UseLayoutRounding = True
+            SnapsToDevicePixels = True
+            TextOptions.SetTextFormattingMode(Me, TextFormattingMode.Display)
+            SetResourceReference(BackgroundProperty, "Theme.SurfaceRaised")
+            SetResourceReference(ForegroundProperty, "Theme.TextPrimary")
+            SetResourceReference(FontSizeProperty, "Metric.Text")
+
+            If _host IsNot Nothing Then
+                FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+                If Not String.IsNullOrEmpty(_host.FontFamilyName) Then
+                    FontFamily = New FontFamily(_host.FontFamilyName)
+                End If
+                AddHandler _host.LanguageChanged, AddressOf OnHostChanged
+                AddHandler _host.ThemeChanged, AddressOf OnHostChanged
+                AddHandler _host.ScaleChanged, AddressOf OnHostChanged
+            End If
+
+            _session = New NoticeSession(Me)
+            _runner = New CommandRunner(_session, _host)
+
+            Dim built = BuildBodyCore(_spec, _host, _runner, _session, AddressOf OnCommandCompleted)
+            _textBlock = built.Item2
+            Content = built.Item1
+
+            AutomationProperties.SetAutomationId(Me, _spec.Id)
+            RefreshText()
+
+            If _spec.Kind = NoticeKind.Chip Then
+                _chipTimer = New DispatcherTimer With {.Interval = TimeSpan.FromSeconds(1)}
+                AddHandler _chipTimer.Tick, Sub(s, e) RefreshText()
+                _chipTimer.Start()
+                AddHandler PreviewMouseLeftButtonDown, AddressOf OnChipMouseLeftButtonDown
+            Else
+                Dim timeout As TimeSpan = _spec.Timeout
+                If _spec.Kind = NoticeKind.Toast AndAlso timeout <= TimeSpan.Zero Then
+                    timeout = TimeSpan.FromSeconds(DefaultToastSeconds)
+                End If
+                If timeout > TimeSpan.Zero Then
+                    _remainingTimeout = timeout
+                    _lastTickUtc = DateTime.UtcNow
+                    _timeoutTimer = New DispatcherTimer With {.Interval = TimeSpan.FromMilliseconds(50)}
+                    AddHandler _timeoutTimer.Tick, AddressOf OnTimeoutTick
+                    _timeoutTimer.Start()
+                End If
+            End If
+        End Sub
+
+        Friend ReadOnly Property Spec As NoticeSpec
+            Get
+                Return _spec
+            End Get
+        End Property
+
+        Friend Sub RefreshText()
+            Dim text As String
+            If Not String.IsNullOrEmpty(_overrideText) AndAlso DateTime.UtcNow < _overrideUntilUtc Then
+                text = _overrideText
+            Else
+                _overrideText = Nothing
+                text = If(_spec.Text IsNot Nothing, _spec.Text.Invoke(), "")
+            End If
+            If _textBlock IsNot Nothing Then _textBlock.Text = If(text, "")
+            Title = If(text, "")
+            AutomationProperties.SetName(Me, If(text, ""))
+        End Sub
+
+        Friend Sub ShowTemporaryText(text As String)
+            _overrideText = text
+            _overrideUntilUtc = DateTime.UtcNow.AddSeconds(3)
+            RefreshText()
+        End Sub
+
+        Protected Overrides Sub OnSourceInitialized(e As EventArgs)
+            MyBase.OnSourceInitialized(e)
+            _shown = True
+            Dim hwnd As IntPtr = New WindowInteropHelper(Me).Handle
+            If hwnd <> IntPtr.Zero Then
+                Dim ex As Long = GetExStyle(hwnd)
+                SetExStyle(hwnd, ex Or WsExNoActivate Or WsExToolWindow)
+                _host?.ApplyTitleBar(hwnd)
+            End If
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If _disposed Then Return
+            _disposed = True
+
+            If _chipTimer IsNot Nothing Then
+                _chipTimer.Stop()
+                _chipTimer = Nothing
+            End If
+            If _timeoutTimer IsNot Nothing Then
+                _timeoutTimer.Stop()
+                _timeoutTimer = Nothing
+            End If
+            If _host IsNot Nothing Then
+                RemoveHandler _host.LanguageChanged, AddressOf OnHostChanged
+                RemoveHandler _host.ThemeChanged, AddressOf OnHostChanged
+                RemoveHandler _host.ScaleChanged, AddressOf OnHostChanged
+            End If
+
+            KitNotices.RemoveOpen(Me)
+            Try
+                ' A window shown but not yet loaded must still be closed, or a topmost window stays on screen.
+                If _shown OrElse IsLoaded Then Close()
+            Catch
+            End Try
+        End Sub
+
+        Friend Shared Function BuildBodyCore(spec As NoticeSpec, host As IKitHost,
+                                             runner As CommandRunner, session As IPageSession,
+                                             onCommandDone As Action) As Tuple(Of FrameworkElement, TextBlock)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 2 Then
+                Throw New ArgumentException("NoticeSpec supports at most two commands.", NameOf(spec))
+            End If
+
+            Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim isChip As Boolean = (spec.Kind = NoticeKind.Chip)
+
+            Dim row As New DockPanel With {
+                .LastChildFill = True,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+
+            Dim glyphId As String = If(String.IsNullOrEmpty(spec.Glyph), DefaultGlyphFor(spec.Tone), spec.Glyph)
+            If Not String.IsNullOrEmpty(glyphId) Then
+                Dim glyph As New KitGlyph With {
+                    .GlyphId = glyphId,
+                    .Side = m.Glyph,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = New Thickness(0, 0, m.AnswerGap, 0)
+                }
+                glyph.SetResourceReference(KitGlyph.InkProperty, InkKeyFor(spec.Tone))
+                DockPanel.SetDock(glyph, Dock.Left)
+                row.Children.Add(glyph)
+            End If
+
+            If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 0 Then
+                Dim cmdPanel As New StackPanel With {
+                    .Orientation = Orientation.Horizontal,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = New Thickness(m.AnswerGap, 0, 0, 0)
+                }
+                Dim effectiveRunner = If(runner, New CommandRunner(session, host))
+                Dim contextFactory As Func(Of CommandContext) = Function() New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), session)
+                For Each cmd As KitCommand In spec.Commands
+                    If cmd Is Nothing Then Continue For
+                    Dim effectiveCmd As KitCommand = cmd
+                    If onCommandDone IsNot Nothing AndAlso spec.Kind <> NoticeKind.Chip Then
+                        Dim original = cmd
+                        effectiveCmd = New KitCommand(
+                            original.Id, original.Caption,
+                            Async Function(ctx)
+                                If original.Run IsNot Nothing Then Await original.Run.Invoke(ctx)
+                                onCommandDone.Invoke()
+                            End Function) With {
+                            .Glyph = original.Glyph,
+                            .Rank = original.Rank,
+                            .Confirm = original.Confirm,
+                            .Availability = original.Availability,
+                            .CanRun = original.CanRun,
+                            .DisabledReason = original.DisabledReason,
+                            .LiveCaption = original.LiveCaption,
+                            .Shortcut = original.Shortcut,
+                            .Elevated = original.Elevated
+                        }
+                    End If
+                    Dim btn As New KitCommandButton(effectiveCmd, contextFactory, effectiveRunner, CommandLook.Framed) With {
+                        .Focusable = False,
+                        .Margin = New Thickness(m.ToolbarGap, 0, 0, 0)
+                    }
+                    cmdPanel.Children.Add(btn)
+                Next
+                DockPanel.SetDock(cmdPanel, Dock.Right)
+                row.Children.Add(cmdPanel)
+            End If
+
+            Dim tb As New TextBlock With {
+                .Text = If(spec.Text IsNot Nothing, spec.Text.Invoke(), ""),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .TextWrapping = If(isChip, TextWrapping.NoWrap, TextWrapping.Wrap)
+            }
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            AutomationProperties.SetLiveSetting(tb, AutomationLiveSetting.Polite)
+            row.Children.Add(tb)
+
+            Dim frame As Border
+            If isChip Then
+                frame = New Border With {
+                    .Height = m.ChipHeight,
+                    .Padding = New Thickness(m.AnswerGap, 0, m.AnswerGap, 0),
+                    .Child = row
+                }
+                frame.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.NoticeChipFrame")
+            Else
+                Dim outer As New Grid With {
+                    .MaxWidth = m.TipMaxWidth
+                }
+                outer.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(m.BannerLine)})
+                outer.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+                Dim stripe As New Border()
+                stripe.SetResourceReference(Border.BackgroundProperty, InkKeyFor(spec.Tone))
+                Grid.SetColumn(stripe, 0)
+                outer.Children.Add(stripe)
+
+                Dim padHost As New Border With {
+                    .Padding = New Thickness(m.AnswerGap, m.ToolbarGap * 3, m.AnswerGap, m.ToolbarGap * 3),
+                    .Child = row
+                }
+                Grid.SetColumn(padHost, 1)
+                outer.Children.Add(padHost)
+
+                frame = New Border With {
+                    .Child = outer
+                }
+                frame.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
+                frame.SetResourceReference(Border.BackgroundProperty, TintKeyFor(spec.Tone))
+                frame.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
+            End If
+
+            AutomationProperties.SetAutomationId(frame, "notice:" & spec.Id)
+            Return Tuple.Create(DirectCast(frame, FrameworkElement), tb)
+        End Function
+
+        Private Sub OnCommandCompleted()
+            If _spec.Kind <> NoticeKind.Chip Then
+                Dispose()
+            End If
+        End Sub
+
+        Private Sub OnTimeoutTick(sender As Object, e As EventArgs)
+            Dim nowUtc = DateTime.UtcNow
+            Dim dt = nowUtc - _lastTickUtc
+            _lastTickUtc = nowUtc
+            If _spec.Kind = NoticeKind.Toast AndAlso IsMouseOver Then Return
+            _remainingTimeout -= dt
+            If _remainingTimeout <= TimeSpan.Zero Then
+                Dispose()
+            End If
+        End Sub
+
+        Private Sub OnHostChanged(sender As Object, e As EventArgs)
+            If _host IsNot Nothing Then
+                FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+            End If
+            RefreshText()
+        End Sub
+
+        Private Sub OnChipMouseLeftButtonDown(sender As Object, e As MouseButtonEventArgs)
+            If String.IsNullOrEmpty(_spec.PlacementKey) Then Return
+            Dim src = TryCast(e.OriginalSource, DependencyObject)
+            While src IsNot Nothing
+                If TypeOf src Is Button Then Return
+                src = VisualTreeHelper.GetParent(src)
+            End While
+            Try
+                DragMove()
+                If _host IsNot Nothing Then
+                    _host.SavePlacement(_spec.PlacementKey, New KitPlacement With {
+                        .IsEmpty = False,
+                        .Left = CInt(Math.Round(Left)),
+                        .Top = CInt(Math.Round(Top)),
+                        .Width = CInt(Math.Round(ActualWidth)),
+                        .Height = CInt(Math.Round(ActualHeight))
+                    })
+                End If
+            Catch
+            End Try
+        End Sub
+
+        Private Shared Function DefaultGlyphFor(tone As Tone) As String
+            Select Case tone
+                Case Tone.Ok : Return "status.ok"
+                Case Tone.Info : Return "app.info"
+                Case Tone.Warning : Return "status.warning"
+                Case Tone.Danger : Return "status.error"
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Shared Function InkKeyFor(tone As Tone) As String
+            Select Case tone
+                Case Tone.Ok : Return "Theme.Ok"
+                Case Tone.Info : Return "Theme.Info"
+                Case Tone.Warning : Return "Theme.Warning"
+                Case Tone.Danger : Return "Theme.Danger"
+                Case Else : Return "Theme.TextMuted"
+            End Select
+        End Function
+
+        Private Shared Function TintKeyFor(tone As Tone) As String
+            Select Case tone
+                Case Tone.Ok : Return "Theme.OkBg"
+                Case Tone.Info : Return "Theme.InfoBg"
+                Case Tone.Warning : Return "Theme.WarningBg"
+                Case Tone.Danger : Return "Theme.DangerBg"
+                Case Else : Return "Theme.SurfaceRaised"
+            End Select
+        End Function
+
+        Private Shared Function GetExStyle(hwnd As IntPtr) As Long
+            If IntPtr.Size = 8 Then Return GetWindowLongPtr64(hwnd, GwlExStyle).ToInt64()
+            Return CLng(GetWindowLong32(hwnd, GwlExStyle))
+        End Function
+
+        Private Shared Sub SetExStyle(hwnd As IntPtr, value As Long)
+            If IntPtr.Size = 8 Then
+                SetWindowLongPtr64(hwnd, GwlExStyle, New IntPtr(value))
+            Else
+                SetWindowLong32(hwnd, GwlExStyle, CInt(value))
+            End If
+        End Sub
+
+        <DllImport("user32.dll", EntryPoint:="GetWindowLongPtr", SetLastError:=True)>
+        Private Shared Function GetWindowLongPtr64(hWnd As IntPtr, nIndex As Integer) As IntPtr
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="SetWindowLongPtr", SetLastError:=True)>
+        Private Shared Function SetWindowLongPtr64(hWnd As IntPtr, nIndex As Integer, dwNewLong As IntPtr) As IntPtr
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="GetWindowLong", SetLastError:=True)>
+        Private Shared Function GetWindowLong32(hWnd As IntPtr, nIndex As Integer) As Integer
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="SetWindowLong", SetLastError:=True)>
+        Private Shared Function SetWindowLong32(hWnd As IntPtr, nIndex As Integer, dwNewLong As Integer) As Integer
+        End Function
+
+        Friend NotInheritable Class NoticeSession
+            Implements IPageSession
+
+            Private ReadOnly _owner As FloatingNotice
+
+            Friend Sub New(owner As FloatingNotice)
+                _owner = owner
+            End Sub
+
+            Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
+                Get
+                    Return IntPtr.Zero
+                End Get
+            End Property
+
+            Public ReadOnly Property Cancel As CancellationToken Implements IPageSession.Cancel
+                Get
+                    Return CancellationToken.None
+                End Get
+            End Property
+
+            Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.Notify
+                _owner?.ShowTemporaryText(text)
+            End Sub
+
+            Public Function RefreshAsync() As Task Implements IPageSession.RefreshAsync
+                _owner?.RefreshText()
+                Return Task.CompletedTask
+            End Function
+
+            Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+                Return KitDialogs.ShowAsync(Nothing, dialog)
+            End Function
+
+            Public Function RunAsync(progress As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
+                Return KitDialogs.ShowAsync(Nothing, progress)
+            End Function
+
+            Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
+            End Sub
+
+            Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
+            End Sub
+
+            Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow
+            End Sub
+
+            Public Function RunInStatusAsync(caption As String, work As Func(Of IProgressSink, CancellationToken, Task)) As Task Implements IPageSession.RunInStatusAsync
+                Return Task.CompletedTask
+            End Function
+
+            Public Sub SetTitleDetail(detail As String) Implements IPageSession.SetTitleDetail
+            End Sub
+        End Class
+
+    End Class
+
+End Namespace

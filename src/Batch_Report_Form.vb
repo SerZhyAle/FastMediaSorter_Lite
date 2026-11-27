@@ -1,10 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports System.Collections.Generic
-Imports System.Diagnostics
 Imports System.Drawing
-Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
 
@@ -83,15 +80,14 @@ Friend NotInheritable Class Batch_Report_Form
 
         ' Worst first: the failures and the skipped are what somebody opens this for; the
         ' hundred that simply went through follow.
-        Dim ordered As List(Of BatchItemResult) = report.Results.OrderBy(Function(r) Rank(r.State)).ToList()
+        Dim ordered = report.RowsWorstFirst()
         list.BeginUpdate()
         For Each result As BatchItemResult In ordered
             Dim item As New ListViewItem(result.Name)
             item.SubItems.Add(BatchReport.StateText(result.State))
             item.SubItems.Add(BatchReport.DetailText(result))
             item.ToolTipText = result.Path
-            ' The full path is what a copy is for; the tag carries it out of the tooltip.
-            item.Tag = result.Path
+            item.Tag = result
             list.Items.Add(item)
         Next
         list.EndUpdate()
@@ -119,14 +115,11 @@ Friend NotInheritable Class Batch_Report_Form
     ''' the selection is empty, which is what "send the list of problem files" means. The
     ''' clipboard can be held by another process; a refusal here is logged, not thrown.</summary>
     Private Sub CopyRows()
-        Dim items As IEnumerable(Of ListViewItem) =
-            If(list.SelectedItems.Count > 0,
-               list.SelectedItems.Cast(Of ListViewItem)(),
-               list.Items.Cast(Of ListViewItem)())
-        Dim paths As IEnumerable(Of String) = items.
-            Select(Function(item) TryCast(item.Tag, String)).
-            Where(Function(path) Not String.IsNullOrEmpty(path))
-        Dim text As String = String.Join(Environment.NewLine, paths)
+        Dim selected = list.SelectedItems.Cast(Of ListViewItem)().Select(Function(item) DirectCast(item.Tag, BatchItemResult)).ToArray()
+        Dim all = If(selected.Length = 0,
+                     list.Items.Cast(Of ListViewItem)().Select(Function(item) DirectCast(item.Tag, BatchItemResult)).ToArray(),
+                     Array.Empty(Of BatchItemResult)())
+        Dim text As String = BatchReportCommands.CopyText(selected, all)
         If text.Length = 0 Then Return
 
         Try
@@ -140,22 +133,9 @@ Friend NotInheritable Class Batch_Report_Form
     ''' has already gone somewhere else falls back to its folder; a row from nowhere
     ''' stays a click that does nothing but log.</summary>
     Private Sub ShowFirstSelectedInFolder()
-        Dim item As ListViewItem = If(list.SelectedItems.Count > 0, list.SelectedItems(0), Nothing)
-        If item Is Nothing Then Return
-        ' Named filePath rather than "path": a local of that name would shadow System.IO.Path
-        ' (VB ignores case) and the Path calls below would compile against the String.
-        Dim filePath As String = TryCast(item.Tag, String)
-        If String.IsNullOrEmpty(filePath) Then Return
-
-        Try
-            If File.Exists(filePath) Then
-                Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & filePath & """") With {.UseShellExecute = True})
-            ElseIf Directory.Exists(Path.GetDirectoryName(filePath)) Then
-                Process.Start(New ProcessStartInfo("explorer.exe", """" & Path.GetDirectoryName(filePath) & """") With {.UseShellExecute = True})
-            End If
-        Catch ex As Exception
-            AppFileLogger.LogException("Batch report: show in Explorer", ex)
-        End Try
+        If list.SelectedItems.Count > 0 Then
+            BatchReportCommands.ShowInFolder(DirectCast(list.SelectedItems(0).Tag, BatchItemResult))
+        End If
     End Sub
 
     Protected Overrides Sub OnLoad(e As EventArgs)
@@ -168,17 +148,6 @@ Friend NotInheritable Class Batch_Report_Form
         ' monitor, so it is kept on the working area (the row below wraps its buttons to the width left).
         DialogLayout.ClampToWorkingArea(Me)
     End Sub
-
-    ''' <summary>The order of the groups. OrderBy is stable, so inside a group the files keep the
-    ''' order they were given in.</summary>
-    Private Shared Function Rank(state As BatchItemState) As Integer
-        Select Case state
-            Case BatchItemState.Failed : Return 0
-            Case BatchItemState.NotStarted : Return 1
-            Case BatchItemState.Skipped : Return 2
-            Case Else : Return 3
-        End Select
-    End Function
 
 End Class
 #End If

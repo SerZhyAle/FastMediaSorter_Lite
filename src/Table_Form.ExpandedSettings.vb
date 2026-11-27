@@ -654,44 +654,43 @@ Partial Public Class Table_Form
         RegisterSettingsRow("decode_cache_clear",
             Sub()
                 AddCacheUsageRow(ocr, "decode_cache_clear",
-                                 Function() CacheUsageMeasure.FlatBytes(DecodeCacheStore.CacheDir(), DecodeCacheKey.File_Pattern),
+                                 Function() StorageMeasurements.Bytes(StorageMeasurements.DecodeId, CacheLocationsLive.Current()),
                                  "Удалить сохранённые результаты декодирования? Сами изображения не изменятся.",
-                                 Sub() CacheMaintenance.ClearFiles(DecodeCacheStore.CacheDir(), DecodeCacheKey.File_Pattern),
+                                 Sub() StorageMeasurements.Clear(StorageMeasurements.DecodeId, CacheLocationsLive.Current(), Nothing, Nothing),
                                  "Кэш декодирования очищен.")
             End Sub)
         RegisterSettingsRow("thumb_cache_clear",
             Sub()
                 AddCacheUsageRow(ocr, "thumb_cache_clear",
-                                 Function() CacheUsageMeasure.FlatBytes(ThumbnailCacheStore.DefaultDirectory(), ThumbnailCacheKey.File_Pattern),
+                                 Function() StorageMeasurements.Bytes(StorageMeasurements.ThumbId, CacheLocationsLive.Current()),
                                  "Очистить кэш миниатюр?",
-                                 Sub() CacheMaintenance.ClearFiles(ThumbnailCacheStore.DefaultDirectory(), ThumbnailCacheKey.File_Pattern, "*.tmp"),
+                                 Sub() StorageMeasurements.Clear(StorageMeasurements.ThumbId, CacheLocationsLive.Current(), Nothing, Nothing),
                                  "Кэш миниатюр очищен.")
             End Sub)
         RegisterSettingsRow("ocr_cache_clear",
             Sub()
                 AddCacheUsageRow(ocr, "ocr_cache_clear",
-                                 Function() CacheUsageMeasure.FlatBytes(OcrPaths.OcrCacheDir(), "*.json"),
+                                 Function() StorageMeasurements.Bytes(StorageMeasurements.OcrId, CacheLocationsLive.Current()),
                                  "Удалить сохранённые результаты распознавания? Настройки OCR не изменятся.",
-                                 AddressOf Main_Form.ClearOcrResultCacheOnDisk,
-                                 "Сохранённые результаты распознавания удалены.",
-                                 Sub() Main_Form.ClearOcrResultCache(memoryOnly:=True))
+                                 Sub() StorageMeasurements.Clear(StorageMeasurements.OcrId, CacheLocationsLive.Current(),
+                                                                 AddressOf Main_Form.ClearOcrResultCacheOnDisk,
+                                                                 Sub() Main_Form.ClearOcrResultCache(memoryOnly:=True)),
+                                 "Сохранённые результаты распознавания удалены.")
             End Sub)
         RegisterSettingsRow("archive_cache_clear",
             Sub()
                 AddCacheUsageRow(ocr, "archive_cache_clear",
-                                 Function() CacheUsageMeasure.TreeBytes(ArchivePaths.CacheRoot()),
+                                 Function() StorageMeasurements.Bytes(StorageMeasurements.ArchiveId, CacheLocationsLive.Current()),
                                  "Удалить временные копии записей архивов? Открытые архивы продолжат работать.",
-                                 Sub() CacheMaintenance.ClearSessions(ArchivePaths.CacheRoot(), Date.UtcNow,
-                                                                     Function(pid) ArchiveTempStore.IsLiveViewerProcess(pid, unknownIsLive:=True)),
+                                 Sub() StorageMeasurements.Clear(StorageMeasurements.ArchiveId, CacheLocationsLive.Current(), Nothing, Nothing),
                                  "Временные копии архивов удалены.")
             End Sub)
         RegisterSettingsRow("remote_cache_clear",
             Sub()
                 AddCacheUsageRow(ocr, "remote_cache_clear",
-                                 Function() CacheUsageMeasure.TreeBytes(RemoteCachePaths.CacheRoot()),
+                                 Function() StorageMeasurements.Bytes(StorageMeasurements.RemoteId, CacheLocationsLive.Current()),
                                  "Удалить временные копии файлов сетевых ресурсов? Активные подключения не пострадают.",
-                                 Sub() CacheMaintenance.ClearSessions(RemoteCachePaths.CacheRoot(), Date.UtcNow,
-                                                                     Function(pid) ArchiveTempStore.IsLiveViewerProcess(pid, unknownIsLive:=True)),
+                                 Sub() StorageMeasurements.Clear(StorageMeasurements.RemoteId, CacheLocationsLive.Current(), Nothing, Nothing),
                                  "Временные копии файлов сетевых ресурсов удалены.")
             End Sub)
     End Sub
@@ -827,20 +826,14 @@ Partial Public Class Table_Form
             Sub()
                 isUpdating = True
                 Try
-                    Dim choices As PreferenceChoice() = {Choice("0", "Системный"), Choice("90", "90 %"), Choice("100", "100 %"),
-                                                         Choice("110", "110 %"), Choice("125", "125 %"), Choice("150", "150 %")}
+                    Dim prefs As ModernViewerPreferences = Main_Form.GetModernPreferences()
+                    Dim choices As PreferenceChoice() = InterfaceChoices.ScaleItems(prefs).
+                        Select(Function(item) New PreferenceChoice(item.Id, item.Text)).ToArray()
                     combo.BeginUpdate()
                     combo.Items.Clear()
                     combo.Items.AddRange(choices)
-                    Dim currentValue As String = Main_Form.GetModernPreferences().InterfaceScaleRelativePercent.ToString(Globalization.CultureInfo.InvariantCulture)
-                    Dim absolute As Integer = Main_Form.GetModernPreferences().InterfaceScalePercent
-                    If absolute > 0 AndAlso currentValue = "0" Then
-                        Dim legacy As New PreferenceChoice("legacy", absolute.ToString(Globalization.CultureInfo.CurrentCulture) & " % (96 DPI)")
-                        combo.Items.Add(legacy)
-                        combo.SelectedItem = legacy
-                    Else
-                        combo.SelectedItem = If(choices.FirstOrDefault(Function(item) item.Value = currentValue), choices(0))
-                    End If
+                    Dim currentId As String = InterfaceChoices.ScaleId(prefs)
+                    combo.SelectedItem = If(choices.FirstOrDefault(Function(item) item.Value = currentId), choices(0))
                     combo.EndUpdate()
                 Finally
                     isUpdating = False
@@ -852,13 +845,12 @@ Partial Public Class Table_Form
             Sub()
                 If isUpdating Then Return
                 Dim choice As PreferenceChoice = TryCast(combo.SelectedItem, PreferenceChoice)
-                If choice Is Nothing OrElse choice.Value = "legacy" Then Return
+                If choice Is Nothing OrElse choice.Value = InterfaceChoices.LegacyScaleId Then Return
                 Dim percent As Integer = Integer.Parse(choice.Value, Globalization.CultureInfo.InvariantCulture)
                 Dim p As ModernViewerPreferences = Main_Form.GetModernPreferences()
                 If percent = p.InterfaceScaleRelativePercent AndAlso p.InterfaceScalePercent = 0 Then Return
 
-                p.InterfaceScalePercent = 0
-                p.InterfaceScaleRelativePercent = percent
+                InterfaceChoices.WriteScale(p, choice.Value)
                 ApplyExpandedPreferences()
                 If ViewerBox.Show(Me, Localization.T("Новый масштаб применится после перезапуска окна настроек. Перезапустить сейчас?"),
                                    Localization.T("Настройки"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
@@ -1076,7 +1068,7 @@ Partial Public Class Table_Form
     End Sub
 
     Private Shared Function Megabytes(bytes As Long) As String
-        Return (bytes / 1048576.0R).ToString("0.0", Globalization.CultureInfo.CurrentCulture)
+        Return StorageMeasurements.Megabytes(bytes)
     End Function
 
     ''' <summary>
@@ -1124,13 +1116,13 @@ Partial Public Class Table_Form
 
                 Using dialog As New SaveFileDialog With {.Filter = Localization.TF("{0} - настройки|*.fms-settings.json", ProductNames.Compact), .DefaultExt = "fms-settings.json", .AddExtension = True}
                     If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-                    Try
-                        File.WriteAllText(dialog.FileName, Main_Form.GetModernPreferences().ExportJson(exportPersonalData))
-                        ViewerBox.Show(Me, Localization.T("Настройки экспортированы."), Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Information)
-                    Catch ex As Exception
-                        AppFileLogger.LogException("Settings export", ex)
-                        ViewerBox.Show(Me, Localization.TF("Не удалось экспортировать настройки: {0}", FailureText.Describe(ex)), Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
-                    End Try
+                    Dim exported As CommandResult = SettingsTransfer.WriteExport(
+                        dialog.FileName, SettingsTransfer.ExportText(Main_Form.GetModernPreferences(), exportPersonalData))
+                    If String.Equals(exported.Tone, CommandResult.ToneDanger, StringComparison.Ordinal) Then
+                        ViewerBox.Show(Me, exported.Text, Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
+                    Else
+                        ViewerBox.Show(Me, exported.Text, Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    End If
                 End Using
             End Sub
 
@@ -1145,11 +1137,8 @@ Partial Public Class Table_Form
         reset.Text = Localization.T("Восстановить по умолчанию")
         AddHandler reset.Click,
             Sub()
-                Dim defaults As New ModernViewerPreferences()
                 Dim current = Main_Form.GetModernPreferences()
-                defaults.FolderZoomHistory = current.FolderZoomHistory
-                defaults.VideoPositionHistory = current.VideoPositionHistory
-                defaults.DocumentPageHistory = current.DocumentPageHistory
+                Dim defaults As ModernViewerPreferences = SettingsTransfer.Defaults(current)
                 If ViewerBox.Show(Me, Localization.T("Восстановить дополнительные настройки по умолчанию? Получатели, язык, тема, звук, OCR и история сохранятся."),
                     Localization.T("Настройки"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
                 ApplyImportedPreferencesWithBackup(current, defaults)
@@ -1175,19 +1164,14 @@ Partial Public Class Table_Form
         Using dialog As New OpenFileDialog With {.Filter = Localization.TF("{0} - настройки|*.fms-settings.json", ProductNames.Compact)}
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
 
-            Dim imported As ModernViewerPreferences
-            Try
-                imported = ModernViewerPreferences.FromJson(File.ReadAllText(dialog.FileName))
-            Catch ex As Exception
-                AppFileLogger.LogException("Settings import", ex)
-                ViewerBox.Show(Me, Localization.TF("Не удалось импортировать настройки: {0}", FailureText.Describe(ex)),
-                                Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End Try
-
             Dim current As ModernViewerPreferences = Main_Form.GetModernPreferences()
-            Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
-            If plan.ReplaceChanges.Count = 0 Then
+            Dim plan As SettingsTransferPlan = SettingsTransfer.ReadImport(dialog.FileName, current)
+            If plan.Failed IsNot Nothing Then
+                ViewerBox.Show(Me, plan.Failed.Text, Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            End If
+            Dim imported As ModernViewerPreferences = plan.Replace
+            If plan.NothingToChange Then
                 ' Nothing to import is reported, not confirmed (APP-BEHAVIOUR rule 5, ticket
                 ' 028 Ф-5): no question, no backup, no write.
                 ViewerBox.Show(Me, Localization.T("Файл прочитан. Отличий от текущих настроек нет."),
@@ -1195,9 +1179,9 @@ Partial Public Class Table_Form
                 Return
             End If
             Dim summary As String =
-                Localization.TF("Файл прочитан. Изменится параметров: {0}.", plan.ReplaceChanges.Count) & vbCrLf &
-                Localization.TF("При объединении изменится параметров: {0}.", plan.MergeChanges.Count) & vbCrLf & vbCrLf &
-                String.Join(vbCrLf, plan.ReplaceChanges.Take(12))
+                Localization.TF("Файл прочитан. Изменится параметров: {0}.", plan.ReplaceCount) & vbCrLf &
+                Localization.TF("При объединении изменится параметров: {0}.", plan.MergeCount) & vbCrLf & vbCrLf &
+                String.Join(vbCrLf, plan.ReplaceLines)
 
             ' Replace = take everything the document describes, Merge = take only what differs from the
             ' shipped defaults, so a partial file cannot silently reset the rest. Named buttons, Cancel the
@@ -1205,8 +1189,8 @@ Partial Public Class Table_Form
             Dim answer As Integer = AskDialogs.Choose(Me, AskSpecs.SettingsImport(summary))
             If answer = AskSpecs.ImportCancel Then Return
 
-            Dim final As ModernViewerPreferences = If(answer = AskSpecs.ImportMerge, plan.Merged, imported)
-            If answer = AskSpecs.ImportMerge AndAlso plan.MergeChanges.Count = 0 Then
+            Dim final As ModernViewerPreferences = If(answer = AskSpecs.ImportMerge, plan.Merge, imported)
+            If answer = AskSpecs.ImportMerge AndAlso plan.MergeCount = 0 Then
                 ViewerBox.Show(Me, Localization.T("Файл прочитан. Отличий от текущих настроек нет."),
                                 Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Return
@@ -1217,26 +1201,21 @@ Partial Public Class Table_Form
     End Sub
 
     Private Sub ApplyImportedPreferencesWithBackup(current As ModernViewerPreferences, final As ModernViewerPreferences)
-        Dim backup As String
-        Try
-            backup = SettingsImportBackupStore.Create(current, SettingsImportBackupStore.DefaultDirectory())
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings import backup", ex)
-            ViewerBox.Show(Me, Localization.TF("Не удалось создать резервную копию: {0}", FailureText.Describe(ex)),
-                            Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End Try
-
-        Dim persisted As Boolean = Main_Form.ReplaceModernPreferences(final)
-        Main_Form.ReloadCustomHotkeys()
-        If persisted Then
-            ViewerBox.Show(Me, Localization.TF("Настройки импортированы. Резервная копия: {0}", backup) & vbCrLf &
-                                Localization.T("Масштаб интерфейса и режим запуска применятся после перезапуска."),
-                            Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Information)
-        Else
-            ViewerBox.Show(Me, Localization.TF("Настройки применены, но записать их не удалось. Повторная попытка будет сделана автоматически. Резервная копия: {0}", backup),
-                            Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        End If
+        Dim outcome As SettingsTransferOutcome = SettingsTransfer.ApplyWithBackup(current, final,
+            Function()
+                Dim persisted As Boolean = Main_Form.ReplaceModernPreferences(final)
+                Main_Form.ReloadCustomHotkeys()
+                Return persisted
+            End Function)
+        Select Case outcome.Result.Tone
+            Case CommandResult.ToneDanger
+                ViewerBox.Show(Me, outcome.Result.Text, Localization.T("Ошибка"), MessageBoxButtons.OK, MessageBoxIcon.Error)
+                Return
+            Case CommandResult.ToneWarning
+                ViewerBox.Show(Me, outcome.Result.Text, Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Case Else
+                ViewerBox.Show(Me, outcome.Result.Text, Localization.T("Настройки"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+        End Select
         ' Every row of this window still shows the value it was built with. Rebuild the
         ' window, the way a scale change does, so what is on screen is what was imported.
         Main_Form.RequestSettingsWindowRestart()
@@ -1352,8 +1331,8 @@ Partial Public Class Table_Form
                 isUpdating = True
                 Try
                     If combo.Items.Count = 0 Then
-                        For index As Integer = 0 To Localization.Codes.Length - 1
-                            combo.Items.Add(New PreferenceChoice(Localization.Codes(index), Localization.Names(index)))
+                        For Each language In InterfaceChoices.Languages()
+                            combo.Items.Add(New PreferenceChoice(language.Code, language.Endonym))
                         Next
                     End If
                     combo.SelectedIndex = Math.Max(0, Localization.CurrentIndex)
@@ -1389,7 +1368,8 @@ Partial Public Class Table_Form
             Sub()
                 isUpdating = True
                 Try
-                    Dim choices As PreferenceChoice() = {Choice("system", "Как в системе"), Choice("light", "Светлая"), Choice("dark", "Тёмная")}
+                    Dim choices As PreferenceChoice() = InterfaceChoices.Themes().
+                        Select(Function(item) New PreferenceChoice(item.Id, item.Text)).ToArray()
                     combo.BeginUpdate()
                     combo.Items.Clear()
                     combo.Items.AddRange(choices)

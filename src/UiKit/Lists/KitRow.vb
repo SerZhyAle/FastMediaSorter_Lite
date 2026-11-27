@@ -48,6 +48,8 @@ Namespace Lists
         Private _tone As Tone
         Private _checked As Boolean?
         Private _source As Object
+        Private _isMarked As Boolean
+        Private _isCollapsed As Boolean
 
         Friend Sub New(key As String, cells As IReadOnlyList(Of KitCell), tone As Tone,
                        isChecked As Boolean?, source As Object, Optional isGroup As Boolean = False,
@@ -62,7 +64,7 @@ Namespace Lists
             Me.IsGroup = isGroup
             Me.GroupCaption = groupCaption
             Me.GroupCount = groupCount
-            Me.IsCollapsed = isCollapsed
+            _isCollapsed = isCollapsed
         End Sub
 
         Public ReadOnly Property Key As String
@@ -80,6 +82,10 @@ Namespace Lists
         Public ReadOnly Property GroupCaption As String
         Public ReadOnly Property GroupCount As Integer
         Public ReadOnly Property IsCollapsed As Boolean
+            Get
+                Return _isCollapsed
+            End Get
+        End Property
         Public Property IsChecked As Boolean?
             Get
                 Return _checked
@@ -91,6 +97,10 @@ Namespace Lists
             End Set
         End Property
         Public ReadOnly Property IsMarked As Boolean
+            Get
+                Return _isMarked
+            End Get
+        End Property
         Public ReadOnly Property ToolTip As String
         Friend ReadOnly Property Source As Object
             Get
@@ -99,6 +109,18 @@ Namespace Lists
         End Property
 
         Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
+
+        Friend Sub SetMarked(marked As Boolean)
+            If _isMarked = marked Then Return
+            _isMarked = marked
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsMarked)))
+        End Sub
+
+        Friend Sub SetCollapsed(collapsed As Boolean)
+            If _isCollapsed = collapsed Then Return
+            _isCollapsed = collapsed
+            RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsCollapsed)))
+        End Sub
 
         Public Function Cell(columnId As String) As KitCell
             Return _cells.FirstOrDefault(Function(item) String.Equals(item.ColumnId, columnId, StringComparison.Ordinal))

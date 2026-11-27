@@ -156,7 +156,7 @@ Public Class ExchangeDiagnosisTextTests
     <InlineData("Network", "unreachable-server")>
     Public Sub The_connect_check_never_reads_a_timeout_as_the_cast_row(failureName As String, code As String)
         Dim failure As ExchangeConnectFailure = DirectCast([Enum].Parse(GetType(ExchangeConnectFailure), failureName), ExchangeConnectFailure)
-        Dim row As ConnectionDiagnosisMessage = Exchange_Account_Form.ConnectFailureRow(failure)
+        Dim row As ConnectionDiagnosisMessage = AccountSignInFlow.ConnectFailureRow(failure)
         Assert.Equal(code, row.Code)
         Assert.NotEqual(ConnectionDiagnosisMessages.Timeout.Code, row.Code)
     End Sub

@@ -36,6 +36,8 @@ Namespace AppCommands
         Friend Property ColdLaunchText As String
 
         Private coldPhoneCodeFile As String
+        Private coldSettingsNode As String
+        Private coldSettingsRow As String
 
         ''' <summary>The launch argument text of Form1_Load and the welcome wizard: the command line itself, except when a
         ''' command made this process the viewer - then what that command carries, or nothing.</summary>
@@ -49,6 +51,15 @@ Namespace AppCommands
             Dim file As String = coldPhoneCodeFile
             coldPhoneCodeFile = Nothing
             Return file
+        End Function
+
+        ''' <summary>The page a cold <c>settings open</c> names, once: the viewer opens it when its window is up.</summary>
+        Friend Function TakeColdSettingsNode(ByRef row As String) As String
+            Dim node As String = coldSettingsNode
+            row = coldSettingsRow
+            coldSettingsNode = Nothing
+            coldSettingsRow = Nothing
+            Return node
         End Function
 
         Private Const PollMs As Integer = 20
@@ -227,6 +238,9 @@ Namespace AppCommands
                         Return False
                     End If
                     coldPhoneCodeFile = file
+                Case "settings open"
+                    coldSettingsNode = parsed.Positionals(0)
+                    coldSettingsRow = parsed.Value("row")
             End Select
             LaunchArgumentsConsumed = True
             Return True

@@ -21,6 +21,9 @@ Friend NotInheritable Class ViewerDialogPrep
         DialogLayer.HandlePreparation = AddressOf PrepareHandle
         DialogLayer.ViewerLocator = AddressOf LocateViewer
         DialogLayout.InterfaceFactorProvider = AddressOf CurrentInterfaceFactor
+#If Not NETFRAMEWORK Then
+        AskKitSeam.Install()
+#End If
     End Sub
 
     ''' <summary>U for the dialogs (L0361 rule S1, ticket 369 B-D-6a): the running viewer's own preferences, so a change

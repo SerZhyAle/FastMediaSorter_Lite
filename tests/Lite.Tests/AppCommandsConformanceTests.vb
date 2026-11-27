@@ -255,7 +255,7 @@ Public Class AppCommandsConformanceTests
 
     <Fact>
     Public Sub C10_start_verbs_become_the_first_instance()
-        Assert.Equal({"show", "open", "phone-code receive"}, VerbsOf("start"))
+        Assert.Equal({"show", "open", "phone-code receive", "settings open"}, VerbsOf("start"))
         Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
         Dim start As String = Slice(noTarget, "Case ""start""", "Case ""oneshot""")
         Assert.Contains("TryColdStart(", start)

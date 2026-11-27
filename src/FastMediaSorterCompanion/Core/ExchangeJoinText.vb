@@ -50,6 +50,12 @@ Friend NotInheritable Class ExchangeJoinText
         Return Localization.TF("Покинуть сервер обмена на этом ПК?{0}{0}Публикация общих папок на нём прекратится, это устройство будет удалено из списка устройств учётной записи, а токен и настройки сотрутся. Сами общие папки, их пароль и QR-коды не меняются.", vbLf)
     End Function
 
+    ''' <summary>226 rule 1: the whole policy in one sentence, the note under a new-password field (ticket FMSWIN-0402, part 13-A2: the one
+    ''' source of the literal that the registration and the password-change windows each carried).</summary>
+    Friend Shared Function PolicyLongForm() As String
+        Return Localization.T("Пароль: не короче 10 символов, с заглавной латинской буквой, со строчной латинской буквой и с цифрой.")
+    End Function
+
     ''' <summary>226 rule 1: the policy's own sentence of a password that does not pass (the registration's immediate feedback,
     ''' beside the field and before anything is sent; the server still has the last word).</summary>
     Friend Shared Function PolicyFailure(verdict As ExchangePasswordPolicy.Verdict) As String

@@ -1,0 +1,541 @@
+Imports System.Collections.ObjectModel
+Imports System.ComponentModel
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Media
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Lists
+Imports Fms.UiKit.Model
+Imports Fms.UiKit.Shell
+
+Namespace Controls
+
+    ''' <summary>Virtualized data tree built over a flat ListBox (never WPF TreeView; avoids RTL mirroring faults).</summary>
+    Public NotInheritable Class KitTree
+        Inherits Control
+
+        Friend NotInheritable Class TreeFlatNode
+            Implements INotifyPropertyChanged
+
+            Friend ReadOnly Spec As TreeNodeSpec
+            Friend ReadOnly ParentId As String
+            Friend ReadOnly Level As Integer
+            Private _isExpanded As Boolean
+            Private _isLoading As Boolean
+            Private _childrenLoaded As Boolean
+            Private _children As TreeFlatNode()
+
+            Friend Sub New(spec As TreeNodeSpec, parentId As String, level As Integer)
+                Me.Spec = spec
+                Me.ParentId = parentId
+                Me.Level = level
+            End Sub
+
+            Public ReadOnly Property Id As String
+                Get
+                    Return Spec.Id
+                End Get
+            End Property
+
+            Public ReadOnly Property Caption As String
+                Get
+                    Return Spec.Caption
+                End Get
+            End Property
+
+            Public ReadOnly Property Glyph As String
+                Get
+                    Return Spec.Glyph
+                End Get
+            End Property
+
+            Public ReadOnly Property IsHeading As Boolean
+                Get
+                    Return Spec.IsHeading
+                End Get
+            End Property
+
+            Public ReadOnly Property HasChildren As Boolean
+                Get
+                    Return Spec.HasChildren AndAlso Not Spec.IsHeading
+                End Get
+            End Property
+
+            Public Property IsExpanded As Boolean
+                Get
+                    Return _isExpanded
+                End Get
+                Set(value As Boolean)
+                    If _isExpanded = value Then Return
+                    _isExpanded = value
+                    RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsExpanded)))
+                End Set
+            End Property
+
+            Public Property IsLoading As Boolean
+                Get
+                    Return _isLoading
+                End Get
+                Set(value As Boolean)
+                    If _isLoading = value Then Return
+                    _isLoading = value
+                    RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsLoading)))
+                End Set
+            End Property
+
+            Friend Property ChildrenLoaded As Boolean
+                Get
+                    Return _childrenLoaded
+                End Get
+                Set(value As Boolean)
+                    _childrenLoaded = value
+                End Set
+            End Property
+
+            Friend Property LoadedChildren As TreeFlatNode()
+                Get
+                    Return _children
+                End Get
+                Set(value As TreeFlatNode())
+                    _children = value
+                End Set
+            End Property
+
+            Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
+        End Class
+
+        Private ReadOnly _spec As TreeSpec
+        Private ReadOnly _session As IPageSession
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _runner As CommandRunner
+        Private ReadOnly _visible As New ObservableCollection(Of TreeFlatNode)()
+        Private ReadOnly _byId As New Dictionary(Of String, TreeFlatNode)(StringComparer.Ordinal)
+        Private _roots As TreeFlatNode() = Array.Empty(Of TreeFlatNode)()
+        Private _listBox As ListBox
+        Private _selectedId As String
+        Private _subscription As IDisposable
+        Private _syncing As Boolean
+
+        Shared Sub New()
+            DefaultStyleKeyProperty.OverrideMetadata(GetType(KitTree), New FrameworkPropertyMetadata(GetType(KitTree)))
+        End Sub
+
+        Public Sub New(spec As TreeSpec, session As IPageSession)
+            Me.New(spec, session, KitApp.Host)
+        End Sub
+
+        Friend Sub New(spec As TreeSpec, session As IPageSession, host As IKitHost)
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            _spec = spec
+            _session = session
+            _host = host
+            _runner = New CommandRunner(session, host)
+            Focusable = False
+            FlowDirection = If(If(host?.IsRightToLeft, False), FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+            AutomationProperties.SetAutomationId(Me, spec.Id)
+
+            ReloadRoots()
+            If spec.Subscribe IsNot Nothing Then
+                _subscription = spec.Subscribe.Invoke(Sub() Dispatcher.BeginInvoke(New Action(AddressOf ReloadRoots)))
+            End If
+            AddHandler Unloaded, AddressOf OnTreeUnloaded
+        End Sub
+
+        Public Property SelectedId As String
+            Get
+                Return _selectedId
+            End Get
+            Set(value As String)
+                If String.Equals(_selectedId, value, StringComparison.Ordinal) Then Return
+                Dim node As TreeFlatNode = Nothing
+                If value IsNot Nothing AndAlso _byId.TryGetValue(value, node) AndAlso node.IsHeading Then Return
+                _selectedId = value
+                SyncListBoxSelection()
+                RaiseEvent SelectedChanged(Me, EventArgs.Empty)
+            End Set
+        End Property
+
+        Public Event SelectedChanged As EventHandler
+
+        Public Sub Reveal(id As String)
+            Dim unused = RevealAsync(id)
+        End Sub
+
+        Friend Async Function RevealAsync(id As String) As Task(Of Boolean)
+            If String.IsNullOrEmpty(id) Then Return False
+            Dim existing As TreeFlatNode = Nothing
+            If _byId.TryGetValue(id, existing) Then
+                EnsureAncestorsExpanded(existing)
+                SelectedId = id
+                Return True
+            End If
+
+            ' Breadth-first expansion to locate descendant id
+            Dim queue As New Queue(Of TreeFlatNode)(_roots)
+            While queue.Count > 0
+                Dim current = queue.Dequeue()
+                If String.Equals(current.Id, id, StringComparison.Ordinal) Then
+                    EnsureAncestorsExpanded(current)
+                    SelectedId = id
+                    Return True
+                End If
+                If current.HasChildren Then
+                    Dim ok = Await ExpandNodeAsync(current)
+                    If ok AndAlso current.LoadedChildren IsNot Nothing Then
+                        For Each ch As TreeFlatNode In current.LoadedChildren
+                            If String.Equals(ch.Id, id, StringComparison.Ordinal) Then
+                                EnsureAncestorsExpanded(ch)
+                                SelectedId = id
+                                Return True
+                            End If
+                            queue.Enqueue(ch)
+                        Next
+                    End If
+                End If
+            End While
+            Return False
+        End Function
+
+        Friend ReadOnly Property VisibleNodes As IReadOnlyList(Of TreeFlatNode)
+            Get
+                Return _visible
+            End Get
+        End Property
+
+        Friend Async Function ExpandAsync(nodeId As String) As Task(Of Boolean)
+            Dim node As TreeFlatNode = Nothing
+            If Not _byId.TryGetValue(nodeId, node) Then Return False
+            Return Await ExpandNodeAsync(node)
+        End Function
+
+        Friend Sub Collapse(nodeId As String)
+            Dim node As TreeFlatNode = Nothing
+            If Not _byId.TryGetValue(nodeId, node) Then Return
+            If Not node.IsExpanded Then Return
+            node.IsExpanded = False
+            RebuildVisible()
+        End Sub
+
+        Friend Function FindRowElement(nodeId As String) As FrameworkElement
+            If _listBox Is Nothing Then Return Nothing
+            For i As Integer = 0 To _visible.Count - 1
+                If String.Equals(_visible(i).Id, nodeId, StringComparison.Ordinal) Then
+                    Return TryCast(_listBox.ItemContainerGenerator.ContainerFromIndex(i), FrameworkElement)
+                End If
+            Next
+            Return Nothing
+        End Function
+
+        Public Overrides Sub OnApplyTemplate()
+            MyBase.OnApplyTemplate()
+            _listBox = TryCast(GetTemplateChild("PART_TreeList"), ListBox)
+            If _listBox IsNot Nothing Then
+                _listBox.ItemsSource = _visible
+                _listBox.ItemTemplate = BuildRowTemplate()
+                AddHandler _listBox.SelectionChanged, AddressOf OnListBoxSelectionChanged
+                AddHandler _listBox.PreviewKeyDown, AddressOf OnListBoxPreviewKeyDown
+                AddHandler _listBox.PreviewMouseRightButtonDown, AddressOf OnListBoxPreviewRightButtonDown
+                AddHandler _listBox.ContextMenuOpening, AddressOf OnListBoxContextMenuOpening
+                SyncListBoxSelection()
+            End If
+        End Sub
+
+        Private Sub ReloadRoots()
+            Dim rootSpecs = If(_spec.Roots?.Invoke(), Array.Empty(Of TreeNodeSpec)())
+            _byId.Clear()
+            Dim nextRoots As New List(Of TreeFlatNode)(rootSpecs.Length)
+            For Each rs As TreeNodeSpec In rootSpecs
+                If rs Is Nothing Then Continue For
+                Dim node As New TreeFlatNode(rs, Nothing, 0)
+                _byId(node.Id) = node
+                nextRoots.Add(node)
+            Next
+            _roots = nextRoots.ToArray()
+            RebuildVisible()
+        End Sub
+
+        Private Async Function ExpandNodeAsync(node As TreeFlatNode) As Task(Of Boolean)
+            If node Is Nothing OrElse Not node.HasChildren Then Return False
+            If node.IsExpanded Then Return True
+
+            If Not node.ChildrenLoaded Then
+                node.IsLoading = True
+                Try
+                    Dim cancel = If(_session IsNot Nothing, _session.Cancel, CancellationToken.None)
+                    Dim loadedSpecs As TreeNodeSpec() = Await Task.Run(
+                        Function() _spec.Children.Invoke(node.Id, cancel), cancel)
+                    Dim childList As New List(Of TreeFlatNode)()
+                    If loadedSpecs IsNot Nothing Then
+                        For Each cs As TreeNodeSpec In loadedSpecs
+                            If cs Is Nothing Then Continue For
+                            Dim ch As New TreeFlatNode(cs, node.Id, node.Level + 1)
+                            _byId(ch.Id) = ch
+                            childList.Add(ch)
+                        Next
+                    End If
+                    node.LoadedChildren = childList.ToArray()
+                    node.ChildrenLoaded = True
+                Catch ex As Exception
+                    System.Diagnostics.Trace.TraceError("KitTree {0}/{1}: {2}", _spec.Id, node.Id, ex.GetType().Name)
+                    node.IsExpanded = False
+                    Return False
+                Finally
+                    node.IsLoading = False
+                End Try
+            End If
+
+            node.IsExpanded = True
+            RebuildVisible()
+            Return True
+        End Function
+
+        Private Sub EnsureAncestorsExpanded(node As TreeFlatNode)
+            Dim curParentId = node.ParentId
+            While Not String.IsNullOrEmpty(curParentId)
+                Dim parent As TreeFlatNode = Nothing
+                If Not _byId.TryGetValue(curParentId, parent) Then Exit While
+                parent.IsExpanded = True
+                curParentId = parent.ParentId
+            End While
+            RebuildVisible()
+        End Sub
+
+        Private Sub RebuildVisible()
+            _visible.Clear()
+            For Each r As TreeFlatNode In _roots
+                AppendVisible(r)
+            Next
+            SyncListBoxSelection()
+        End Sub
+
+        Private Sub AppendVisible(node As TreeFlatNode)
+            _visible.Add(node)
+            If node.IsExpanded AndAlso node.LoadedChildren IsNot Nothing Then
+                For Each ch As TreeFlatNode In node.LoadedChildren
+                    AppendVisible(ch)
+                Next
+            End If
+        End Sub
+
+        Private Function BuildRowTemplate() As DataTemplate
+            Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim factory As New FrameworkElementFactory(GetType(TreeNodeVisualHost))
+            factory.SetBinding(TreeNodeVisualHost.NodeProperty, New Data.Binding())
+            factory.SetBinding(TreeNodeVisualHost.OwnerTreeProperty,
+                               New Data.Binding() With {
+                                   .RelativeSource = New Data.RelativeSource(Data.RelativeSourceMode.FindAncestor, GetType(KitTree), 1)
+                               })
+            factory.SetValue(FrameworkElement.MinHeightProperty, m.RowHeight)
+            Return New DataTemplate With {.VisualTree = factory}
+        End Function
+
+        Friend Sub OnExpanderClick(node As TreeFlatNode)
+            If node Is Nothing OrElse Not node.HasChildren Then Return
+            If node.IsExpanded Then
+                Collapse(node.Id)
+            Else
+                Dim unused = ExpandNodeAsync(node)
+            End If
+        End Sub
+
+        Friend Function MetricsNow() As KitMetrics
+            Return If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+        End Function
+
+        Private Sub SyncListBoxSelection()
+            If _listBox Is Nothing OrElse _syncing Then Return
+            _syncing = True
+            Try
+                Dim target = _visible.FirstOrDefault(Function(n) Not n.IsHeading AndAlso String.Equals(n.Id, _selectedId, StringComparison.Ordinal))
+                If Not Object.ReferenceEquals(_listBox.SelectedItem, target) Then
+                    _listBox.SelectedItem = target
+                End If
+            Finally
+                _syncing = False
+            End Try
+        End Sub
+
+        Private Sub OnListBoxSelectionChanged(sender As Object, e As SelectionChangedEventArgs)
+            If _syncing Then Return
+            Dim chosen = TryCast(_listBox.SelectedItem, TreeFlatNode)
+            If chosen IsNot Nothing AndAlso chosen.IsHeading Then
+                SyncListBoxSelection()
+                Return
+            End If
+            Dim nextId As String = chosen?.Id
+            If Not String.Equals(_selectedId, nextId, StringComparison.Ordinal) Then
+                _selectedId = nextId
+                RaiseEvent SelectedChanged(Me, EventArgs.Empty)
+            End If
+        End Sub
+
+        Private Async Sub OnListBoxPreviewKeyDown(sender As Object, e As KeyEventArgs)
+            Dim chosen = TryCast(_listBox?.SelectedItem, TreeFlatNode)
+            If chosen Is Nothing Then Return
+            Dim k = If(e.Key = Key.System, e.SystemKey, e.Key)
+            If k = Key.Right AndAlso chosen.HasChildren AndAlso Not chosen.IsExpanded Then
+                e.Handled = True
+                Await ExpandNodeAsync(chosen)
+            ElseIf k = Key.Left Then
+                If chosen.IsExpanded Then
+                    e.Handled = True
+                    Collapse(chosen.Id)
+                ElseIf Not String.IsNullOrEmpty(chosen.ParentId) Then
+                    e.Handled = True
+                    SelectedId = chosen.ParentId
+                End If
+            ElseIf k = Key.Apps OrElse (k = Key.F10 AndAlso Keyboard.Modifiers = ModifierKeys.Shift) Then
+                e.Handled = True
+                OpenNodeMenu(chosen)
+            End If
+        End Sub
+
+        Private Sub OnListBoxPreviewRightButtonDown(sender As Object, e As MouseButtonEventArgs)
+            ' The menu belongs to the node under the cursor, so the right click selects it first.
+            Dim source = TryCast(e.OriginalSource, DependencyObject)
+            If _listBox Is Nothing OrElse source Is Nothing Then Return
+            Dim item = TryCast(ItemsControl.ContainerFromElement(_listBox, source), ListBoxItem)
+            If item Is Nothing Then Return
+            Dim node = TryCast(item.DataContext, TreeFlatNode)
+            If node Is Nothing OrElse node.IsHeading Then Return
+            If Not item.IsSelected Then item.IsSelected = True
+        End Sub
+
+        Private Sub OnListBoxContextMenuOpening(sender As Object, e As ContextMenuEventArgs)
+            Dim chosen = TryCast(_listBox?.SelectedItem, TreeFlatNode)
+            If chosen Is Nothing OrElse chosen.IsHeading Then Return
+            e.Handled = True
+            OpenNodeMenu(chosen)
+        End Sub
+
+        Private Sub OpenNodeMenu(node As TreeFlatNode)
+            If _spec.Commands Is Nothing Then Return
+            Dim cmds = _spec.Commands.Invoke(node.Id)
+            If cmds Is Nothing OrElse cmds.Length = 0 Then Return
+            Dim menu = KitMenus.Build(cmds, Nothing,
+                                      Function() New CommandContext({node.Id}, {node.Spec}, _session),
+                                      _runner, _host)
+            menu.PlacementTarget = _listBox
+            menu.IsOpen = True
+        End Sub
+
+        Private Sub OnTreeUnloaded(sender As Object, e As RoutedEventArgs)
+            If _subscription IsNot Nothing Then
+                _subscription.Dispose()
+                _subscription = Nothing
+            End If
+        End Sub
+
+        Friend NotInheritable Class TreeNodeVisualHost
+            Inherits Grid
+
+            Public Shared ReadOnly NodeProperty As DependencyProperty =
+                DependencyProperty.Register(NameOf(Node), GetType(TreeFlatNode), GetType(TreeNodeVisualHost),
+                                            New FrameworkPropertyMetadata(Nothing, AddressOf OnChanged))
+
+            Public Shared ReadOnly OwnerTreeProperty As DependencyProperty =
+                DependencyProperty.Register(NameOf(OwnerTree), GetType(KitTree), GetType(TreeNodeVisualHost),
+                                            New FrameworkPropertyMetadata(Nothing, AddressOf OnChanged))
+
+            Public Property Node As TreeFlatNode
+                Get
+                    Return TryCast(GetValue(NodeProperty), TreeFlatNode)
+                End Get
+                Set(value As TreeFlatNode)
+                    SetValue(NodeProperty, value)
+                End Set
+            End Property
+
+            Public Property OwnerTree As KitTree
+                Get
+                    Return TryCast(GetValue(OwnerTreeProperty), KitTree)
+                End Get
+                Set(value As KitTree)
+                    SetValue(OwnerTreeProperty, value)
+                End Set
+            End Property
+
+            Private Shared Sub OnChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+                Dim h = TryCast(d, TreeNodeVisualHost)
+                h?.Rebuild()
+            End Sub
+
+            Private Sub Rebuild()
+                Children.Clear()
+                ColumnDefinitions.Clear()
+                Dim n = Node
+                Dim tree = OwnerTree
+                If n Is Nothing OrElse tree Is Nothing Then Return
+
+                Dim m = tree.MetricsNow()
+                AutomationProperties.SetAutomationId(Me, n.Id)
+                AutomationProperties.SetName(Me, If(n.Caption, n.Id))
+
+                Dim rowDock As New DockPanel With {
+                    .LastChildFill = True,
+                    .Margin = New Thickness(m.RailInset + (n.Level * m.RailIndent), 0, m.RailInset, 0),
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+
+                If n.HasChildren Then
+                    Dim expBtn As New Button With {
+                        .Name = "PART_Expander",
+                        .Focusable = False,
+                        .Width = m.Glyph,
+                        .Height = m.Glyph,
+                        .Background = Brushes.Transparent,
+                        .BorderThickness = New Thickness(0),
+                        .Padding = New Thickness(0),
+                        .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
+                        .Content = New TextBlock With {
+                            .Text = If(n.IsExpanded, ChrW(&H25BE), ChrW(&H25B8)),
+                            .HorizontalAlignment = HorizontalAlignment.Center,
+                            .VerticalAlignment = VerticalAlignment.Center
+                        }
+                    }
+                    AutomationProperties.SetAutomationId(expBtn, "expander:" & n.Id)
+                    AddHandler expBtn.Click, Sub(s, e)
+                                                 e.Handled = True
+                                                 tree.OnExpanderClick(n)
+                                             End Sub
+                    DockPanel.SetDock(expBtn, Dock.Left)
+                    rowDock.Children.Add(expBtn)
+                ElseIf Not n.IsHeading Then
+                    Dim spacer As New Border With {.Width = m.Glyph + m.ToolbarGap}
+                    DockPanel.SetDock(spacer, Dock.Left)
+                    rowDock.Children.Add(spacer)
+                End If
+
+                If Not String.IsNullOrEmpty(n.Glyph) AndAlso Not n.IsHeading Then
+                    Dim gl As New KitGlyph With {
+                        .GlyphId = n.Glyph,
+                        .Side = m.Glyph,
+                        .VerticalAlignment = VerticalAlignment.Center,
+                        .Margin = New Thickness(0, 0, m.Gap, 0)
+                    }
+                    DockPanel.SetDock(gl, Dock.Left)
+                    rowDock.Children.Add(gl)
+                End If
+
+                Dim tb As New TextBlock With {
+                    .Text = If(n.Caption, ""),
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .TextTrimming = TextTrimming.CharacterEllipsis,
+                    .FontWeight = If(n.IsHeading, FontWeights.SemiBold, FontWeights.Normal)
+                }
+                If n.IsHeading Then
+                    tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                End If
+                rowDock.Children.Add(tb)
+                Children.Add(rowDock)
+            End Sub
+        End Class
+
+    End Class
+
+End Namespace

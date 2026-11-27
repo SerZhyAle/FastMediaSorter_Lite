@@ -36,11 +36,11 @@ Partial Public NotInheritable Class MainWindow
     Private Shared Function PortCheckWarning(verdict As PortVerdict, port As Integer) As String
         Select Case verdict
             Case PortVerdict.Blocked
-                Return Localization.TF("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся. Нажмите здесь, чтобы открыть порт.", port)
+                Return ShareText.PortBlockedLine(port)
             Case PortVerdict.Unknown
-                Return Localization.TF("Раздача запущена на порту {0}, но проверить брандмауэр Windows не удалось - проверьте подключение с телефона.", port)
+                Return ShareText.PortUnverifiedLine(port)
             Case PortVerdict.NotListening
-                Return Localization.TF("Раздача запущена, но порт {0} не принимает подключения на этом ПК.", port)
+                Return ShareText.PortNotAcceptingLine(port)
             Case Else
                 Return ""
         End Select
@@ -96,50 +96,21 @@ Partial Public NotInheritable Class MainWindow
         If lblStateDot IsNot Nothing Then lblStateDot.Cursor = pointer
     End Sub
 
-    ''' <summary>The repair behind the "blocked" state line. Service hosting: the service helper's
-    ''' "repair" (re-stages the worker, re-registers the service, re-creates the rule for the staged
-    ''' program, restarts the service). Per-user hosting: the opt-in helper (the rule for the bundled
-    ''' worker). Either is one confirmation here and one UAC prompt from Windows.</summary>
+    ''' <summary>The repair behind the "blocked" state line: delegates to <see cref="PortRepairFlow.RunAsync"/>.</summary>
     Private Async Sub OnStateLineClicked(sender As Object, e As EventArgs)
         If Not _stateRepairOffered OrElse _portRepairRunning OrElse _busy Then Return
         Dim port As Integer = CurrentListenPort()
         If port <= 0 Then Return
-        Dim service As Boolean = ServerFeatures.IsSystemServiceHost()
-        Dim question As String = If(service,
-            Localization.TF("Восстановить регистрацию службы раздачи и правило брандмауэра для порта {0}? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.", port),
-            Localization.TF("Открыть порт {0} в брандмауэре Windows для программы раздачи? Windows попросит подтверждения администратора.", port))
-        If ManagerBox.Show(Me, question, ProductNames.ShareManager, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return
 
         _portRepairRunning = True
-        Dim ok As Boolean = False
-        ' APP-BEHAVIOUR rule 3: the window says what it waits for while the helper runs.
-        SetHint(HostingText.ManageWorking())
         Try
-            If service Then
-                Dim res As ServiceControl.ManageResult =
-                    Await Task.Run(Function() ServiceControl.Manage(ServiceControl.ManageAction.Repair))
-                ok = res = ServiceControl.ManageResult.Succeeded
-                If Not ok AndAlso Not IsDisposed Then SetHint(HostingText.ManageResultLine(res))
-                If ok Then ServerFeatures.RefreshHostMode()
-            Else
-                Dim res As ServerFeatures.EnableResult = Await Task.Run(Function() ServerFeatures.EnableViaElevation())
-                ok = res = ServerFeatures.EnableResult.Enabled
-                If Not ok AndAlso Not IsDisposed Then
-                    SetHint(If(res = ServerFeatures.EnableResult.Declined,
-                               HostingText.ManageResultLine(ServiceControl.ManageResult.Declined),
-                               Localization.T("Не удалось открыть порт в брандмауэре Windows.")))
-                End If
-            End If
-        Catch ex As Exception
-            AppFileLogger.LogException("Port check: repair", ex)
-            If Not IsDisposed Then SetHint(Localization.T("Не удалось открыть порт в брандмауэре Windows."))
+            Await PortRepairFlow.RunAsync(Me, Threading.CancellationToken.None, portOverride:=port,
+                confirm:=Function(question) ManagerBox.Show(Me, question, ProductNames.ShareManager,
+                                                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes)
         Finally
             _portRepairRunning = False
         End Try
         If IsDisposed OrElse Disposing Then Return
-        If ok Then SetHint(HostingText.ManageResultLine(ServiceControl.ManageResult.Succeeded))
-        ' Judge again from scratch: the answer before the repair must not stand.
-        SharePortCheck.Invalidate()
         Dim running As Boolean = _status IsNot Nothing AndAlso _status.Running
         UpdateStateLine(running)
         Await RefreshPortCheckAsync(running, force:=True)

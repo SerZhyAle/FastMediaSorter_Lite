@@ -251,6 +251,32 @@ Friend Module ExchangeDeviceText
         Return Localization.T("Адрес сервера обновлён.")
     End Function
 
+    ' --- moved out of the Share Manager's account partial (ticket FMSWIN-0402, part 13-A2) --------------------------
+
+    ''' <summary>The sentence an account deletion ended with (DEVICE-EXCHANGE AU): the success, the half-finished cleanup, the two refusals the
+    ''' person can act on, and for anything else the unconfirmed-deletion line.</summary>
+    Friend Function AccountDeletion(result As ExchangeAccountDeleteResult) As String
+        Select Case result.Outcome
+            Case ExchangeAccountDeleteOutcome.Deleted
+                Return Localization.T("Учётная запись удалена.")
+            Case ExchangeAccountDeleteOutcome.CleanupIncomplete
+                Return Localization.T("Сервер удалил учётную запись, но не удалось удалить все данные на этом ПК. Обратитесь в поддержку.")
+            Case ExchangeAccountDeleteOutcome.Refused
+                Select Case result.Refusal
+                    Case ExchangeRefusal.BadCredentials : Return Localization.T("Пароль учётной записи не подошёл.")
+                    Case ExchangeRefusal.RateLimited : Return ExchangePasswordChangeText.Failure(result.Refusal)
+                End Select
+        End Select
+        Return Localization.T("Удаление не подтверждено. Проверьте подключение или обратитесь к оператору сервера.")
+    End Function
+
+    ''' <summary>An ISO time of the directory or of a list row as the local short date and time; an empty or unparsable value reads as nothing.</summary>
+    Friend Function LastSeen(iso As String) As String
+        Dim t As DateTimeOffset
+        If String.IsNullOrEmpty(iso) OrElse Not DateTimeOffset.TryParse(iso, Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.AssumeUniversal, t) Then Return ""
+        Return t.ToLocalTime().ToString("g", Globalization.CultureInfo.CurrentCulture)
+    End Function
+
     ' --- remote schedule refusals (DEVICE-EXCHANGE 1.15 item FU) ---
 
     ''' <summary>Item FU: refusal code for a schedule request.</summary>
@@ -259,3 +285,22 @@ Friend Module ExchangeDeviceText
     End Function
 
 End Module
+
+''' <summary>The order of the account's device list (ticket FMSWIN-0402, part 13-A2; moved out of FillAccountDevices): this device first, then
+''' the devices that are online, then the rest, each group by name without regard to case in the current culture. A plain class.</summary>
+Friend NotInheritable Class ExchangeDeviceListModel
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function Order(status As ExchangeDeviceStatus, devices As IEnumerable(Of ExchangeDeviceRecord)) As List(Of ExchangeDeviceRecord)
+        Dim records As List(Of ExchangeDeviceRecord) = devices.ToList()
+        records.Sort(Function(a, b)
+                         Dim ra As Integer = If(String.Equals(a.DeviceId, status.DeviceId, StringComparison.Ordinal), 0, If(a.IsOnline, 1, 2))
+                         Dim rb As Integer = If(String.Equals(b.DeviceId, status.DeviceId, StringComparison.Ordinal), 0, If(b.IsOnline, 1, 2))
+                         If ra <> rb Then Return ra.CompareTo(rb)
+                         Return String.Compare(a.DeviceName, b.DeviceName, StringComparison.CurrentCultureIgnoreCase)
+                     End Function)
+        Return records
+    End Function
+
+End Class

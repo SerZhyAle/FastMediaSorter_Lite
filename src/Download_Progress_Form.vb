@@ -1,7 +1,6 @@
 Option Strict On
 
 Imports System.Drawing
-Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
@@ -160,22 +159,16 @@ Friend NotInheritable Class Download_Progress_Form
             committed = True
             btn_Cancel.Enabled = False
             If bar.Style <> ProgressBarStyle.Marquee Then bar.Style = ProgressBarStyle.Marquee
-            amount.Text = Localization.T("Установка..")
+            amount.Text = DownloadProgressText.Installing
             Return
         End If
         If report.BytesTotal > 0 Then
             If bar.Style <> ProgressBarStyle.Continuous Then bar.Style = ProgressBarStyle.Continuous
             bar.Value = CInt(Math.Max(0, Math.Min(1000, report.BytesDone * 1000 \ report.BytesTotal)))
-            amount.Text = Localization.TF("{0} из {1} МБ", Megabytes(report.BytesDone), Megabytes(report.BytesTotal))
-        ElseIf report.BytesDone > 0 Then
-            amount.Text = Localization.TF("{0} МБ", Megabytes(report.BytesDone))
         End If
-        If Not String.IsNullOrEmpty(report.Detail) Then amount.Text = report.Detail
+        Dim detail As String = DownloadProgressText.Detail(report)
+        If detail IsNot Nothing Then amount.Text = detail
     End Sub
-
-    Private Shared Function Megabytes(bytes As Long) As String
-        Return (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.CurrentCulture)
-    End Function
 
     Private Sub Finish()
         finished = True
@@ -185,7 +178,7 @@ Friend NotInheritable Class Download_Progress_Form
     Private Sub CancelRequested(sender As Object, e As EventArgs)
         If finished OrElse committed Then Return
         btn_Cancel.Enabled = False
-        amount.Text = Localization.T("Отменяю..")
+        amount.Text = DownloadProgressText.Cancelling
         Try
             cancellation.Cancel()
         Catch

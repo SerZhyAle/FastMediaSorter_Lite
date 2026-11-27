@@ -101,6 +101,10 @@ Friend NotInheritable Class Resource_List_Panel
     Private ReadOnly secrets As IResourceSecretStore
     Private ReadOnly confirmRemove As Func(Of ResourceDescriptor, Boolean)
     Private ReadOnly customStore As Boolean
+    ''' <summary>The rows of the list and the notice bookkeeping (21-A3): built over the same injected world as the fields above.</summary>
+    Private ReadOnly rowSource As ResourceListSource
+    ''' <summary>The connection test of the selected resource (21-A3), over the same secret store.</summary>
+    Private ReadOnly connectionTester As ResourceTester
     ''' <summary>Where the local SFTP server's mirror rows come from. Nothing means "none":
     ''' the tests' injected world (a custom hive) shows no shares unless it names a source,
     ''' so a test never reads the machine's share list; the shipped hosts inject the real one.</summary>
@@ -166,6 +170,11 @@ Friend NotInheritable Class Resource_List_Panel
         manageSharesAction = openShareManager
         shareInstalledSource = shareInstalledProbe
         scanCameraAction = scanPhoneCodeCamera
+        ' The same injected world, handed to the row source and the tester (a member passed as Nothing gets the same default as
+        ' above). The source is given no installed probe: this panel has always read the mirror whenever it was asked to.
+        rowSource = New ResourceListSource(readValue, writeValue, secretStore, managedShares, Nothing, AddressOf StateOfDevice)
+        connectionTester = New ResourceTester(rowSource.Secrets,
+                                              passwordMissingText:=Function() Localization.T("Пароль не сохранён: введите его через «Изменить..»"))
 
         If Localization.IsRightToLeft() Then RightToLeft = RightToLeft.Yes
 
@@ -726,31 +735,22 @@ Friend NotInheritable Class Resource_List_Panel
     ''' own recovery path (<see cref="ResourceRegistry.Load"/>); an injected reader is the
     ''' tests' in-memory registry, and an injected share source the tests' share list - a
     ''' custom hive must never make the panel read the machine's real shares.</summary>
-    Private Function LoadResources() As List(Of ResourceDescriptor)
-        Dim registered As List(Of ResourceDescriptor) =
-            If(customStore, ResourceRegistry.Parse(hiveRead(ResourceRegistry.Value_Name)), ResourceRegistry.Load())
-        Dim managed As IEnumerable(Of ResourceDescriptor) = Nothing
-        If managedShareSource IsNot Nothing Then
-            managed = managedShareSource()
-        ElseIf Not customStore Then
-            managed = WorkerShares.Load()
-        End If
-        Return WorkerShares.Combined(registered, managed)
+    Private Function LoadResources() As IReadOnlyList(Of ResourceRow)
+        Return rowSource.Load()
     End Function
 
     ''' <summary>The rows carry no leading type glyph: the Type column already says what a
     ''' resource is, and the picture only took row height and a leading inset away.</summary>
     Private Sub Refill(Optional select_Id As String = Nothing)
+        Dim shownRows As IReadOnlyList(Of ResourceRow) = LoadResources()
         list.BeginUpdate()
         Try
             list.Items.Clear()
-            ' The most recently used first: the one opened an hour ago is the one wanted again.
-            Dim ordered As IEnumerable(Of ResourceDescriptor) = LoadResources().
-                OrderByDescending(Function(r) If(r.LastUsedUtc, DateTime.MinValue)).
-                ThenBy(Function(r) r.DisplayName, StringComparer.CurrentCultureIgnoreCase)
-            For Each r As ResourceDescriptor In ordered
+            ' The most recently used first (the one opened an hour ago is the one wanted again): the source orders the rows.
+            For Each row As ResourceRow In shownRows
+                Dim r As ResourceDescriptor = row.Descriptor
                 Dim item As New ListViewItem(r.DisplayName) With {.Tag = r}
-                UpdateRowPresentation(item, r)
+                PresentRow(item, row)
                 list.Items.Add(item)
                 If select_Id IsNot Nothing AndAlso String.Equals(r.Id, select_Id, StringComparison.OrdinalIgnoreCase) Then item.Selected = True
             Next
@@ -764,31 +764,31 @@ Friend NotInheritable Class Resource_List_Panel
         UpdateSummary()
         UpdateButtons()
         Relayout()
-        ClearShownNotices(list.Items.Cast(Of ListViewItem)().Select(Function(i) DirectCast(i.Tag, ResourceDescriptor)))
+        ClearShownNotices(shownRows)
     End Sub
 
     Private Sub UpdateRowPresentation(item As ListViewItem, resource As ResourceDescriptor)
-        Dim typeText As String
-        If WorkerShares.IsManagedDisk(resource) Then
+        PresentRow(item, New ResourceRow(resource, StateOfDevice(resource)))
+    End Sub
+
+    ''' <summary>The state of an attached resource for its type text: the "My devices" section's answer, Nothing without
+    ''' the section (the injected world of a test, or the exchange client features off).</summary>
+    Private Function StateOfDevice(resource As ResourceDescriptor) As ExchangeResourceState?
+        If devices Is Nothing Then Return Nothing
+        Return devices.StateOf(resource)
+    End Function
+
+    ''' <summary>The cell texts come from <see cref="ResourceRow"/> (<see cref="ResourceRowText"/>); only the type text of a
+    ''' share or a disk of this computer is this panel's own, as it has always been worded here.</summary>
+    Private Sub PresentRow(item As ListViewItem, row As ResourceRow)
+        Dim resource As ResourceDescriptor = row.Descriptor
+        Dim typeText As String = row.TypeText
+        If row.IsManagedDisk Then
             typeText = Localization.T(ManagedDiskTypeLabelKey)
-        ElseIf WorkerShares.IsManaged(resource) Then
+        ElseIf row.IsManaged Then
             typeText = Localization.T(ManagedTypeLabelKey)
-        ElseIf ResourceOrigin.IsExchange(resource) Then
-            ' Ticket 171: a resource attached from "My devices" says whose it is, what it is now and - once - that its access was updated
-            typeText = ExchangeResourceText.TypeOfDevice(resource.ExchangeDeviceName)
-            If resource.Kind = ResourceKind.Drive Then typeText &= " - " & Localization.T("через GD")
-            Dim stateText As String = If(devices Is Nothing, "", ExchangeResourceText.ListState(devices.StateOf(resource)))
-            If stateText.Length > 0 Then typeText &= " - " & stateText
-            If resource.ExchangeNotice.GetValueOrDefault() Then typeText &= " - " & ExchangeResourceText.AccessUpdatedCell()
-        ElseIf ResourceOrigin.IsLink(resource) Then
-            typeText = ExchangeResourceText.TypeOfLink()
-        Else
-            typeText = ResourceMessages.KindLabel(resource.Kind)
         End If
-        Dim values As String() = {resource.DisplayName, typeText,
-            ResourceMessages.DisplayAddress(resource),
-            If(resource.ReadOnlyHint, Localization.T("только чтение"), Localization.T("чтение и запись")),
-            If(resource.LastUsedUtc.HasValue, resource.LastUsedUtc.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), "")}
+        Dim values As String() = {resource.DisplayName, typeText, row.AddressText, row.AccessText, ResourceRowText.UsedOf(resource)}
         While item.SubItems.Count < values.Length
             item.SubItems.Add("")
         End While
@@ -1030,21 +1030,8 @@ Friend NotInheritable Class Resource_List_Panel
 
     ''' <summary>"Told once": a row that carried the notice that its producer updated its access has now been shown, so the flag goes. The
     ''' registry is only touched when a flag was set (and never in an injected world).</summary>
-    Private Sub ClearShownNotices(shown As IEnumerable(Of ResourceDescriptor))
-        If customStore OrElse Not shown.Any(Function(r) r.ExchangeNotice.GetValueOrDefault()) Then Return
-        Try
-            Dim current As List(Of ResourceDescriptor) = ResourceRegistry.Load()
-            Dim changed As Boolean
-            For Each r As ResourceDescriptor In current
-                If ResourceOrigin.IsExchange(r) AndAlso r.ExchangeNotice.GetValueOrDefault() Then
-                    r.ExchangeNotice = Nothing
-                    changed = True
-                End If
-            Next
-            If changed Then ResourceRegistry.Save(current)
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException
-            AppFileLogger.WriteLine("Resource: a notice could not be cleared - " & ex.GetType().Name)
-        End Try
+    Private Sub ClearShownNotices(shown As IEnumerable(Of ResourceRow))
+        rowSource.ClearShownNotices(shown)
     End Sub
 
     Private Sub OnRemove(sender As Object, e As EventArgs)
@@ -1089,96 +1076,16 @@ Friend NotInheritable Class Resource_List_Panel
         testButton.Enabled = False
         Say(Localization.T("Проверка.."), ResourceStatusSeverity.Busy)
         Try
-            Dim sentence As String
-            Dim severity As ResourceStatusSeverity
-            If current.Kind = ResourceKind.Drive Then
-                ' There is nothing to probe but the road itself: a real listing, which takes as long as the other device takes to answer (item CQ).
-                Dim failure As ResourceFailure = Await TestDriveAsync(current, cancel.Token)
-                sentence = If(failure Is Nothing, ExchangeResourceText.DriveAnswered(), ResourceMessages.ForFailure(failure))
-                severity = If(failure Is Nothing, ResourceStatusSeverity.Success, ResourceStatusSeverity.Danger)
-            ElseIf current.Kind = ResourceKind.Sftp Then
-                ' Every address is asked, in the producer's order: a stale LAN address next to a live
-                ' port forward is the ordinary state of an imported resource, and saying only the
-                ' first verdict would call a working resource broken. The overall severity is the
-                ' best news the addresses carry: one live SSH answers for the resource, an open
-                ' port that is not SSH is a warning, silence is the failure (131 §3.4).
-                Dim answers As New List(Of String)()
-                Dim reachable As Boolean = False
-                Dim openPortOnly As Boolean = False
-                For Each endpoint As FmsEndpoint In ResourceConnect.CandidatesOf(current).Distinct(New EndpointKeyComparer())
-                    Dim verdict As ProbeVerdict = Await ResourceProbe.ProbeSftpAsync(endpoint.Host, endpoint.Port, cancel.Token)
-                    If cancel.IsCancellationRequested Then Return
-                    answers.Add(endpoint.Host & ":" & endpoint.Port.ToString(CultureInfo.InvariantCulture) & " - " & ResourceProbe.VerdictSentence(verdict))
-                    If verdict = ProbeVerdict.SshOk Then reachable = True
-                    ' Something accepted the connection. Whether it is SSH is undetermined for an open port that says something else AND for
-                    ' one that closed before any banner (SHARE-SESSION 1.3 (iii): a server at its connection limit does that) - a warning, not a failure.
-                    If verdict = ProbeVerdict.PortOpen OrElse verdict = ProbeVerdict.ClosedBeforeBanner Then openPortOnly = True
-                Next
-                sentence = String.Join("; ", answers)
-                severity = If(reachable, ResourceStatusSeverity.Success, If(openPortOnly, ResourceStatusSeverity.Warning, ResourceStatusSeverity.Danger))
-            Else
-                Dim outcome As TestOutcome = Await TestShareAsync(current, cancel.Token)
-                sentence = outcome.Sentence
-                severity = outcome.Severity
+            ' The run itself (a drive listing, every SFTP address, a share opened with the stored credential) is the
+            ' tester's; Nothing comes back when it was cancelled, and then nothing is said.
+            Dim verdict As TestVerdict = Await connectionTester.TestAsync(current, Nothing, cancel.Token)
+            If verdict IsNot Nothing AndAlso Not cancel.IsCancellationRequested Then
+                Say(verdict.Text, If(verdict.Ok, ResourceStatusSeverity.Success, If(verdict.Warning, ResourceStatusSeverity.Warning, ResourceStatusSeverity.Danger)))
             End If
-            If Not cancel.IsCancellationRequested Then Say(sentence, severity)
         Finally
             If testCancel Is cancel Then SetSelectionState(testButton, Selected() IsNot Nothing)
         End Try
     End Sub
-
-    ''' <summary>One listing of a folder through Google Drive, off the UI thread. Nothing when the other device answered.</summary>
-    Private Shared Async Function TestDriveAsync(resource As ResourceDescriptor, ct As CancellationToken) As Task(Of ResourceFailure)
-        Try
-            Dim provider As New DriveProvider(New ExchangeAgentDriveChannel(), resource.ExchangeResourceId, resource.ExchangeDeviceName)
-            Await Task.Run(Sub() provider.ListEntries(resource.RootPath, ct)).ConfigureAwait(True)
-            Return Nothing
-        Catch ex As Exception When TypeOf ex Is ResourceFailureException OrElse TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IO.IOException
-            Return ResourceFailure.FromException(ex)
-        End Try
-    End Function
-
-    ''' <summary>A sentence and the severity it is said with: the status line's glyph must
-    ''' match the outcome, so the test carries both back instead of the caller parsing text.</summary>
-    Private NotInheritable Class TestOutcome
-        Public Sentence As String
-        Public Severity As ResourceStatusSeverity
-    End Class
-
-    Private NotInheritable Class EndpointKeyComparer
-        Implements IEqualityComparer(Of FmsEndpoint)
-        Public Overloads Function Equals(x As FmsEndpoint, y As FmsEndpoint) As Boolean Implements IEqualityComparer(Of FmsEndpoint).Equals
-            Return String.Equals(x.Key(), y.Key(), StringComparison.Ordinal)
-        End Function
-        Public Overloads Function GetHashCode(obj As FmsEndpoint) As Integer Implements IEqualityComparer(Of FmsEndpoint).GetHashCode
-            Return obj.Key().GetHashCode()
-        End Function
-    End Class
-
-    ''' <summary>A share is tested the only honest way: by opening it and reading its top folder, with the
-    ''' stored credential, then letting go of the connection.</summary>
-    Private Async Function TestShareAsync(current As ResourceDescriptor, ct As CancellationToken) As Task(Of TestOutcome)
-        Dim credential As CredentialReadResult = ResourceCommit.ReadCredential(current, secrets)
-        If credential.Outcome <> CredentialReadOutcome.Ok Then
-            Return New TestOutcome With {.Sentence = Localization.T("Пароль не сохранён: введите его через «Изменить..»"),
-                                         .Severity = ResourceStatusSeverity.Warning}
-        End If
-        Dim outcome As ConnectOutcome = Await ResourceConnect.ConnectAsync(current, credential.Secret, Nothing, Nothing, Nothing, ct)
-        If Not outcome.Succeeded Then
-            Return New TestOutcome With {.Sentence = ResourceMessages.ForFailure(outcome.Failure),
-                                         .Severity = ResourceStatusSeverity.Danger}
-        End If
-        Try
-            Await Task.Run(Sub() outcome.Provider.ListEntries(current.RootPath, ct))
-            Return New TestOutcome With {.Sentence = Localization.T("Папка открывается"),
-                                         .Severity = ResourceStatusSeverity.Success}
-        Catch ex As Exception
-            Return New TestOutcome With {.Sentence = ResourceMessages.ForFailure(ResourceFailure.FromException(ex)),
-                                         .Severity = ResourceStatusSeverity.Danger}
-        Finally
-            DirectCast(outcome.Provider, IDisposable)?.Dispose()
-        End Try
-    End Function
 
     ' ------------------------------------------------------------------------ overflow ----
 
@@ -1324,12 +1231,9 @@ Friend NotInheritable Class Resource_List_Panel
     Private Async Sub OnImportClipboard(sender As Object, e As EventArgs)
         Dim read As FmsConfigReadResult = Await PhoneConnectionIntake.ReadClipboardAsync()
         If IsDisposed Then Return
-        If read Is Nothing OrElse (Not read.Succeeded AndAlso read.Failure = FmsConfigFailure.Empty) Then
-            ' An image that held no QR, or too many, carries the decoder's own sentence in Detail; only a
-            ' clipboard with neither text nor a picture gets the generic one.
-            Dim sentence As String = If(read IsNot Nothing AndAlso Not String.IsNullOrEmpty(read.Detail), read.Detail,
-                                        Localization.T("В буфере обмена нет текста или изображения"))
-            Say(sentence, ResourceStatusSeverity.Warning)
+        Dim refusal As IntakeResult = ResourceIntakeCommands.ClipboardRefusal(read)
+        If refusal IsNot Nothing Then
+            Say(refusal.Text, ResourceStatusSeverity.Warning)
             Return
         End If
         ImportAndRefresh(read)
@@ -1353,9 +1257,9 @@ Friend NotInheritable Class Resource_List_Panel
 
     Private Sub ImportAndRefresh(read As FmsConfigReadResult)
         Dim owner As IWin32Window = If(FindForm(), DirectCast(Me, IWin32Window))
-        Dim stored As IReadOnlyList(Of String) = ResourceImportFlow.Run(owner, read)
-        If stored.Count > 0 Then
-            Say(Localization.TF("Добавлено или обновлено ресурсов: {0}", stored.Count), ResourceStatusSeverity.Success)
+        Dim result As IntakeResult = ResourceIntakeCommands.Import(read, Function(r) ResourceImportFlow.Run(owner, r))
+        If result.StoredCount > 0 Then
+            Say(result.Text, ResourceStatusSeverity.Success)
             Refill()
             RaiseEvent ResourcesChanged(removed)
         End If

@@ -1060,6 +1060,11 @@ Partial Public Class Main_Form
         End If
 
         If is_Table_Form_Open Then
+#If Not NETFRAMEWORK Then
+            If KitSwitch.UseKit("settings") Then
+                BeginInvoke(New MethodInvoker(Sub() OpenSettings(Nothing)))
+            Else
+#End If
             EnsureSettingsWindow()
             ' chkbox_Top_Most was restored above, so the viewer may already be pinned -
             ' the restored settings window has to join that band, not hide behind it.
@@ -1071,6 +1076,9 @@ Partial Public Class Main_Form
             Table_Form.PrepareShowBeside(Me)
 #End If
             Table_Form.Show(Me)
+#If Not NETFRAMEWORK Then
+            End If
+#End If
         End If
         is_TextBox_Editing = False
 
@@ -1655,7 +1663,11 @@ Partial Public Class Main_Form
             add("DynamicPerspective", If(Is_Dynamic_Perspective, "1", "0"))
             add("AnimatedPerspective", If(Is_Animated_Perspective, "1", "0"))
             add("AnimatedPerspectiveSpeed", HaloSpeedToSetting(Halo_Animation_Speed))
+#If Not NETFRAMEWORK Then
+            add("TableOpened", If(SettingsWindowOpener.IsOpen OrElse (Table_Form IsNot Nothing AndAlso Table_Form.Visible), "1", "0"))
+#Else
             add("TableOpened", If(Table_Form IsNot Nothing AndAlso Table_Form.Visible, "1", "0"))
+#End If
             add("RunsCount", (app_Run_Count + 1).ToString)
             add("mediaViewedCount", (media_View_Count).ToString)
             add("SortDir", (cmbox_Sort.SelectedIndex).ToString)

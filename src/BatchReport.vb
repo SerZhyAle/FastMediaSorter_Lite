@@ -3,6 +3,7 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.IO
+Imports System.Linq
 Imports System.Text
 
 ' What a batch did, and the one sentence that says so
@@ -56,6 +57,10 @@ Friend NotInheritable Class BatchItemResult
 End Class
 
 Friend NotInheritable Class BatchReport
+
+    Friend Function RowsWorstFirst() As IReadOnlyList(Of BatchItemResult)
+        Return Results.OrderBy(Function(row) BatchReportCommands.Rank(row.State)).ToArray()
+    End Function
 
     Public Property Kind As BatchRunKind
     ''' <summary>One entry per file the run was given, in selection order.</summary>

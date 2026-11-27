@@ -50,10 +50,32 @@ Public Class Live_Broadcast_Form
     Private _cboWindow As ComboBox
     Private _windowChoices As New List(Of LiveWindowChoice)()
     Private _fillingWindows As Boolean
-    Private _onAirBroadcastId As String = ""
+    ' FMSWIN-0393 16-A1b: the on-air id, the cast receiver and the exchange note live in LiveSessionState.Current (the session writes them).
+    Private Shared ReadOnly Property _session As LiveBroadcastSession
+        Get
+            Return LiveBroadcastSession.Current
+        End Get
+    End Property
+    Private Shared ReadOnly Property _sessionState As LiveSessionState
+        Get
+            Return LiveSessionState.Current
+        End Get
+    End Property
+    Private ReadOnly Property _onAirBroadcastId As String
+        Get
+            Return _sessionState.OnAirBroadcastId
+        End Get
+    End Property
     ' Ticket 263 T-6: the one sentence about the exchange server's refusal of the start ("" when there is none). It stays in the
     ' status line while the broadcast runs, so the listener-count refresh does not wipe it.
-    Private _exchangeNote As String = ""
+    Private Property _exchangeNote As String
+        Get
+            Return _sessionState.ExchangeNote
+        End Get
+        Set(value As String)
+            _sessionState.ExchangeNote = value
+        End Set
+    End Property
     Private _startRefusalHandler As Action(Of String, ExchangeRefusal)
     Private _endpointsHandler As EventHandler
     Private _chkNoSound As CheckBox
@@ -91,11 +113,18 @@ Public Class Live_Broadcast_Form
     Private _btnShowQr As Button
     Private _btnCast As Button
     Private _body As TableLayoutPanel
-    Private _activeCastReceiverId As String = ""
-    Private _activeCastReceiverName As String = ""
+    Private ReadOnly Property _activeCastReceiverId As String
+        Get
+            Return _sessionState.CastReceiverId
+        End Get
+    End Property
+    Private ReadOnly Property _activeCastReceiverName As String
+        Get
+            Return _sessionState.CastReceiverName
+        End Get
+    End Property
     Private _levelPeak As Double
     Private _onAirChip As LiveOnAirChip
-    Private _fileNumber As Integer
     Private _systemAudioWarn As Label
 
     Public Sub New()
@@ -704,43 +733,15 @@ Public Class Live_Broadcast_Form
             _txtPassword.Focus()
             Return
         End If
-        Dim agent = ExchangeDeviceHost.Current
-        If _chkNoPassword.Checked AndAlso agent IsNot Nothing AndAlso agent.CanSealBroadcast() Then
-            Dim status = agent.GetStatus()
-            If Not ExchangeRelayConsent.Accept(status.PublicEndpoint, status.Fingerprint,
-                Function(key) GetSetting(App_name, Second_App_Name, key, ""),
-                Sub(key, value) SaveSetting(App_name, Second_App_Name, key, value),
-                Function() ManagerBox.Show(Me, ExchangeStatement.Paragraphs()(0), ExchangeAdminText.StatementTitle(),
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) = DialogResult.Yes) Then Return
+        CopyControlsToSession(password)
+        Dim need As RelayConsentNeed = _session.RelayConsentNeed()
+        If need IsNot Nothing Then
+            If ManagerBox.Show(Me, ExchangeStatement.Paragraphs()(0), ExchangeAdminText.StatementTitle(),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+            need.Remember()
         End If
-        SaveSettingsFromUi()
 
-        ' The mode follows the source (section 3): the two audio sources are AUDIO_ONLY; the video
-        ' sources (screen, camera) are VIDEO_AUDIO - their sound is the microphone - or VIDEO_ONLY
-        ' behind the no-sound tick.
-        Dim kind As LiveProducerSourceKind
-        Dim mode As String
-        If _rbScreen.Checked Then
-            kind = LiveProducerSourceKind.Screen
-            mode = If(_chkNoSound.Checked, "VIDEO_ONLY", "VIDEO_AUDIO")
-        ElseIf _rbCamera.Checked Then
-            kind = LiveProducerSourceKind.Camera
-            mode = If(_chkNoSound.Checked, "VIDEO_ONLY", "VIDEO_AUDIO")
-        ElseIf _rbSystemAudio.Checked Then
-            kind = LiveProducerSourceKind.SystemAudio
-            mode = "AUDIO_ONLY"
-        Else
-            kind = LiveProducerSourceKind.Microphone
-            mode = "AUDIO_ONLY"
-        End If
-        Dim request As New LiveStartRequest With {
-            .Kind = kind,
-            .Mode = mode,
-            .Title = If(_txtTitle.Text.Trim(), ""),
-            .Password = password
-        }
-
-        Dim result As LiveStartResult = _controller.Start(request)
+        Dim result As LiveStartResult = _session.Start()
         If Not result.Ok Then
             ShowRefusal(result)
             Return
@@ -775,12 +776,34 @@ Public Class Live_Broadcast_Form
             _btnCast.Enabled = True
             _btnCast.Text = Localization.T("Воспроизвести на другом устройстве..")
         End If
-        _activeCastReceiverId = ""
-        _activeCastReceiverName = ""
-        _exchangeNote = ""
-        _onAirBroadcastId = _controller.State.BroadcastId
         RefreshOnAir()
         StartChip()
+    End Sub
+
+    ''' <summary>FMSWIN-0393 16-A1b: the choices of the old controls go into the one session record before every call of the session.
+    ''' The stored mirrors are read first, so what the window does not edit (the Manager settings page owns it) is the hive's.</summary>
+    Private Sub CopyControlsToSession(password As String)
+        Dim state As LiveSessionState = _sessionState
+        state.LoadStored()
+        state.Kind = If(_rbScreen.Checked, LiveSessionKind.Screen,
+            If(_rbCamera.Checked, LiveSessionKind.Camera,
+            If(_rbSystemAudio.Checked, LiveSessionKind.SystemAudio, LiveSessionKind.Microphone)))
+        state.NoSound = _chkNoSound.Checked
+        state.Title = _txtTitle.Text
+        state.LinkPassword = password
+        If _numPort IsNot Nothing Then state.AudioPort = CInt(_numPort.Value)
+        If _numBitrate IsNot Nothing Then state.AudioBitrateKbps = CInt(_numBitrate.Value)
+        If _numMaxListeners IsNot Nothing Then state.MaxListeners = CInt(_numMaxListeners.Value)
+        If _gainTrack IsNot Nothing Then state.MicrophoneGain = CurrentGain()
+        If _cboMonitor IsNot Nothing Then state.MonitorIndex = Math.Max(0, _cboMonitor.SelectedIndex)
+        If _cboWindow IsNot Nothing Then
+            Dim picked As LiveWindowChoice = SelectedWindow()
+            state.WindowTitle = If(picked Is Nothing, "", picked.Title)
+            state.WindowProcess = If(picked Is Nothing, "", picked.ProcessName)
+        End If
+        If _cboCamera IsNot Nothing Then state.CameraIndex = Math.Max(0, _cboCamera.SelectedIndex)
+        ' Combo row 0 is "Авто"; the stored -1 is exactly that.
+        If _cboCameraMode IsNot Nothing Then state.CameraModeIndex = _cboCameraMode.SelectedIndex - 1
     End Sub
 
     ''' <summary>The exchange server answered this broadcast's start with a refusal (ticket 263 T-6, DEVICE-EXCHANGE item DT): the window
@@ -790,37 +813,24 @@ Public Class Live_Broadcast_Form
         If _btnStop Is Nothing OrElse Not _btnStop.Enabled Then Return
         If Not String.Equals(broadcastId, _onAirBroadcastId, StringComparison.Ordinal) Then Return
         _exchangeNote = StartRefusalLine(refusal, _controller.State.LanEndpointOn)
+        _session.Raise(LiveSessionChange.NoteChanged)
         RefreshOnAir()
     End Sub
 
     ''' <summary>The one sentence for a refused start: the server did not list the broadcast, and why in words. The second sentence
     ''' (still served on the network) is said only when a LAN endpoint is really on air.</summary>
     Friend Shared Function StartRefusalLine(refusal As ExchangeRefusal, lanEndpointOn As Boolean) As String
-        Dim why As String = StartRefusalReason(refusal)
-        If lanEndpointOn Then
-            Return Localization.TF("Сервер обмена не внёс эту трансляцию в список ({0}). Она по-прежнему доступна в вашей сети.", why)
-        End If
-        Return Localization.TF("Сервер обмена не внёс эту трансляцию в список ({0}).", why)
+        Return LiveStartRefusals.StartRefusalLine(refusal, lanEndpointOn)
     End Function
 
     ''' <summary>The reason in words: the three that name a cause of their own, and one generic wording for anything else (the raw
     ''' reason code is never shown).</summary>
     Friend Shared Function StartRefusalReason(refusal As ExchangeRefusal) As String
-        Select Case refusal
-            Case ExchangeRefusal.Capacity
-                Return Localization.T("достигнут предел сервера")
-            Case ExchangeRefusal.NotPermitted
-                Return Localization.T("эта учётная запись не может вести трансляции")
-            Case ExchangeRefusal.RateLimited
-                Return Localization.T("слишком много запросов подряд, повторите позже")
-            Case Else
-                Return Localization.T("сервер отклонил запрос")
-        End Select
+        Return LiveStartRefusals.StartRefusalReason(refusal)
     End Function
 
     Private Sub OnStop()
-        StopCastIfAny(_controller.State.BroadcastId)
-        _controller.Stop()
+        _session.Stop()
         BroadcastStopped()
     End Sub
 
@@ -829,33 +839,18 @@ Public Class Live_Broadcast_Form
     ''' A cast that was playing it is told to stop too, as a manual stop does.</summary>
     Private Sub OnSourceEnded(reason As String)
         If _btnStop Is Nothing OrElse Not _btnStop.Enabled Then Return   ' the person had already stopped it
-        StopCastIfAny(_onAirBroadcastId)
+        _sessionState.Kind = If(_rbScreen.Checked, LiveSessionKind.Screen,
+            If(_rbCamera.Checked, LiveSessionKind.Camera,
+            If(_rbSystemAudio.Checked, LiveSessionKind.SystemAudio, LiveSessionKind.Microphone)))
+        Dim picked As LiveWindowChoice = SelectedWindow()
+        _sessionState.WindowTitle = If(picked Is Nothing, "", picked.Title)
+        _sessionState.WindowProcess = If(picked Is Nothing, "", picked.ProcessName)
+        _session.SourceEnded(reason)
         BroadcastStopped()
-        If reason = "network-unavailable" Then
-            ShowRefusal(LiveStartResult.Failed(LiveStartRefusal.NoLanAddress))
-        Else
-            _lblState.Text = Localization.T("Окно закрыто. Трансляция остановлена.")
-        End If
-    End Sub
-
-    Private Sub StopCastIfAny(broadcastId As String)
-        If Not String.IsNullOrEmpty(_activeCastReceiverId) Then
-            Dim receiverId As String = _activeCastReceiverId
-            Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-            If agent IsNot Nothing AndAlso Not String.IsNullOrEmpty(broadcastId) Then
-                Try
-                    Task.Run(Function() agent.CastStopAsync(broadcastId, receiverId, CancellationToken.None))
-                Catch
-                End Try
-            End If
-            _activeCastReceiverId = ""
-            _activeCastReceiverName = ""
-        End If
+        _lblState.Text = _sessionState.LastRefusal
     End Sub
 
     Private Sub BroadcastStopped()
-        _onAirBroadcastId = ""
-        _exchangeNote = ""
         _btnStart.Enabled = True
         _btnStop.Enabled = False
         _rbMicrophone.Enabled = True
@@ -884,8 +879,6 @@ Public Class Live_Broadcast_Form
             _btnCast.Enabled = False
             _btnCast.Text = Localization.T("Воспроизвести на другом устройстве..")
         End If
-        _activeCastReceiverId = ""
-        _activeCastReceiverName = ""
         _lblState.Text = Localization.T("Трансляция остановлена.")
         _lblListeners.Visible = False
         _levelPeak = 0.0
@@ -900,30 +893,7 @@ Public Class Live_Broadcast_Form
     ''' <summary>The one sentence for a refused start or a refused network change (ticket L0332: the Manager settings page shows the same
     ''' sentence when the "viewers on my network" change is refused while a broadcast runs, so the wording has one owner).</summary>
     Friend Shared Function RefusalSentence(result As LiveStartResult, port As Integer) As String
-        ' Ticket 263 T-2: the chosen window is not open (or is minimised). One sentence of its own - the
-        ' generic "Windows did not grant access" would send the person looking in the wrong place.
-        If result.Refusal = LiveStartRefusal.SourceUnavailable AndAlso
-           String.Equals(result.SeamReason, LiveWindowCatalog.ReasonUnavailable, StringComparison.Ordinal) Then
-            Return Localization.T("Выбранное окно не найдено или свёрнуто: откройте его и выберите заново.")
-        End If
-        Select Case result.Refusal
-            Case LiveStartRefusal.GateShut
-                Return Localization.T("Эта функция выключена.")
-            Case LiveStartRefusal.AlreadyRunning
-                Return Localization.T("Другая трансляция уже идёт.")
-            Case LiveStartRefusal.NoLanAddress
-                Return Localization.T("В локальной сети нет доступного адреса. Трансляция не начата.")
-            Case LiveStartRefusal.PortTaken
-                Return Localization.TF("Порт {0} занят. Трансляция не начата.", port)
-            Case LiveStartRefusal.EncoderUnavailable
-                Return Localization.T("Кодировщик недоступен. Скачайте FFmpeg из программы и начните снова.")
-            Case LiveStartRefusal.SourceUnavailable
-                Return Localization.T("Windows не дала доступ к устройству.")
-            Case LiveStartRefusal.InvalidLinkPassword
-                Return Localization.T("Введите пароль от 1 до 64 символов без управляющих знаков или выберите «Без пароля».")
-            Case Else
-                Return Localization.T("Трансляция не начата.")
-        End Select
+        Return LiveStartRefusals.Sentence(result, port, isVideo:=False, lanViewersOn:=True)
     End Function
 
     Private Sub RefreshOnAir()
@@ -954,46 +924,31 @@ Public Class Live_Broadcast_Form
 
     ''' <summary>"" when the state has something to hand out; otherwise the one line the hand-off actions show.</summary>
     Friend Shared Function HandOffRefusal(state As LiveProducerState) As String
-        If state IsNot Nothing AndAlso Not String.IsNullOrEmpty(state.DescriptorJson) AndAlso Not String.IsNullOrEmpty(state.BarcodeText) Then Return ""
-        Return Localization.T("Без пароля эту трансляцию нельзя передать за пределы вашей сети. Остановите её, задайте пароль и начните снова.")
+        Return LiveStartRefusals.HandOffRefusal(state)
     End Function
 
     Private Sub OnCopyLink(sender As Object, e As EventArgs)
-        Dim state As LiveProducerState = _controller.State
-        If Not HandOffReady(state) Then Return
-        ' The link carries the barcode text: the descriptor with its `auth` member, never the password (tell that separately).
-        Dim url As String = LiveProducerDescriptorWriter.LinkText(state.BarcodeText)
-        If SecureClipboard.SetSecret(url) Then
-            _lblState.Text = Localization.T("Ссылка скопирована.")
-        Else
-            _lblState.Text = Localization.T("Не удалось скопировать.")
-        End If
+        ' The link carries the barcode text, never the password (tell that separately); the session says what went wrong.
+        Dim sentence As String = _session.CopyLink()
+        _lblState.Text = If(sentence.Length = 0, Localization.T("Ссылка скопирована."), sentence)
     End Sub
 
     ''' <summary>Ticket 263 Q263-5: withdraws the link on air. The link pair gets a new password, shown where the password is; whoever
     ''' holds only the old one can no longer open the broadcast, streams already playing go on, the account's own devices keep watching.
     ''' The link text itself carries no password, so the same link works again together with the new password.</summary>
     Private Sub OnNewLinkPassword(sender As Object, e As EventArgs)
-        Dim fresh As String = LiveProducerTokens.NewId()
-        If Not _controller.RotateLinkPassword(fresh) Then
+        If Not _session.RotateLinkPassword() Then
             _lblState.Text = Localization.T("Не удалось сменить пароль ссылки.")
             Return
         End If
-        _txtPassword.Text = fresh
+        _txtPassword.Text = _sessionState.LinkPassword
         _lblState.Text = Localization.T("Пароль ссылки сменён: со старым паролем трансляцию больше не открыть, уже идущие просмотры продолжаются. Передайте новый пароль вместе со ссылкой.")
     End Sub
 
     Private Async Sub OnCastClick(sender As Object, e As EventArgs)
         If Not String.IsNullOrEmpty(_activeCastReceiverId) Then
-            Dim receiverId As String = _activeCastReceiverId
-            Dim broadcastId As String = _controller.State.BroadcastId
-            Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-            _activeCastReceiverId = ""
-            _activeCastReceiverName = ""
             _btnCast.Text = Localization.T("Воспроизвести на другом устройстве..")
-            If agent IsNot Nothing AndAlso Not String.IsNullOrEmpty(broadcastId) Then
-                Await agent.CastStopAsync(broadcastId, receiverId, CancellationToken.None)
-            End If
+            Await LiveCastFlow.StopAsync()
             RefreshOnAir()
             Return
         End If
@@ -1007,7 +962,7 @@ Public Class Live_Broadcast_Form
         Dim state As LiveProducerState = _controller.State
         If Not state.Running Then Return
 
-        Dim candidates As List(Of ExchangeDeviceRecord) = currentAgent.GetCastCandidates(state.Mode, If(String.IsNullOrEmpty(state.RecordDescriptorJson), state.DescriptorJson, state.RecordDescriptorJson))
+        Dim candidates As List(Of ExchangeDeviceRecord) = LiveCastFlow.Candidates(currentAgent, state)
         If candidates Is Nothing OrElse candidates.Count = 0 Then
             _lblState.Text = Localization.T("Нет доступных устройств для воспроизведения.")
             Return
@@ -1019,90 +974,51 @@ Public Class Live_Broadcast_Form
             Dim displayName As String = If(String.IsNullOrEmpty(c.DeviceName), c.DeviceId, c.DeviceName)
             Dim item As ToolStripItem = menu.Items.Add(displayName)
             AddHandler item.Click, Async Sub()
-                                       Await InitiateCastAsync(currentAgent, state.BroadcastId, c.DeviceId, displayName)
+                                       Await InitiateCastAsync(state.BroadcastId, c.DeviceId, displayName)
                                    End Sub
         Next
         menu.Show(_btnCast, New Point(0, _btnCast.Height))
     End Sub
 
-    Private Async Function InitiateCastAsync(agent As ExchangeDeviceAgent, broadcastId As String, receiverDeviceId As String, receiverName As String) As Task
+    Private Async Function InitiateCastAsync(broadcastId As String, receiverDeviceId As String, receiverName As String) As Task
         _lblState.Text = Localization.T("Отправка запроса..")
         _btnCast.Enabled = False
         Try
-            Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(10))
-                Dim result As Tuple(Of Boolean, String) = Await agent.CastAsync(broadcastId, receiverDeviceId, cts.Token)
-                If result.Item1 Then
-                    _activeCastReceiverId = receiverDeviceId
-                    _activeCastReceiverName = receiverName
-                    _btnCast.Text = Localization.T("Остановить воспроизведение")
-                    _lblState.Text = Localization.TF("Воспроизводится на: {0}", receiverName)
-                Else
-                    Dim reasonText As String
-                    Select Case If(result.Item2, "").ToLowerInvariant()
-                        Case "declined"
-                            reasonText = Localization.T("Отклонено")
-                        Case "unsupported"
-                            reasonText = Localization.T("Не поддерживается")
-                        Case "unavailable"
-                            reasonText = Localization.T("Недоступно")
-                        Case "timeout"
-                            reasonText = Localization.T("Таймаут")
-                        Case Else
-                            reasonText = Localization.T("Не удалось воспроизвести.")
-                    End Select
-                    _lblState.Text = reasonText
-                End If
-            End Using
-        Catch
-            _lblState.Text = Localization.T("Не удалось воспроизвести.")
+            Dim result As LiveCastResult = Await LiveCastFlow.StartAsync(broadcastId, receiverDeviceId, receiverName)
+            If result.Ok Then _btnCast.Text = Localization.T("Остановить воспроизведение")
+            _lblState.Text = result.Sentence
         Finally
             _btnCast.Enabled = True
         End Try
     End Function
 
     Private Sub OnCopyCode(sender As Object, e As EventArgs)
-        Dim state As LiveProducerState = _controller.State
-        If Not HandOffReady(state) Then Return
-        Dim text As String = state.BarcodeText
-        If SecureClipboard.SetSecret(text) Then
-            _lblState.Text = Localization.T("Код скопирован.")
-        Else
-            _lblState.Text = Localization.T("Не удалось скопировать.")
-        End If
+        Dim sentence As String = _session.CopyCode()
+        _lblState.Text = If(sentence.Length = 0, Localization.T("Код скопирован."), sentence)
     End Sub
 
     Private Sub OnSaveFile(sender As Object, e As EventArgs)
-        Dim state As LiveProducerState = _controller.State
-        If Not HandOffReady(state) Then Return
-        _fileNumber += 1
+        If Not HandOffReady(_controller.State) Then Return
         Using dialog As New SaveFileDialog With {
             .Title = Localization.T("Сохранить файл для импорта"),
             .Filter = "Live broadcast (*.fmsbcast)|*.fmsbcast",
-            .FileName = LiveProducerDescriptorWriter.FileName(_fileNumber)
+            .FileName = _session.NextFileName()
         }
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            Try
-                File.WriteAllBytes(dialog.FileName, LiveProducerDescriptorWriter.FileContent(state.DescriptorJson))
-                _lblState.Text = Localization.TF("Файл сохранён: {0}", Path.GetFileName(dialog.FileName))
-            Catch
-                _lblState.Text = Localization.T("Не удалось записать файл.")
-            End Try
+            Dim sentence As String = _session.WriteFile(dialog.FileName)
+            _lblState.Text = If(sentence.Length = 0, Localization.TF("Файл сохранён: {0}", Path.GetFileName(dialog.FileName)), sentence)
         End Using
     End Sub
 
     Private Sub OnShowQr(sender As Object, e As EventArgs)
-        Dim state As LiveProducerState = _controller.State
-        If Not HandOffReady(state) Then Return
-        Dim payload As String = state.BarcodeText
-        Using gen As New QRCoder.QRCodeGenerator()
-            Using data As QRCoder.QRCodeData = gen.CreateQrCode(payload, QRCoder.QRCodeGenerator.ECCLevel.M)
-                Dim png As New QRCoder.PngByteQRCode(data)
-                Dim bytes As Byte() = png.GetGraphic(10)
-                Using ms As New MemoryStream(bytes)
-                    Using img As Image = Image.FromStream(ms)
-                        Qr_Zoom_Form.ShowImage(Me, CType(img.Clone(), Image), Localization.T("QR-код трансляции"), carriesAccess:=False)
-                    End Using
-                End Using
+        Dim bytes As Byte() = _session.QrImage()
+        If bytes Is Nothing Then
+            _lblState.Text = LiveStartRefusals.HandOffRefusal(_controller.State)
+            Return
+        End If
+        Using ms As New MemoryStream(bytes)
+            Using img As Image = Image.FromStream(ms)
+                Qr_Zoom_Form.ShowImage(Me, CType(img.Clone(), Image), Localization.T("QR-код трансляции"), carriesAccess:=False)
             End Using
         End Using
     End Sub

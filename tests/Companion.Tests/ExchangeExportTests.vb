@@ -275,9 +275,10 @@ Public Class ExchangeExportTests
             If text.Contains("New ExchangeExport") Then builders.Add(name)
         Next
         passers.Sort(StringComparer.Ordinal)
-        Assert.Equal(New String() {"ExchangePublisher.vb", "PackageWizardForm.vb"}, passers.ToArray())
+        ' The wizard's build moved to PhoneCodeBuilder in part 11-E1 of FMSWIN-0400; the wizard (and the kit page) go through it.
+        Assert.Equal(New String() {"ExchangePublisher.vb", "PhoneCodeBuilder.vb"}, passers.ToArray())
         Assert.Equal(New String() {"ExchangePublisher.vb"}, builders.ToArray())
-        Dim wizard As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.CompanionDir(), "Forms", "PackageWizardForm.vb"))
-        Assert.Contains(".ExportFor(", wizard)
+        Dim builder As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.CompanionDir(), "Core", "PhoneCodeBuilder.vb"))
+        Assert.Contains(".ExportFor(", builder)
     End Sub
 End Class

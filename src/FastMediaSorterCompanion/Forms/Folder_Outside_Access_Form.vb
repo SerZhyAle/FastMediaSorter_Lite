@@ -188,9 +188,7 @@ Friend NotInheritable Class Folder_Outside_Access_Form
 
     Private Sub OnGeneratePasswordClicked()
         If Not OutwardAccessFeatures.IsOffered() Then Return
-        Dim bytes As Byte() = New Byte(11) {}
-        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes)
-        _txtLinkPassword.Text = Convert.ToBase64String(bytes).Replace("+"c, "x"c).Replace("/"c, "y"c).TrimEnd("="c)
+        _txtLinkPassword.Text = LinkPasswordGenerator.Generate()
         _txtLinkPassword.UseSystemPasswordChar = False
     End Sub
 
@@ -273,24 +271,19 @@ Friend NotInheritable Class Folder_Outside_Access_Form
 
     Private Async Sub OnShowLinkQrClicked()
         If _publisher Is Nothing OrElse Not OutwardAccessFeatures.IsOffered() Then Return
-        Dim code As String = ""
-        If _publisher.TryGetLinkCode(_shareName, code) Then
-            Dim configJson As String = ""
-            Dim qr As Byte() = Nothing
-            Try
-                Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
-                Dim built As ShareConfigResult = _publisher.BuildLinkExport(_shareName, status)
-                If built Is Nothing AndAlso ShareConfigBuilder.HasInvalidFingerprint(status) Then
-                    _lblStatusResult.Text = Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку.")
-                End If
-                If built IsNot Nothing Then configJson = built.ConfigJson
-            Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
-            End Try
-            qr = ShareConfigBuilder.QrPngForText(code)
-            Using dlg As New Exchange_Link_Form(_shareName, code, configJson, qr)
-                dlg.ShowDialog(Me)
-            End Using
+        Dim status As WorkerStatus = Nothing
+        Try
+            status = Await ShareController.GetStatusAsync()
+        Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
+        End Try
+        Dim handOver As LinkHandOver = LinkHandOverModel.Build(_publisher, status, _shareName)
+        If handOver Is Nothing Then Return
+        If handOver.FingerprintInvalid Then
+            _lblStatusResult.Text = Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку.")
         End If
+        Using dlg As New Exchange_Link_Form(_shareName, handOver.Code, handOver.FileContent, handOver.QrPng)
+            dlg.ShowDialog(Me)
+        End Using
     End Sub
 
     Private Async Sub OnCreateGuestClicked()

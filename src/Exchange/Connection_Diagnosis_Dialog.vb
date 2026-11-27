@@ -1,7 +1,6 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports System.Diagnostics
 Imports System.Drawing
 Imports System.Threading
 Imports System.Threading.Tasks
@@ -230,15 +229,7 @@ Public Class Connection_Diagnosis_Dialog
 
     Private Sub OnOpenSettingsClicked(sender As Object, e As EventArgs)
         If _currentStepIndex >= 0 AndAlso _currentStepIndex < _result.WalkedSteps.Count Then
-            Dim stepVal As ConnectionDiagnosisStep = _result.WalkedSteps(_currentStepIndex)
-            Dim uri As String = ConnectionDiagnosisStepInfo.WindowsSettingsUriOf(stepVal)
-            If Not String.IsNullOrEmpty(uri) Then
-                Try
-                    Process.Start(New ProcessStartInfo(uri) With {.UseShellExecute = True})
-                Catch ex As Exception
-                    AppFileLogger.WriteLine("Connection diagnosis: failed to open settings - " & ex.Message)
-                End Try
-            End If
+            ConnectionDiagnosisActions.OpenSettings(_result.WalkedSteps(_currentStepIndex))
         End If
     End Sub
 
@@ -248,12 +239,7 @@ Public Class Connection_Diagnosis_Dialog
     End Sub
 
     Private Sub OnCopyClicked(sender As Object, e As EventArgs)
-        Try
-            Clipboard.SetText(_result.ToRedactedDiagnosticString())
-            _lblCopied.Visible = True
-        Catch ex As Exception
-            AppFileLogger.WriteLine("Connection diagnosis: clipboard copy failed - " & ex.Message)
-        End Try
+        If ConnectionDiagnosisActions.CopyCodes(_result) Then _lblCopied.Visible = True
     End Sub
 
     ''' <summary>

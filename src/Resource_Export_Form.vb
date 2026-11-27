@@ -133,17 +133,10 @@ Friend NotInheritable Class Resource_Export_Form
         If Not result.Succeeded Then
             If result.SelfCheckFailure <> FmsConfigFailure.None Then
                 AppFileLogger.WriteLine("Resource: export self-check failed - " & result.SelfCheckFailure.ToString())
-                Say(Localization.T("Не удалось подготовить файл настроек."))
             Else
                 AppFileLogger.WriteLine("Resource: export refused - " & result.Refusal.ToString())
-                Select Case result.Refusal
-                    Case FmsExportRefusal.Smb : Say(Localization.T("Передать можно только сервер SFTP: файл настроек не описывает сетевую папку Windows."))
-                    Case FmsExportRefusal.NotPinned : Say(Localization.T("Ключ сервера ещё не запомнен. Откройте ресурс один раз и подтвердите ключ - тогда его можно передать."))
-                    Case FmsExportRefusal.UnsupportedProtection : Say(Localization.T("заблокировано: защита не поддерживается"))
-                    Case FmsExportRefusal.NoAddress : Say(Localization.T("У ресурса нет адреса, который можно передать."))
-                    Case Else : Say(Localization.T("Папка ресурса записана так, что файл настроек её не примет. Исправьте её через «Изменить..»."))
-                End Select
             End If
+            Say(ResourceMessages.ExportRefusalText(result))
             Return Nothing
         End If
         Return result

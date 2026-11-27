@@ -381,19 +381,18 @@ Friend NotInheritable Class Exchange_Connect_Form
                 DialogResult = DialogResult.OK
                 Close()
             Case ExchangeConnectResultKind.InputRefused
-                statusLabel.Text = ExchangeEntryText.InputRefusal(result.Input.Reason, result.Input.Looks)
+                statusLabel.Text = ExchangeEntryText.FlowFailure(result, _register)
             Case ExchangeConnectResultKind.PinMismatch
                 ' both fingerprints, nothing pinned, no password sent: a message that must be read, not a line that fades
                 ViewerBox.Show(Me, ExchangeEntryText.PinMismatch(result.Input.Value.Endpoint, result.Expected, result.Seen), ExchangeEntryText.ConnectTitle(),
                                MessageBoxButtons.OK, MessageBoxIcon.Warning)
                 statusLabel.Text = ""
             Case ExchangeConnectResultKind.TrustDeclined
-                statusLabel.Text = ExchangeEntryText.EnrollFailure(ExchangeConsumerEnrollOutcome.Untrusted, ExchangeRefusal.Unknown)
+                statusLabel.Text = ExchangeEntryText.FlowFailure(result, _register)
             Case ExchangeConnectResultKind.Cancelled
                 statusLabel.Text = ""
             Case Else
-                statusLabel.Text = If(_register, ExchangeEntryText.RegisterFailure(result.Enroll, result.Refusal),
-                                       ExchangeEntryText.EnrollFailure(result.Enroll, result.Refusal))
+                statusLabel.Text = ExchangeEntryText.FlowFailure(result, _register)
         End Select
         If Not IsDisposed AndAlso passwordBox.Enabled Then passwordBox.Focus()
     End Sub

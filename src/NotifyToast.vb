@@ -102,20 +102,15 @@ Friend NotInheritable Class NotifyToast
         ' One set of metrics, resolved against the OWNER's dpi (the monitor the card is drawn on) and kept for OnPaint:
         ' this window has no handle on the first toast and starts at the system dpi, so its own LogicalToDeviceUnits
         ' would size the card for one dpi and paint it for another (L0363 A-D10, L0361 S5).
-        Dim pad As Integer = DesignPx(owner, 14, designScale)
-        Dim bar As Integer = DesignPx(owner, 4, designScale)
-        cardPad = pad
-        cardBar = bar
-        Dim margin As Integer = DesignPx(owner, 24, designScale)
-        Dim maxWidth As Integer = Math.Max(DesignPx(owner, 160, designScale), Math.Min(DesignPx(owner, 560, designScale), mediaScreenRect.Width - 2 * margin))
+        Dim toPixels As Func(Of Integer, Integer) = Function(logical) DesignPx(owner, logical, designScale)
+        cardPad = toPixels(NotifyToastLayout.LogicalPadding)
+        cardBar = toPixels(NotifyToastLayout.LogicalAccentWidth)
         ' Measured with the face as it will read once the window sits on the owner's monitor (c = D, L0361 S4): the
         ' font assigned to this window above is read at ITS dpi until the platform catches up at the first move.
-        Dim textBox As Size
         Using measureFont As New Font(owner.Font.FontFamily, CSng(OwnerFacePoints(owner, designScale)), FontStyle.Regular, GraphicsUnit.Point)
-            textBox = TextRenderer.MeasureText(text.Text, measureFont, New Size(maxWidth - 2 * pad - bar, Integer.MaxValue), TextFlags())
+            Bounds = NotifyToastLayout.Measure(text.Text, mediaScreenRect, toPixels,
+                                               Function(value, width) TextRenderer.MeasureText(value, measureFont, New Size(width, Integer.MaxValue), TextFlags()))
         End Using
-        Dim size As New Size(textBox.Width + 2 * pad + bar, textBox.Height + 2 * pad)
-        Bounds = DialogPlacement.ToastBounds(mediaScreenRect, size, DesignPx(owner, 64, designScale))
         Opacity = 0.94
         hideTimer.Stop()
         hideTimer.Interval = durationMs

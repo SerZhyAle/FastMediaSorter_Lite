@@ -1665,19 +1665,82 @@ Partial Public NotInheritable Class Localization
             "یہ صفحہ کوڈ وصول کرنے کا ایک بار استعمال ہونے والا پتہ ہے۔",
             "此页面是接收代码的一次性地址。")
 
-        Add("Отсканируйте QR-код из приложения Fast Media Sorter на компьютере телефоном.",
-            "Scan the QR code shown by the Fast Media Sorter program on the computer with your phone.",
-            "Відскануйте QR-код із програми Fast Media Sorter на комп'ютері телефоном.",
-            "Scannen Sie den QR-Code, den das Programm Fast Media Sorter auf dem Computer zeigt, mit Ihrem Telefon.",
-            "Scansiona con il telefono il codice QR mostrato dal programma Fast Media Sorter sul computer.",
-            "Escanea con el teléfono el código QR que muestra el programa Fast Media Sorter en el ordenador.",
-            "Numérisez avec le téléphone le code QR affiché par le programme Fast Media Sorter sur l'ordinateur.",
-            "Digitalize com o telefone o código QR exibido pelo programa Fast Media Sorter no computador.",
-            "امسح رمز QR الذي يعرضه برنامج Fast Media Sorter على الكمبيوتر بهاتفك.",
-            "कंप्यूटर पर Fast Media Sorter प्रोग्राम द्वारा दिखाए गए QR कोड को अपने फ़ोन से स्कैन करें।",
-            "কম্পিউটারে Fast Media Sorter প্রোগ্রামের দেখানো QR কোডটি আপনার ফোন দিয়ে স্ক্যান করুন।",
-            "کمپیوٹر پر Fast Media Sorter پروگرام کے دکھائے گئے QR کوڈ کو اپنے فون سے اسکین کریں۔",
-            "请用手机扫描电脑上 Fast Media Sorter 程序显示的二维码。")
+        Add("Отсканируйте QR-код из приложения {0} на компьютере телефоном.",
+            "Scan the QR code shown by the {0} program on the computer with your phone.",
+            "Відскануйте QR-код із програми {0} на комп'ютері телефоном.",
+            "Scannen Sie den QR-Code, den das Programm {0} auf dem Computer zeigt, mit Ihrem Telefon.",
+            "Scansiona con il telefono il codice QR mostrato dal programma {0} sul computer.",
+            "Escanea con el teléfono el código QR que muestra el programa {0} en el ordenador.",
+            "Numérisez avec le téléphone le code QR affiché par le programme {0} sur l'ordinateur.",
+            "Digitalize com o telefone o código QR exibido pelo programa {0} no computador.",
+            "امسح رمز QR الذي يعرضه برنامج {0} على الكمبيوتر بهاتفك.",
+            "कंप्यूटर पर {0} प्रोग्राम द्वारा दिखाए गए QR कोड को अपने फ़ोन से स्कैन करें।",
+            "কম্পিউটারে {0} প্রোগ্রামের দেখানো QR কোডটি আপনার ফোন দিয়ে স্ক্যান করুন।",
+            "کمپیوٹر پر {0} پروگرام کے دکھائے گئے QR کوڈ کو اپنے فون سے اسکین کریں۔",
+            "请用手机扫描电脑上 {0} 程序显示的二维码。")
+
+        ' --- FMSWIN-0393 specs/21 slice 21-A3: texts the resource logic classes return (structure 14.1 N75, N76, N81-N83, N95) ---
+        ' The cells of a share or disk of this computer no longer spell the program name; the sentences take it as {0}.
+
+        Add("Общая папка",
+            "Shared folder", "Спільна папка",
+            "Freigegebener Ordner", "Cartella condivisa",
+            "Carpeta compartida", "Dossier partagé", "Pasta compartilhada",
+            "مجلد مشترك",
+            "साझा फ़ोल्डर", "শেয়ার করা ফোল্ডার", "مشترک فولڈر",
+            "共享文件夹")
+
+        Add("Диск",
+            "Disk", "Диск",
+            "Datenträger", "Disco",
+            "Disco", "Disque", "Disco",
+            "قرص",
+            "डिस्क", "ডিস্ক", "ڈسک",
+            "磁盘")
+
+        Add("Этой общей папкой управляет {0}.",
+            "This shared folder is managed by {0}.", "Цією спільною папкою керує {0}.",
+            "Dieser freigegebene Ordner wird von {0} verwaltet.", "Questa cartella condivisa è gestita da {0}.",
+            "Esta carpeta compartida la gestiona {0}.", "Ce dossier partagé est géré par {0}.",
+            "Esta pasta compartilhada é gerenciada por {0}.", "هذا المجلد المشترك يُدار بواسطة {0}.",
+            "इस साझा फ़ोल्डर को {0} प्रबंधित करता है।", "এই শেয়ার করা ফোল্ডারটি {0} পরিচালনা করে।",
+            "یہ مشترک فولڈر {0} کے زیر انتظام ہے۔", "此共享文件夹由 {0} 管理。")
+
+        Add("Нет доступа к папке на этом компьютере - она смонтирована службой. Проверьте общую папку в {0}",
+            "No access to the folder on this computer - it is mounted by the service. Check the shared folder in {0}",
+            "Немає доступу до папки на цьому комп'ютері - її змонтовано службою. Перевірте спільну папку в {0}",
+            "Kein Zugriff auf den Ordner auf diesem Computer - er wird vom Dienst gemountet. Prüfen Sie den freigegebenen Ordner im {0}",
+            "Nessun accesso alla cartella su questo computer - è montata dal servizio. Controllare la cartella condivisa in {0}",
+            "Sin acceso a la carpeta en este ordenador - está montada por el servicio. Compruebe la carpeta compartida en {0}",
+            "Pas d'accès au dossier sur cet ordinateur - il est monté par le service. Vérifiez le dossier partagé dans {0}",
+            "Sem acesso à pasta neste computador - ela é montada pelo serviço. Verifique a pasta compartilhada no {0}",
+            "لا يمكن الوصول إلى المجلد على هذا الكمبيوتر - فهو مثبت بواسطة الخدمة. تحقق من المجلد المشترك في {0}",
+            "इस कंप्यूटर पर फ़ोल्डर तक पहुँच नहीं है - यह सेवा द्वारा माउंट किया गया है। साझा फ़ोल्डर की {0} में जाँच करें",
+            "নো অ্যাক্সেস কম্পিউটারের এই ফোল্ডারে - এটি পরিষেবা দ্বারা মাউন্ট করা। শেয়ার করা ফোল্ডারটি {0}-এ দেখুন",
+            "اس فولڈر تک رسائی نہیں اس کمپیوٹر پر - یہ سروس نے ماؤنٹ کیا ہے۔ مشترک فولڈر کی {0} میں تصدیق کریں",
+            "无法访问此计算机上的该文件夹 - 它由服务挂载。请在 {0} 中检查此共享文件夹")
+
+        Add("Папки нет на диске - проверьте общую папку в {0}",
+            "The folder is not on the disk - check the shared folder in {0}",
+            "Папки немає на диску - перевірте спільну папку в {0}",
+            "Der Ordner ist nicht auf dem Datenträger - prüfen Sie den freigegebenen Ordner im {0}",
+            "La cartella non è sul disco - controllare la cartella condivisa in {0}",
+            "La carpeta no está en el disco - compruebe la carpeta compartida en {0}",
+            "Le dossier n'est pas sur le disque - vérifiez le dossier partagé dans {0}",
+            "A pasta não está no disco - verifique a pasta compartilhada no {0}",
+            "المجلد غير موجود على القرص - تحقق من المجلد المشترك في {0}",
+            "फ़ोल्डर डिस्क पर नहीं है - साझा फ़ोल्डर की {0} में जाँच करें",
+            "ফোল্ডারটি ডিস্কে নেই - শেয়ার করা ফোল্ডারটি {0}-এ দেখুন",
+            "فولڈر ڈسک پر موجود نہیں - مشترک فولڈر کی {0} میں تصدیق کریں",
+            "磁盘上没有该文件夹 - 请在 {0} 中检查此共享文件夹")
+
+        Add("Пароль не введён.",
+            "No password entered.", "Пароль не введено.",
+            "Kein Passwort eingegeben.", "Nessuna password inserita.",
+            "No se ha introducido la contraseña.", "Aucun mot de passe saisi.", "Senha não informada.",
+            "لم تُدخل كلمة المرور.",
+            "पासवर्ड दर्ज नहीं किया गया।", "পাসওয়ার্ড দেওয়া হয়নি।", "پاس ورڈ درج نہیں کیا گیا۔",
+            "未输入密码。")
     End Sub
 
 End Class

@@ -142,9 +142,17 @@ Add-Type -AssemblyName System.Drawing
 $mapFile = Join-Path $Root 'help-map.json'
 if (-not (Test-Path -LiteralPath $mapFile)) { throw 'help-map.json not found' }
 $map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
-$onlineGuides = @(Get-Content -LiteralPath (Join-Path $Root 'tools/site-addresses.jsonl') -Encoding UTF8 |
-    Where-Object { $_.TrimStart().StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json } |
-    Where-Object { $_.helpTopics })
+$siteAddresses = @(Get-Content -LiteralPath (Join-Path $Root 'tools/site-addresses.jsonl') -Encoding UTF8 |
+    Where-Object { $_.TrimStart().StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
+$onlineGuides = @($siteAddresses | Where-Object { $_.helpTopics })
+foreach ($guide in $onlineGuides) {
+    foreach ($code in 'en', 'ru', 'uk') {
+        $destination = $guide.localeAddresses.$code
+        if (-not $guide.guideLabels.$code -or -not ($siteAddresses | Where-Object {
+            $_.address -ceq $destination -and $_.holder -ceq $guide.holder -and $_.fragment -ceq $guide.fragment
+        })) { throw "Online guide has no label or matching held address: $($guide.address) ($code)" }
+    }
+}
 
 $helpRoot = Join-Path $Root $map.helpRoot
 [IO.Directory]::CreateDirectory($helpRoot) | Out-Null
@@ -297,6 +305,11 @@ foreach ($surface in $map.surfaces) {
         }
     }
 }
+foreach ($guide in $onlineGuides) {
+    foreach ($topic in $guide.helpTopics) {
+        if (-not $helpPages.ContainsKey($topic)) { throw "Unknown help topic for $($guide.address): $topic" }
+    }
+}
 
 Write-Host "Generating help pages for $($locales.Count) locales across $($helpPages.Count) distinct help topics..."
 
@@ -391,7 +404,6 @@ foreach ($locale in $locales) {
             if ($pageKey -notin $guide.helpTopics) { continue }
             $url = $guide.localeAddresses.$siteLanguage
             $label = $guide.guideLabels.$siteLanguage
-            if (-not $url -or -not $label) { throw "Incomplete online guide: $($guide.address) ($siteLanguage)" }
             $web = [Net.WebUtility]::HtmlEncode($url)
             $caption = [Net.WebUtility]::HtmlEncode($label)
             "<li><a href=`"$web`" hreflang=`"$siteLanguage`"><span lang=`"$siteLanguage`">$caption</span></a></li>"

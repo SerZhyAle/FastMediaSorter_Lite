@@ -26,7 +26,7 @@ Public Class SettingsPageStaleResultTests
 
     Public Sub New()
         ExchangeTestSupport.Reset()
-        Share_Settings_Form.HostingProbeOverride = Nothing
+        HostingProbe.Override = Nothing
         _dir = ExchangeTestSupport.MakeFakeComponent(True, False, False)
         ' The Hosting page lives in the Manager window while the worker payload is installed (253 R-2).
         _worker = ExchangeTestSupport.MakeFakeWorker()
@@ -37,7 +37,7 @@ Public Class SettingsPageStaleResultTests
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
-        Share_Settings_Form.HostingProbeOverride = Nothing
+        HostingProbe.Override = Nothing
         ExchangeTestSupport.Reset()
         ExchangeTestSupport.DeleteQuietly(_dir)
         ExchangeTestSupport.DeleteQuietly(_worker)
@@ -112,7 +112,7 @@ Public Class SettingsPageStaleResultTests
                     Dim entered As New ManualResetEventSlim(False)
                     Dim gate As New ManualResetEventSlim(False)
                     Dim calls As Integer = 0
-                    Share_Settings_Form.HostingProbeOverride =
+                    HostingProbe.Override =
                         Function()
                             If Interlocked.Increment(calls) = 1 Then
                                 entered.Set()
@@ -144,7 +144,7 @@ Public Class SettingsPageStaleResultTests
                 Dim answer As New WorkerResponse With {.Ok = True}
                 Dim entered As New ManualResetEventSlim(False)
                 Dim gate As New ManualResetEventSlim(False)
-                Share_Settings_Form.HostingProbeOverride =
+                HostingProbe.Override =
                     Function()
                         entered.Set()
                         gate.Wait(TimeSpan.FromSeconds(10))

@@ -4,11 +4,15 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Windows
+Imports System.Windows.Controls
+Imports Fms.UiKit.Host
 Imports Fms.UiKit.Probe
 Imports Xunit
 
+<Collection("UiSerial")>
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class SceneHostFacts
+
     <Fact>
     Public Sub SetIdsAreTheSevenOfTheApi()
         Dim expected = {"viewer-only", "sharing", "scheduling-only", "sharing-exchange", "store", "server", "server-exchange"}
@@ -49,7 +53,7 @@ Public NotInheritable Class SceneHostFacts
     Public Sub EveryPaletteHasEveryBaseRole(theme As String)
         Dim palette = ScenePalettes.For(theme)
         Assert.Equal(theme = "contrast", palette.IsHighContrast)
-        For Each role In Global.Fms.UiKit.Host.KitPalette.BaseRoles
+        For Each role In KitPalette.BaseRoles
             Assert.Equal(CByte(255), palette.ColorOf(role).A)
         Next
         If theme = "contrast" Then
@@ -73,4 +77,77 @@ Public NotInheritable Class SceneHostFacts
         Assert.True(allow.Inherits)
         Assert.False(sizeToken.Inherits)
     End Sub
+
+    <Fact>
+    Public Sub SceneHostOverridesMetrics()
+        Using SceneLanguage.Apply("ru")
+            Dim inner = FixtureHost.ForViewer()
+            Dim s100 As New ProbeScene With {.Language = "ru", .SetId = "sharing", .InterfacePercent = 100}
+            Dim h100 As New SceneHost(inner, s100, SceneSets.Parts("sharing"))
+            Assert.Equal(20.0, h100.Metrics().RowHeight)
+            Assert.Equal(1.0, h100.Metrics().Border)
+
+            Dim s150 As New ProbeScene With {.Language = "ru", .SetId = "sharing", .InterfacePercent = 150}
+            Dim h150 As New SceneHost(inner, s150, SceneSets.Parts("sharing"))
+            Assert.Equal(30.0, h150.Metrics().RowHeight)
+            Assert.Equal(1.0, h150.Metrics().Border)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub SceneHostNeverSaves()
+        Using SceneLanguage.Apply("ru")
+            Dim inner = FixtureHost.ForViewer()
+            Dim scene As New ProbeScene With {.Language = "ru", .SetId = "sharing"}
+            Dim host As New SceneHost(inner, scene, SceneSets.Parts("sharing"))
+            host.SaveNavState("ctx", New NavState())
+            host.SaveListState("ctx", "list", New ListState())
+            host.SavePlacement("place", New KitPlacement())
+            Assert.Empty(inner.Saved)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub LanguageMismatchThrows()
+        Using SceneLanguage.Apply("ru")
+            Dim inner = FixtureHost.ForViewer()
+            Dim scene As New ProbeScene With {.Language = "de", .SetId = "sharing"}
+            Assert.Throws(Of ArgumentException)(Function() New SceneHost(inner, scene, SceneSets.Parts("sharing")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ApplyRestoresBothLanguages()
+        Dim prevViewer = Global.fmsl.Localization.CurrentCode
+        Dim prevManager = Global.FastMediaSorterCompanion.Localization.CurrentCode
+        Using SceneLanguage.Apply("ar")
+            Assert.Equal("ar", Global.fmsl.Localization.CurrentCode)
+            Assert.Equal("ar", Global.FastMediaSorterCompanion.Localization.CurrentCode)
+        End Using
+        Assert.Equal(prevViewer, Global.fmsl.Localization.CurrentCode)
+        Assert.Equal(prevManager, Global.FastMediaSorterCompanion.Localization.CurrentCode)
+        Assert.Throws(Of ArgumentException)(Function() SceneLanguage.Apply("zz"))
+    End Sub
+
+    <StaFact>
+    Public Sub AllowIsInherited()
+        Dim parent As New Border()
+        Dim child As New TextBlock()
+        parent.Child = child
+        ProbeHint.SetAllow(parent, ProbeAllow.Trim)
+        Assert.Equal(ProbeAllow.Trim, ProbeHint.GetAllow(child))
+    End Sub
+
+    <Fact>
+    Public Sub CatalogsKnowEveryWindowId()
+        For Each id In {"settings", "files", "editor", "ask", "hotkeys", "spike-text"}
+            Assert.Equal(Catalogs.Viewer, Catalogs.ProgramOf(id))
+        Next
+        For Each id In {"share-main", "scheduled-manager", "exchange-server"}
+            Assert.Equal(Catalogs.Manager, Catalogs.ProgramOf(id))
+        Next
+        Assert.Equal(Catalogs.Fixture, Catalogs.ProgramOf(FixtureCatalog.WindowId))
+        Assert.Throws(Of ArgumentException)(Function() Catalogs.ProgramOf("nope"))
+    End Sub
+
 End Class

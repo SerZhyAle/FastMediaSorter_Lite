@@ -463,11 +463,11 @@ Public Class RemoteCommandBindingTests
         Dim verbFile As String = TextOf("src", "AppCommands", "RemoteConformanceVerbs.vb")
         Dim names As List(Of String) = Regex.Matches(verbFile, "Const (?:ReadVerb|ConfirmVerb) As String = ""([^""]+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).ToList()
         Assert.True(names.Count > 0, "the conformance verb names were not found in their file")
-        For Each path As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)
-            If String.Equals(Path.GetFileName(path), "RemoteConformanceVerbs.vb", StringComparison.Ordinal) Then Continue For
-            Dim text As String = File.ReadAllText(path, Encoding.UTF8)
+        For Each sourcePath As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)
+            If String.Equals(Path.GetFileName(sourcePath), "RemoteConformanceVerbs.vb", StringComparison.Ordinal) Then Continue For
+            Dim text As String = File.ReadAllText(sourcePath, Encoding.UTF8)
             For Each name As String In names
-                Assert.False(text.Contains(name, StringComparison.Ordinal), Path.GetFileName(path) & " spells " & name)
+                Assert.False(text.Contains(name, StringComparison.Ordinal), Path.GetFileName(sourcePath) & " spells " & name)
             Next
         Next
     End Sub
@@ -475,14 +475,14 @@ Public Class RemoteCommandBindingTests
     <Fact>
     Public Sub Only_the_settings_window_slice_constructs_the_switch_writer()
         Dim root As String = Path.Combine(RepoRoot(), "src", "FastMediaSorterCompanion")
-        For Each path As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)
-            If path.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar, StringComparison.Ordinal) Then Continue For
-            Dim text As String = File.ReadAllText(path, Encoding.UTF8)
-            Dim file As String = Path.GetFileName(path)
-            Dim ownWindow As Boolean = file.StartsWith("Share_", StringComparison.Ordinal) OrElse file.StartsWith("Remote", StringComparison.Ordinal) OrElse
-                                       file.Contains("Settings", StringComparison.Ordinal)
+        For Each sourcePath As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)
+            If sourcePath.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar, StringComparison.Ordinal) Then Continue For
+            Dim text As String = File.ReadAllText(sourcePath, Encoding.UTF8)
+            Dim fileName As String = Path.GetFileName(sourcePath)
+            Dim ownWindow As Boolean = fileName.StartsWith("Share_", StringComparison.Ordinal) OrElse fileName.StartsWith("Remote", StringComparison.Ordinal) OrElse
+                                       fileName.Contains("Settings", StringComparison.Ordinal)
             Assert.False(text.Contains(".SetByPerson(", StringComparison.Ordinal) AndAlso Not ownWindow,
-                         file & " writes the command switch outside the person's own window")
+                         fileName & " writes the command switch outside the person's own window")
         Next
     End Sub
 

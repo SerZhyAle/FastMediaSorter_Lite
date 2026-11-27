@@ -16,15 +16,6 @@ Friend NotInheritable Class Exchange_Guest_Grant_Form
     Private ReadOnly _give As New Button With {.AutoSize = True}
     Private ReadOnly _remove As New Button With {.AutoSize = True}
 
-    Private NotInheritable Class Choice
-        Public Id As String
-        Public Broadcast As Boolean
-        Public Caption As String
-        Public Overrides Function ToString() As String
-            Return Caption
-        End Function
-    End Class
-
     Public Sub New(agent As ExchangeDeviceAgent)
         _agent = agent
         Text = Localization.T("Гостевой доступ..")
@@ -45,13 +36,11 @@ Friend NotInheritable Class Exchange_Guest_Grant_Form
         body.Controls.Add(_guest)
         Dim snapshot = agent.GetFullDirectory()
         Dim ownId = agent.GetStatus().DeviceId
-        For Each resource In snapshot.Resources
-            If OutwardAccessFeatures.IsOffered() AndAlso resource.DeviceId = ownId Then _target.Items.Add(New Choice With {.Id = resource.ResourceId, .Caption = resource.Name})
+        Dim gateOpen As Boolean = OutwardAccessFeatures.IsOffered()
+        For Each target In GuestGrantModel.Targets(snapshot, ownId, gateOpen)
+            _target.Items.Add(target)
         Next
-        If Not OutwardAccessFeatures.IsOffered() Then body.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Text = OutwardAccessFeatures.Reason()})
-        For Each broadcast In snapshot.Broadcasts
-            If broadcast.DeviceId = ownId Then _target.Items.Add(New Choice With {.Id = broadcast.BroadcastId, .Caption = broadcast.Title, .Broadcast = True})
-        Next
+        If Not gateOpen Then body.Controls.Add(New Label With {.AutoSize = True, .MaximumSize = New Size(420, 0), .Text = OutwardAccessFeatures.Reason()})
         If _target.Items.Count > 0 Then _target.SelectedIndex = 0
         Dim buttons As New FlowLayoutPanel With {.AutoSize = True}
         _give.Text = Localization.T("Предоставить доступ")
@@ -78,14 +67,14 @@ Friend NotInheritable Class Exchange_Guest_Grant_Form
     End Sub
 
     Private Async Sub Send(remove As Boolean)
-        Dim selected = TryCast(_target.SelectedItem, Choice)
+        Dim selected = TryCast(_target.SelectedItem, ChoiceTarget)
         If selected Is Nothing OrElse _guest.Text.Trim().Length = 0 Then Return
         _give.Enabled = False
         _remove.Enabled = False
         Try
-            Dim code = Await _agent.GrantGuestAsync(_guest.Text, selected.Id, selected.Broadcast, remove, _cancel.Token)
+            Dim text = Await GuestGrantModel.SendAsync(_agent, _guest.Text, selected, remove, _cancel.Token)
             If IsDisposed Then Return
-            _result.Text = If(code.Length = 0, Localization.T("Запрос отправлен"), ConnectionDiagnosisLocalization.GetMessageText(ExchangeAgentPipe.ErrorMessage(code).Code))
+            _result.Text = text
         Catch ex As OperationCanceledException
         Finally
             If Not IsDisposed Then

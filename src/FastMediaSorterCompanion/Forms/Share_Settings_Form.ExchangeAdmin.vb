@@ -1026,7 +1026,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim a As ExchangeAdminAccount = view.Accounts(i)
                 SetSubItem(_lvXAccounts.Items(i), 1, If(a.Kind = "guest", Localization.T("Гость"), Localization.T("Своё устройство или семья")))
                 SetSubItem(_lvXAccounts.Items(i), 2, a.Devices.ToString(CultureInfo.CurrentCulture))
-                SetSubItem(_lvXAccounts.Items(i), 3, FormatLastSeen(a.CreatedAt))
+                SetSubItem(_lvXAccounts.Items(i), 3, ExchangeDeviceText.LastSeen(a.CreatedAt))
             Next
             Return
         End If
@@ -1041,7 +1041,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim item As New ListViewItem(a.Login) With {.Tag = a.Login, .ImageKey = "exchange"}
                 item.SubItems.Add(If(a.Kind = "guest", Localization.T("Гость"), Localization.T("Своё устройство или семья")))
                 item.SubItems.Add(a.Devices.ToString(CultureInfo.CurrentCulture))
-                item.SubItems.Add(FormatLastSeen(a.CreatedAt))
+                item.SubItems.Add(ExchangeDeviceText.LastSeen(a.CreatedAt))
                 _lvXAccounts.Items.Add(item)
                 If String.Equals(a.Login, selected, StringComparison.Ordinal) Then restore = item
             Next
@@ -1066,7 +1066,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim d As ExchangeAdminDevice = view.Devices(i)
                 Dim item As ListViewItem = _lvXDevices.Items(i)
                 SetSubItem(item, 3, ExchangeDeviceText.PresenceText(d.Online))
-                SetSubItem(item, 4, FormatLastSeen(d.LastSeen))
+                SetSubItem(item, 4, ExchangeDeviceText.LastSeen(d.LastSeen))
             Next
             Return
         End If
@@ -1080,7 +1080,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 item.SubItems.Add(If(d.ProductVersion.Length > 0, d.Product & " " & d.ProductVersion, d.Product))
                 item.SubItems.Add(d.Platform)
                 item.SubItems.Add(ExchangeDeviceText.PresenceText(d.Online))
-                item.SubItems.Add(FormatLastSeen(d.LastSeen))
+                item.SubItems.Add(ExchangeDeviceText.LastSeen(d.LastSeen))
                 _lvXDevices.Items.Add(item)
                 If String.Equals(d.DeviceId, selected, StringComparison.Ordinal) Then restore = item
             Next
@@ -1314,10 +1314,9 @@ Partial Public NotInheritable Class Share_Settings_Form
         Return If(TryCast(_lvXBroadcasts.SelectedItems(0).Tag, String), "")
     End Function
 
+    ''' <summary>N-6 (FMSWIN-0402 13-C2): forwards to the shared formatter until 13-K removes this partial's callers.</summary>
     Private Shared Function FormatBytes(bytes As Long) As String
-        If bytes < 1024L Then Return bytes.ToString(CultureInfo.CurrentCulture) & " B"
-        If bytes < 1024L * 1024L Then Return (bytes / 1024.0).ToString("F1", CultureInfo.CurrentCulture) & " KB"
-        Return (bytes / (1024.0 * 1024.0)).ToString("F1", CultureInfo.CurrentCulture) & " MB"
+        Return ByteSizeText.Format(bytes)
     End Function
 
     Private Sub ApplyClipboardState(showClipboard As Boolean)
@@ -1336,7 +1335,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             lines.Add(Localization.TF("Источник: {0}", devStr))
         End If
         If Not String.IsNullOrEmpty(c.StoredAt) Then
-            lines.Add(Localization.TF("Время: {0}", FormatLastSeen(c.StoredAt)))
+            lines.Add(Localization.TF("Время: {0}", ExchangeDeviceText.LastSeen(c.StoredAt)))
         End If
         If c.Sealed Then
             lines.Add(ExchangeAdminText.ClipboardSealedNote())
@@ -1509,7 +1508,7 @@ Partial Public NotInheritable Class Share_Settings_Form
                 Dim inv As ExchangeAdminInvitation = view.Invitations(i)
                 Dim item As ListViewItem = _lvXInvitations.Items(i)
                 SetSubItem(item, 0, If(String.Equals(inv.Kind, "guest", StringComparison.OrdinalIgnoreCase), Localization.T("Гость"), Localization.T("Своё устройство или семья")))
-                SetSubItem(item, 1, FormatLastSeen(inv.CreatedAt))
+                SetSubItem(item, 1, ExchangeDeviceText.LastSeen(inv.CreatedAt))
                 SetSubItem(item, 2, If(inv.Used, Localization.T("Использовано"), Localization.T("Активно")))
                 SetSubItem(item, 3, If(inv.CodeHash.Length >= 8, inv.CodeHash.Substring(0, 8), inv.CodeHash))
             Next
@@ -1523,7 +1522,7 @@ Partial Public NotInheritable Class Share_Settings_Form
             _lvXInvitations.Items.Clear()
             For Each inv As ExchangeAdminInvitation In view.Invitations
                 Dim item As New ListViewItem(If(String.Equals(inv.Kind, "guest", StringComparison.OrdinalIgnoreCase), Localization.T("Гость"), Localization.T("Своё устройство или семья"))) With {.Tag = inv.CodeHash}
-                item.SubItems.Add(FormatLastSeen(inv.CreatedAt))
+                item.SubItems.Add(ExchangeDeviceText.LastSeen(inv.CreatedAt))
                 item.SubItems.Add(If(inv.Used, Localization.T("Использовано"), Localization.T("Активно")))
                 item.SubItems.Add(If(inv.CodeHash.Length >= 8, inv.CodeHash.Substring(0, 8), inv.CodeHash))
                 _lvXInvitations.Items.Add(item)
@@ -1703,102 +1702,68 @@ Partial Public NotInheritable Class Share_Settings_Form
         Await PerformLocalJoinAsync(_lblXJoinLocalStatus, _btnXJoinLocal, preferredLogin)
     End Sub
 
+    ''' <summary>The quick join to the local exchange server. The steps live in <see cref="LocalJoinFlow"/> (13-A2); this method keeps
+    ''' its signature for the callers and gives the flow the status label, the trigger button and the account picker as sinks. The
+    ''' flow goes on off the window thread after its first await, so every sink hands its work to the window thread, as the body did.</summary>
     Private Async Function PerformLocalJoinAsync(statusLabel As Label, triggerButton As Button, preferredLogin As String) As Task
         If _exBusy OrElse _accBusy Then Return
-        If triggerButton IsNot Nothing Then triggerButton.Enabled = False
-        If statusLabel IsNot Nothing Then
-            statusLabel.ForeColor = ThemeService.Palette.TextMuted
-            statusLabel.Text = Localization.T("Подключение..")
-            statusLabel.Visible = True
-        End If
 
-        Try
-            Dim ports As New ExchangeLocalJoinPorts()
-            Dim explicitLogin As String = If(Not String.IsNullOrEmpty(preferredLogin), preferredLogin.Trim(), Nothing)
+        Dim onUi As Action(Of Action) = Sub(work As Action)
+                                            If InvokeRequired Then
+                                                Invoke(work)
+                                            Else
+                                                work()
+                                            End If
+                                        End Sub
 
-            If String.IsNullOrEmpty(explicitLogin) Then
-                Dim listed As ExchangeAdminReply = Await ports.ListAccountsAsync(CancellationToken.None).ConfigureAwait(False)
-                If listed.Ok AndAlso listed.Route = ExchangeAdminRoute.Pipe Then
-                    Dim accountList As List(Of ExchangeAdminAccount) = ExchangeAdminParser.Accounts(listed.DataJson)
-                    If accountList.Count > 1 Then
-                        Dim logins As List(Of String) = accountList.Select(Function(a) a.Login).ToList()
-                        Dim chosenLogin As String = Nothing
-                        Dim dlgResult As DialogResult = DialogResult.Cancel
+        Dim say As Action(Of String) = Sub(text As String)
+                                           onUi(Sub()
+                                                    If statusLabel IsNot Nothing Then
+                                                        statusLabel.Text = text
+                                                        statusLabel.Visible = True
+                                                    End If
+                                                End Sub)
+                                       End Sub
 
-                        Dim showPickerAction As Action = Sub()
-                            Using dlg As New Exchange_Local_Account_Picker_Form(logins)
-                                dlgResult = dlg.ShowDialog(Me)
-                                If dlgResult = DialogResult.OK Then chosenLogin = dlg.SelectedLogin
-                            End Using
-                        End Sub
+        Dim tone As Action(Of LocalJoinFlow.LineTone) = Sub(kind As LocalJoinFlow.LineTone)
+                                                            onUi(Sub()
+                                                                     If statusLabel Is Nothing Then Return
+                                                                     Select Case kind
+                                                                         Case LocalJoinFlow.LineTone.Progress : statusLabel.ForeColor = ThemeService.Palette.TextMuted
+                                                                         Case LocalJoinFlow.LineTone.Success : statusLabel.ForeColor = ThemeService.Palette.TextPrimary
+                                                                         Case Else : statusLabel.ForeColor = CollapsibleSection.AttentionColor
+                                                                     End Select
+                                                                 End Sub)
+                                                        End Sub
 
-                        If InvokeRequired Then
-                            Invoke(showPickerAction)
-                        Else
-                            showPickerAction()
-                        End If
+        Dim busy As Action(Of Boolean) = Sub(isBusy As Boolean)
+                                             onUi(Sub()
+                                                      If triggerButton IsNot Nothing Then triggerButton.Enabled = Not isBusy
+                                                  End Sub)
+                                         End Sub
 
-                        If dlgResult <> DialogResult.OK OrElse String.IsNullOrEmpty(chosenLogin) Then
-                            If statusLabel IsNot Nothing Then
-                                If InvokeRequired Then
-                                    Invoke(New Action(Sub() statusLabel.Text = ""))
-                                Else
-                                    statusLabel.Text = ""
-                                End If
-                            End If
-                            Return
-                        End If
-                        explicitLogin = chosenLogin
-                    End If
-                End If
-            End If
+        Dim pickAccount As Func(Of IReadOnlyList(Of String), Task(Of String)) =
+            Function(logins As IReadOnlyList(Of String)) As Task(Of String)
+                Dim chosenLogin As String = Nothing
+                onUi(Sub()
+                         Using dlg As New Exchange_Local_Account_Picker_Form(logins)
+                             If dlg.ShowDialog(Me) = DialogResult.OK Then chosenLogin = dlg.SelectedLogin
+                         End Using
+                     End Sub)
+                Return Task.FromResult(chosenLogin)
+            End Function
 
-            Dim outcome As ExchangeLocalJoinOutcome = Await ExchangeLocalJoin.JoinLocalAsync(ports, explicitLogin, CancellationToken.None).ConfigureAwait(False)
-            Dim outcomeText As String = ExchangeJoinText.LocalJoinOutcomeText(outcome)
-            Dim isSuccess As Boolean = (outcome = ExchangeLocalJoinOutcome.Joined OrElse outcome = ExchangeLocalJoinOutcome.AlreadyJoined)
+        Dim refreshAfterOutcome As Action = Sub()
+                                                onUi(Sub()
+                                                         If _secAccount IsNot Nothing Then ApplyAccountState()
+                                                         If _secExchange IsNot Nothing Then
+                                                             Dim t1 As Task = RefreshExchangeAsync()
+                                                             Dim t2 As Task = RefreshAccountsAsync()
+                                                         End If
+                                                     End Sub)
+                                            End Sub
 
-            Dim updateUiAction As Action = Sub()
-                If statusLabel IsNot Nothing Then
-                    statusLabel.ForeColor = If(isSuccess, ThemeService.Palette.TextPrimary, CollapsibleSection.AttentionColor)
-                    statusLabel.Text = outcomeText
-                    statusLabel.Visible = True
-                End If
-                If _secAccount IsNot Nothing Then ApplyAccountState()
-                If _secExchange IsNot Nothing Then
-                    Dim t1 As Task = RefreshExchangeAsync()
-                    Dim t2 As Task = RefreshAccountsAsync()
-                End If
-            End Sub
-
-            If InvokeRequired Then
-                Invoke(updateUiAction)
-            Else
-                updateUiAction()
-            End If
-        Catch ex As Exception
-            AppFileLogger.LogException("Exchange local join", ex)
-            Dim errorAction As Action = Sub()
-                If statusLabel IsNot Nothing Then
-                    statusLabel.ForeColor = CollapsibleSection.AttentionColor
-                    statusLabel.Text = Localization.T("Не удалось подключиться к локальному серверу.")
-                    statusLabel.Visible = True
-                End If
-            End Sub
-            If InvokeRequired Then
-                Invoke(errorAction)
-            Else
-                errorAction()
-            End If
-        Finally
-            Dim enableAction As Action = Sub()
-                If triggerButton IsNot Nothing Then triggerButton.Enabled = True
-            End Sub
-            If InvokeRequired Then
-                Invoke(enableAction)
-            Else
-                enableAction()
-            End If
-        End Try
+        Await LocalJoinFlow.RunAsync(preferredLogin, say, busy, pickAccount, tone, refreshAfterOutcome)
     End Function
 
 End Class

@@ -80,8 +80,7 @@ Partial Public Class Table_Form
     Private resourcesDragStartBodyPx As Integer
     Private resourcesListLogical As Integer = -1
     Private Const ResourcesListHeightSetting As String = "SettingsResourcesListHeight"
-    Private resourcesTouchedInSettings As Boolean
-    Private ReadOnly settingsRemovedResourceIdList As New List(Of String)()
+    Private ReadOnly resourceChangeLog As New ResourceChangeLog()
     Private ReadOnly modernSettingsRows As New List(Of ModernSettingRow)()
     Private ReadOnly modernPageFlows As New List(Of FlowLayoutPanel)()
 
@@ -2601,9 +2600,9 @@ Partial Public Class Table_Form
             .Dock = DockStyle.Fill, .Tag = "modern:full", .BackColor = SettingsSurface}
         AddHandler resourcesPanel.ResourcesChanged,
             Sub(removedIds As IReadOnlyList(Of String))
-                resourcesTouchedInSettings = True
+                resourceChangeLog.Record()
                 For Each id As String In removedIds
-                    If Not settingsRemovedResourceIdList.Contains(id) Then settingsRemovedResourceIdList.Add(id)
+                    resourceChangeLog.Record(id)
                 Next
                 ResizeResourcesListHost()
             End Sub
@@ -2717,14 +2716,14 @@ Partial Public Class Table_Form
     ''' the main form reads it (and <see cref="SettingsRemovedResourceIds"/>) after ShowDialog.</summary>
     Friend ReadOnly Property ResourcesTouched As Boolean
         Get
-            Return resourcesTouchedInSettings
+            Return resourceChangeLog.Touched
         End Get
     End Property
 
     ''' <summary>Ids removed while the window was open, for closing a resource that is on screen.</summary>
     Friend ReadOnly Property SettingsRemovedResourceIds As IReadOnlyList(Of String)
         Get
-            Return settingsRemovedResourceIdList
+            Return resourceChangeLog.RemovedIds()
         End Get
     End Property
 
@@ -2751,28 +2750,7 @@ Partial Public Class Table_Form
     ''' the Share Manager agree on where each address goes. Pure string building - nothing is opened or contacted here.
     ''' </summary>
     Private Shared Function ModernLinkAddress(key As String) As String
-        Dim language As String = Localization.CurrentCode
-        Select Case key
-            Case "sftp_guide" : Return ProductLinks.Url(ProductLinks.Guide, language)
-            Case "android_app", "related_android" : Return ProductLinks.Url(ProductLinks.AndroidApp, language)
-            Case "exchange_portal" : Return ProductLinks.Url(ProductLinks.PortalHome, language)
-            Case "related_portal" : Return ProductLinks.Url(ProductLinks.Portal, language)
-            Case "doc_html_site" : Return ProductLinks.Url(ProductLinks.DocHtml, language)
-            Case "project_help" : Return ProductLinks.Url(ProductLinks.Help, language, "settings.about")
-            Case "project_site" : Return ProductLinks.Url(ProductLinks.Site, language)
-            Case "project_github" : Return ProductLinks.Url(ProductLinks.Repository, language)
-            Case "project_releases" : Return ProductLinks.Url(ProductLinks.Releases, language)
-            ' The policy lives under docs/ - the root /privacy.html this row used to open is a 404.
-            Case "project_privacy" : Return ProductLinks.Url(ProductLinks.Privacy, language)
-            Case "project_license" : Return ProductLinks.Url(ProductLinks.License, language)
-            Case "project_notices" : Return ProductLinks.Url(ProductLinks.Notices, language)
-            ' Beside the privacy page, because it answers the same question from the other side:
-            ' the warnings Windows raises and what administrator rights are used for (INSTALL-TRUST
-            ' rule 7, ticket 037 Ф-4).
-            Case "project_trust" : Return ProductLinks.Url(ProductLinks.Trust, language)
-            Case "project_email" : Return ProductLinks.Url(ProductLinks.Contact, language)
-            Case Else : Return String.Empty
-        End Select
+        Return AboutLinks.Address(key)
     End Function
 
     ''' <summary>
@@ -2848,17 +2826,11 @@ Partial Public Class Table_Form
         Dim link As LinkLabel = TryCast(sender, LinkLabel)
         If link Is Nothing Then Return
         Dim address As String = Convert.ToString(link.Tag)
-        Try
-            ' The one place an About or Resources address is opened, and only from a click (section 3 rule 3.4). The
-            ' licence, the notices and the help open from local disk when the files are there.
-            AboutResources.Open(address, Localization.CurrentCode)
-        Catch ex As Exception
-            ' The action is the address itself, so the user can open it by hand
-            ' (APP-BEHAVIOUR rule 6, ticket 028 Ф-3); the exception goes to the log.
-            AppFileLogger.LogException("Settings: opening a project link", ex)
-            ViewerBox.Show(Me, Localization.TF("Не удалось открыть ссылку в браузере. Откройте её вручную: {0}", AboutResources.ManualAddress(address, Localization.CurrentCode)),
-                            Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        End Try
+        ' The one place an About or Resources address is opened, and only from a click (section 3 rule 3.4): AboutLinks.
+        Dim failure As CommandResult = AboutLinks.Open(address)
+        If failure IsNot Nothing Then
+            ViewerBox.Show(Me, failure.Text, Me.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End If
     End Sub
 
     Private Sub LoadSystemSettingsPalette()

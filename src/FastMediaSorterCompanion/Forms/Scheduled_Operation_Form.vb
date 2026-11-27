@@ -89,8 +89,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
     Private backupPasswordStored As Boolean
     ''' <summary>Whether the conditions group is open as the user left it; it stays hidden while the action selects no files.</summary>
     Private conditionsOpen As Boolean
-    ''' <summary>Whether filedo.exe was found - looked up once per window, not on every key typed into the source box.</summary>
-    Private fileDoPresent As Boolean?
+    ''' <summary>The live notes of the page (fill, backup, deletion verdict); it asks the machine once for what does not change (FileDO).</summary>
+    Private ReadOnly notes As ScheduledEditorNotes
 
     Private btnConditions As Button
     Private pnlConditions As TableLayoutPanel
@@ -130,6 +130,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
     Private _iconHandle As IntPtr
     Private _loading As Boolean
     Private _previewing As Boolean
+    ''' <summary>Cancelled when the dialog closes, so a scan still running stops (it never needs disposing: no wait handle is used).</summary>
+    Private ReadOnly previewCancel As New CancellationTokenSource()
 
     ''' <summary>The id the operation was saved under, or "" when the dialog was cancelled.</summary>
     <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
@@ -139,6 +141,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' <param name="prefillSource">A folder to start from (the viewer's launcher), for a new operation.</param>
     Friend Sub New(engine As ScheduledEngine, operation As ScheduledOperation, Optional prefillSource As String = "")
         Me.engine = engine
+        notes = New ScheduledEditorNotes(New DefaultVolumeProbe(engine))
         editing = If(operation IsNot Nothing, operation.Clone(), NewDefinition(prefillSource))
         BuildUi()
         LoadFromOperation(editing)
@@ -147,14 +150,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' <summary>FMS_A's defaults, kept: all files, a 24 h interval, start time now, recursive.</summary>
     Private Shared Function NewDefinition(prefillSource As String) As ScheduledOperation
         Dim now As DateTime = DateTime.Now
-        Dim op As New ScheduledOperation With {
-            .Action = ScheduledAction.Copy,
-            .AnchorMinutes = now.Hour * 60 + now.Minute,
-            .IntervalMinutes = ScheduleMath.DefaultIntervalMinutes,
-            .StartDate = now.Date,
-            .Enabled = True}
-        If Not String.IsNullOrWhiteSpace(prefillSource) Then op.Source.Path = prefillSource
-        Return op
+        Return ScheduledOperationDraft.NewDefault(prefillSource, now).ToOperation(New ScheduledOperation With {.StartDate = now.Date})
     End Function
 
     ' --- build ---------------------------------------------------------------------------------------
@@ -178,6 +174,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
         Text = Localization.T("Операция по расписанию")
         Icon = ShareIcons.CreateIcon(_iconHandle)
         AddHandler FormClosed, Sub()
+                                   Try : previewCancel.Cancel() : Catch : End Try
                                    Try : toolTip.Dispose() : Catch : End Try
                                    ShareIcons.FreeIcon(Icon, _iconHandle)
                                End Sub
@@ -218,9 +215,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
         AddRow(page, Caption(Localization.T("Название")), txtName)
 
         cmbAction = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 220, .Margin = New Padding(0, 4, 0, 0), .Name = "cmbSchedAction"}
-        For Each action As ScheduledAction In {ScheduledAction.Copy, ScheduledAction.Move, ScheduledAction.Delete, ScheduledAction.Archive,
-                                               ScheduledAction.FillFreeSpace, ScheduledAction.Backup}
-            cmbAction.Items.Add(ActionLabel(action))
+        For Each pair As KeyValuePair(Of ScheduledAction, String) In ScheduledChoiceLists.Actions()
+            cmbAction.Items.Add(pair.Value)
         Next
         AddHandler cmbAction.SelectedIndexChanged, AddressOf OnShapeChanged
         AddRow(page, Caption(Localization.T("Действие")), cmbAction)
@@ -259,8 +255,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
 
         lblConflict = Caption(Localization.T("Если имя занято"))
         cmbConflict = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 220, .Margin = New Padding(0, 4, 0, 0), .Name = "cmbSchedConflict"}
-        For Each mode As ScheduledConflict In {ScheduledConflict.Skip, ScheduledConflict.Overwrite, ScheduledConflict.KeepBoth}
-            cmbConflict.Items.Add(ScheduledText.ConflictName(mode))
+        For Each pair As KeyValuePair(Of ScheduledConflict, String) In ScheduledChoiceLists.Conflicts()
+            cmbConflict.Items.Add(pair.Value)
         Next
         AddRow(page, lblConflict, cmbConflict)
 
@@ -282,7 +278,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
         cmbChunk = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 140, .Margin = New Padding(0, 4, 0, 0),
             .Name = "cmbSchedChunk", .Visible = False}
         ' Bare numbers: the caption already names the unit.
-        For Each megabytes As Integer In ScheduledOperation.ChunkSizesMb
+        For Each megabytes As Integer In ScheduledChoiceLists.FillChunks()
             cmbChunk.Items.Add(megabytes.ToString(Globalization.CultureInfo.CurrentCulture))
         Next
         AddRow(page, lblChunk, cmbChunk)
@@ -296,8 +292,9 @@ Friend NotInheritable Class Scheduled_Operation_Form
         lblBackupRetention = Caption(Localization.T("Хранение копий"))
         cmbBackupRetention = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 280, .Margin = New Padding(0, 4, 0, 0),
             .Name = "cmbSchedBackupRetention"}
-        cmbBackupRetention.Items.Add(Localization.T("Хранить последних копий (по номеру)"))
-        cmbBackupRetention.Items.Add(Localization.T("Хранить за последние дни (по дате)"))
+        For Each pair As KeyValuePair(Of BackupRetentionMode, String) In ScheduledChoiceLists.Retentions()
+            cmbBackupRetention.Items.Add(pair.Value)
+        Next
         cmbBackupRetention.SelectedIndex = 0
         AddHandler cmbBackupRetention.SelectedIndexChanged, AddressOf OnShapeChanged
         AddRow(page, lblBackupRetention, cmbBackupRetention)
@@ -457,7 +454,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' <summary>The conditions group and its switch exist only for an action that selects files; a fill selects none (L0299).
     ''' The open state the user chose is kept in <see cref="conditionsOpen"/>, so it comes back with the next file action.</summary>
     Private Sub ApplyConditionsVisibility()
-        Dim selectsFiles As Boolean = Not IsFillAction() AndAlso Not IsBackupAction()
+        Dim selectsFiles As Boolean = CurrentShape().ShowsConditions
         btnConditions.Visible = selectsFiles
         spacerConditionsButton.Visible = selectsFiles
         Dim showGroup As Boolean = selectsFiles AndAlso conditionsOpen
@@ -465,16 +462,31 @@ Friend NotInheritable Class Scheduled_Operation_Form
         spacerConditions.Visible = showGroup
     End Sub
 
-    Private Function IsFillAction() As Boolean
-        Return cmbAction.SelectedIndex = CInt(ScheduledAction.FillFreeSpace)
+    ''' <summary>The action chosen in the drop-down (Copy while none is chosen yet); the list is ScheduledChoiceLists.Actions().</summary>
+    Private Function CurrentAction() As ScheduledAction
+        Dim list As IReadOnlyList(Of KeyValuePair(Of ScheduledAction, String)) = ScheduledChoiceLists.Actions()
+        Dim index As Integer = cmbAction.SelectedIndex
+        Return If(index >= 0 AndAlso index < list.Count, list(index).Key, ScheduledAction.Copy)
     End Function
 
-    Private Function IsBackupAction() As Boolean
-        Return cmbAction.SelectedIndex = CInt(ScheduledAction.Backup)
+    ''' <summary>The rows the chosen action shows (the matrix of structure/sm-scheduled.md 5.2).</summary>
+    Private Function CurrentShape() As ScheduledEditorShape
+        Return ScheduledEditorShape.For(CurrentAction(), sourceLocation.Kind, destinationLocation.Kind, ScheduledDriveRegistry.IsSignedIn())
+    End Function
+
+    Private Function IsFillAction() As Boolean
+        Return CurrentAction() = ScheduledAction.FillFreeSpace
     End Function
 
     Private Function IsBackupDated() As Boolean
-        Return cmbBackupRetention IsNot Nothing AndAlso cmbBackupRetention.SelectedIndex = CInt(BackupRetentionMode.Dated)
+        Return CurrentRetention() = BackupRetentionMode.Dated
+    End Function
+
+    Private Function CurrentRetention() As BackupRetentionMode
+        If cmbBackupRetention Is Nothing Then Return BackupRetentionMode.Generations
+        Dim list As IReadOnlyList(Of KeyValuePair(Of BackupRetentionMode, String)) = ScheduledChoiceLists.Retentions()
+        Dim index As Integer = cmbBackupRetention.SelectedIndex
+        Return If(index >= 0 AndAlso index < list.Count, list(index).Key, BackupRetentionMode.Generations)
     End Function
 
     ''' <summary>The backup rows (L0298, L0346); monthly-first only while dated retention is on, password only while seal is on.</summary>
@@ -499,41 +511,16 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' <summary>The read-only note of a backup (L0298, L0346): what the set holds and names, what is retired, skip-links,
     ''' the seal, and what to install when filedo.exe is not found. Text in the page, never a message box.</summary>
     Private Sub UpdateBackupNote()
-        Dim keep As Integer = CInt(numBackupKeep.Value)
-        Dim dated As Boolean = IsBackupDated()
-        Dim extension As String = If(chkBackupSeal.Checked, ".fd-sec", ".zip")
-        Dim stem As String = ReadOperation().BackupStem
-        Dim lines As New List(Of String)()
-        If dated Then
-            lines.Add(Localization.TF("Каждый запуск сохраняет папку целиком с датой в имени файла. Копии старше {0} дн. удаляются после проверки новой копии.", keep))
-            If chkBackupKeepMonthly.Checked Then
-                lines.Add(Localization.T("Самая ранняя копия каждого календарного месяца сохраняется бессрочно."))
-            End If
-            lines.Add(Localization.TF("Исходная папка не изменяется. Имена копий: {0}.",
-                                      Localization.LtrValue(stem & "-2611171300" & extension)))
-        Else
-            lines.Add(Localization.TF("Каждый запуск сохраняет папку целиком как следующую копию с номером от 001 до {0}.", keep))
-            lines.Add(Localization.TF("Когда набор заполнен, новая копия после проверки заменяет самую старую. Исходная папка не изменяется. Имена копий: {0}.",
-                                      Localization.LtrValue(stem & "_001" & extension)))
-        End If
-        If chkBackupSkipLinks.Checked Then
-            lines.Add(Localization.T("Символические ссылки и точки соединения пропускаются и записываются в журнал."))
-        End If
+        Dim draft As ScheduledOperationDraft = ReadDraft()
+        Dim lines As New List(Of String)(notes.BackupLines(draft, draft.ToOperation(editing).BackupStem))
         If chkBackupSeal.Checked Then
             lines.Add(If(backupPasswordStored,
                 Localization.T("Пароль сохранён на этом компьютере. Оставьте поле пустым, чтобы не менять его. Без пароля копию открыть нельзя."),
                 Localization.T("Пароль хранится только на этом компьютере и не попадает в экспорт настроек. Без пароля копию открыть нельзя.")))
         End If
-        If Not fileDoPresent.HasValue Then fileDoPresent = FileDoLocator.Find().Length > 0
-        If Not fileDoPresent.Value Then lines.Add(Localization.T("Для этой операции требуется FileDO. Установите компонент FileDO."))
+        If notes.FileDoMissing() Then lines.Add(Localization.T("Для этой операции требуется FileDO. Установите компонент FileDO."))
         lblBackupNote.Text = String.Join(vbCrLf, lines)
     End Sub
-
-    ''' <summary>The action's name in the drop-down. The fill's name is spelled here too, so the list never shows a copy's name for it.</summary>
-    Private Shared Function ActionLabel(action As ScheduledAction) As String
-        If action = ScheduledAction.FillFreeSpace Then Return Localization.T("Заполнение свободного места с удалением (FileDO)")
-        Return ScheduledText.ActionName(action)
-    End Function
 
     Private Sub BuildConditions()
         pnlConditions = New TableLayoutPanel With {.AutoSize = True, .AutoSizeMode = AutoSizeMode.GrowAndShrink, .ColumnCount = 2,
@@ -554,8 +541,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
         AddRow(pnlConditions, Caption(Localization.T("Типы файлов")), types)
 
         cmbTime = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 260, .Margin = New Padding(0, 4, 0, 0), .Name = "cmbSchedTime"}
-        For Each filter As ScheduledTimeFilter In {ScheduledTimeFilter.All, ScheduledTimeFilter.SinceLastRun, ScheduledTimeFilter.LastHour, ScheduledTimeFilter.LastDay}
-            cmbTime.Items.Add(ScheduledText.TimeFilterName(filter))
+        For Each pair As KeyValuePair(Of ScheduledTimeFilter, String) In ScheduledChoiceLists.TimeFilters()
+            cmbTime.Items.Add(pair.Value)
         Next
         AddRow(pnlConditions, Caption(Localization.T("Время изменения")), cmbTime)
 
@@ -641,52 +628,49 @@ Friend NotInheritable Class Scheduled_Operation_Form
     Private Sub LoadFromOperation(op As ScheduledOperation)
         _loading = True
         Try
-            txtName.Text = op.Name
-            cmbAction.SelectedIndex = CInt(op.Action)
-            sourceLocation = op.Source.Clone()
-            destinationLocation = op.Destination.Clone()
+            Dim draft As ScheduledOperationDraft = ScheduledOperationDraft.FromOperation(op)
+            txtName.Text = draft.Name
+            cmbAction.SelectedIndex = IndexOfKey(ScheduledChoiceLists.Actions(), draft.Action)
+            sourceLocation = draft.Source.Clone()
+            destinationLocation = draft.Destination.Clone()
             ShowLocation(txtSource, sourceLocation)
-            chkRecursive.Checked = op.Source.Recursive
+            chkRecursive.Checked = draft.SourceRecursive
             ShowLocation(txtDestination, destinationLocation)
-            cmbConflict.SelectedIndex = CInt(op.Conflict)
-            chkDeleteOriginals.Checked = op.DeleteOriginalsAfterVerify
-            Dim chunkIndex As Integer = Array.IndexOf(ScheduledOperation.ChunkSizesMb, op.ChunkSizeMb)
-            If chunkIndex < 0 Then chunkIndex = Array.IndexOf(ScheduledOperation.ChunkSizesMb, ScheduledOperation.DefaultChunkSizeMb)
-            cmbChunk.SelectedIndex = Math.Max(0, chunkIndex)
-            cmbBackupRetention.SelectedIndex = CInt(op.BackupRetention)
-            numBackupKeep.Value = ScheduledValidation.NormalizeKeepCount(
-                If(op.BackupRetention = BackupRetentionMode.Dated, op.BackupKeepDays, op.BackupKeepCount))
-            chkBackupKeepMonthly.Checked = op.BackupKeepMonthly
-            chkBackupSkipLinks.Checked = op.BackupSkipLinks
-            chkBackupSeal.Checked = op.BackupSealed
+            cmbConflict.SelectedIndex = IndexOfKey(ScheduledChoiceLists.Conflicts(), draft.Conflict)
+            chkDeleteOriginals.Checked = draft.DeleteOriginals
+            cmbChunk.SelectedIndex = Math.Max(0, ScheduledChoiceLists.FillChunks().ToList().IndexOf(draft.ChunkSizeMb))
+            cmbBackupRetention.SelectedIndex = IndexOfKey(ScheduledChoiceLists.Retentions(), draft.Retention)
+            numBackupKeep.Value = If(draft.Retention = BackupRetentionMode.Dated, draft.KeepDays, draft.KeepCount)
+            chkBackupKeepMonthly.Checked = draft.KeepMonthly
+            chkBackupSkipLinks.Checked = draft.SkipLinks
+            chkBackupSeal.Checked = draft.Sealed
             txtBackupPassword.Text = ""
             backupPasswordStored = op.Action = ScheduledAction.Backup AndAlso op.Id.Length > 0 AndAlso
                                    engine.StoreInstance.BackupCredentials.Has(op.Id)
 
-            Dim c As ScheduledConditions = op.Conditions
-            chkAllFiles.Checked = (c.TypeMask And ScheduledTypeMask.AllFiles) <> 0
-            chkImages.Checked = (c.TypeMask And ScheduledTypeMask.Images) <> 0
-            chkAudio.Checked = (c.TypeMask And ScheduledTypeMask.Audio) <> 0
-            chkVideo.Checked = (c.TypeMask And ScheduledTypeMask.Video) <> 0
-            chkDocuments.Checked = (c.TypeMask And ScheduledTypeMask.Documents) <> 0
-            cmbTime.SelectedIndex = CInt(c.TimeFilter)
-            txtMask.Text = c.NameMask
-            txtExclude.Text = c.ExcludeMask
-            SetAge(chkOlder, numOlderDays, numOlderHours, c.MinAgeHours)
-            SetAge(chkYounger, numYoungerDays, numYoungerHours, c.MaxAgeHours)
-            SetSize(chkLarger, numLargerMb, c.MinSizeBytes)
-            SetSize(chkSmaller, numSmallerMb, c.MaxSizeBytes)
-            chkHidden.Checked = c.IncludeHidden
+            chkAllFiles.Checked = (draft.Types And ScheduledTypeMask.AllFiles) <> 0
+            chkImages.Checked = (draft.Types And ScheduledTypeMask.Images) <> 0
+            chkAudio.Checked = (draft.Types And ScheduledTypeMask.Audio) <> 0
+            chkVideo.Checked = (draft.Types And ScheduledTypeMask.Video) <> 0
+            chkDocuments.Checked = (draft.Types And ScheduledTypeMask.Documents) <> 0
+            cmbTime.SelectedIndex = IndexOfKey(ScheduledChoiceLists.TimeFilters(), draft.TimeFilter)
+            txtMask.Text = draft.Masks
+            txtExclude.Text = draft.ExcludeMasks
+            ShowAge(chkOlder, numOlderDays, numOlderHours, draft.OlderThanHours)
+            ShowAge(chkYounger, numYoungerDays, numYoungerHours, draft.YoungerThanHours)
+            ShowSize(chkLarger, numLargerMb, draft.LargerThanMb)
+            ShowSize(chkSmaller, numSmallerMb, draft.SmallerThanMb)
+            chkHidden.Checked = draft.Hidden
             ' A condition that is set shows the group open; an untouched definition keeps it folded.
-            SetConditionsOpen(Not IsDefaultConditions(c))
+            SetConditionsOpen(Not draft.ConditionsAreDefault())
 
-            Dim start As DateTime = DateTime.Today.AddMinutes(op.AnchorMinutes)
+            Dim start As DateTime = DateTime.Today.AddMinutes(draft.AnchorMinutes)
             dtpStart.Value = start
-            numEveryHours.Value = Math.Min(numEveryHours.Maximum, op.IntervalMinutes \ 60)
-            numEveryMinutes.Value = op.IntervalMinutes Mod 60
-            chkEnabled.Checked = op.Enabled
-            chkRetryMissed.Checked = op.RetryMissedRunsAtStart
-            chkBalloonOnError.Checked = op.ShowBalloonOnError
+            numEveryHours.Value = Math.Min(numEveryHours.Maximum, draft.IntervalMinutes \ 60)
+            numEveryMinutes.Value = draft.IntervalMinutes Mod 60
+            chkEnabled.Checked = draft.Enabled
+            chkRetryMissed.Checked = draft.Retry
+            chkBalloonOnError.Checked = draft.Balloon
         Finally
             _loading = False
         End Try
@@ -696,51 +680,33 @@ Friend NotInheritable Class Scheduled_Operation_Form
         lblAutostart.Text = AutostartText()
     End Sub
 
-    Private Shared Function IsDefaultConditions(c As ScheduledConditions) As Boolean
-        Return c.TypeMask = ScheduledTypeMask.AllFiles AndAlso c.TimeFilter = ScheduledTimeFilter.All AndAlso
-               c.NameMask.Length = 0 AndAlso c.ExcludeMask.Length = 0 AndAlso Not c.MinAgeHours.HasValue AndAlso
-               Not c.MaxAgeHours.HasValue AndAlso Not c.MinSizeBytes.HasValue AndAlso Not c.MaxSizeBytes.HasValue AndAlso
-               Not c.IncludeHidden
+    ''' <summary>The position of a value in a (value, caption) list; the drop-down holds the captions in that order.</summary>
+    Private Shared Function IndexOfKey(Of T)(list As IReadOnlyList(Of KeyValuePair(Of T, String)), value As T) As Integer
+        For index As Integer = 0 To list.Count - 1
+            If EqualityComparer(Of T).Default.Equals(list(index).Key, value) Then Return index
+        Next
+        Return 0
     End Function
 
-    Private Shared Sub SetAge(check As CheckBox, days As NumericUpDown, hours As NumericUpDown, value As Long?)
+    Private Shared Sub ShowAge(check As CheckBox, days As NumericUpDown, hours As NumericUpDown, value As Integer?)
         check.Checked = value.HasValue
-        Dim total As Long = If(value, 0L)
+        Dim total As Long = If(value, 0)
         days.Value = Math.Min(CLng(days.Maximum), total \ 24L)
         hours.Value = CInt(total Mod 24L)
     End Sub
 
-    Private Shared Sub SetSize(check As CheckBox, megabytes As NumericUpDown, bytes As Long?)
-        check.Checked = bytes.HasValue
-        megabytes.Value = Math.Min(CLng(megabytes.Maximum), If(bytes, 0L) \ (1024L * 1024L))
+    Private Shared Sub ShowSize(check As CheckBox, megabytes As NumericUpDown, value As Integer?)
+        check.Checked = value.HasValue
+        megabytes.Value = Math.Min(CLng(megabytes.Maximum), CLng(If(value, 0)))
     End Sub
 
-    ''' <summary>The operation the dialog describes now (not yet validated or stored).</summary>
-    Private Function ReadOperation() As ScheduledOperation
-        Dim op As ScheduledOperation = editing.Clone()
-        op.Name = txtName.Text.Trim()
-        op.Action = CType(Math.Max(0, cmbAction.SelectedIndex), ScheduledAction)
-        op.Source = ReadLocation(txtSource, sourceLocation)
-        op.Source.Recursive = chkRecursive.Checked
-        op.Destination = If(op.NeedsDestination, ReadLocation(txtDestination, destinationLocation), New ScheduledLocation())
-        op.Conflict = CType(Math.Max(0, cmbConflict.SelectedIndex), ScheduledConflict)
-        op.DeleteOriginalsAfterVerify = op.Action = ScheduledAction.Archive AndAlso chkDeleteOriginals.Checked
-        If op.Action = ScheduledAction.FillFreeSpace Then
-            op.ChunkSizeMb = ScheduledOperation.ChunkSizesMb(Math.Max(0, Math.Min(cmbChunk.SelectedIndex, ScheduledOperation.ChunkSizesMb.Length - 1)))
-        End If
-        If op.Action = ScheduledAction.Backup Then
-            op.BackupRetention = If(IsBackupDated(), BackupRetentionMode.Dated, BackupRetentionMode.Generations)
-            If op.BackupRetention = BackupRetentionMode.Dated Then
-                op.BackupKeepDays = CInt(numBackupKeep.Value)
-                op.BackupKeepMonthly = chkBackupKeepMonthly.Checked
-            Else
-                op.BackupKeepCount = CInt(numBackupKeep.Value)
-                op.BackupKeepMonthly = False
-            End If
-            op.BackupSkipLinks = chkBackupSkipLinks.Checked
-            op.BackupSealed = chkBackupSeal.Checked
-        End If
+    ''' <summary>The value of a (value, caption) list the drop-down stands on; an empty choice (-1) is the first.</summary>
+    Private Shared Function KeyAt(Of T)(list As IReadOnlyList(Of KeyValuePair(Of T, String)), index As Integer) As T
+        Return list(Math.Max(0, Math.Min(index, list.Count - 1))).Key
+    End Function
 
+    ''' <summary>The values the dialog holds now (nothing is validated or stored).</summary>
+    Private Function ReadDraft() As ScheduledOperationDraft
         Dim mask As ScheduledTypeMask = ScheduledTypeMask.None
         If chkAllFiles.Checked Then
             mask = ScheduledTypeMask.AllFiles
@@ -750,21 +716,44 @@ Friend NotInheritable Class Scheduled_Operation_Form
             If chkVideo.Checked Then mask = mask Or ScheduledTypeMask.Video
             If chkDocuments.Checked Then mask = mask Or ScheduledTypeMask.Documents
         End If
-        op.Conditions = New ScheduledConditions With {
-            .TypeMask = mask, .TimeFilter = CType(Math.Max(0, cmbTime.SelectedIndex), ScheduledTimeFilter),
-            .NameMask = txtMask.Text.Trim(), .ExcludeMask = txtExclude.Text.Trim(),
-            .MinAgeHours = If(chkOlder.Checked, CLng(numOlderDays.Value) * 24L + CLng(numOlderHours.Value), CType(Nothing, Long?)),
-            .MaxAgeHours = If(chkYounger.Checked, CLng(numYoungerDays.Value) * 24L + CLng(numYoungerHours.Value), CType(Nothing, Long?)),
-            .MinSizeBytes = If(chkLarger.Checked, CLng(numLargerMb.Value) * 1024L * 1024L, CType(Nothing, Long?)),
-            .MaxSizeBytes = If(chkSmaller.Checked, CLng(numSmallerMb.Value) * 1024L * 1024L, CType(Nothing, Long?)),
-            .IncludeHidden = chkHidden.Checked}
+        Dim keep As Integer = CInt(numBackupKeep.Value)
+        ' One box carries the number of both retention modes in this dialog; the draft keeps it for the mode in use and
+        ' ToOperation writes only that one.
+        Dim chunks As IReadOnlyList(Of Integer) = ScheduledChoiceLists.FillChunks()
+        Return New ScheduledOperationDraft With {
+            .Name = txtName.Text.Trim(),
+            .Action = CurrentAction(),
+            .Source = ReadLocation(txtSource, sourceLocation),
+            .SourceRecursive = chkRecursive.Checked,
+            .Destination = ReadLocation(txtDestination, destinationLocation),
+            .Conflict = KeyAt(ScheduledChoiceLists.Conflicts(), cmbConflict.SelectedIndex),
+            .DeleteOriginals = chkDeleteOriginals.Checked,
+            .ChunkSizeMb = chunks(Math.Max(0, Math.Min(cmbChunk.SelectedIndex, chunks.Count - 1))),
+            .Retention = CurrentRetention(),
+            .KeepCount = keep,
+            .KeepDays = keep,
+            .KeepMonthly = chkBackupKeepMonthly.Checked,
+            .SkipLinks = chkBackupSkipLinks.Checked,
+            .Sealed = chkBackupSeal.Checked,
+            .Types = mask,
+            .TimeFilter = KeyAt(ScheduledChoiceLists.TimeFilters(), cmbTime.SelectedIndex),
+            .Masks = txtMask.Text.Trim(),
+            .ExcludeMasks = txtExclude.Text.Trim(),
+            .OlderThanHours = If(chkOlder.Checked, CType(CInt(numOlderDays.Value) * 24 + CInt(numOlderHours.Value), Integer?), Nothing),
+            .YoungerThanHours = If(chkYounger.Checked, CType(CInt(numYoungerDays.Value) * 24 + CInt(numYoungerHours.Value), Integer?), Nothing),
+            .LargerThanMb = If(chkLarger.Checked, CType(CInt(numLargerMb.Value), Integer?), Nothing),
+            .SmallerThanMb = If(chkSmaller.Checked, CType(CInt(numSmallerMb.Value), Integer?), Nothing),
+            .Hidden = chkHidden.Checked,
+            .AnchorMinutes = dtpStart.Value.Hour * 60 + dtpStart.Value.Minute,
+            .IntervalMinutes = CInt(numEveryHours.Value) * 60 + CInt(numEveryMinutes.Value),
+            .Enabled = chkEnabled.Checked,
+            .Retry = chkRetryMissed.Checked,
+            .Balloon = chkBalloonOnError.Checked}
+    End Function
 
-        op.AnchorMinutes = dtpStart.Value.Hour * 60 + dtpStart.Value.Minute
-        op.IntervalMinutes = CInt(numEveryHours.Value) * 60 + CInt(numEveryMinutes.Value)
-        op.Enabled = chkEnabled.Checked
-        op.RetryMissedRunsAtStart = chkRetryMissed.Checked
-        op.ShowBalloonOnError = chkBalloonOnError.Checked
-        Return op
+    ''' <summary>The operation the dialog describes now (not yet validated or stored).</summary>
+    Private Function ReadOperation() As ScheduledOperation
+        Return ReadDraft().ToOperation(editing)
     End Function
 
     ' --- reactions -------------------------------------------------------------------------------------
@@ -782,37 +771,37 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' selects no files: it takes a local folder or drive root, a chunk size and shows what the volume looks like.</summary>
     Private Sub OnShapeChanged(sender As Object, e As EventArgs)
         If cmbAction.SelectedIndex < 0 Then Return
-        Dim action As ScheduledAction = CType(cmbAction.SelectedIndex, ScheduledAction)
-        Dim isFill As Boolean = action = ScheduledAction.FillFreeSpace
-        Dim isBackup As Boolean = action = ScheduledAction.Backup
-        Dim hasDestination As Boolean = action <> ScheduledAction.Delete AndAlso Not isFill
+        Dim action As ScheduledAction = CurrentAction()
+        Dim shape As ScheduledEditorShape = ScheduledEditorShape.For(action, sourceLocation.Kind, destinationLocation.Kind,
+                                                                      ScheduledDriveRegistry.IsSignedIn())
+        Dim isFill As Boolean = shape.ShowsFill
+        Dim isBackup As Boolean = shape.ShowsBackup
+        Dim hasDestination As Boolean = shape.ShowsDestination
         lblDestination.Visible = hasDestination
         txtDestination.Parent.Visible = hasDestination
         ' A control's own Visible getter answers for its parents too (False while the window is not shown), so the
         ' value is decided once, here, and assigned to both - never read back from the label.
-        Dim showConflict As Boolean = action = ScheduledAction.Copy OrElse action = ScheduledAction.Move
+        Dim showConflict As Boolean = shape.ShowsConflict
         lblConflict.Visible = showConflict
         cmbConflict.Visible = showConflict
         ' The row (box, caption) is what stands in the page now, so the row is what hides - the check box inside it hiding
         ' alone would leave the caption behind.
-        Dim showOriginals As Boolean = action = ScheduledAction.Archive
+        Dim showOriginals As Boolean = shape.ShowsDeleteOriginals
         OptionRows.RowOf(chkDeleteOriginals).Visible = showOriginals
         spacerOriginals.Visible = showOriginals
         ' An archive takes folders of this PC (or Google Drive) only for now (12.2 default 7).
         ' A fill takes a local folder or a drive root only (the folder-browse button stays): no resource, no Google Drive.
         ' A backup takes a plain folder, an SMB or an SFTP resource on each side (L0298, L0342, L0343); never Google Drive.
-        btnSourceResource.Visible = action <> ScheduledAction.Archive AndAlso Not isFill
-        btnDestinationResource.Visible = action <> ScheduledAction.Archive
-        Dim driveOffered As Boolean = ScheduledDriveRegistry.IsSignedIn()
-        btnSourceDrive.Visible = (driveOffered OrElse sourceLocation.Kind = ScheduledLocationKind.Drive) AndAlso action <> ScheduledAction.Delete AndAlso
-                                 Not isFill AndAlso Not isBackup
-        btnDestinationDrive.Visible = (driveOffered OrElse destinationLocation.Kind = ScheduledLocationKind.Drive) AndAlso hasDestination AndAlso Not isBackup
+        btnSourceResource.Visible = shape.Offers(False, ScheduledPickerWay.Resource)
+        btnDestinationResource.Visible = shape.Offers(True, ScheduledPickerWay.Resource)
+        btnSourceDrive.Visible = shape.Offers(False, ScheduledPickerWay.Drive)
+        btnDestinationDrive.Visible = shape.Offers(True, ScheduledPickerWay.Drive)
         ' No file is selected, so no subfolder option, no conditions and nothing to list ahead of a run; a backup always
         ' takes the whole folder, subfolders included.
-        OptionRows.RowOf(chkRecursive).Visible = Not isFill AndAlso Not isBackup
-        spacerRecursive.Visible = Not isFill AndAlso Not isBackup
+        OptionRows.RowOf(chkRecursive).Visible = shape.ShowsRecursive
+        spacerRecursive.Visible = shape.ShowsRecursive
         ApplyConditionsVisibility()
-        btnPreview.Visible = Not isFill AndAlso Not isBackup
+        btnPreview.Visible = shape.ShowsPreview
         SetBackupRowsVisible(isBackup, IsBackupDated(), chkBackupSeal.Checked)
         If isBackup Then UpdateBackupNote()
         lblChunk.Visible = isFill
@@ -827,61 +816,20 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' system-volume reserve, the SSD wear caveat (always shown - owner decision Q299-3, no drive-type detection) and, when
     ''' filedo.exe is not found, what to install. It is text in the page, never a message box.</summary>
     Private Sub UpdateFillNote()
-        Dim lines As New List(Of String)()
-        Dim location As ScheduledLocation = ReadLocation(txtSource, sourceLocation)
-        If location.Kind <> ScheduledLocationKind.Path OrElse LooksLikeNetworkPath(location.Path) Then
-            lines.Add(Localization.T("Заполнение свободного места работает только с локальным диском или папкой на нём."))
-        ElseIf location.Path.Length > 0 Then
-            Dim info As FillVolumeInfo = FillVolumeInfo.Read(location.Path)
-            If info.IsNetwork Then
-                lines.Add(Localization.T("Заполнение свободного места работает только с локальным диском или папкой на нём."))
-            ElseIf info.Known Then
-                lines.Add(Localization.TF("Диск {0}: объём {1}, свободно {2}.", Localization.LtrValue(VolumeName(info.Root)),
-                                          ScheduledText.SizeText(info.TotalBytes), ScheduledText.SizeText(info.FreeBytes)))
-                lines.Add(Localization.TF("Свободное место ({0}) будет заполнено временными файлами и затем очищено.",
-                                          ScheduledText.SizeText(info.FreeBytes)))
-                If info.IsSystemVolume Then
-                    lines.Add(Localization.T("Это системный диск: FileDO оставит свободными не меньше 10 ГБ и не меньше 10 % его объёма."))
-                End If
-            End If
-        End If
-        lines.Add(Localization.T("Перезапись свободного места на SSD увеличивает износ диска и не гарантирует полное удаление данных."))
-        If Not fileDoPresent.HasValue Then fileDoPresent = FileDoLocator.Find().Length > 0
-        If Not fileDoPresent.Value Then lines.Add(Localization.T("Для этой операции требуется FileDO. Установите компонент FileDO."))
+        Dim lines As New List(Of String)(notes.FillLines(ReadDraft()))
+        If notes.FileDoMissing() Then lines.Add(Localization.T("Для этой операции требуется FileDO. Установите компонент FileDO."))
         lblFillNote.Text = String.Join(vbCrLf, lines)
     End Sub
 
-    ''' <summary>"C" for "C:\" - the label has its own colon ("Диск C: .."); a mount-point folder keeps its path without the trailing separator.</summary>
-    Private Shared Function VolumeName(root As String) As String
-        If String.IsNullOrEmpty(root) Then Return ""
-        If root.Length >= 2 AndAlso root(1) = ":"c Then Return root.Substring(0, 1).ToUpperInvariant()
-        Return root.TrimEnd("\"c)
-    End Function
-
-    ''' <summary>A UNC path (not the extended-length local form) is a network share: it is refused without touching the share, so a
-    ''' path typed one letter at a time never waits on an unreachable server.</summary>
-    Private Shared Function LooksLikeNetworkPath(path As String) As Boolean
-        Return path.StartsWith("\\", StringComparison.Ordinal) AndAlso
-               Not path.StartsWith("\\?\", StringComparison.Ordinal) AndAlso Not path.StartsWith("\\.\", StringComparison.Ordinal)
-    End Function
-
     ''' <summary>The read-only verdict line (D3): shown only when something is going to be deleted.</summary>
     Private Sub UpdateVerdict(action As ScheduledAction)
-        Dim removes As Boolean = action = ScheduledAction.Delete OrElse (action = ScheduledAction.Archive AndAlso chkDeleteOriginals.Checked)
+        Dim removes As Boolean = ScheduledEditorShape.Removes(action, chkDeleteOriginals.Checked)
         ' The safe default while files are going to be removed: Enter does not save (see BuildUi).
         AcceptButton = If(removes, Nothing, btnSave)
         lblVerdict.Visible = removes
         spacerVerdict.Visible = removes
         If Not removes Then Return
-        Dim location As ScheduledLocation = ReadLocation(txtSource, sourceLocation)
-        Dim canonical As String = If(location.Kind = ScheduledLocationKind.Resource, location.ResourceId,
-                                     If(location.Kind = ScheduledLocationKind.Drive, "drive", CompanionCommand.CanonicalFolder(location.Path)))
-        If canonical.Length = 0 Then
-            lblVerdict.Text = Localization.T("Удаление: куда пойдут файлы, станет известно, когда будет указан источник.")
-            Return
-        End If
-        Dim decision As DeleteDecision = engine.RunExecutor.DeleteVerdictFor(location, 0)
-        lblVerdict.Text = Localization.TF("Удаление: {0}", ScheduledText.VerdictText(decision))
+        lblVerdict.Text = notes.VerdictLine(ReadDraft())
     End Sub
 
     Private Sub OnScheduleChanged(sender As Object, e As EventArgs)
@@ -901,36 +849,31 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ''' <summary>The autostart setting's state and the warning that goes with it (D2): the schedule works
     ''' only while the Share Manager runs, and nothing here switches the setting.</summary>
     Private Shared Function AutostartText() As String
-        Dim enabled As Boolean = False
-        Try
-            Dim settings As New ShareSettings()
-            settings.Load()
-            enabled = settings.AutostartEnabled
-        Catch ex As Exception
-            AppFileLogger.LogException("Scheduled operations: reading the autostart setting", ex)
-        End Try
-        Return ScheduledText.AutostartLine(enabled, ScheduledSettings.Paused)
+        Return ScheduledText.AutostartLine(ScheduledAutostartState.Read(), ScheduledSettings.Paused)
     End Function
 
     ''' <summary>The text box shows a path, or - for a resource or Google Drive - its name and folder, read-only.</summary>
     Private Shared Sub ShowLocation(box As TextBox, location As ScheduledLocation)
-        If location.Kind = ScheduledLocationKind.Resource Then
-            box.Text = location.Describe()
-            box.ReadOnly = True
-        ElseIf location.Kind = ScheduledLocationKind.Drive Then
-            box.Text = ScheduledText.ShortLocation(location)
-            box.ReadOnly = True
-        Else
-            box.Text = location.Path
-            box.ReadOnly = False
-        End If
+        box.Text = ScheduledLocationEditor.Display(location)
+        box.ReadOnly = Not ScheduledLocationEditor.IsTypeable(location)
     End Sub
 
     ''' <summary>What the box means now: the picked resource or Google Drive, or the path typed into it.</summary>
     Private Shared Function ReadLocation(box As TextBox, location As ScheduledLocation) As ScheduledLocation
-        If location.Kind = ScheduledLocationKind.Resource OrElse location.Kind = ScheduledLocationKind.Drive Then Return location.Clone()
-        Return New ScheduledLocation With {.Kind = ScheduledLocationKind.Path, .Path = box.Text.Trim()}
+        If Not ScheduledLocationEditor.IsTypeable(location) Then Return location.Clone()
+        Return ScheduledLocationEditor.Parse(box.Text, True)
     End Function
+
+    ''' <summary>Makes <paramref name="target"/> the location <paramref name="source"/> says; the dialog keeps the one object per side.</summary>
+    Private Shared Sub Assign(target As ScheduledLocation, source As ScheduledLocation)
+        target.Kind = source.Kind
+        target.Path = source.Path
+        target.ResourceId = source.ResourceId
+        target.ResourceName = source.ResourceName
+        target.Recursive = source.Recursive
+        target.DriveResourceId = source.DriveResourceId
+        target.DriveDeviceName = source.DriveDeviceName
+    End Sub
 
     Private Sub PickFolder(target As TextBox, location As ScheduledLocation)
         Using dialog As New FolderBrowserDialog()
@@ -939,12 +882,7 @@ Friend NotInheritable Class Scheduled_Operation_Form
             End If
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
             ' A folder of this PC replaces a resource that was chosen before.
-            location.Kind = ScheduledLocationKind.Path
-            location.ResourceId = ""
-            location.ResourceName = ""
-            location.DriveResourceId = ""
-            location.DriveDeviceName = ""
-            location.Path = dialog.SelectedPath
+            Assign(location, ScheduledLocationEditor.WithFolder(dialog.SelectedPath, location.Recursive))
             ShowLocation(target, location)
         End Using
     End Sub
@@ -953,12 +891,8 @@ Friend NotInheritable Class Scheduled_Operation_Form
         ' Every usable resource is offered on every side that takes one; the backup itself stages an SFTP side (L0343).
         Using dialog As New Scheduled_Resource_Picker_Form(location)
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            location.Kind = ScheduledLocationKind.Resource
-            location.ResourceId = dialog.ChosenId
-            location.ResourceName = dialog.ChosenName
-            location.DriveResourceId = ""
-            location.DriveDeviceName = ""
-            location.Path = dialog.ChosenFolder
+            Dim chosen As New ResourceDescriptor With {.Id = dialog.ChosenId, .DisplayName = dialog.ChosenName}
+            Assign(location, ScheduledLocationEditor.WithResource(chosen, dialog.ChosenFolder, location.Recursive))
             ShowLocation(target, location)
         End Using
     End Sub
@@ -966,12 +900,9 @@ Friend NotInheritable Class Scheduled_Operation_Form
     Private Sub PickDrive(target As TextBox, location As ScheduledLocation, isSource As Boolean)
         Using dialog As New Scheduled_Drive_Picker_Form(location, isSource)
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return
-            location.Kind = ScheduledLocationKind.Drive
-            location.ResourceId = dialog.Chosen.DeviceId
-            location.ResourceName = dialog.Chosen.Label
-            location.DriveResourceId = dialog.Chosen.ResourceId
-            location.DriveDeviceName = dialog.Chosen.DeviceName
-            location.Path = ""
+            Dim recursive As Boolean = location.Recursive
+            Assign(location, ScheduledLocationEditor.WithDrive(dialog.Chosen))
+            location.Recursive = recursive
             ShowLocation(target, location)
             OnShapeChanged(Nothing, EventArgs.Empty)
         End Using
@@ -980,54 +911,54 @@ Friend NotInheritable Class Scheduled_Operation_Form
     ' --- save and preview ------------------------------------------------------------------------------
 
     Private Sub OnSaveClicked(sender As Object, e As EventArgs)
-        Dim op As ScheduledOperation = ReadOperation()
-        ' A sealed backup (L0298): a new password replaces the stored one, an empty box keeps it; none at all is refused here,
-        ' before anything is stored, and so is a trivial one.
-        Dim newPassword As String = If(op.Action = ScheduledAction.Backup AndAlso op.BackupSealed, txtBackupPassword.Text, "")
-        If op.Action = ScheduledAction.Backup AndAlso op.BackupSealed Then
-            Dim refusal As String = ""
-            If newPassword.Length = 0 AndAlso Not backupPasswordStored Then
-                refusal = ScheduledText.IssueText(New ScheduledIssue(ScheduledIssueCode.BackupPasswordMissing))
-            ElseIf newPassword.Length > 0 AndAlso ScheduledBackupCredentialStore.IsTrivial(newPassword) Then
-                refusal = Localization.T("Пароль слишком простой: нужно не меньше 8 символов, и не один и тот же символ.")
-            End If
-            If refusal.Length > 0 Then
-                ManagerBox.Show(Me, refusal, Localization.T("Операция по расписанию"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                txtBackupPassword.Focus()
-                Return
-            End If
-        End If
-        Dim storedId As String = ""
-        Dim issues As List(Of ScheduledIssue) = engine.Upsert(op, storedId)
-        If issues.Count > 0 Then
-            ManagerBox.Show(Me, String.Join(vbCrLf, issues.Select(Function(i) ScheduledText.IssueText(i))),
+        ' A sealed backup (L0298): a new password replaces the stored one, an empty box keeps it; none at all is refused by
+        ' the service before anything is stored, and so is a trivial one. The box text goes over as a SecureString that is
+        ' disposed here; an empty box is Nothing (keep what is stored).
+        Dim result As ScheduledSaveResult
+        Using secret As System.Security.SecureString = SecretOf(txtBackupPassword.Text)
+            result = ScheduledSaveService.Save(ReadDraft(), editing, secret, engine)
+        End Using
+        If result.TrivialPassword Then
+            ManagerBox.Show(Me, Localization.T("Пароль слишком простой: нужно не меньше 8 символов, и не один и тот же символ."),
                             Localization.T("Операция по расписанию"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtBackupPassword.Focus()
             Return
         End If
-        Dim credentials As ScheduledBackupCredentialStore = engine.StoreInstance.BackupCredentials
-        If op.Action <> ScheduledAction.Backup OrElse Not op.BackupSealed Then
-            ' Nothing sealed any more: the password has no use and is not kept.
-            credentials.Delete(storedId)
-        ElseIf newPassword.Length > 0 AndAlso Not credentials.Write(storedId, newPassword) Then
-            ' The definition is saved; its runs wait at the "no password" wall until a password can be stored.
+        If result.Issues.Count > 0 Then
+            ManagerBox.Show(Me, String.Join(vbCrLf, result.Issues.Select(Function(i) ScheduledText.IssueText(i))),
+                            Localization.T("Операция по расписанию"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            If result.Issues.Any(Function(i) i.Code = ScheduledIssueCode.BackupPasswordMissing) Then txtBackupPassword.Focus()
+            Return
+        End If
+        If result.PasswordStoreFailed Then
             ManagerBox.Show(Me, Localization.T("Не удалось сохранить пароль на этом компьютере. Операция сохранена, но запустится только после того, как пароль будет сохранён."),
                             Localization.T("Операция по расписанию"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End If
         txtBackupPassword.Text = ""
-        SavedId = storedId
+        SavedId = result.SavedId
         DialogResult = DialogResult.OK
         Close()
     End Sub
+
+    ''' <summary>The box text as a read-only SecureString; Nothing for an empty box.</summary>
+    Private Shared Function SecretOf(text As String) As System.Security.SecureString
+        If String.IsNullOrEmpty(text) Then Return Nothing
+        Dim secret As New System.Security.SecureString()
+        For Each ch As Char In text
+            secret.AppendChar(ch)
+        Next
+        secret.MakeReadOnly()
+        Return secret
+    End Function
 
     Private Async Sub OnPreviewClicked(sender As Object, e As EventArgs)
         If _previewing Then Return
         _previewing = True
         btnPreview.Enabled = False
         Try
-            Dim op As ScheduledOperation = ReadOperation()
-            Dim result As ScheduledPreview = Await Task.Run(Function() engine.RunExecutor.Preview(op, CancellationToken.None))
+            Dim outcome As ScheduledPreviewOutcome = Await ScheduledPreviewService.RunAsync(ReadDraft(), editing, engine, previewCancel.Token)
             If IsDisposed Then Return
-            ShowPreview(result)
+            ShowPreview(outcome)
         Catch ex As Exception
             AppFileLogger.LogException("Scheduled operations: preview", ex)
         Finally
@@ -1036,25 +967,24 @@ Friend NotInheritable Class Scheduled_Operation_Form
         End Try
     End Sub
 
-    Private Sub ShowPreview(result As ScheduledPreview)
-        If result.Issues.Count > 0 Then
-            ManagerBox.Show(Me, String.Join(vbCrLf, result.Issues.Select(Function(i) ScheduledText.IssueText(i))),
-                            Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        If result.Problem.IsProblem Then
-            ManagerBox.Show(Me, Localization.TF("Папка недоступна: {0}", result.Problem.Detail),
-                            Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        If result.DriveSource Then
-            ManagerBox.Show(Me, Localization.T("Что придёт через Google Drive, станет известно при запуске."),
-                            Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-        Using dialog As New Scheduled_Preview_Form(result)
-            dialog.ShowDialog(Me)
-        End Using
+    Private Sub ShowPreview(outcome As ScheduledPreviewOutcome)
+        Select Case outcome.Kind
+            Case ScheduledPreviewKind.Issues
+                ManagerBox.Show(Me, String.Join(vbCrLf, outcome.Issues.Select(Function(i) ScheduledText.IssueText(i))),
+                                Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Case ScheduledPreviewKind.Problem
+                ManagerBox.Show(Me, Localization.TF("Папка недоступна: {0}", outcome.Preview.Problem.Detail),
+                                Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Case ScheduledPreviewKind.DriveSource
+                ManagerBox.Show(Me, Localization.T("Что придёт через Google Drive, станет известно при запуске."),
+                                Localization.T("Что будет выполнено сейчас"), MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Case ScheduledPreviewKind.Files
+                Using dialog As New Scheduled_Preview_Form(outcome.Preview)
+                    dialog.ShowDialog(Me)
+                End Using
+            Case Else
+                ' Failed (already logged by the service) and Cancelled (the dialog closed): nothing is shown, as before.
+        End Select
     End Sub
 
 End Class

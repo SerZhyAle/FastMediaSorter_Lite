@@ -4,7 +4,6 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Drawing
-Imports System.IO
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 
@@ -38,10 +37,6 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' <summary>True while a folder probe or the picker of the ticket rows is under way: the box and the button are off meanwhile,
     ''' so a second click cannot start a second flow.</summary>
     Private _ticketBusy As Boolean
-
-    ''' <summary>The longest the window waits for a folder to answer. A folder on a drive that does not answer in this time is
-    ''' "not reachable now": the same path as a folder that is not there.</summary>
-    Private Const TicketFolderProbeMs As Integer = 3000
 
     Private Sub BuildTicketReceiveRows(sec As CollapsibleSection)
         _ticketSettings = ExchangeTicketReceive.Settings
@@ -117,7 +112,7 @@ Partial Public NotInheritable Class Share_Settings_Form
         ' window): with no usable folder the person is asked for one now, and a cancelled picker leaves the box off.
         SetTicketBusy(True)
         Try
-            Dim usable As Boolean = Await TicketFolderExistsAsync(_ticketSettings.InboxFolder())
+            Dim usable As Boolean = Await TicketFolderProbe.ExistsAsync(_ticketSettings.InboxFolder())
             If IsDisposed OrElse Disposing Then Return
             If Not usable Then
                 Dim chosen As Boolean = Await PickTicketFolderAsync()
@@ -158,7 +153,7 @@ Partial Public NotInheritable Class Share_Settings_Form
     ''' picker, an answer that is not an existing folder (or one that does not answer in time), or a refused write.</summary>
     Private Async Function PickTicketFolderAsync() As Task(Of Boolean)
         Dim current As String = _ticketSettings.InboxFolder()
-        Dim currentUsable As Boolean = Await TicketFolderExistsAsync(current)
+        Dim currentUsable As Boolean = Await TicketFolderProbe.ExistsAsync(current)
         If IsDisposed OrElse Disposing Then Return False
         Dim picked As String = ""
         Using dialog As New FolderBrowserDialog()
@@ -167,22 +162,10 @@ Partial Public NotInheritable Class Share_Settings_Form
             If dialog.ShowDialog(Me) <> DialogResult.OK Then Return False
             picked = dialog.SelectedPath
         End Using
-        Dim pickedUsable As Boolean = Await TicketFolderExistsAsync(picked)
+        Dim pickedUsable As Boolean = Await TicketFolderProbe.ExistsAsync(picked)
         If IsDisposed OrElse Disposing OrElse Not pickedUsable Then Return False
         _ticketSettings.SetInboxFolder(picked)
         Return String.Equals(_ticketSettings.InboxFolder(), picked.Trim(), StringComparison.Ordinal)
-    End Function
-
-    ''' <summary>A folder the receiver can use as the inbox root: fully qualified (a relative path would resolve against whatever
-    ''' directory the program was started in; judged on the text alone, no file system access) and present. The existence probe is the
-    ''' only file system access and it runs on a worker, bounded by <see cref="TicketFolderProbeMs"/>: a folder that has not answered by
-    ''' then counts as not reachable (the worker is left to end by itself; <c>Directory.Exists</c> never throws).</summary>
-    Private Shared Async Function TicketFolderExistsAsync(folder As String) As Task(Of Boolean)
-        If String.IsNullOrWhiteSpace(folder) OrElse Not Path.IsPathFullyQualified(folder) Then Return False
-        Dim probe As Task(Of Boolean) = Task.Run(Function() Directory.Exists(folder))
-        Dim finished As Task = Await Task.WhenAny(probe, Task.Delay(TicketFolderProbeMs))
-        If Not Object.ReferenceEquals(finished, probe) Then Return False
-        Return Await probe
     End Function
 
 End Class

@@ -1,0 +1,194 @@
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports Fms.UiKit.Glyphs
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Lists
+Imports Fms.UiKit.Model
+
+Namespace Dialogs
+
+    Friend NotInheritable Class AnswerEventArgs
+        Inherits EventArgs
+
+        Friend Sub New(answer As DialogAnswer)
+            Me.Answer = answer
+        End Sub
+
+        Friend ReadOnly Property Answer As DialogAnswer
+    End Class
+
+    ''' <summary>Single dialog answer bar: leading commands and Other answers at reading start,
+    ''' standard answers in AnswerRules.Order at reading end.</summary>
+    Friend NotInheritable Class AnswerBar
+        Inherits Control
+
+        Private ReadOnly _host As IKitHost
+        Private ReadOnly _buttonsById As New Dictionary(Of String, Button)(StringComparer.Ordinal)
+        Private _startPanel As WrapPanel
+        Private _endPanel As WrapPanel
+        Private _answers As IReadOnlyList(Of DialogAnswer) = Array.Empty(Of DialogAnswer)()
+        Private _leading As IReadOnlyList(Of FrameworkElement) = Array.Empty(Of FrameworkElement)()
+        Private _defaultButton As Button
+        Private _busy As Boolean
+
+        Friend Event Answered As EventHandler(Of AnswerEventArgs)
+
+        Friend Sub New(host As IKitHost)
+            _host = host
+            Focusable = False
+            Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Padding = New Thickness(m.DialogPad, m.GroupGap, m.DialogPad, m.GroupGap)
+            SetResourceReference(StyleProperty, "Dialog.AnswerBar")
+        End Sub
+
+        Friend ReadOnly Property DefaultButton As Button
+            Get
+                Return _defaultButton
+            End Get
+        End Property
+
+        Friend ReadOnly Property Answers As IReadOnlyList(Of DialogAnswer)
+            Get
+                Return _answers
+            End Get
+        End Property
+
+        Friend Function ButtonFor(answerId As String) As Button
+            If String.IsNullOrEmpty(answerId) Then Return Nothing
+            Dim btn As Button = Nothing
+            _buttonsById.TryGetValue(answerId, btn)
+            Return btn
+        End Function
+
+        Friend Sub SetAnswerEnabled(answerId As String, enabled As Boolean)
+            Dim btn = ButtonFor(answerId)
+            If btn IsNot Nothing Then btn.IsEnabled = enabled AndAlso Not _busy
+        End Sub
+
+        Friend Sub SetBusy(busy As Boolean)
+            _busy = busy
+            For Each btn As Button In _buttonsById.Values
+                btn.IsEnabled = Not busy
+            Next
+        End Sub
+
+        Friend Sub SetAnswers(answers As IReadOnlyList(Of DialogAnswer),
+                              leading As IReadOnlyList(Of FrameworkElement))
+            _answers = If(answers, Array.Empty(Of DialogAnswer)())
+            _leading = If(leading, Array.Empty(Of FrameworkElement)())
+            Rebuild()
+        End Sub
+
+        Public Overrides Sub OnApplyTemplate()
+            MyBase.OnApplyTemplate()
+            _startPanel = TryCast(GetTemplateChild("PART_StartAnswers"), WrapPanel)
+            _endPanel = TryCast(GetTemplateChild("PART_EndAnswers"), WrapPanel)
+            Rebuild()
+        End Sub
+
+        Private Sub Rebuild()
+            If _startPanel Is Nothing OrElse _endPanel Is Nothing Then Return
+            _startPanel.Children.Clear()
+            _endPanel.Children.Clear()
+            _buttonsById.Clear()
+            _defaultButton = Nothing
+
+            Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+
+            For Each el As FrameworkElement In _leading
+                If el Is Nothing Then Continue For
+                el.Margin = New Thickness(0, 0, m.AnswerGap, 0)
+                _startPanel.Children.Add(el)
+            Next
+
+            Dim order = AnswerRules.Order(_answers)
+            Dim defaultIdx As Integer = AnswerRules.DefaultIndex(_answers)
+
+            For Each idx As Integer In order
+                Dim ans = _answers(idx)
+                Dim isDef As Boolean = (idx = defaultIdx)
+                Dim btn = BuildAnswerButton(ans, isDef, m)
+                _buttonsById(ans.Id) = btn
+                If isDef Then _defaultButton = btn
+
+                If ans.Role = AnswerRole.Other Then
+                    btn.Margin = New Thickness(0, 0, m.AnswerGap, 0)
+                    _startPanel.Children.Add(btn)
+                Else
+                    btn.Margin = New Thickness(m.AnswerGap, 0, 0, 0)
+                    _endPanel.Children.Add(btn)
+                End If
+            Next
+        End Sub
+
+        Private Function BuildAnswerButton(ans As DialogAnswer, isDefault As Boolean, m As KitMetrics) As Button
+            Dim content As New StackPanel With {
+                .Orientation = Orientation.Horizontal,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .HorizontalAlignment = HorizontalAlignment.Center
+            }
+
+            If ans.Elevated Then
+                Dim shield = ElevationMark.Image(Math.Max(16, CInt(Math.Round(m.Glyph))))
+                If shield IsNot Nothing Then
+                    content.Children.Add(New Image With {
+                        .Source = shield,
+                        .Width = m.Glyph,
+                        .Height = m.Glyph,
+                        .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
+                        .VerticalAlignment = VerticalAlignment.Center
+                    })
+                End If
+            End If
+
+            If Not String.IsNullOrEmpty(ans.Glyph) Then
+                Dim g As New KitGlyph With {
+                    .GlyphId = ans.Glyph,
+                    .Side = m.Glyph,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = New Thickness(0, 0, m.ToolbarGap, 0)
+                }
+                If ans.Role = AnswerRole.Destructive Then
+                    g.SetResourceReference(KitGlyph.InkProperty, "Theme.Danger")
+                End If
+                content.Children.Add(g)
+            End If
+
+            content.Children.Add(New AccessText With {
+                .Text = KitText.ToAccessText(ans.Caption),
+                .VerticalAlignment = VerticalAlignment.Center
+            })
+
+            Dim btn As New Button With {
+                .Content = content,
+                .MinWidth = m.AnswerMinWidth,
+                .MinHeight = m.ControlHeight,
+                .Padding = New Thickness(m.ButtonPadX, 0, m.ButtonPadX, 0),
+                .IsEnabled = Not _busy
+            }
+
+            If ans.Role = AnswerRole.Destructive Then
+                btn.SetResourceReference(StyleProperty, "Dialog.DestructiveAnswer")
+            ElseIf isDefault Then
+                btn.SetResourceReference(StyleProperty, "Dialog.DefaultAnswer")
+                btn.BorderThickness = New Thickness(m.Hair2)
+            Else
+                btn.SetResourceReference(StyleProperty, "Dialog.AnswerButton")
+            End If
+
+            AutomationProperties.SetAutomationId(btn, ans.Id)
+            AutomationProperties.SetName(btn, KitText.PlainText(ans.Caption))
+
+            Dim captured = ans
+            AddHandler btn.Click,
+                Sub(s, e)
+                    e.Handled = True
+                    RaiseEvent Answered(Me, New AnswerEventArgs(captured))
+                End Sub
+            Return btn
+        End Function
+
+    End Class
+
+End Namespace

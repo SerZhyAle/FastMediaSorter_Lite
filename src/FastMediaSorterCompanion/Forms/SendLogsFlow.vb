@@ -14,26 +14,11 @@ Imports System.Windows.Forms
 ''' </summary>
 Friend Module SendLogsFlow
 
-    Private _busy As Boolean
-
-    ''' <summary>Once the user asks for either handoff, cancelling must preserve the same reviewed ZIP.</summary>
-    Friend NotInheritable Class ExportReviewState
-        Friend Property RetainArchive As Boolean
-        Friend Sub RequestHandoff()
-            RetainArchive = True
-        End Sub
-        Friend ReadOnly Property DeleteOnClose As Boolean
-            Get
-                Return Not RetainArchive
-            End Get
-        End Property
-    End Class
-
     ''' <param name="owner">The window to centre on, or Nothing from the tray while the
     ''' main window is hidden - the dialogs then come up on top of everything.</param>
     Friend Async Function RunAsync(owner As IWin32Window, Optional command As Control = Nothing) As Task
-        If _busy Then Return
-        _busy = True
+        If SendLogsCommand._busy Then Return
+        SendLogsCommand._busy = True
         Dim previousText As String = If(command Is Nothing, "", command.Text)
         Try
             If command IsNot Nothing Then
@@ -61,16 +46,16 @@ Friend Module SendLogsFlow
                 Return
             End If
 
-            Dim reviewState As ExportReviewState
+            Dim reviewState As SendLogsCommand.ExportReviewState
             Using protection As IDisposable = LogPackage.ProtectPackage(result.Path)
                 reviewState = AskConsent(owner, result)
             End Using
-            FinishReview(result.Path, reviewState)
+            SendLogsCommand.FinishReview(result.Path, reviewState)
         Catch ex As Exception
             AppFileLogger.LogException("Send logs", ex)
             ShowMessage(owner, Localization.T("Не удалось собрать архив журналов. Подробности записаны в журнал программы."), MessageBoxIcon.Warning)
         Finally
-            _busy = False
+            SendLogsCommand._busy = False
             If command IsNot Nothing AndAlso Not command.IsDisposed Then
                 command.Enabled = True
                 command.Text = previousText
@@ -88,14 +73,21 @@ Friend Module SendLogsFlow
     ''' The shared answer row stays outside the scrolling source list. Cancel is the safe default;
     ''' after either handoff is requested it closes the review while preserving the archive.
     ''' </summary>
-    Private Function AskConsent(owner As IWin32Window, package As LogPackage.LogPackageResult) As ExportReviewState
-        Dim state As New ExportReviewState()
+    Private Function AskConsent(owner As IWin32Window, package As LogPackage.LogPackageResult) As SendLogsCommand.ExportReviewState
+        Dim state As New SendLogsCommand.ExportReviewState()
         Using dialog As Form = BuildConsentDialog(owner, package, state)
             Do
                 Dim answer As DialogResult = If(owner Is Nothing, dialog.ShowDialog(), dialog.ShowDialog(owner))
                 If answer <> DialogResult.OK Then Exit Do
                 state.RequestHandoff()
-                SendPackage(owner, package.Path)
+                Select Case SendLogsCommand.SendPackage(If(owner Is Nothing, IntPtr.Zero, owner.Handle), package.Path)
+                    Case SendLogsCommand.SendOutcome.NoMailHandler
+                        ShowMessage(owner, Localization.TF("Почтовая программа не найдена. Архив сохранён. Полный путь к архиву: {0}", package.Path),
+                                    MessageBoxIcon.Information)
+                    Case SendLogsCommand.SendOutcome.MailtoFailed
+                        ShowMessage(owner, Localization.T("Открыть письмо с вложением не удалось. Архив сохранён; добавьте ZIP в письмо вручную. Путь можно скопировать из окна проверки."),
+                                    MessageBoxIcon.Information)
+                End Select
                 ' MAPI cannot prove delivery. Return to the same review after composition or cancellation.
                 dialog.DialogResult = DialogResult.None
             Loop
@@ -103,24 +95,12 @@ Friend Module SendLogsFlow
         Return state
     End Function
 
-    Friend Sub FinishReview(zipPath As String, state As ExportReviewState)
-        If state.DeleteOnClose Then
-            DeletePackage(zipPath)
-        Else
-            Try
-                File.SetLastWriteTimeUtc(zipPath, DateTime.UtcNow)
-            Catch ex As Exception
-                AppFileLogger.LogException("Send logs: refreshing archive retention", ex)
-            End Try
-        End If
-    End Sub
-
     ''' <summary>The consent window, built and not shown (a test lays it out; <see cref="AskConsent"/> shows it).</summary>
     Friend Function BuildConsentDialog(owner As IWin32Window, package As LogPackage.LogPackageResult,
-                                      Optional state As ExportReviewState = Nothing,
+                                      Optional state As SendLogsCommand.ExportReviewState = Nothing,
                                       Optional revealArchive As Func(Of String, Boolean) = Nothing) As Form
-        Dim review As ExportReviewState = If(state, New ExportReviewState())
-        Dim revealAction As Func(Of String, Boolean) = If(revealArchive, AddressOf RevealPackage)
+        Dim review As SendLogsCommand.ExportReviewState = If(state, New SendLogsCommand.ExportReviewState())
+        Dim revealAction As Func(Of String, Boolean) = If(revealArchive, AddressOf SendLogsCommand.RevealPackage)
         Dim dialog As New Form With {
             .Text = Title,
             .FormBorderStyle = FormBorderStyle.Sizable,
@@ -208,73 +188,6 @@ Friend Module SendLogsFlow
         ThemeService.Attach(dialog)
         Return dialog
     End Function
-
-    ''' <summary>Simple MAPI first (the only path that carries an attachment); without a
-    ''' MAPI client, the archive on the clipboard, shown in its folder, and a plain mailto.</summary>
-    Private Sub SendPackage(owner As IWin32Window, zipPath As String)
-        Dim subject As String = ProductNames.ShareManager & " " & Application.ProductVersion & " - logs"
-        Dim body As String = MailBodyTemplate()
-        Dim ownerHandle As IntPtr = If(owner Is Nothing, IntPtr.Zero, owner.Handle)
-        If MailSender.Send(zipPath, subject, body, ownerHandle) <> MailSender.MailSendOutcome.Failed Then Return
-
-        Try
-            Clipboard.SetFileDropList(New Specialized.StringCollection() From {zipPath})
-        Catch ex As Exception
-            AppFileLogger.LogException("Send logs: clipboard", ex)
-        End Try
-        RevealPackage(zipPath)
-        ' A blind mailto on a machine with no mail handler (every Windows Server) raises a "choose an app"
-        ' prompt for nothing (ticket 182 L-6): without a registered handler it is skipped, and the message
-        ' carries the archive's FULL path, so it can be read out or typed on another machine.
-        If MailSender.ManualRouteFor(MailSender.HasMailHandler()) = MailSender.ManualRoute.PrintPathOnly Then
-            AppFileLogger.WriteLine("Send logs: no mail handler is registered - the mailto was skipped, the archive path was shown")
-            ShowMessage(owner, Localization.TF("Почтовая программа не найдена. Архив сохранён. Полный путь к архиву: {0}", zipPath),
-                        MessageBoxIcon.Information)
-            Return
-        End If
-        Try
-            Dim url As String = "mailto:" & MailSender.AuthorAddress &
-                                "?subject=" & Uri.EscapeDataString(subject) &
-                                "&body=" & Uri.EscapeDataString(body)
-            Process.Start(New ProcessStartInfo(url) With {.UseShellExecute = True})
-        Catch ex As Exception
-            AppFileLogger.LogException("Send logs: mailto", ex)
-        End Try
-        ShowMessage(owner, Localization.T("Открыть письмо с вложением не удалось. Архив сохранён; добавьте ZIP в письмо вручную. Путь можно скопировать из окна проверки."),
-                    MessageBoxIcon.Information)
-    End Sub
-
-    Private Function MailBodyTemplate() As String
-        Dim sb As New StringBuilder()
-        sb.AppendLine(Localization.T("Что произошло:"))
-        sb.AppendLine()
-        sb.AppendLine(Localization.T("Что ожидалось:"))
-        sb.AppendLine()
-        sb.AppendLine(Localization.T("Шаги для повторения:"))
-        sb.AppendLine()
-        sb.AppendLine("--")
-        sb.AppendLine("Share Manager " & Application.ProductVersion & ", " & Environment.OSVersion.ToString() &
-                      ", " & If(Environment.Is64BitProcess, "x64", "x86"))
-        Return sb.ToString()
-    End Function
-
-    Private Function RevealPackage(zipPath As String) As Boolean
-        Try
-            Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & zipPath & """") With {.UseShellExecute = True})
-            Return True
-        Catch ex As Exception
-            AppFileLogger.LogException("Send logs: reveal", ex)
-            Return False
-        End Try
-    End Function
-
-    Private Sub DeletePackage(zipPath As String)
-        Try
-            If File.Exists(zipPath) Then File.Delete(zipPath)
-        Catch ex As Exception
-            AppFileLogger.LogException("Send logs: cleanup", ex)
-        End Try
-    End Sub
 
     ' One path for both cases (APP-BEHAVIOUR rules 1 and 8): the notice box takes the owner when there is one, otherwise
     ' it is held in front of the user's windows, and it always reads in the interface language's direction.

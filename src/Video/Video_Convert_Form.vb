@@ -95,7 +95,7 @@ Friend NotInheritable Class Video_Convert_Form
         If Me.IsDisposed OrElse finished Then Return
         If bar.Style <> ProgressBarStyle.Continuous Then Return
         bar.Value = Math.Max(bar.Minimum, Math.Min(bar.Maximum, percent))
-        caption.Text = Localization.TF("Создаю видео.. {0} %", percent.ToString(Globalization.CultureInfo.CurrentCulture))
+        caption.Text = VideoConvertText.Percent(percent)
     End Sub
 
     ''' <summary>The work is over - close without the closing being read as a cancel.</summary>
@@ -107,7 +107,7 @@ Friend NotInheritable Class Video_Convert_Form
     Private Sub CancelRequested(sender As Object, e As EventArgs)
         If finished Then Return
         cancelButton.Enabled = False
-        caption.Text = Localization.T("Преобразование отменено")
+        caption.Text = VideoConvertText.CancelledLine
         Cancel()
     End Sub
 

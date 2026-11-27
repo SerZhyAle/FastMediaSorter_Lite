@@ -675,6 +675,12 @@ Public Class Main_Form
     Private Sub Button5_Click(sender As Object, e As EventArgs) Handles btn_Move_Table.Click
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1960: btn_MoveTable")
         SlideShowStop()
+#If Not NETFRAMEWORK Then
+        If KitSwitch.UseKit("settings") Then
+            OpenSettings(Nothing)
+            Return
+        End If
+#End If
 
         ' Check if Table_Form is disposed and recreate it if necessary
         EnsureSettingsWindow()

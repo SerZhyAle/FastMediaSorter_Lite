@@ -115,13 +115,12 @@ Public NotInheritable Class Gestures_Form
         grid.BeginUpdate()
         grid.Items.Clear()
 
-        Dim gestures = MouseGesture.StandardGestures()
+        Dim gestures = GestureBindings.Rows()
         For Each g In gestures
             Dim item As New ListViewItem(g.ToString())
             item.Tag = g
 
-            Dim actionId As String = Nothing
-            If Not working.TryGetValue(g.Code, actionId) Then actionId = "None"
+            Dim actionId As String = GestureBindings.ActionOf(working, g.Code)
             Dim title = GestureActionCatalog.GetActionTitle(actionId)
             item.SubItems.Add(title)
 
@@ -168,13 +167,18 @@ Public NotInheritable Class Gestures_Form
         Dim selectedSpec = TryCast(cmbActions.SelectedItem, GestureActionSpec)
         If selectedSpec Is Nothing Then Return
 
-        working(g.Code) = selectedSpec.Id
-        item.SubItems(1).Text = selectedSpec.Title
+        ' The class returns the stored map as a copy; `working` is the one map Result hands out, so it takes the copy's entries.
+        Dim stored = GestureBindings.WithAction(working, g.Code, selectedSpec.Id)
+        working.Clear()
+        For Each kvp In stored
+            working(kvp.Key) = kvp.Value
+        Next
+        item.SubItems(1).Text = selectedSpec.LocalizedTitle
     End Sub
 
     Private Sub OnResetAllClicked(sender As Object, e As EventArgs)
         working.Clear()
-        Dim defaults = GestureActionCatalog.GetDefaultBindings()
+        Dim defaults = GestureBindings.Defaults()
         For Each kvp In defaults
             working(kvp.Key) = kvp.Value
         Next

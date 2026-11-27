@@ -214,7 +214,7 @@ Friend NotInheritable Class Resource_Edit_Form
     End Sub
 
     Private Sub ShowKey()
-        keyValue.Text = If(pin.Length > 0, pin, Localization.T("ещё не запомнен: появится при первом подключении"))
+        keyValue.Text = ResourceDraftRules.ShowKey(pin)
         forgetKey.Visible = pin.Length > 0
     End Sub
 
@@ -241,79 +241,31 @@ Friend NotInheritable Class Resource_Edit_Form
     End Sub
 
     Private Sub Confirm(sender As Object, e As EventArgs)
-        Dim user As String = userBox.Text.Trim()
         Dim typed As String = passwordBox.Text
-        Dim built As New ResourceDescriptor With {
-            .Id = If(source IsNot Nothing, source.Id, ResourceImport.NewResourceId()),
-            .SecretHandle = If(source IsNot Nothing, source.SecretHandle, ""),
-            .ReadOnlyHint = readOnlyBox.Checked,
-            .UserName = user,
-            .PinnedFingerprint = pin,
-            .IncludeSubfolders = If(source IsNot Nothing, source.IncludeSubfolders, Nothing),
-            .Endpoints = If(source IsNot Nothing, source.Endpoints, Nothing),
-            .LastUsedUtc = If(source IsNot Nothing, source.LastUsedUtc, Nothing)}
-        If source IsNot Nothing Then built.AdditionalFields = source.AdditionalFields
-
-        If IsSmb Then
-            Dim unc As String = hostBox.Text.Trim()
-            If String.IsNullOrEmpty(SmbPathUtil.ExtractUncRoot(unc)) Then
-                Fail(Localization.T("Укажите путь вида \\сервер\папка"), hostBox)
-                Return
-            End If
-            built.Kind = ResourceKind.Smb
-            built.RootPath = unc
-            built.Host = ""
-            built.Port = 0
-            built.Endpoints = Nothing
-            built.PinnedFingerprint = ""
-        Else
-            Dim host As String = hostBox.Text.Trim()
-            If host.Length = 0 OrElse host.IndexOfAny({" "c, "/"c, "\"c, "@"c}) >= 0 Then
-                Fail(Localization.T("Укажите адрес сервера (имя или IP)"), hostBox)
-                Return
-            End If
-            Dim port As Integer
-            If Not Integer.TryParse(portBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, port) OrElse port < 1 OrElse port > 65535 Then
-                Fail(Localization.T("Порт - число от 1 до 65535"), portBox)
-                Return
-            End If
-            Dim folder As String = folderBox.Text.Trim().Replace("\"c, "/"c)
-            If folder.Length = 0 Then folder = "/"
-            If Not folder.StartsWith("/", StringComparison.Ordinal) Then folder = "/" & folder
-            If FmsConfigReader.CanonicalVirtualPath(folder) Is Nothing Then
-                Fail(Localization.T("Папка на сервере указана неверно"), folderBox)
-                Return
-            End If
-            built.Kind = ResourceKind.Sftp
-            built.Host = host
-            built.Port = port
-            built.RootPath = FmsConfigReader.CanonicalVirtualPath(folder)
-            ' A different address is a different server until the user says otherwise: the old
-            ' alternates would send the credential somewhere the user did not choose.
-            If source IsNot Nothing AndAlso (Not String.Equals(source.Host, host, StringComparison.OrdinalIgnoreCase) OrElse source.Port <> port) Then
-                built.Endpoints = Nothing
-            End If
-        End If
-
-        If user.Length = 0 Then
-            Fail(Localization.T("Укажите имя пользователя"), userBox)
+        Dim port As Integer
+        ' An unreadable port goes to the rules as 0, which they refuse with the port sentence (after the host check, as before).
+        If Not Integer.TryParse(portBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, port) Then port = 0
+        Dim verdict As ResourceDraftVerdict = ResourceDraftRules.Build(
+            source, If(IsSmb, ResourceKind.Smb, ResourceKind.Sftp), nameBox.Text, hostBox.Text, hostBox.Text, port,
+            userBox.Text, folderBox.Text, readOnlyBox.Checked, False, typed.Length > 0, pin)
+        If Not verdict.Accepted Then
+            Dim target As Control
+            Select Case verdict.RowId
+                Case "res_Port"
+                    target = portBox
+                Case "res_Folder"
+                    target = folderBox
+                Case "res_User"
+                    target = userBox
+                Case "res_Password"
+                    target = passwordBox
+                Case Else
+                    target = hostBox
+            End Select
+            Fail(verdict.Text, target)
             Return
         End If
-        If typed.Length = 0 AndAlso (isNew OrElse String.IsNullOrEmpty(built.SecretHandle)) Then
-            Fail(Localization.T("Введите пароль"), passwordBox)
-            Return
-        End If
-        built.DisplayName = If(nameBox.Text.Trim().Length > 0, nameBox.Text.Trim(),
-                               If(IsSmb, built.RootPath, built.Host))
-
-        ' Ticket 171: an attached resource stays attached and a link keeps its tunnel, unless the edit moved it elsewhere - then it is the
-        ' user's own and the exchange lets go of it (a producer's access never overwrites a typed address).
-        If source IsNot Nothing Then
-            ResourceOrigin.CarryOver(source, built)
-            If ResourceOrigin.PointsElsewhere(source, built) Then ResourceOrigin.Detach(built)
-        End If
-
-        Result = built
+        Result = verdict.Descriptor
         NewPassword = If(typed.Length = 0, Nothing, typed)
         Me.DialogResult = DialogResult.OK
         Me.Close()

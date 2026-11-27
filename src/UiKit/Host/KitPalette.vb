@@ -42,7 +42,8 @@ Namespace Host
             "DangerTint",
             "LockTint",
             "MarkBack",
-            "DangerFrame"
+            "DangerFrame",
+            "RowAlternate"
         })
 
         Private Shared ReadOnly FallbackDarkAccent As Color = Color.FromRgb(&H0, &H67, &HC0)
@@ -166,6 +167,7 @@ Namespace Host
                 _colors("LockTint") = surfaceWindow
                 _colors("MarkBack") = surfaceSelected
                 _colors("DangerFrame") = textPrimary
+                _colors("RowAlternate") = surfaceWindow
                 Return
             End If
 
@@ -191,6 +193,7 @@ Namespace Host
             _colors("LockTint") = Blend(textMuted, surfaceWindow, 0.12)
             _colors("MarkBack") = Blend(warning, surfaceRaised, 0.45)
             _colors("DangerFrame") = Blend(danger, border, 0.6)
+            _colors("RowAlternate") = If(_isDark, Blend(surfaceWindow, surfaceRaised, 0.55), Blend(surfaceSunken, surfaceRaised, 0.35))
         End Sub
 
         Private Function ComputeSelectionFill(accent As Color, surfaceRaised As Color, accentInk As Color) As Color

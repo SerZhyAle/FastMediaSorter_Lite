@@ -65,7 +65,7 @@ Public Class SecureClipboardTests
             If file.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) Then Continue For
             If Path.GetFileName(file) = "SecureClipboard.vb" Then Continue For
             ' The log archive is a redacted file drop (spec 039), not a credential.
-            If Path.GetFileName(file) = "SendLogsFlow.vb" Then Continue For
+            If Path.GetFileName(file) = "SendLogsFlow.vb" OrElse Path.GetFileName(file) = "SendLogsCommand.vb" Then Continue For
             Dim lineNo As Integer = 0
             For Each line As String In System.IO.File.ReadAllLines(file)
                 lineNo += 1

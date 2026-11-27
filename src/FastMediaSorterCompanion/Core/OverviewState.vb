@@ -153,26 +153,33 @@ Friend Module OverviewState
     Friend Function Build(inputs As OverviewInputs) As OverviewModel
         Dim model As New OverviewModel()
         If inputs Is Nothing Then Return model
-        model.BackgroundLine = BackgroundLine(inputs)
+        Dim snapshot As ManagerSnapshot = ManagerSnapshotBuilder.Build(ManagerSnapshotInputs.FromOverviewInputs(inputs), inputs.Now)
+        model.BackgroundLine = snapshot.BackgroundLine & " · " & AutostartLineFragment(inputs.AutostartOn)
         model.BackgroundHelp = Localization.T("Закрытие окон ничего не останавливает: общий доступ и трансляции работают в фоне, пока работает менеджер в трее или служба Windows. Операции по расписанию выполняются только пока запущен менеджер.")
 
-        If inputs.SftpInstalled Then model.Cards.Add(SftpCard(inputs))
-        If inputs.AccountOffered Then model.Cards.Add(AccountCard(inputs))
-        If inputs.LiveOffered Then model.Cards.Add(LiveCard(inputs))
+        If inputs.SftpInstalled Then model.Cards.Add(BuildSftpCard(inputs))
+        If inputs.AccountOffered Then model.Cards.Add(BuildAccountCard(inputs))
+        If inputs.LiveOffered Then model.Cards.Add(BuildLiveCard(inputs))
         If inputs.BroadcastsOffered AndAlso inputs.SftpInstalled AndAlso inputs.ServerFeaturesOn Then model.Cards.Add(BroadcastsCard(inputs))
-        If inputs.ScheduledInstalled Then model.Cards.Add(ScheduledCard(inputs))
-        If inputs.ExchangeServerInstalled Then model.Cards.Add(ExchangeServerCard(inputs))
+        If inputs.ScheduledInstalled Then model.Cards.Add(BuildScheduledCard(inputs))
+        If inputs.ExchangeServerInstalled Then model.Cards.Add(BuildExchangeServerCard(inputs))
         Return model
     End Function
 
-    Friend Function BackgroundLine(inputs As OverviewInputs) As String
-        Dim host As String = If(inputs.ServiceHost,
+    Friend Function BackgroundHostLine(serviceHost As Boolean) As String
+        Return If(serviceHost,
             Localization.T("Работает в фоне: служба Windows и менеджер в трее"),
             Localization.T("Работает в фоне: менеджер в трее"))
-        Dim autostart As String = If(inputs.AutostartOn,
+    End Function
+
+    Friend Function AutostartLineFragment(autostartOn As Boolean) As String
+        Return If(autostartOn,
             Localization.T("запуск при входе: вкл."),
             Localization.T("запуск при входе: выкл."))
-        Return host & " · " & autostart
+    End Function
+
+    Friend Function BackgroundLine(inputs As OverviewInputs) As String
+        Return BackgroundHostLine(inputs.ServiceHost) & " · " & AutostartLineFragment(inputs.AutostartOn)
     End Function
 
     Private Function NewCard(part As OverviewPart, group As OverviewGroup, title As String) As OverviewCard
@@ -190,7 +197,7 @@ Friend Module OverviewState
 
     ' --- SFTP folders -----------------------------------------------------------------------------------
 
-    Private Function SftpCard(inputs As OverviewInputs) As OverviewCard
+    Friend Function BuildSftpCard(inputs As OverviewInputs) As OverviewCard
         Dim card As OverviewCard = NewCard(OverviewPart.SftpFolders, OverviewGroup.LocalSharing, Localization.T("Папки для телефона (SFTP)"))
         If Not inputs.ServerFeaturesOn Then
             card.Mark = OverviewMark.Off
@@ -233,7 +240,7 @@ Friend Module OverviewState
 
     ' --- exchange account -------------------------------------------------------------------------------
 
-    Private Function AccountCard(inputs As OverviewInputs) As OverviewCard
+    Friend Function BuildAccountCard(inputs As OverviewInputs) As OverviewCard
         Dim card As OverviewCard = NewCard(OverviewPart.ExchangeAccount, OverviewGroup.LocalSharing, Localization.T("Учётная запись обмена"))
         If Not inputs.AccountConfigured Then
             card.Mark = OverviewMark.Off
@@ -269,7 +276,7 @@ Friend Module OverviewState
 
     ' --- live broadcast and StreamsPlayer broadcasts ----------------------------------------------------
 
-    Private Function LiveCard(inputs As OverviewInputs) As OverviewCard
+    Friend Function BuildLiveCard(inputs As OverviewInputs) As OverviewCard
         Dim card As OverviewCard = NewCard(OverviewPart.LiveBroadcast, OverviewGroup.LocalSharing, Localization.T("Живая трансляция"))
         If inputs.LiveRunning Then
             card.Mark = OverviewMark.Working
@@ -294,7 +301,7 @@ Friend Module OverviewState
 
     ' --- scheduled operations ---------------------------------------------------------------------------
 
-    Private Function ScheduledCard(inputs As OverviewInputs) As OverviewCard
+    Friend Function BuildScheduledCard(inputs As OverviewInputs) As OverviewCard
         Dim card As OverviewCard = NewCard(OverviewPart.Scheduled, OverviewGroup.ScheduledOperations, Localization.T("Операции по расписанию"))
         If inputs.ScheduledCount <= 0 Then
             card.Mark = OverviewMark.Off
@@ -331,7 +338,7 @@ Friend Module OverviewState
 
     ' --- local exchange server --------------------------------------------------------------------------
 
-    Private Function ExchangeServerCard(inputs As OverviewInputs) As OverviewCard
+    Friend Function BuildExchangeServerCard(inputs As OverviewInputs) As OverviewCard
         Dim card As OverviewCard = NewCard(OverviewPart.ExchangeServer, OverviewGroup.ExchangeServer, ProductNames.ExchangeServer)
         Select Case inputs.ExchangeServerKind
             Case ExchangeRunKind.RunningConsole

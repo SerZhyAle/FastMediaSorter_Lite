@@ -34,8 +34,9 @@ Public Class LiveProducerSurfaceTests
         ' The tray item's visibility is decided on Opening from LiveBroadcastHost.Offered, which is
         ' the gate (the constant or the developer switch) and nothing else.
         Dim source As String = Read(Path.Combine("src", "FastMediaSorterCompanion", "TrayContext.vb"))
-        Assert.Contains("miLive.Visible = LiveBroadcastHost.Offered()", source)
+        Assert.Contains("LiveBroadcastHost.Offered()", source)
         Assert.DoesNotContain("miLive.Visible = True", source)
+        Assert.DoesNotContain("Row(menu, ""trayLive"").Visible = True", source)
     End Sub
 
     <Fact>

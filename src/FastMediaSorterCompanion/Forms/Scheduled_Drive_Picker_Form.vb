@@ -26,13 +26,11 @@ Friend NotInheritable Class Scheduled_Drive_Picker_Form
 
     Friend Sub New(current As ScheduledLocation, isSource As Boolean)
         Dim directory As ExchangeDirectorySnapshot = DriveChannelHosts.ListedDirectory()
-        choices = If(isSource, ScheduledDriveChoice.ForSource(directory), ScheduledDriveChoice.ForDestination(directory))
+        Dim listed As List(Of ScheduledDriveChoice) = If(isSource, ScheduledDriveChoice.ForSource(directory), ScheduledDriveChoice.ForDestination(directory))
         ' A choice made earlier stays on the list while its device is not listed: opening the dialog does not lose it.
-        Dim selected As Integer = choices.FindIndex(Function(c As ScheduledDriveChoice) SameChoice(c, current))
-        If selected < 0 AndAlso current.Kind = ScheduledLocationKind.Drive AndAlso current.ResourceId.Length > 0 Then
-            choices.Add(New ScheduledDriveChoice(current.ResourceId, current.DriveDeviceName, current.DriveResourceId, current.ResourceName))
-            selected = choices.Count - 1
-        End If
+        choices = New List(Of ScheduledDriveChoice)(ScheduledSidePickerModel.DriveChoices(listed, current))
+        Dim selectedId As String = ScheduledSidePickerModel.DriveChoiceId(current, choices)
+        Dim selected As Integer = choices.FindIndex(Function(c As ScheduledDriveChoice) ScheduledSidePickerModel.DriveChoiceId(c) = selectedId)
 
         SuspendLayout()
         UiLanguage.ApplyTo(Me)
@@ -56,7 +54,7 @@ Friend NotInheritable Class Scheduled_Drive_Picker_Form
         combo = New RowFittingComboBox With {.DropDownStyle = ComboBoxStyle.DropDownList, .Width = 380, .Name = "cmbSchedDrive",
             .Margin = New Padding(0, 0, 0, 8), .AccessibleName = caption}
         For Each choice As ScheduledDriveChoice In choices
-            combo.Items.Add(If(choice.Label.Length > 0, choice.Label, If(isSource, Localization.T("Что другие устройства присылают на этот ПК"), Localization.T("Любое из моих устройств"))))
+            combo.Items.Add(ScheduledSidePickerModel.DriveChoiceText(choice, If(isSource, "source", "destination")))
         Next
         combo.SelectedIndex = Math.Max(selected, 0)
         table.Controls.Add(combo)
@@ -86,12 +84,6 @@ Friend NotInheritable Class Scheduled_Drive_Picker_Form
         MyBase.OnLoad(e)
         DpiLayout.ClampToWorkingArea(Me)
     End Sub
-
-    Private Shared Function SameChoice(choice As ScheduledDriveChoice, current As ScheduledLocation) As Boolean
-        If current.Kind <> ScheduledLocationKind.Drive Then Return False
-        Return String.Equals(choice.DeviceId, current.ResourceId, StringComparison.Ordinal) AndAlso
-            String.Equals(choice.ResourceId, current.DriveResourceId, StringComparison.Ordinal)
-    End Function
 
     Private Sub OnOkClicked(sender As Object, e As EventArgs)
         If combo.SelectedIndex < 0 Then Return

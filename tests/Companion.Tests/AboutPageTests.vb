@@ -43,7 +43,8 @@ Public Class AboutPageTests
         Assert.False(Regex.IsMatch(builder, NetworkTokens), "the About builder reaches for a process or the network")
         ' The click handler is the one place an address is opened, and it goes through AboutResources.
         Dim handler As String = ExchangeTestSupport.MethodBody(ExchangeTestSupport.ReadSource(BuilderFile), "Private Sub OnAboutLinkClicked(")
-        Assert.Contains("AboutResources.Open(", handler)
+        Assert.Contains("AddressOpener.OpenProductLink(", handler)
+        Assert.Contains("AboutResources.Open(", ExchangeTestSupport.ReadSource("Core\AddressOpener.vb"))
         ' The Help page keeps its own links (the guide, the router search, the viewer): none of them is built here.
         Dim host As String = ExchangeTestSupport.MethodBody(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.vb"), "Private Sub BuildHelpSection(")
         Assert.DoesNotContain("Process.Start", host)

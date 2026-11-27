@@ -148,7 +148,7 @@ Public Class AppCommandsTests
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
                       "stream-catalog build", "stream-catalog check",
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
-                      "slideshow start", "slideshow stop", "screenshot window"}, names.ToArray())
+                      "slideshow start", "slideshow stop", "screenshot window", "settings open"}, names.ToArray())
     End Sub
 
     <Fact>
@@ -211,7 +211,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_reserved_first_words_are_the_verb_starts_and_nothing_else()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        For Each word As String In {"commands", "version", "status", "show", "quit", "open", "phone-code", "stream-catalog", "file", "slideshow", "screenshot"}
+        For Each word As String In {"commands", "version", "status", "show", "quit", "open", "phone-code", "stream-catalog", "file", "slideshow", "screenshot", "settings"}
             Assert.True(CommandLineParser.IsReservedFirstWord(word, manifest), word)
         Next
         For Each word As String In {"photo", "current", "window", "a.jpg", "-NoBack", ""}
@@ -827,6 +827,31 @@ Public Class AppCommandsTests
     End Sub
 
     <Fact>
+    Public Sub Settings_open_takes_a_page_and_an_optional_row()
+        ' FMSWIN-0393 30-B2: the deep link of the Settings window, new in 1.4; it starts the viewer and is never gated.
+        Dim parsed As ParsedCommand = ParseOk("settings", "open", "ocr", "--row", "engine")
+        Assert.Equal("settings open", parsed.Spec.Name)
+        Assert.Equal("ocr", parsed.Positionals.Single())
+        Assert.Equal("engine", parsed.Value("row"))
+        Assert.False(ParseOk("settings", "open", "general").Has("row"))
+        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("settings", "open").Detail)
+        Assert.Equal(CommandReasons.UnknownVerb, Parse("settings").Reason)
+        Dim spec As CommandSpec = parsed.Spec
+        Assert.Equal(CommandRisk.Safe, spec.Risk)
+        Assert.Equal("start", spec.ColdStart)
+        Assert.Equal("1.4", spec.Since)
+        Assert.True(spec.Idempotent)
+        Assert.Null(spec.Remote)
+        Assert.NotNull(spec.FindOption("json"))
+        Assert.Equal({"node"}, spec.Returns.Select(Function(r) r.Name).ToArray())
+        Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False))
+        Dim d As DispatchDecision = CommandDispatch.Decide(Req("settings open", args:={"ocr"}), ViewerCommandTable.Build(), False, False, False)
+        Assert.Null(d.RefusalReason)
+        Dim busy As DispatchDecision = CommandDispatch.Decide(Req("settings open", args:={"ocr"}), ViewerCommandTable.Build(), False, True, False)
+        Assert.Equal(CommandReasons.Busy, busy.RefusalReason)
+    End Sub
+
+    <Fact>
     Public Sub Phone_code_receive_reads_a_file_and_is_gated_only_from_a_command_line()
         Dim parsed As ParsedCommand = ParseOk("phone-code", "receive", "--secret-file", "C:\t\code.txt")
         Assert.Equal("phone-code receive", parsed.Spec.Name)
@@ -984,9 +1009,9 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_nine_drive_verbs_are_new_in_1_1_and_refuse_a_cold_start()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6) and 1.3 added `commands --developer` (FMSWIN-0421);
-        ' the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.3", ViewerCommandTable.CliVersion)
+        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6), 1.3 added `commands --developer` (FMSWIN-0421) and
+        ' 1.4 added `settings open` (FMSWIN-0393 30-B2); the drive verbs still say they are new in 1.1.
+        Assert.Equal("1.4", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)
