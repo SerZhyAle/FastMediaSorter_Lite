@@ -604,6 +604,20 @@ Partial Public NotInheritable Class Localization
             "اگر ایسا ٹریک نہ ہو تو انتخاب پلیئر کے پاس رہتا ہے۔",
             "如果没有这样的音轨，则由播放器自行选择。")
 
+        Add("Если субтитров на этом языке нет, плеер покажет свои по умолчанию.",
+            "When there are no subtitles in this language, the player shows its default ones.",
+            "Якщо субтитрів цією мовою немає, програвач покаже свої типові.",
+            "Gibt es keine Untertitel in dieser Sprache, zeigt der Player seine Standarduntertitel.",
+            "Se non ci sono sottotitoli in questa lingua, il player mostra quelli predefiniti.",
+            "Si no hay subtítulos en este idioma, el reproductor muestra los predeterminados.",
+            "S'il n'y a pas de sous-titres dans cette langue, le lecteur affiche ceux par défaut.",
+            "Se não houver legendas neste idioma, o reprodutor mostra as padrão.",
+            "إذا لم تتوفر ترجمة بهذه اللغة، يعرض المشغّل الترجمة الافتراضية.",
+            "यदि इस भाषा में उपशीर्षक न हों, तो प्लेयर अपने डिफ़ॉल्ट उपशीर्षक दिखाता है।",
+            "এই ভাষায় সাবটাইটেল না থাকলে প্লেয়ার তার ডিফল্ট সাবটাইটেল দেখায়।",
+            "اگر اس زبان میں سب ٹائٹل نہ ہوں تو پلیئر اپنے طے شدہ سب ٹائٹل دکھاتا ہے۔",
+            "如果没有该语言的字幕，播放器将显示其默认字幕。")
+
         Add("Запоминать позицию просмотра",
             "Remember the playback position", "Запам'ятовувати позицію перегляду",
             "Wiedergabeposition merken", "Ricorda la posizione di riproduzione",
@@ -754,22 +768,174 @@ Partial Public NotInheritable Class Localization
             "নির্বাচিত হলে টুলবার সর্বদা দৃশ্যমান থাকে এবং স্বয়ংক্রিয়ভাবে লুকায় না.", "منتخب ہونے پر ٹولبار ہمیشہ نظر آتا ہے اور خود بخود چھپتا نہیں ہے.",
             "勾选后工具栏将始终可见，不会自动隐藏。")
 
-        Add("Клавиши",
-            "Keys", "Клавіші", "Tasten", "Tasti",
-            "Teclas", "Touches", "Teclas", "المفاتيح",
-            "कुंजियाँ", "কী", "کلیدیں", "按键")
-        Add("Изменить",
-            "Change", "Змінити", "Ändern", "Modifica",
-            "Cambiar", "Modifier", "Alterar", "تغيير",
-            "बदलें", "পরিবর্তন করুন", "تبدیل کریں", "更改")
-        Add("Удаление",
-            "Deleting", "Видалення", "Löschen", "Eliminazione",
-            "Eliminación", "Suppression", "Exclusão", "الحذف",
-            "हटाना", "মুছে ফেলা", "حذف کرنا", "删除")
-        Add("Прочее",
-            "Other", "Інше", "Sonstiges", "Altro",
-            "Otros", "Autres", "Outros", "أخرى",
-            "अन्य", "অন্যান্য", "دیگر", "其他")
+        ' --- N42-N49: page `hotkeys` (FMSWIN-0476, 21-D1; spike rows removed in 21-D3) -----------------------------
+        Add("Переназначьте клавиши действий: щёлкните сочетание в строке и нажмите новые клавиши - оно сохраняется сразу, Esc отменяет запись. Системные сочетания, F11 и Esc остаются за программой.",
+            "Reassign action keys: click a shortcut in a row and press the new keys - it is saved at once, Esc cancels recording. System shortcuts, F11 and Esc stay reserved.",
+            "Перепризначте клавіші дій: клацніть сполучення в рядку й натисніть нові клавіші - воно зберігається відразу, Esc скасовує запис. Системні сполучення, F11 та Esc залишаються за програмою.",
+            "Weisen Sie Aktionstasten neu zu: Klicken Sie auf eine Kombination in einer Zeile und drücken Sie die neuen Tasten - sie wird sofort gespeichert, Esc bricht ab. Systemkürzel, F11 und Esc bleiben reserviert.",
+            "Riassegna i tasti delle azioni: fai clic su una scorciatoia nella riga e premi i nuovi tasti - viene salvata subito, Esc annulla la registrazione. Le scorciatoie di sistema, F11 ed Esc restano riservate.",
+            "Reasigne las teclas de acción: haga clic en un atajo de la fila y pulse las nuevas teclas - se guarda al instante, Esc cancela la grabación. Los atajos del sistema, F11 y Esc quedan reservados.",
+            "Réattribuez les touches d'action : cliquez sur un raccourci dans une ligne puis appuyez sur les nouvelles touches - il est enregistré aussitôt, Échap annule. Les raccourcis système, F11 et Échap restent réservés.",
+            "Reatribua as teclas de ação: clique em um atalho na linha e pressione as novas teclas - ele é salvo na hora, Esc cancela a gravação. Atalhos do sistema, F11 e Esc permanecem reservados.",
+            "أعد تعيين مفاتيح الإجراءات: انقر على اختصار في الصف واضغط المفاتيح الجديدة - يُحفظ فوراً، و Esc يلغي التسجيل. تبقى اختصارات النظام و F11 و Esc محجوزة.",
+            "क्रियाओं की कुंजियाँ फिर से तय करें: पंक्ति में शॉर्टकट पर क्लिक करें और नई कुंजियाँ दबाएँ - यह तुरंत सहेजा जाता है, Esc रिकॉर्डिंग रद्द करता है। सिस्टम शॉर्टकट, F11 और Esc सुरक्षित रहते हैं।",
+            "কাজের কী পুনরায় নির্ধারণ করুন: সারিতে শর্টকাটে ক্লিক করে নতুন কী চাপুন - তা সাথে সাথে সংরক্ষিত হয়, Esc বাতিল করে। সিস্টেম শর্টকাট, F11 এবং Esc সংরক্ষিত থাকে।",
+            "اعمال کی کلیدیں دوبارہ مقرر کریں: قطار میں شارٹ کٹ پر کلک کریں اور نئی کلیدیں دبائیں - یہ فوراً محفوظ ہو جاتا ہے، Esc ریکارڈنگ منسوخ کرتا ہے۔ سسٹم شارٹ کٹس، F11 اور Esc محفوظ رہتے ہیں۔",
+            "重新分配操作按键：点击行中的快捷键并按下新按键 - 立即保存，按 Esc 取消录入。系统快捷键、F11 和 Esc 由程序保留。")
+
+        Add("Переходы по файлам",
+            "File navigation", "Переходи по файлах", "Dateinavigation", "Navigazione tra i file",
+            "Navegación de archivos", "Navigation dans les fichiers", "Navegação de arquivos", "التنقل بين الملفات",
+            "फ़ाइल नेविगेशन", "ফাইল নেভিগেশন", "فائل نیویگیشن", "文件导航")
+
+        Add("Действия с файлом",
+            "File actions", "Дії з файлом", "Dateiaktionen", "Azioni sul file",
+            "Acciones de archivo", "Actions sur le fichier", "Ações no arquivo", "إجراءات الملف",
+            "फ़ाइल क्रियाएँ", "ফাইল কাজ", "فائل اعمال", "文件操作")
+
+        Add("Вид и масштаб",
+            "View and zoom", "Вигляд і масштаб", "Ansicht und Zoom", "Vista e zoom",
+            "Vista y zoom", "Affichage et zoom", "Exibição e zoom", "العرض والتكبير",
+            "दृश्य और ज़ूम", "দৃশ্য ও জুম", "منظر اور زوم", "视图与缩放")
+
+        Add("Программа и распознавание",
+            "Program and recognition", "Програма й розпізнавання", "Programm und Erkennung", "Programma e riconoscimento",
+            "Programa y reconocimiento", "Programme et reconnaissance", "Programa e reconhecimento", "البرنامج والتعرف",
+            "प्रोग्राम और पहचान", "প্রোগ্রাম ও শনাক্তকরণ", "پروگرام اور شناخت", "程序与识别")
+
+        Add("Видео и звук",
+            "Video and audio", "Відео та звук", "Video und Ton", "Video e audio",
+            "Vídeo y audio", "Vidéo et son", "Vídeo e áudio", "الفيديو والصوت",
+            "वीडियो और ध्वनि", "ভিডিও ও শব্দ", "ویڈیو اور آواز", "视频与音频")
+
+        Add("Перемещение в папки",
+            "Move to folders", "Переміщення в теки", "In Ordner verschieben", "Sposta nelle cartelle",
+            "Mover a carpetas", "Déplacer vers des dossiers", "Mover para pastas", "النقل إلى المجلدات",
+            "फ़ोल्डरों में ले जाना", "ফোল্ডারে সরানো", "فولڈرز میں منتقل کرنا", "移动到文件夹")
+
+        Add("Копирование в папки",
+            "Copy to folders", "Копіювання в теки", "In Ordner kopieren", "Copia nelle cartelle",
+            "Copiar a carpetas", "Copier vers des dossiers", "Copiar para pastas", "النسخ إلى المجلدات",
+            "फ़ोल्डरों में कॉपी करना", "ফোল্ডারে কপি করা", "فولڈرز میں کاپی کرنا", "复制到文件夹")
+
+        ' --- N55-N62, N-F1, N-R1, N-R2: page `file-types` (FMSWIN-0476, 21-E) --------------------------------------
+        Add("Какие файлы показывает папка и какие файлы Windows открывает в этой программе. Отметьте форматы в списке: если отмечено всё, показываются все поддерживаемые.",
+            "Which files a folder shows and which files Windows opens in this program. Tick formats in the list: when all are ticked, every supported format is shown.",
+            "Які файли показує тека і які файли Windows відкриває в цій програмі. Позначте формати у списку: якщо позначено все, показуються всі підтримувані.",
+            "Welche Dateien ein Ordner zeigt und welche Windows in diesem Programm öffnet. Markieren Sie Formate in der Liste: Sind alle markiert, werden alle unterstützten gezeigt.",
+            "Quali file mostra una cartella e quali Windows apre con questo programma. Seleziona i formati nell'elenco: se sono tutti selezionati, vengono mostrati tutti quelli supportati.",
+            "Qué archivos muestra una carpeta y qué archivos abre Windows con este programa. Marque los formatos de la lista: si están todos marcados, se muestran todos los compatibles.",
+            "Quels fichiers un dossier affiche et quels fichiers Windows ouvre avec ce programme. Cochez les formats de la liste : si tout est coché, tous les formats pris en charge sont affichés.",
+            "Quais arquivos uma pasta mostra e quais o Windows abre neste programa. Marque os formatos na lista: se todos estiverem marcados, todos os suportados são exibidos.",
+            "ما الملفات التي يعرضها المجلد وما الملفات التي يفتحها Windows بهذا البرنامج. حدّد الصيغ في القائمة: عند تحديد الكل تُعرض كل الصيغ المدعومة.",
+            "फ़ोल्डर में कौन-सी फ़ाइलें दिखती हैं और Windows कौन-सी फ़ाइलें इस प्रोग्राम में खोलता है। सूची में प्रारूप चुनें: सब चुने होने पर सभी समर्थित प्रारूप दिखते हैं।",
+            "ফোল্ডারে কোন ফাইল দেখানো হয় এবং Windows কোন ফাইল এই প্রোগ্রামে খোলে। তালিকায় ফরম্যাট টিক দিন: সব টিক দেওয়া থাকলে সমর্থিত সব ফরম্যাট দেখানো হয়।",
+            "فولڈر میں کون سی فائلیں نظر آتی ہیں اور Windows کون سی فائلیں اس پروگرام میں کھولتا ہے۔ فہرست میں فارمیٹس منتخب کریں: سب منتخب ہونے پر تمام معاون فارمیٹس نظر آتے ہیں۔",
+            "文件夹中显示哪些文件以及 Windows 用此程序打开哪些文件。在列表中勾选格式：全部勾选时显示所有受支持的格式。")
+
+        Add("Что показывать в папке",
+            "What to show in a folder", "Що показувати в теці", "Was im Ordner angezeigt wird", "Cosa mostrare nella cartella",
+            "Qué mostrar en una carpeta", "Ce qu'il faut afficher dans un dossier", "O que mostrar em uma pasta", "ما يُعرض في المجلد",
+            "फ़ोल्डर में क्या दिखाएँ", "ফোল্ডারে কী দেখানো হবে", "فولڈر میں کیا دکھائیں", "文件夹中显示的内容")
+
+        Add("Windows открывает в этой программе",
+            "Windows opens in this program", "Windows відкриває в цій програмі", "Windows öffnet in diesem Programm", "Windows apre con questo programma",
+            "Windows abre en este programa", "Windows ouvre dans ce programme", "O Windows abre neste programa", "يفتحها Windows بهذا البرنامج",
+            "Windows इस प्रोग्राम में खोलता है", "Windows এই প্রোগ্রামে খোলে", "Windows اس پروگرام میں کھولتا ہے", "Windows 使用此程序打开")
+
+        Add("Хотя бы один тип должен остаться отмеченным.",
+            "At least one type must stay ticked.", "Принаймні один тип має залишитися позначеним.", "Mindestens ein Typ muss markiert bleiben.", "Almeno un tipo deve restare selezionato.",
+            "Debe quedar marcado al menos un tipo.", "Au moins un type doit rester coché.", "Pelo menos um tipo deve permanecer marcado.", "يجب أن يبقى نوع واحد على الأقل محدداً.",
+            "कम से कम एक प्रकार चुना रहना चाहिए।", "অন্তত একটি ধরন টিক দেওয়া থাকতে হবে।", "کم از کم ایک قسم منتخب رہنی چاہیے۔", "必须至少保留一种已勾选的类型。")
+
+        Add("Отмечено {0} из {1}.",
+            "{0} of {1} ticked.", "Позначено {0} із {1}.", "{0} von {1} markiert.", "{0} su {1} selezionati.",
+            "{0} de {1} marcados.", "{0} sur {1} cochés.", "{0} de {1} marcados.", "تم تحديد {0} من {1}.",
+            "{1} में से {0} चुने गए।", "{1}টির মধ্যে {0}টি টিক দেওয়া হয়েছে।", "{1} میں سے {0} منتخب ہیں۔", "已勾选 {0} / {1}。")
+
+        Add("Расширение",
+            "Extension", "Розширення", "Erweiterung", "Estensione",
+            "Extensión", "Extension", "Extensão", "الامتداد",
+            "एक्सटेंशन", "এক্সটেনশন", "ایکسٹینشن", "扩展名")
+
+        Add("Отметить все",
+            "Tick all", "Позначити все", "Alle markieren", "Seleziona tutti",
+            "Marcar todos", "Tout cocher", "Marcar todos", "تحديد الكل",
+            "सभी चुनें", "সব টিক দিন", "سب منتخب کریں", "全选")
+
+        Add("Снять все",
+            "Clear all", "Зняти все", "Alle abwählen", "Deseleziona tutti",
+            "Desmarcar todos", "Tout décocher", "Desmarcar todos", "إلغاء تحديد الكل",
+            "सभी हटाएँ", "সব টিক সরান", "سب ہٹائیں", "全部取消")
+
+        Add("Все виды",
+            "All kinds", "Усі види", "Alle Arten", "Tutti i tipi",
+            "Todos los tipos", "Tous les types", "Todos os tipos", "كل الأنواع",
+            "सभी प्रकार", "সব ধরন", "تمام اقسام", "所有类别")
+
+        Add("Открывает параметры Windows, где эту программу можно выбрать для изображений.",
+            "Opens Windows Settings where you can choose this program for images.", "Відкриває параметри Windows, де цю програму можна вибрати для зображень.", "Öffnet die Windows-Einstellungen, in denen Sie dieses Programm für Bilder auswählen können.", "Apre le impostazioni di Windows dove puoi scegliere questo programma per le immagini.",
+            "Abre la configuración de Windows donde puede elegir este programa para imágenes.", "Ouvre les paramètres Windows où vous pouvez choisir ce programme pour les images.", "Abre as configurações do Windows onde você pode escolher este programa para imagens.", "يفتح إعدادات Windows حيث يمكنك اختيار هذا البرنامج للصور.",
+            "Windows सेटिंग्स खोलता है जहाँ आप छवियों के लिए इस प्रोग्राम को चुन सकते हैं।", "Windows সেটিংস খোলে যেখানে আপনি ছবির জন্য এই প্রোগ্রামটি বেছে নিতে পারেন।", "Windows ترتیبات کھولتا ہے جہاں آپ تصاویر کے لیے اس پروگرام کو منتخب کر سکتے ہیں۔", "打开 Windows 设置，可在其中将此程序选为图像默认应用。")
+
+        Add("Открывает параметры Windows, где эту программу можно выбрать для видео и аудио.",
+            "Opens Windows Settings where you can choose this program for video and audio.", "Відкриває параметри Windows, де цю програму можна вибрати для відео та аудіо.", "Öffnet die Windows-Einstellungen, in denen Sie dieses Programm für Video und Audio auswählen können.", "Apre le impostazioni di Windows dove puoi scegliere questo programma per video e audio.",
+            "Abre la configuración de Windows donde puede elegir este programa para vídeo y audio.", "Ouvre les paramètres Windows où vous pouvez choisir ce programme pour la vidéo et l'audio.", "Abre as configurações do Windows onde você pode escolher este programa para vídeo e áudio.", "يفتح إعدادات Windows حيث يمكنك اختيار هذا البرنامج للفيديو والصوت.",
+            "Windows सेटिंग्स खोलता है जहाँ आप वीडियो और ऑडियो के लिए इस प्रोग्राम को चुन सकते हैं।", "Windows সেটিংস খোলে যেখানে আপনি ভিডিও ও অডিওর জন্য এই প্রোগ্রামটি বেছে নিতে পারেন।", "Windows ترتیبات کھولتا ہے جہاں آپ ویڈیو اور آڈیو کے لیے اس پروگرام کو منتخب کر سکتے ہیں۔", "打开 Windows 设置，可在其中将此程序选为视频和音频默认应用。")
+
+        Add("Включает прочие файлы в список папки для сортировки по клавишам.",
+            "Includes other files in the folder listing for hotkey sorting.", "Включає інші файли до списку теки для сортування клавішами.", "Nimmt weitere Dateien für das Sortieren per Taste in die Ordnerliste auf.", "Include altri file nell'elenco della cartella per l'ordinamento con i tasti.",
+            "Incluye otros archivos en la lista de la carpeta para ordenarlos con teclas.", "Inclut les autres fichiers dans la liste du dossier pour le tri par touches.", "Inclui outros arquivos na lista da pasta para organização por teclas.", "يُدرج الملفات الأخرى في قائمة المجلد لفرزها بالمفاتيح.",
+            "कुंजियों से छाँटने के लिए अन्य फ़ाइलों को फ़ोल्डर सूची में शामिल करता है।", "কী দিয়ে সাজানোর জন্য অন্যান্য ফাইল ফোল্ডার তালিকায় যুক্ত করে।", "کلیدوں سے ترتیب دینے کے لیے دیگر فائلوں کو فولڈر فہرست میں شامل کرتا ہے۔", "将其它文件加入文件夹列表以便按快捷键整理。")
+
+        Add("Список расширений прочих файлов в том же формате, без масок.",
+            "Extensions of other files in the same format, with no wildcards.", "Список розширень інших файлів у тому самому форматі, без масок.", "Erweiterungen weiterer Dateien im selben Format, ohne Platzhalter.", "Elenco delle estensioni di altri file nello stesso formato, senza caratteri jolly.",
+            "Lista de extensiones de otros archivos en el mismo formato, sin comodines.", "Liste des extensions des autres fichiers au même format, sans jokers.", "Lista de extensões de outros arquivos no mesmo formato, sem curingas.", "قائمة امتدادات الملفات الأخرى بالصيغة نفسها، دون أحرف بدل.",
+            "अन्य फ़ाइलों के एक्सटेंशन इसी प्रारूप में, बिना वाइल्डकार्ड के।", "অন্যান্য ফাইলের এক্সটেনশন একই ফরম্যাটে, ওয়াইল্ডকার্ড ছাড়া।", "دیگر فائلوں کی ایکسٹینشنز اسی فارمیٹ میں، بغیر وائلڈ کارڈ کے۔", "其它文件的扩展名列表，格式相同，不使用通配符。")
+
+        ' --- N63-N65, N67-N69: page `history` and Q9 (FMSWIN-0476, 21-F) -------------------------------------------
+        Add("История",
+            "History", "Історія", "Verlauf", "Cronologia",
+            "Historial", "Historique", "Histórico", "السجل",
+            "इतिहास", "ইতিহাস", "تاریخچہ", "历史记录")
+
+        Add("Недавние файлы и папки: откройте запись, удалите её или очистите список. Размер списков задаётся выше.",
+            "Recent files and folders: open an entry, remove it or clear the list. List sizes are set above.",
+            "Нещодавні файли й теки: відкрийте запис, видаліть його або очистьте список. Розмір списків задається вище.",
+            "Zuletzt geöffnete Dateien und Ordner: Eintrag öffnen, entfernen oder Liste leeren. Die Listengrößen werden oben festgelegt.",
+            "File e cartelle recenti: apri una voce, rimuovila o svuota l'elenco. Le dimensioni degli elenchi si impostano sopra.",
+            "Archivos y carpetas recientes: abra una entrada, elimínela o borre la lista. El tamaño de las listas se define arriba.",
+            "Fichiers et dossiers récents : ouvrez une entrée, supprimez-la ou videz la liste. La taille des listes est définie ci-dessus.",
+            "Arquivos e pastas recentes: abra uma entrada, remova-a ou limpe a lista. O tamanho das listas é definido acima.",
+            "الملفات والمجلدات الأخيرة: افتح إدخالاً أو احذفه أو امسح القائمة. يُحدَّد حجم القوائم أعلاه.",
+            "हाल की फ़ाइलें और फ़ोल्डर: किसी प्रविष्टि को खोलें, हटाएँ या सूची साफ़ करें। सूचियों का आकार ऊपर तय किया जाता है।",
+            "সাম্প্রতিক ফাইল ও ফোল্ডার: কোনো এন্ট্রি খুলুন, মুছুন বা তালিকা পরিষ্কার করুন। তালিকার আকার উপরে নির্ধারিত হয়।",
+            "حالیہ فائلیں اور فولڈرز: کوئی اندراج کھولیں، ہٹائیں یا فہرست صاف کریں۔ فہرستوں کا سائز اوپر مقرر کیا جاتا ہے۔",
+            "最近打开的文件和文件夹：打开条目、移除条目或清空列表。列表长度在上方设置。")
+
+        Add("Размер и вид списка",
+            "List size and view", "Розмір і вигляд списку", "Listengröße und Ansicht", "Dimensione e vista dell'elenco",
+            "Tamaño y vista de la lista", "Taille et vue de la liste", "Tamanho e exibição da lista", "حجم القائمة وعرضها",
+            "सूची का आकार और दृश्य", "তালিকার আকার ও দৃশ্য", "فہرست کا سائز اور منظر", "列表大小和视图")
+
+        Add("Недавних файлов нет.",
+            "No recent files.", "Нещодавніх файлів немає.", "Keine zuletzt geöffneten Dateien.", "Nessun file recente.",
+            "No hay archivos recientes.", "Aucun fichier récent.", "Nenhum arquivo recente.", "لا توجد ملفات أخيرة.",
+            "कोई हाल की फ़ाइल नहीं है।", "কোনো সাম্প্রতিক ফাইল নেই।", "کوئی حالیہ فائل نہیں ہے۔", "没有最近的文件。")
+
+        Add("Недавних папок нет.",
+            "No recent folders.", "Нещодавніх тек немає.", "Keine zuletzt geöffneten Ordner.", "Nessuna cartella recente.",
+            "No hay carpetas recientes.", "Aucun dossier récent.", "Nenhuma pasta recente.", "لا توجد مجلدات أخيرة.",
+            "कोई हाल का फ़ोल्डर नहीं है।", "কোনো সাম্প্রতিক ফোল্ডার নেই।", "کوئی حالیہ فولڈر نہیں ہے۔", "没有最近的文件夹。")
+
+        Add("Сохранение отключено: размер списка равен 0.",
+            "Saving is turned off: the list size is 0.", "Збереження вимкнено: розмір списку дорівнює 0.", "Speichern ist ausgeschaltet: Die Listengröße ist 0.", "Il salvataggio è disattivato: la dimensione dell'elenco è 0.",
+            "El guardado está desactivado: el tamaño de la lista es 0.", "L'enregistrement est désactivé : la taille de la liste est 0.", "O salvamento está desativado: o tamanho da lista é 0.", "الحفظ متوقف: حجم القائمة يساوي 0.",
+            "सहेजना बंद है: सूची का आकार 0 है।", "সংরক্ষণ বন্ধ আছে: তালিকার আকার 0।", "محفوظ کرنا بند ہے: فہرست کا سائز 0 ہے۔", "已关闭保存：列表大小为 0。")
+        ' FMSWIN-0477: localized units for kit numeric settings (N98, N100, N101).
+        Add("МБ", "MB", "МБ", "MB", "MB", "MB", "Mo", "MB", "ميغابايت", "MB", "MB", "MB", "MB")
+        Add("пикс.", "px", "пікс.", "px", "px", "px", "px", "px", "بكسل", "px", "px", "پکسل", "像素")
+        Add("пт", "pt", "пт", "pt", "pt", "pt", "pt", "pt", "نقطة", "pt", "pt", "پوائنٹ", "磅")
     End Sub
 
 End Class

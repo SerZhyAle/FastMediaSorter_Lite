@@ -5,6 +5,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Threading
+Imports fmsl
 
 ''' <summary>Exact POSIX names and injectable faults, with no network or user data.</summary>
 Friend NotInheritable Class ManagerFakeProvider

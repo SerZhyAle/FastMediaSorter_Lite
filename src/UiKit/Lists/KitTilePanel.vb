@@ -106,10 +106,14 @@ Namespace Lists
         End Property
 
         Protected Overrides Sub OnItemsChanged(sender As Object, args As ItemsChangedEventArgs)
-            If args.Action = NotifyCollectionChangedAction.Remove OrElse
-               args.Action = NotifyCollectionChangedAction.Replace OrElse
-               args.Action = NotifyCollectionChangedAction.Move Then
-                RemoveInternalChildRange(args.Position.Index, args.ItemUICount)
+            ' A change to a row with no container on screen reports no child, at position -1.
+            If args.ItemUICount > 0 Then
+                Select Case args.Action
+                    Case NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Replace
+                        RemoveInternalChildRange(args.Position.Index, args.ItemUICount)
+                    Case NotifyCollectionChangedAction.Move
+                        RemoveInternalChildRange(args.OldPosition.Index, args.ItemUICount)
+                End Select
             End If
             InvalidateMeasure()
         End Sub

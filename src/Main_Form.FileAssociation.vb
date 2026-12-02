@@ -116,6 +116,9 @@ Partial Public Class Main_Form
 
         Dim registered_Count As Integer = all_Image_Extensions.Length - failed.Count
         If failed.Count = 0 Then
+#If Not NETFRAMEWORK Then
+            AskDialogs.Choose(Me, AskSpecs.AssociationsDone(all_Image_Extensions, "q.assoc-image-done"))
+#Else
             ViewerBox.Show(Me,
                 Localization.TF("Успешно зарегистрировано {0} форматов:" & vbCrLf &
                                 "{1}" & vbCrLf & vbCrLf &
@@ -123,8 +126,9 @@ Partial Public Class Main_Form
                                 registered_Count, String.Join("  ", all_Image_Extensions)),
                 Localization.T("Регистрация завершена"),
                 MessageBoxButtons.OK, MessageBoxIcon.Information)
+#End If
         Else
-            ViewerBox.Show(Me,
+            ViewerBox.ShowNamed(Me, "AS-OK", "q.assoc-image-fail",
                 Localization.TF("Зарегистрировано: {0}" & vbCrLf & "Ошибок: {1} ({2})", registered_Count.ToString(), failed.Count.ToString(), String.Join(", ", failed)),
                 Localization.T("Регистрация"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -176,6 +180,9 @@ Partial Public Class Main_Form
 
         Dim registered_Count As Integer = all_Video_Extensions.Length - failed.Count
         If failed.Count = 0 Then
+#If Not NETFRAMEWORK Then
+            AskDialogs.Choose(Me, AskSpecs.AssociationsDone(all_Video_Extensions, "q.assoc-video-done"))
+#Else
             ViewerBox.Show(Me,
                 Localization.TF("Успешно зарегистрировано {0} форматов:" & vbCrLf &
                                 "{1}" & vbCrLf & vbCrLf &
@@ -183,8 +190,9 @@ Partial Public Class Main_Form
                                 registered_Count, String.Join("  ", all_Video_Extensions)),
                 Localization.T("Регистрация завершена"),
                 MessageBoxButtons.OK, MessageBoxIcon.Information)
+#End If
         Else
-            ViewerBox.Show(Me,
+            ViewerBox.ShowNamed(Me, "AS-OK", "q.assoc-video-fail",
                 Localization.TF("Зарегистрировано: {0}" & vbCrLf & "Ошибок: {1} ({2})", registered_Count.ToString(), failed.Count.ToString(), String.Join(", ", failed)),
                 Localization.T("Регистрация"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning)

@@ -214,23 +214,7 @@ Public Class WindowPlacementTests
         Next
     End Sub
 
-    ''' <summary>The Settings window keeps what it asks for in one field and bounds the live minimum by the work area
-    ''' BEFORE it reads that minimum to clamp the client size (a clamp of the size alone cannot make a form smaller
-    ''' than its MinimumSize).</summary>
-    <Fact>
-    Public Sub The_settings_window_bounds_its_minimum_by_the_work_area_before_it_clamps_its_size()
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        Assert.Contains("settingsDesiredMinimum = New Size(Sp(780), Sp(400))", layout)
-        Assert.DoesNotContain("MinimumSize = New Size(Sp(780), Sp(400))", layout)
-        Dim fit As String = BodyOf(layout, "Private Sub FitModernSettingsClientSize(")
-        ' L0361 rule S6 (1): the minimum is bounded by 90 % of the work area (minimumArea), still before it is read.
-        Dim bound As Integer = fit.IndexOf("MinimumSize = WindowPlacement.BoundMinimum(settingsDesiredMinimum, minimumArea)", StringComparison.Ordinal)
-        Dim reads As Integer = fit.IndexOf("Dim minClientWidth As Integer = Math.Max(1, MinimumSize.Width - chromeWidth)", StringComparison.Ordinal)
-        Assert.True(bound >= 0, "FitModernSettingsClientSize no longer bounds the minimum by the work area")
-        Assert.True(reads > bound, "the minimum is read for the clamp before it is bounded")
-    End Sub
-
-    ' --- the order the two windows apply it in -------------------------------------------------------
+    ' --- the order the main window applies it in -------------------------------------------------------
 
     Private Shared Function Source(fileName As String) As String
         Dim dir As New IO.DirectoryInfo(AppContext.BaseDirectory)
@@ -243,66 +227,13 @@ Public Class WindowPlacementTests
         Throw New InvalidOperationException("repository root not found above " & AppContext.BaseDirectory)
     End Function
 
-    ''' <summary>The body of the method that starts at <paramref name="signature"/>, up to its End Sub.</summary>
-    Private Shared Function BodyOf(source As String, signature As String) As String
-        Dim at As Integer = source.IndexOf(signature, StringComparison.Ordinal)
-        Assert.True(at >= 0, signature & " is gone")
-        Dim [end] As Integer = source.IndexOf("End Sub", at, StringComparison.Ordinal)
-        Assert.True([end] > at, signature & " has no End Sub")
-        Return source.Substring(at, [end] - at)
-    End Function
-
-    ''' <summary>A window that scales itself multiplies whatever size it has when it first lays out, so the
-    ''' remembered size must go on AFTER the scaling - and the two windows say so in the same two words.</summary>
     <Theory>
-    <InlineData("Image_Editor_Form.vb")>
-    <InlineData("Image_Panel_Form.Modern.vb")>
-    Public Sub The_remembered_size_is_applied_after_the_window_has_scaled_itself(fileName As String)
-        Dim onLoad As String = BodyOf(Source(fileName), "Protected Overrides Sub OnLoad")
-        Dim scaled As Integer = onLoad.IndexOf("PerformAutoScale()", StringComparison.Ordinal)
-        Dim applied As Integer = onLoad.IndexOf("ApplyRememberedBounds()", StringComparison.Ordinal)
-        Assert.True(scaled >= 0, fileName & ": OnLoad does not scale the window before using its size")
-        Assert.True(applied > scaled, fileName & ": OnLoad applies the remembered size before the window has scaled itself")
-    End Sub
-
-    <Theory>
-    <InlineData("Image_Editor_Form.vb", "EditorDpi")>
-    <InlineData("Image_Panel_Form.Modern.vb", "PicturePanelDpi")>
     <InlineData("Main_Form.Lifecycle.vb", "AppDpi")>
     Public Sub The_dpi_a_size_was_measured_at_is_written_with_it_and_read_back(fileName As String, key As String)
         Dim text As String = Source(fileName)
         Assert.Contains("""" & key & """", text)
         Assert.Contains("WindowPlacement.ParseDpi(", text)
         Assert.Contains("WindowPlacement.SizeForDpi(", text)
-    End Sub
-
-    <Fact>
-    Public Sub Both_windows_turn_scaling_on_as_the_last_line_of_their_builder()
-        Dim editor As String = Source("Image_Editor_Form.vb")
-        Assert.True(editor.IndexOf("DialogLayout.ApplyAutoScale(Me)", StringComparison.Ordinal) >
-                    editor.IndexOf("Me.Controls.Add(BuildToolBar())", StringComparison.Ordinal),
-                    "the editor scales before its last band exists")
-        Dim panel As String = Source("Image_Panel_Form.Modern.vb")
-        Assert.True(panel.IndexOf("DialogLayout.ApplyAutoScale(Me)", StringComparison.Ordinal) >
-                    panel.IndexOf("Controls.Add(toolbar)", StringComparison.Ordinal),
-                    "the panel scales before its last band exists")
-    End Sub
-
-    ''' <summary>Ticket 279, T-2: two Settings-window pieces that kept a fixed text size at a larger Windows Text size.
-    ''' The consent window of "send the logs" scales after its own fonts exist (the grown ones are exactly the controls'
-    ''' own), and the recipient grid's header font takes the window's font scale like every other font of the window.</summary>
-    <Fact>
-    Public Sub The_send_logs_consent_window_scales_after_its_fonts_and_the_grid_header_takes_the_font_scale()
-        Dim logs As String = Source("Table_Form.SendLogs.vb")
-        Dim fonts As Integer = logs.IndexOf("ApplySendLogsScriptFont(dialog, header, ownedFonts)", StringComparison.Ordinal)
-        Dim scaled As Integer = logs.IndexOf("DialogLayout.ApplyAutoScale(dialog)", StringComparison.Ordinal)
-        Dim shown As Integer = logs.IndexOf("DialogLayer.ShowViewerDialog(dialog, Me)", StringComparison.Ordinal)
-        Assert.True(fonts >= 0, "the consent window no longer sets its script font where this test looks")
-        Assert.True(scaled > fonts, "the consent window scales before its own fonts exist, so the Text size would not reach them")
-        Assert.True(shown > scaled, "the consent window is shown before it is scaled")
-
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        Assert.Contains("ColumnHeadersDefaultCellStyle.Font = SettingsFont(""Segoe UI Semibold"", Sf(9.0F)", layout)
     End Sub
 
 End Class

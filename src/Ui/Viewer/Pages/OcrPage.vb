@@ -124,7 +124,7 @@ Friend NotInheritable Class OcrPage
         Dim quality As New ChoiceSetting("ocr_quality", Localization.T("Качество распознавания")) With {
             .Description = Localization.T("Баланс между скоростью обработки и точностью результата."),
             .Key = "OcrModelQuality",
-            .Choices = Function() PageRows.Items("fast", "Быстрая (fast)", "best", "Лучшая (best, медленнее)"),
+            .Choices = Function() PageRows.Items("fast", Localization.T("Быстрая (fast)"), "best", Localization.T("Лучшая (best, медленнее)")),
             .DefaultValue = Function() "fast",
             .Read = Function() If(editor.ReadQuality() = "best", "best", "fast"),
             .Write = Sub(v) Dirty(ctx, Sub() editor.WriteQuality(v))}
@@ -133,8 +133,8 @@ Friend NotInheritable Class OcrPage
         Dim mode As New ChoiceSetting("ocr_mode", Localization.T("Режим OCR")) With {
             .Description = Localization.T("Выберите подходящий способ разметки текста на изображении."),
             .Key = "OcrPageMode",
-            .Choices = Function() PageRows.Items("auto", "Авто (рекомендуется)", "block", "Один блок", "sparse", "Разреженный текст",
-                                                 "line", "Одна строка", "vertical", "Вертикальный текст"),
+            .Choices = Function() PageRows.Items("auto", Localization.T("Авто (рекомендуется)"), "block", Localization.T("Один блок"), "sparse", Localization.T("Разреженный текст"),
+                                                 "line", Localization.T("Одна строка"), "vertical", Localization.T("Вертикальный текст")),
             .DefaultValue = Function() "auto",
             .Read = Function() ModeOf(editor.ReadMode()),                  ' a stored code outside the list reads as auto
             .Write = Sub(v) Dirty(ctx, Sub() editor.WriteMode(v))}

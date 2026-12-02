@@ -65,11 +65,7 @@ Namespace Lists
             If Not IsEnabled(command, context) OrElse Not _pending.Add(command.Id) Then Return
             Dim session = If(context.Session, _session)
             Try
-                If command.Confirm IsNot Nothing Then
-                    If session Is Nothing Then Throw New InvalidOperationException("A confirming command needs a page session.")
-                    Dim outcome = Await session.ShowAsync(command.Confirm(context))
-                    If outcome Is Nothing OrElse Not outcome.IsAffirmative Then Return
-                End If
+                If Not Await ConfirmAsync(command, context, session) Then Return
 
                 If session IsNot Nothing Then session.Cancel.ThrowIfCancellationRequested()
                 _busy.Add(command.Id)
@@ -84,6 +80,14 @@ Namespace Lists
                 _pending.Remove(command.Id)
                 If _busy.Remove(command.Id) Then RaiseEvent StateChanged(Me, EventArgs.Empty)
             End Try
+        End Function
+
+        Friend Shared Async Function ConfirmAsync(command As KitCommand, context As CommandContext, session As IPageSession) As Task(Of Boolean)
+            Dim question As QuestionDialog = command.Confirm?.Invoke(context)
+            If question Is Nothing Then Return True
+            If session Is Nothing Then Throw New InvalidOperationException("A confirming command needs a page session.")
+            Dim outcome As DialogOutcome = Await session.ShowAsync(question)
+            Return outcome IsNot Nothing AndAlso outcome.IsAffirmative
         End Function
     End Class
 End Namespace

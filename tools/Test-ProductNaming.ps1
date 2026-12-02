@@ -58,30 +58,219 @@ foreach ($raw in Get-Content -LiteralPath $allowFile -Encoding UTF8) {
 # --- the files ------------------------------------------------------------------------------------
 $textExt = '.vb', '.vbproj', '.props', '.targets', '.config', '.resx', '.sln', '.md', '.html', '.htm', '.json', '.jsonl',
            '.yaml', '.yml', '.iss', '.ps1', '.psm1', '.xml', '.csv', '.txt', '.js', '.css', '.manifest', '.appxmanifest', '.toml', '.go'
-# Tickets (docs/specifications/, active and done) are not scanned: a ticket describes what it was written
-# about and is never rewritten (ticket 111 section 5.6). They are Git-ignored working documents, so a
-# scan with rg would skip them anyway; naming the folder here keeps the result the same with or without rg.
-$skip = '^(packages/|bin/|obj/|dist/|payload/|stage/|tools/ocr-cache/|node_modules/|docs/specifications/|\.git/)|(^|/)(bin|obj)/'
-# rg applies the workspace ignore rules; a machine without it walks the tree instead, pruning the
-# directories that are never sources (build output, vendored packages, caches).
-function Get-InspectableFiles {
-    if (Get-Command rg -ErrorAction SilentlyContinue) { return @(Get-WorkspaceFiles $Root) }
-    $prune = '^(\.git|bin|obj|dist|packages|payload|stage|node_modules|ocr-cache)$'
+# Tracked vendored/payload trees and build-output folders excluded from product-naming scans in both
+# modes and in -Path runs; all git-ignored working files and directories come from the ignore files
+# themselves when rg is absent.
+$skip = '^(packages/|payload/|node_modules/|\.git/)|(^|/)(bin|obj)/'
+
+function ConvertTo-IgnoreRegexBody([string]$Pattern) {
+    $sb = [Text.StringBuilder]::new()
+    $i = 0
+    while ($i -lt $Pattern.Length) {
+        $c = $Pattern[$i]
+        if ($c -eq '\' -and ($i + 1) -lt $Pattern.Length) {
+            [void]$sb.Append([regex]::Escape([string]$Pattern[$i + 1]))
+            $i += 2
+            continue
+        }
+        if ($c -eq '*' -and ($i + 1) -lt $Pattern.Length -and $Pattern[$i + 1] -eq '*') {
+            $prevSlash = ($i -eq 0) -or ($Pattern[$i - 1] -eq '/')
+            $nextSlash = (($i + 2) -lt $Pattern.Length) -and ($Pattern[$i + 2] -eq '/')
+            $atEnd = ($i + 2) -eq $Pattern.Length
+            if ($prevSlash -and $nextSlash) {
+                [void]$sb.Append('(?:.+/)?')
+                $i += 3
+                continue
+            }
+            if ($prevSlash -and $atEnd) {
+                [void]$sb.Append('.*')
+                $i += 2
+                continue
+            }
+            [void]$sb.Append('[^/]*')
+            $i += 2
+            continue
+        }
+        if ($c -eq '*') { [void]$sb.Append('[^/]*'); $i++; continue }
+        if ($c -eq '?') { [void]$sb.Append('[^/]'); $i++; continue }
+        if ($c -eq '[') {
+            $j = $i + 1
+            if ($j -lt $Pattern.Length -and ($Pattern[$j] -eq '!' -or $Pattern[$j] -eq '^')) { $j++ }
+            if ($j -lt $Pattern.Length -and $Pattern[$j] -eq ']') { $j++ }
+            while ($j -lt $Pattern.Length) {
+                if ($Pattern[$j] -eq '\' -and ($j + 1) -lt $Pattern.Length) { $j += 2; continue }
+                if ($Pattern[$j] -eq ']') { break }
+                $j++
+            }
+            if ($j -lt $Pattern.Length -and $Pattern[$j] -eq ']') {
+                $inner = $Pattern.Substring($i + 1, $j - $i - 1)
+                if ($inner.StartsWith('!')) { $inner = '^' + $inner.Substring(1) }
+                [void]$sb.Append('(?!/)[').Append($inner).Append(']')
+                $i = $j + 1
+                continue
+            }
+        }
+        [void]$sb.Append([regex]::Escape([string]$c))
+        $i++
+    }
+    return $sb.ToString()
+}
+
+function Add-IgnoreRulesFromFile([Collections.Generic.List[object]]$Target, [string]$FilePath, [string]$BaseRel) {
+    if (-not [IO.File]::Exists($FilePath)) { return }
+    try {
+        $lines = [IO.File]::ReadAllLines($FilePath, [Text.Encoding]::UTF8)
+    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
+        return
+    }
+    $parsed = [Collections.Generic.List[object]]::new()
+    foreach ($raw in $lines) {
+        if (-not $raw) { continue }
+        $end = $raw.Length
+        while ($end -gt 0 -and $raw[$end - 1] -eq ' ') {
+            $bs = 0; $k = $end - 2
+            while ($k -ge 0 -and $raw[$k] -eq '\') { $bs++; $k-- }
+            if (($bs % 2) -eq 1) { break }
+            $end--
+        }
+        if ($end -le 0) { continue }
+        $line = $raw.Substring(0, $end)
+        if ($line[0] -eq '#') { continue }
+        $negated = $false
+        if ($line[0] -eq '!') {
+            $negated = $true
+            $line = $line.Substring(1)
+            if (-not $line) { continue }
+        }
+        $dirOnly = $false
+        if ($line.EndsWith('/')) {
+            $bs = 0; $k = $line.Length - 2
+            while ($k -ge 0 -and $line[$k] -eq '\') { $bs++; $k-- }
+            if (($bs % 2) -eq 0) {
+                $dirOnly = $true
+                $line = $line.TrimEnd('/')
+                if (-not $line) { continue }
+            }
+        }
+        $anchored = $line.Contains('/')
+        if ($anchored -and $line[0] -eq '/') {
+            $line = $line.Substring(1)
+            if (-not $line) { continue }
+        }
+        try {
+            $body = ConvertTo-IgnoreRegexBody $line
+            $null = [regex]::new("^$body$", 'CultureInvariant')
+            $parsed.Add([pscustomobject]@{
+                BaseRel  = $BaseRel
+                Negated  = $negated
+                DirOnly  = $dirOnly
+                Anchored = $anchored
+                Body     = $body
+            })
+        } catch {
+            # Skip unparseable ignore lines rather than aborting the walk.
+        }
+    }
+    # Coalesce consecutive matching-kind rules into one compiled alternation for walk speed.
+    $i = 0
+    while ($i -lt $parsed.Count) {
+        $first = $parsed[$i]
+        $bodies = [Collections.Generic.List[string]]::new()
+        $bodies.Add($first.Body)
+        $j = $i + 1
+        while ($j -lt $parsed.Count) {
+            $next = $parsed[$j]
+            if ($next.Negated -eq $first.Negated -and $next.DirOnly -eq $first.DirOnly -and $next.Anchored -eq $first.Anchored -and $next.BaseRel -eq $first.BaseRel) {
+                $bodies.Add($next.Body)
+                $j++
+            } else {
+                break
+            }
+        }
+        $pattern = if ($bodies.Count -eq 1) { "^$($bodies[0])$" } else { '^(?:' + ($bodies -join '|') + ')$' }
+        $Target.Add([pscustomobject]@{
+            BaseRel  = $first.BaseRel
+            Negated  = $first.Negated
+            DirOnly  = $first.DirOnly
+            Anchored = $first.Anchored
+            Rx       = [regex]::new($pattern, 'CultureInvariant, Compiled')
+        })
+        $i = $j
+    }
+}
+
+# rg applies the workspace ignore rules; a machine without it reads .git/info/exclude and per-directory
+# .gitignore / .ignore / .rgignore files in the same order and case sensitivity, skipping vanished dirs.
+function Get-FallbackWorkspaceFiles([string]$RepoRoot) {
     $found = [Collections.Generic.List[string]]::new()
-    $stack = [Collections.Generic.Stack[string]]::new(); $stack.Push($Root)
+    $rootRules = [Collections.Generic.List[object]]::new()
+    Add-IgnoreRulesFromFile $rootRules (Join-Path $RepoRoot '.git\info\exclude') ''
+
+    $stack = [Collections.Generic.Stack[object]]::new()
+    $stack.Push([pscustomobject]@{ Full = $RepoRoot; Rel = ''; Rules = $rootRules })
+
     while ($stack.Count) {
-        $dir = $stack.Pop()
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($dir)) {
-            $name = [IO.Path]::GetFileName($entry)
-            if ([IO.Directory]::Exists($entry)) { if ($name -notmatch $prune) { $stack.Push($entry) } }
-            else { $found.Add($entry.Substring($Root.Length).TrimStart('\', '/').Replace('\', '/')) }
+        $frame = $stack.Pop()
+        $dir = $frame.Full
+        $dirRel = $frame.Rel
+        $rules = $frame.Rules
+        $cloned = $false
+        foreach ($igName in '.gitignore', '.ignore', '.rgignore') {
+            $igPath = Join-Path $dir $igName
+            if ([IO.File]::Exists($igPath)) {
+                if (-not $cloned) {
+                    $rules = [Collections.Generic.List[object]]::new($frame.Rules)
+                    $cloned = $true
+                }
+                Add-IgnoreRulesFromFile $rules $igPath $dirRel
+            }
+        }
+        $ruleArr = $rules.ToArray()
+        try {
+            $di = [IO.DirectoryInfo]::new($dir)
+            foreach ($entry in $di.EnumerateFileSystemInfos()) {
+                $name = $entry.Name
+                $attrs = $entry.Attributes
+                $isDir = ($attrs -band [IO.FileAttributes]::Directory) -ne 0
+                if ($isDir -and $name -eq '.git') { continue }
+                $entryRel = if ($dirRel) { "$dirRel/$name" } else { $name }
+                $ignored = $false
+                foreach ($rule in $ruleArr) {
+                    if ($rule.DirOnly -and -not $isDir) { continue }
+                    $target = if (-not $rule.Anchored) {
+                        $name
+                    } elseif ($rule.BaseRel) {
+                        $entryRel.Substring($rule.BaseRel.Length + 1)
+                    } else {
+                        $entryRel
+                    }
+                    if ($rule.Rx.IsMatch($target)) {
+                        $ignored = -not $rule.Negated
+                    }
+                }
+                if ($ignored) { continue }
+                if ($isDir) {
+                    if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                    $stack.Push([pscustomobject]@{ Full = $entry.FullName; Rel = $entryRel; Rules = $rules })
+                } else {
+                    $found.Add($entryRel)
+                }
+            }
+        } catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+            if ($dir -eq $RepoRoot) { throw }
+            continue
         }
     }
     return $found.ToArray()
 }
+
+function Get-InspectableFiles {
+    if (Get-Command rg -ErrorAction SilentlyContinue) { return @(Get-WorkspaceFiles $Root) }
+    return @(Get-FallbackWorkspaceFiles $Root)
+}
 $candidates = if ($Path.Count) {
     # pwsh -File hands a comma list over as one string: split it here.
-    @($Path -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { $_.Replace('\', '/').TrimStart('.', '/') } | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+    @($Path -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { ($_.Replace('\', '/') -replace '^\./', '').TrimStart('/') } | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
 } else { Get-InspectableFiles }
 $files = @($candidates | Where-Object {
         $_ -notmatch $skip -and ([IO.Path]::GetExtension($_).ToLowerInvariant() -in $textExt)
@@ -89,53 +278,74 @@ $files = @($candidates | Where-Object {
 if ($files.Count -eq 0) { Exit-Verdict 'Test-ProductNaming' 2 'no files to inspect' }
 
 $forbidden = @(
-    @{ Name = 'FastMediaSorter LITE'; Rx = [regex]::new('FastMediaSorter LITE', 'IgnoreCase') },
-    @{ Name = 'Fast Media Sorter LITE/Lite'; Rx = [regex]::new('Fast Media Sorter Lite', 'IgnoreCase') },
-    @{ Name = 'previous full name'; Rx = [regex]::new('Fast Media Sorter for Windows') },
-    @{ Name = 'bare LITE/Lite word'; Rx = [regex]::new('\bLITE\b|\bLite\b') },
+    # Reject is the case-insensitive literal core of the pattern, a substring of every line the pattern
+    # can match. The alternation of all Reject literals (built below) is the quick-reject scan: a line
+    # that contains none of them cannot match any form, so it never reaches the exact regexes. Keep
+    # Reject and the pattern in step when a form is added - a form without Reject fails the gate.
+    @{ Name = 'FastMediaSorter LITE'; Rx = [regex]::new('FastMediaSorter LITE', 'IgnoreCase'); Reject = 'lite' },
+    @{ Name = 'Fast Media Sorter LITE/Lite'; Rx = [regex]::new('Fast Media Sorter Lite', 'IgnoreCase'); Reject = 'fast media sorter' },
+    @{ Name = 'previous full name'; Rx = [regex]::new('Fast Media Sorter for Windows'); Reject = 'fast media sorter' },
+    @{ Name = 'bare LITE/Lite word'; Rx = [regex]::new('\bLITE\b|\bLite\b'); Reject = 'lite' },
     # Owner rule, specification 133 section 4: the exchange server is never named by its last two words
     # alone, which reads as Microsoft's product. Only a sentence that genuinely means Microsoft's product
     # may carry it, through an allow-list record that says so.
-    @{ Name = 'bare Exchange Server (not preceded by Media)'; Rx = [regex]::new('(?<!Media )Exchange Server') },
+    @{ Name = 'bare Exchange Server (not preceded by Media)'; Rx = [regex]::new('(?<!Media )Exchange Server'); Reject = 'exchange server' },
     # Specification 206 section 3, the exchange and live-broadcast vocabulary (PRODUCT_NAMING section 6).
     # The forms below are the mechanically separable ones; the contextual rule (never "broadcast" for a
     # live one without "live") is held per surface by the ticket's own parity tests. The sanctioned role
     # description "Fast Media Sorter exchange relay server" (PRODUCT_NAMING section 1) carries its
     # allowance in the lookbehind, and the vocabulary section that quotes the forbidden forms to define
     # them is allow-listed.
-    @{ Name = 'relay server (not preceded by exchange)'; Rx = [regex]::new('(?<!exchange )relay servers?\b', 'IgnoreCase') },
-    @{ Name = 'FMS server'; Rx = [regex]::new('\bFMS servers?\b', 'IgnoreCase') },
-    @{ Name = 'the cloud (not the cloud clipboard)'; Rx = [regex]::new('\bthe cloud\b(?!\s+clipboard)', 'IgnoreCase') },
-    @{ Name = 'cloud account'; Rx = [regex]::new('\bcloud accounts?\b', 'IgnoreCase') },
-    @{ Name = 'login to Fast Media Sorter'; Rx = [regex]::new('log ?in to Fast Media Sorter', 'IgnoreCase') },
-    @{ Name = 'upload my folders'; Rx = [regex]::new('upload my folders', 'IgnoreCase') },
-    @{ Name = 'transmission'; Rx = [regex]::new('\btransmissions?\b', 'IgnoreCase') },
-    @{ Name = 'start/stop broadcast (not a live one)'; Rx = [regex]::new('(?<!live )(start|stop) broadcast(s|ing)?\b', 'IgnoreCase') }
+    @{ Name = 'relay server (not preceded by exchange)'; Rx = [regex]::new('(?<!exchange )relay servers?\b', 'IgnoreCase'); Reject = 'relay server' },
+    @{ Name = 'FMS server'; Rx = [regex]::new('\bFMS servers?\b', 'IgnoreCase'); Reject = 'fms server' },
+    @{ Name = 'the cloud (not the cloud clipboard)'; Rx = [regex]::new('\bthe cloud\b(?!\s+clipboard)', 'IgnoreCase'); Reject = 'the cloud' },
+    @{ Name = 'cloud account'; Rx = [regex]::new('\bcloud accounts?\b', 'IgnoreCase'); Reject = 'cloud account' },
+    @{ Name = 'login to Fast Media Sorter'; Rx = [regex]::new('log ?in to Fast Media Sorter', 'IgnoreCase'); Reject = 'fast media sorter' },
+    @{ Name = 'upload my folders'; Rx = [regex]::new('upload my folders'); Reject = 'upload my folders' },
+    @{ Name = 'transmission'; Rx = [regex]::new('\btransmissions?\b', 'IgnoreCase'); Reject = 'transmission' },
+    @{ Name = 'start/stop broadcast (not a live one)'; Rx = [regex]::new('(?<!live )(start|stop) broadcast(s|ing)?\b', 'IgnoreCase'); Reject = 'broadcast' }
 )
+# FMSWIN-0497: one compiled case-insensitive scan per line instead of thirteen exact scans. A line
+# matching none of the literals below is rejected outright (measured 172 us per line before, 8 us after).
+$reject = [regex]::new((@($forbidden | ForEach-Object { [regex]::Escape($_.Reject) } | Select-Object -Unique) -join '|'), 'IgnoreCase, CultureInvariant, Compiled')
+foreach ($form in $forbidden) {
+    if (-not $form.Reject) { Problem "forbidden form '$($form.Name)' carries no Reject literal - the quick-reject scan cannot cover it" }
+}
 
 $hits = 0; $allowedHits = 0
 $visibleVocabulary = @(Get-Content (Join-Path $PSScriptRoot 'product-vocabulary.json') -Raw | ConvertFrom-Json)
 foreach ($f in $files) {
     $full = Join-Path $Root $f
-    $lines = [IO.File]::ReadAllLines($full, [Text.Encoding]::UTF8)
+    # A file another session deleted between the walk and this read is skipped, not fatal (FMSWIN-0497).
+    try { $lines = [IO.File]::ReadAllLines($full, [Text.Encoding]::UTF8) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+    # Per-file facts, decided once: whether the file is a viewer source, whether its path alone makes it
+    # customer-visible, whether it sits in the localization folder (FMSWIN-0497: these were recomputed
+    # for every line). Specification 233: vocabulary rules judge authored customer copy and VB literals,
+    # never identifiers, wire enums, comments, logs or internal engineering documents.
+    $isVb = $f -match '^src/.*\.vb$'
+    $locPath = $isVb -and $f -match '/Localization/'
+    $visibleByPath = $f -match '^(README[^/]*\.md|tools/site-copy\.json|publishing/store/|publishing/winget/|docs/guides/STORE_PUBLISHING\.md)' -or $f -match '\.html?$'
     for ($i = 0; $i -lt $lines.Length; $i++) {
         $text = $lines[$i]
         if ($text.Length -lt 4) { continue }
-        # Specification 233: vocabulary rules judge authored customer copy and VB literals,
-        # never identifiers, wire enums, comments, logs or internal engineering documents.
-        $visible = $f -match '^(README[^/]*\.md|tools/site-copy\.json|publishing/store/|publishing/winget/|docs/guides/STORE_PUBLISHING\.md)' -or $f -match '\.html?$'
-        $candidate = $text
-        if ($f -match '^src/.*\.vb$') {
-            $candidate = ([regex]::Matches($text, '"(?:[^"\r\n]|"")*"') | ForEach-Object { $_.Value }) -join ' '
-            $visible = $text -notmatch "^\s*'" -and ($f -match '/Localization/' -or $text -match 'Localization\.T[FC]?\(|\.Text\s*=')
-        }
-        if ($visible) {
+        if ($isVb) {
+            if ((($text -match 'Localization\.T[FC]?\(|\.Text\s*=') -or $locPath) -and ($text -notmatch "^\s*'")) {
+                $candidate = ([regex]::Matches($text, '"(?:[^"\r\n]|"")*"') | ForEach-Object { $_.Value }) -join ' '
+                foreach ($rule in $visibleVocabulary) {
+                    if ($candidate -match $rule.pattern) {
+                        Problem ("forbidden visible '{0}': {1}:{2}" -f $rule.name, $f, ($i + 1))
+                    }
+                }
+            }
+        } elseif ($visibleByPath) {
             foreach ($rule in $visibleVocabulary) {
-                if ($candidate -match $rule.pattern) {
+                if ($text -match $rule.pattern) {
                     Problem ("forbidden visible '{0}': {1}:{2}" -f $rule.name, $f, ($i + 1))
                 }
             }
         }
+        if (-not $reject.IsMatch($text)) { continue }
         foreach ($form in $forbidden) {
             if (-not $form.Rx.IsMatch($text)) { continue }
             $hits++

@@ -14,19 +14,17 @@ Public Class TrayExitGeometryTests
     <Fact>
     Public Sub Tray_exit_closes_the_window_before_leaving_the_message_loop()
         Dim body As String = Between(TraySource(), "Private Sub ExitApplication()", "End Sub")
-        Dim closeAt As Integer = body.IndexOf("_mainWindow.Close()", StringComparison.Ordinal)
+        Dim closeAt As Integer = body.IndexOf("KitWindows.Find(""share-main"")?.Close()", StringComparison.Ordinal)
         Dim exitAt As Integer = body.IndexOf("ExitThread()", StringComparison.Ordinal)
         Assert.True(closeAt >= 0, "ExitApplication must close the main window")
         Assert.True(exitAt > closeAt, "the window must be closed BEFORE ExitThread")
     End Sub
 
     <Fact>
-    Public Sub Dispose_never_disposes_the_window_without_closing_it_first()
+    Public Sub Dispose_closes_the_main_window_as_a_backstop()
         Dim body As String = Between(TraySource(), "Protected Overrides Sub Dispose(", "End Sub")
-        Dim closeAt As Integer = body.IndexOf("_mainWindow.Close()", StringComparison.Ordinal)
-        Dim disposeAt As Integer = body.IndexOf("_mainWindow.Dispose()", StringComparison.Ordinal)
-        Assert.True(disposeAt >= 0)
-        Assert.True(closeAt >= 0 AndAlso closeAt < disposeAt, "Close() must precede Dispose()")
+        Dim closeAt As Integer = body.IndexOf("KitWindows.Find(""share-main"")?.Close()", StringComparison.Ordinal)
+        Assert.True(closeAt >= 0, "Dispose must close the main window as a backstop")
     End Sub
 
     Private Shared Function Between(source As String, startToken As String, endToken As String) As String

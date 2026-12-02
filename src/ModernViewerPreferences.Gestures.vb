@@ -11,6 +11,9 @@ Imports fmsl.Gestures
 
 Partial Public NotInheritable Class ModernViewerPreferences
 
+    Public Const GesturesThresholdMin As Integer = 15
+    Public Const GesturesThresholdMax As Integer = 60
+
     Public Property GesturesEnabled As Boolean = True
     Public Property GesturesTriggerButton As String = "Right"
     Public Property GesturesThreshold As Integer = 25
@@ -26,7 +29,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Private Sub LoadGesturePreferences()
         GesturesEnabled = ReadBool("GesturesEnabled", True)
         GesturesTriggerButton = ReadString("GesturesTriggerButton", "Right")
-        GesturesThreshold = ReadInt("GesturesThreshold", 25, 15, 60)
+        GesturesThreshold = ReadInt("GesturesThreshold", 25, GesturesThresholdMin, GesturesThresholdMax)
         GesturesShowHud = ReadBool("GesturesShowHud", True)
         GesturesShowTrail = ReadBool("GesturesShowTrail", True)
         GesturesMapJson = ReadString("GesturesMapJson", "")
@@ -44,11 +47,21 @@ Partial Public NotInheritable Class ModernViewerPreferences
     End Sub
 
     Friend Sub NormalizeGesturePreferences()
-        If GesturesThreshold < 15 OrElse GesturesThreshold > 60 Then GesturesThreshold = 25
-        If Not (GesturesTriggerButton = "Right" OrElse GesturesTriggerButton = "Left" OrElse GesturesTriggerButton = "Middle") Then
-            GesturesTriggerButton = "Right"
-        End If
+        GesturesThreshold = Clamp(GesturesThreshold, GesturesThresholdMin, GesturesThresholdMax)
+        GesturesTriggerButton = Choice(GesturesTriggerButton, "Right", "Right", "Left", "Middle")
+        GesturesMapJson = NormalizeGestureMapJson(GesturesMapJson)
     End Sub
+
+    Private Shared Function NormalizeGestureMapJson(value As String) As String
+        If String.IsNullOrWhiteSpace(value) Then Return String.Empty
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(value)
+                If doc.RootElement.ValueKind = JsonValueKind.Object Then Return doc.RootElement.GetRawText()
+            End Using
+        Catch
+        End Try
+        Return String.Empty
+    End Function
 
     Public Function GetGestureBindings() As Dictionary(Of String, String)
         Dim defaults = GestureActionCatalog.GetDefaultBindings()

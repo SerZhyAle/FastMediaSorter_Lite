@@ -191,7 +191,7 @@ Namespace Probe
         Private Shared Function ComputeHasContent(fe As FrameworkElement) As Boolean
             Dim tb = TryCast(fe, TextBlock)
             If tb IsNot Nothing Then
-                Return Not String.IsNullOrEmpty(tb.Text)
+                Return Not String.IsNullOrEmpty(Host.KitBidi.ShownText(tb))   ' a marked line is drawn as runs
             End If
             If TypeOf fe Is Image OrElse TypeOf fe Is Shape OrElse TypeOf fe Is KitGlyph Then
                 Return fe.ActualWidth > 0.0 AndAlso fe.ActualHeight > 0.0

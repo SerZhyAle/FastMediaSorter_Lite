@@ -16,17 +16,17 @@ Friend Module DownloadMessages
         If viewer IsNot Nothing Then
             viewer.Notify(words, NotifyLevel.Info)
         Else
-            ViewerBox.Show(owner, words, ProductNames.Full, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            ViewerBox.ShowNamed(owner, "AS-OK", "q.download-note", words, Localization.T("Загрузка компонента"), MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
     End Sub
 
     ''' <summary>A failed download: the cause and the actions, Retry first. True = retry.</summary>
     Friend Function AskRetry(owner As IWin32Window, what As String, failure As Exception) As Boolean
         AppFileLogger.LogException("Download failed: " & what, failure)
-        Return ViewerBox.Show(owner,
-                               Localization.TF("Не удалось загрузить «{0}».", what) & Environment.NewLine & Environment.NewLine &
-                               FailureText.Describe(failure),
-                               ProductNames.Full, MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) = DialogResult.Retry
+        Return ViewerBox.ShowNamed(owner, "AS-RETRY", "q.download-retry",
+                                   Localization.TF("Не удалось загрузить «{0}».", what) & Environment.NewLine & Environment.NewLine &
+                                   FailureText.Describe(failure),
+                                   Localization.T("Загрузка компонента"), MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) = DialogResult.Retry
     End Function
 
 End Module

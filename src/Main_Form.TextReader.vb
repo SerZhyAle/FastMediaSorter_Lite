@@ -185,11 +185,7 @@ Partial Public Class Main_Form
         If IsDisposed OrElse generation <> media_Generation Then Return
 
         If isBinary Then
-            Dim answer As Integer
-            Using dialog As New Ask_Dialog(AskSpecs.TextOpenBinary(CurrentFileDisplayName(filePath)))
-                DialogLayer.ShowViewerDialog(dialog, Me)
-                answer = dialog.Answer
-            End Using
+            Dim answer As Integer = AskDialogs.Choose(Me, AskSpecs.TextOpenBinary(CurrentFileDisplayName(filePath)))
             If answer <> AskSpecs.TextOpenBinaryShow OrElse IsDisposed OrElse generation <> media_Generation Then Return
         End If
         SlideShowStop()
@@ -781,13 +777,9 @@ Partial Public Class Main_Form
                     End Try
                 End If
                 Return Nothing
-            End Function)
-        Dim query As String
-        Using dialog As New Ask_Dialog(prompt)
-            DialogLayer.ShowViewerDialog(dialog, Me)
-            If dialog.Answer <> 0 Then Return
-            query = dialog.TypedText
-        End Using
+            End Function) With {.Id = "prompt-text-search"}
+        Dim query As String = AskDialogs.Prompt(Me, prompt)
+        If query Is Nothing Then Return
         If Not FullTextReaderShown() Then Return
         text_Search_Query = query
         RunTextSearch(True)
@@ -1000,12 +992,10 @@ Partial Public Class Main_Form
                 Dim number As Long
                 If Not Long.TryParse(value.Trim(), number) OrElse number < lowest OrElse number > highest Then Return range
                 Return Nothing
-            End Function)
+            End Function) With {.Id = "prompt-goto-line"}
         Dim answer As Long
-        Using dialog As New Ask_Dialog(prompt)
-            DialogLayer.ShowViewerDialog(dialog, Me)
-            If dialog.Answer <> 0 OrElse Not Long.TryParse(dialog.TypedText.Trim(), answer) Then Return
-        End Using
+        Dim typed As String = AskDialogs.Prompt(Me, prompt)
+        If typed Is Nothing OrElse Not Long.TryParse(typed.Trim(), answer) Then Return
         If Not FullTextReaderShown() Then Return
         Dim lineIndex As Integer = CInt(Math.Max(0L, Math.Min(text_Current_Result.Lines.Length - 1, answer - lowest)))
         text_Selection = New TextSelection(New TextPosition(lineIndex, 0), New TextPosition(lineIndex, text_Current_Result.Lines(lineIndex).Length))
@@ -1139,13 +1129,12 @@ Partial Public Class Main_Form
             Return
         End Try
 
-        Dim chosen As Integer
         Dim current As Integer = TextEncodingChoice.InitialChoice(text_Detection?.Encoding)
         Dim chosenByHand As Boolean = text_Detection IsNot Nothing AndAlso text_Detection.Evidence = EncodingEvidence.UserOverride
-        Using dialog As New Text_Encoding_Form(Path.GetFileName(filePath), probe, filled, info.Length > filled, current, chosenByHand)
-            If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then Return
-            chosen = dialog.SelectedCodePage
-        End Using
+        Dim picked As Integer? = TextEncodingDialogs.Pick(
+            Me, Path.GetFileName(filePath), probe, filled, info.Length > filled, current, chosenByHand)
+        If Not picked.HasValue Then Return
+        Dim chosen As Integer = picked.Value
         If Not FullTextReaderShown() OrElse Not String.Equals(text_Current_File_Path, filePath, StringComparison.OrdinalIgnoreCase) Then Return
 
         If modern_Preferences.TextRememberEncoding Then

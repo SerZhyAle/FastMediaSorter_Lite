@@ -89,7 +89,7 @@ Public NotInheritable Class NavRailBuilderFacts
     End Sub
 
     <Fact>
-    Public Sub Jump_HasOnlyTheJumpMark()
+    Public Sub Jump_DrawsTheOpenWindowGlyphOnTheLeftAndNoMark()
         ShellSample.Reset()
         Dim tree = ShellSample.Tree()
         Dim sched = tree.Sections(1).Entries(1)
@@ -97,7 +97,9 @@ Public NotInheritable Class NavRailBuilderFacts
         Dim parts = New ShellFixtureParts("all", {"sharing", "scheduling", "exchange-server"})
         Dim rows = NavRailBuilder.Build(tree, parts, New ShellFixtureStrings(), ShellSample.Catalog())
         Dim row = rows.First(Function(r) r.Id = "scheduled")
-        Assert.Equal("nav.open-external", row.MarkGlyph)
+        ' A jump row is a button: the "opens a window" glyph stands left of the text, nothing on the right edge.
+        Assert.Equal("nav.open-external", row.Glyph)
+        Assert.Null(row.MarkGlyph)
         Assert.Equal(PartState.Ready, row.State)
     End Sub
 

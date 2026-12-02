@@ -32,17 +32,32 @@ Friend NotInheritable Class KitDialogHost
                 Using png As New QRCoder.PngByteQRCode(data)
                     Dim bytes As Byte() = png.GetGraphic(pixelsPerModule)
                     Using ms As New MemoryStream(bytes)
-                        Dim bmp As New BitmapImage()
-                        bmp.BeginInit()
-                        bmp.CacheOption = BitmapCacheOption.OnLoad
-                        bmp.StreamSource = ms
-                        bmp.EndInit()
-                        bmp.Freeze()
-                        Return bmp
+                        Return LoadFrozen(ms)
                     End Using
                 End Using
             End Using
         End Using
+    End Function
+
+    ''' <summary>A WinForms picture as the frozen WPF picture HandOverDialog.QrImage returns; Nothing stays
+    ''' Nothing. The caller keeps ownership of the source image.</summary>
+    Friend Shared Function ToImageSource(image As System.Drawing.Image) As ImageSource
+        If image Is Nothing Then Return Nothing
+        Using ms As New MemoryStream()
+            image.Save(ms, System.Drawing.Imaging.ImageFormat.Png)
+            ms.Position = 0
+            Return LoadFrozen(ms)
+        End Using
+    End Function
+
+    Private Shared Function LoadFrozen(stream As Stream) As ImageSource
+        Dim bmp As New BitmapImage()
+        bmp.BeginInit()
+        bmp.CacheOption = BitmapCacheOption.OnLoad
+        bmp.StreamSource = stream
+        bmp.EndInit()
+        bmp.Freeze()
+        Return bmp
     End Function
 
     ''' <summary>Shows a kit dialog owned by a WinForms window from any thread. owner = Nothing or a window

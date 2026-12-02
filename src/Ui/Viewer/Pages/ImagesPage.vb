@@ -89,7 +89,7 @@ Friend NotInheritable Class ImagesPage
     Private Shared Function BasicGroup(ctx As ViewerPageContext) As SettingGroup
         Dim scale = Defaulted(PageRows.Choice(ctx, "new_image_scale", Localization.T("Масштаб нового изображения"),
             Localization.T("Начальный масштаб при открытии следующего изображения."),
-            Function() PageRows.Items("fit", "Вписать", "actual", "100 %", "perFolder", "Запоминать для папки"),
+            Function() PageRows.Items("fit", Localization.T("Вписать"), "actual", Localization.T("100 %"), "perFolder", Localization.T("Запоминать для папки")),
             Function(p) ScaleModeOf(p.NewImageScaleMode), Sub(p, v) p.NewImageScaleMode = v), "NewImageScaleMode", "fit")
 
         Dim exif = Flag(ctx, "exif_rotate", Localization.T("Автоповорот по EXIF"),
@@ -182,7 +182,7 @@ Friend NotInheritable Class ImagesPage
         ' stored value is an index of six calculation modes, not a colour - see the report).
         Dim colour = Defaulted(New ChoiceSetting("background_color", Localization.T("Цвет фона")) With {
             .Description = Localization.T("Выберите, как вычислять цвет свободной области вокруг фотографии."),
-            .Choices = Function() PageRows.Items("0", "По углу", "1", "Чёрный", "2", "Белый", "3", "По краю", "4", "По верху", "5", "По низу"),
+            .Choices = Function() PageRows.Items("0", Localization.T("По углу"), "1", Localization.T("Чёрный"), "2", Localization.T("Белый"), "3", Localization.T("По краю"), "4", Localization.T("По верху"), "5", Localization.T("По низу")),
             .Read = Function() ColourId(Form_Color_Scheme),
             .Write = Sub(id)
                          Form_Color_Scheme = Integer.Parse(id, CultureInfo.InvariantCulture)   ' no repaint call: applies when the frame is next drawn
@@ -210,7 +210,7 @@ Friend NotInheritable Class ImagesPage
 
         Dim speed = Defaulted(New ChoiceSetting("halo_speed", Localization.T("Скорость анимации ореола")) With {
             .Description = Localization.T("Медленная: 350 ms; Средняя: 175 ms; Быстрая: 88 ms."),
-            .Choices = Function() PageRows.Items("slow", "Медленная", "medium", "Средняя", "fast", "Быстрая"),
+            .Choices = Function() PageRows.Items("slow", Localization.T("Медленная"), "medium", Localization.T("Средняя"), "fast", Localization.T("Быстрая")),
             .Read = Function() HaloSpeedToSetting(Halo_Animation_Speed),
             .Write = Sub(id)
                          Halo_Animation_Speed = HaloSpeedFromSetting(id)
@@ -250,7 +250,7 @@ Friend NotInheritable Class ImagesPage
 
         Dim order = Defaulted(PageRows.Choice(ctx, "slideshow_random_order", Localization.T("Порядок показа"),
             Localization.T("Файлы идут по порядку папки или в случайном порядке без повторов до конца цикла."),
-            Function() PageRows.Items("natural", "Обычный порядок", "shuffleCycle", "Без повторов до конца цикла"),
+            Function() PageRows.Items("natural", Localization.T("Обычный порядок"), "shuffleCycle", Localization.T("Без повторов до конца цикла")),
             Function(p) If(p.SlideshowRandomOrder = "random", "shuffleCycle", p.SlideshowRandomOrder),   ' the editor shows two orders
             Sub(p, v) p.SlideshowRandomOrder = v), "SlideshowRandomOrder", "natural")
 
@@ -261,8 +261,8 @@ Friend NotInheritable Class ImagesPage
 
         Dim ui = Defaulted(PageRows.Choice(ctx, "slideshow_ui", Localization.T("Интерфейс во время слайд-шоу"),
             Localization.T("Управление и статус можно временно скрывать для просмотра."),
-            Function() PageRows.Items("none", "Не скрывать", "toolbar", "Скрывать панель инструментов",
-                                      "toolbarAndStatus", "Скрывать панель и статус"),
+            Function() PageRows.Items("none", Localization.T("Не скрывать"), "toolbar", Localization.T("Скрывать панель инструментов"),
+                                      "toolbarAndStatus", Localization.T("Скрывать панель и статус")),
             Function(p) p.SlideshowUiMode, Sub(p, v) p.SlideshowUiMode = v), "SlideshowUiMode", "none")
 
         Return New SettingGroup("slideshow", Localization.T("Поведение слайд-шоу")) With {

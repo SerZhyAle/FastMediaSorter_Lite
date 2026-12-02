@@ -1,7 +1,6 @@
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Interop
-Imports System.Windows.Media
 
 Namespace Spike
 
@@ -29,12 +28,9 @@ Namespace Spike
                 .ShowInTaskbar = False,
                 .UseLayoutRounding = True,
                 .SnapsToDevicePixels = True,
-                .FlowDirection = If(host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight),
                 .Title = If(owner IsNot Nothing, owner.Title, "")
             }
-            If Not String.IsNullOrWhiteSpace(host.FontFamilyName) Then
-                dlg.FontFamily = New FontFamily(host.FontFamilyName)
-            End If
+            Global.Fms.UiKit.Host.KitLanguageSurface.Apply(dlg, host)
             dlg.SetResourceReference(Control.FontSizeProperty, "Metric.Text")
             dlg.SetResourceReference(Control.BackgroundProperty, "Theme.SurfaceWindow")
             dlg.SetResourceReference(Control.ForegroundProperty, "Theme.TextPrimary")

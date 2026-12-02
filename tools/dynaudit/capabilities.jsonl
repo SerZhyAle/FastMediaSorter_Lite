@@ -5,7 +5,7 @@
 {"id":5,"capability":"Video playback, tracks A/V (LibVLC)","anchors":[{"name":"Main_Form.VideoPlayer","path":"src/Main_Form.VideoPlayer.vb"},{"name":"Main_Form.VideoTracks","path":"src/Main_Form.VideoTracks.vb"}],"scenes":["S4.3","S6.3","S7.7"]}
 {"id":6,"capability":"Audio view + wave-particles backdrop","anchors":[{"name":"Main_Form.AudioView","path":"src/Main_Form.AudioView.vb"},{"name":"src/Backdrop","path":"src/Backdrop"}],"scenes":["S4.12","S8.2","S8.3"]}
 {"id":7,"capability":"Image editor","anchors":[{"name":"editor files under src/","path":"src/Main_Form.ImageEditor.vb"}],"scenes":["S4.6"]}
-{"id":8,"capability":"Thumbnail panel","anchors":[{"name":"Image_Panel_Form","path":"src/Image_Panel_Form.vb"}],"scenes":["S4.1","S5.4"]}
+{"id":8,"capability":"Thumbnail panel","anchors":[{"name":"Image_Panel_Form","path":"src/Image_Panel_Form.vb"},{"name":"FilePanelWindow","path":"src/Ui/Viewer/Pages/FilePanelWindow.vb"}],"scenes":["S4.1","S5.4"]}
 {"id":9,"capability":"Recipients overlay; copy/move slots; Shift-copy","anchors":[{"name":"Main_Form.RecipientsOverlay","path":"src/Main_Form.RecipientsOverlay.vb"},{"name":"copy-actions spec","path":"docs/specifications/done/SPECIFICATION_COPY_ACTIONS_REWORK.md"}],"scenes":["S4.5","S5.5","S7.8"]}
 {"id":10,"capability":"Drag-drop on every surface","anchors":[{"name":"Main_Form.DragDrop","path":"src/Main_Form.DragDrop.vb"}],"scenes":["S5.4"]}
 {"id":11,"capability":"Archives and secure containers","anchors":[{"name":"src/Archives","path":"src/Archives"},{"name":".fd-sec","path":"src/Archives/ArchiveSession.vb"}],"scenes":["S4.11","S6.4"]}

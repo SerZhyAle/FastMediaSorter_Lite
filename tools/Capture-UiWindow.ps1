@@ -56,12 +56,17 @@ if ($Shown) {
         Exit-Verdict 'Capture-UiWindow' 2 '-Set is required with -Shown'
     }
     if ('live' -in $setList) {
+        # FMS_UI_CAPTURE_PRODUCT_DIR: another folder with the built programs (a fresh publish); the product host reads it too.
+        $productDir = if ($env:FMS_UI_CAPTURE_PRODUCT_DIR) { $env:FMS_UI_CAPTURE_PRODUCT_DIR } else { Join-Path $root 'bin\Release' }
+        # The test host runs from its own folder: a relative folder from the caller means nothing there, so the host gets the full path.
+        $productDir = [System.IO.Path]::GetFullPath($productDir, (Get-Location).Path)
+        $env:FMS_UI_CAPTURE_PRODUCT_DIR = $productDir
         if ($program -eq 'viewer') {
             $exeRel = 'FastMediaSorter_LITE.exe'
-            $exePath = Join-Path $root "bin\Release\$exeRel"
+            $exePath = Join-Path $productDir $exeRel
         } elseif ($program -eq 'manager') {
-            $exeRel = 'companion\FastMediaSorterCompanion.exe'
-            $exePath = Join-Path $root "bin\Release\$exeRel"
+            $exeRel = 'FastMediaSorterCompanion.exe'
+            $exePath = Join-Path $productDir $exeRel
         } else {
             Exit-Verdict 'Capture-UiWindow' 2 "window '$Window' has no product host"
         }

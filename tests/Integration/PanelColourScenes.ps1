@@ -154,6 +154,12 @@ static class Scenes {
   var pattern = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(filter).Replace("\\*", ".*").Replace("\\?", ".") + "$");
   var results = new List<string> { "SceneId,Boxes,Measured,Lowest,P05,Capture" };
   int failed = 0;
+  var common = typeof(Main_Form).Assembly.GetType("fmsl.Common_Module");
+  var appNameField = common.GetField("App_name", BindingFlags.Public | BindingFlags.Static);
+  var priorAppName = (string)appNameField.GetValue(null);
+  var scratchProfile = "FmsPanelColourScenes_" + Guid.NewGuid().ToString("N");
+  appNameField.SetValue(null, scratchProfile);
+  typeof(Main_Form).Assembly.GetType("fmsl.MultiWindowPolicy").GetMethod("MarkInstanceRole", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { false });
   try {
    typeof(Main_Form).Assembly.GetType("fmsl.ThemeService").GetMethod("Initialize").Invoke(null, null);
    using var form = new SceneWindow { StartPosition = FormStartPosition.Manual, Location = new Point(40, 40), ClientSize = new Size(1000, 680), TopMost = true };
@@ -173,7 +179,6 @@ static class Scenes {
    ((Control)Get(form, "lbl_Help_Info")).Hide(); ((Control)Get(form, "Picture_Box_2")).Hide();
    picture.SizeMode = PictureBoxSizeMode.Zoom;
    form.Show(); form.Activate(); Call(form, "SyncMediaSurface"); Call(form, "ApplyModernChrome"); Pump();
-   var common = typeof(Main_Form).Assembly.GetType("fmsl.Common_Module");
    var schemeField = common.GetField("Form_Color_Scheme", BindingFlags.Public | BindingFlags.Static);
    foreach (var line in matrix.Skip(1)) {
     if (string.IsNullOrWhiteSpace(line)) continue;
@@ -217,6 +222,10 @@ static class Scenes {
    }
    Call(form, "DisposeChromeResources"); form.Hide();
   } catch (Exception e) { Console.WriteLine(e); failed++; }
+  finally {
+   appNameField.SetValue(null, priorAppName);
+   try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\VB and VBA Program Settings\\" + scratchProfile, false); } catch { }
+  }
   File.WriteAllLines(Path.Combine(outDir, "scene-contrast.csv"), results);
   Console.WriteLine((results.Count - 1) + " scenes, " + failed + " failed; table: " + Path.Combine(outDir, "scene-contrast.csv"));
   return failed == 0 && results.Count > 1 ? 0 : 1;

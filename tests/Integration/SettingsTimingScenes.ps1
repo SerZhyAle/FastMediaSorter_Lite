@@ -369,58 +369,7 @@ $viewerDetail = ''
 # ==================================================================================================
 
 function Invoke-LayoutScene {
-    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
-    if (-not $dotnet) { return @{ Code = 2; Detail = 'no dotnet SDK on PATH - the layout scene is built from source' } }
-    $project = Join-Path $repoRoot 'tests\Integration\SettingsLayoutScenes\SettingsLayoutScenes.csproj'
-    if (-not (Test-Path -LiteralPath $project)) { return @{ Code = 2; Detail = "missing $project" } }
-    $out = Join-Path $WorkDir 'layout-probe'
-    Write-Host 'Layout scene: building the in-process harness..'
-    & $dotnet.Source build $project -c Release -o $out --nologo -v:q 2>&1 | Where-Object { $_ -match 'error' } | ForEach-Object { Write-Host "  $_" }
-    $probe = Join-Path $out 'SettingsLayoutScenes.exe'
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $probe)) { return @{ Code = 2; Detail = 'the layout harness did not build' } }
-
-    $records = New-Object System.Collections.Generic.List[object]
-    $code = 0
-    $notes = New-Object System.Collections.Generic.List[string]
-    foreach ($mode in @(@{ Name = 'unaware'; Args = @('--unaware') }, @{ Name = 'primary'; Args = @() })) {
-        $json = Join-Path $WorkDir "layout-$($mode.Name).json"
-        Write-Host "Layout scene: $($mode.Name) (every page twice, every group, expand/collapse all, reopen, resize)"
-        & $probe $json @($mode.Args) 2>&1 | ForEach-Object { Write-Host "  $_" }
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $json)) { return @{ Code = 2; Detail = "the layout harness failed in the $($mode.Name) mode" } }
-        $doc = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
-        Write-Host "  scale: $([math]::Round($doc.dpi / 96.0 * 100)) % ($($doc.dpi) DPI), $($doc.steps.Count) steps; cold open $($doc.coldOpenMs) ms"
-        # The first open of a cold process - construct, PrepareForDisplay, first idle - is a dialog.
-        $records.Add([pscustomobject]@{ Kind = 'dialog'; Name = "$($mode.Name)/cold-open"; Ms = [double]$doc.coldOpenMs; Budget = $BudgetDialogMs })
-        foreach ($step in $doc.steps) {
-            $kind = $null
-            $name = $step.step
-            if ($name -like 'page:first:*') { $kind = 'page-first' }
-            elseif ($name -like 'page:repeat:*' -or $name -like 'toggle:*' -or $name -like 'collapseAll:*' -or $name -like 'expandAll:*' -or $name -like 'afterGrow:*' -or $name -like 'afterShrink:*') { $kind = 'page-repeat' }
-            elseif ($name -like 'reopen:*') { $kind = 'dialog' }
-            if ($kind) {
-                $records.Add([pscustomobject]@{ Kind = $kind; Name = "$($mode.Name)/$name"; Ms = [double]$step.ms; Budget = (Get-BudgetMs $kind) })
-            }
-        }
-        if ($CompareLayoutWith) {
-            $compareCode = 0
-            & $probe compare $CompareLayoutWith $json 2>&1 | ForEach-Object { Write-Host "  $_" }
-            $compareCode = $LASTEXITCODE
-            if ($compareCode -ne 0) { $code = 1; $notes.Add("the $($mode.Name) layout differs from $CompareLayoutWith") }
-            else { $notes.Add("the $($mode.Name) layout is identical to $CompareLayoutWith") }
-        }
-    }
-    # The in-process window is not a fresh viewer: its first steps pay the JIT of a cold process, which is
-    # counted (a person's first F2 pays it too) - the cold open is reported by the viewer scene, not here.
-    $over = @($records | Where-Object { $_.Ms -ge $_.Budget })
-    Write-TimingTable ($records | ForEach-Object { [pscustomobject]@{ Kind = $_.Kind; Name = ($_.Name -replace ':\d+(:\d)?$', ':*'); Ms = $_.Ms; Budget = $_.Budget } })
-    if ($over.Count -gt 0) {
-        $code = 1
-        $worst = $over | Sort-Object { $_.Ms - $_.Budget } -Descending | Select-Object -First 1
-        $notes.Add("$($over.Count) of $($records.Count) steps over budget, worst $($worst.Name) $([math]::Round($worst.Ms)) ms against $($worst.Budget)")
-    } else {
-        $notes.Add("$($records.Count) steps, every one within its budget (both scales)")
-    }
-    return @{ Code = $code; Detail = ($notes -join '; ') }
+    return @{ Code = 2; Detail = 'retired with Table_Form (FMSWIN-0485); use tools/Test-UiLayout.ps1 -Window settings and Ui.Tests Kind=UiTiming' }
 }
 
 if (-not $SkipLayout) {

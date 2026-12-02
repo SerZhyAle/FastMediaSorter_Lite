@@ -43,21 +43,6 @@ Public Class ExchangeDependencySplitTests
         Next
     End Sub
 
-    ''' <summary>A scratch folder standing in for the component's directory, with or without the binary.</summary>
-    Private Function Component(withExe As Boolean) As String
-        Dim d As String = ExchangeTestSupport.MakeFakeComponent(withExe, withExe, False)
-        _dirs.Add(d)
-        Return d
-    End Function
-
-    Private Shared Function Sections(form As Share_Settings_Form) As CollapsibleSection()
-        Return DirectCast(GetType(Share_Settings_Form).GetMethod("AllSettingsSections", BindingFlags.Instance Or BindingFlags.NonPublic).Invoke(form, Nothing), CollapsibleSection())
-    End Function
-
-    Private Shared Function SectionField(form As Share_Settings_Form, name As String) As CollapsibleSection
-        Return DirectCast(GetType(Share_Settings_Form).GetField(name, BindingFlags.Instance Or BindingFlags.NonPublic).GetValue(form), CollapsibleSection)
-    End Function
-
     ''' <summary>A settings port with no account in it that RECORDS every call: the dormant proof asserts what was asked of the
     ''' registry, not only that nothing was constructed. A read of the store's own values is all a dormant start may do.</summary>
     Private NotInheritable Class RecordingSettings
@@ -79,58 +64,6 @@ Public Class ExchangeDependencySplitTests
             Writes.Add("delete " & name)
         End Sub
     End Class
-
-    <Fact>
-    Public Sub With_the_features_on_and_no_component_the_account_page_exists_and_the_administration_page_does_not()
-        ' the opened state of the gate (the switch stands in for the flip of ticket 223 T-3): the client page needs no
-        ' component, and the administration page still never exists without the binary
-        Using ExchangeFeatures.ForFlow(switchOn:=True, componentInstalled:=False)
-            ExchangeProcess.ExeDirectoryOverride = Component(withExe:=False)
-            ExchangeTestSupport.OnUi(Sub()
-                                         Using form As New Share_Settings_Form()
-                                             Assert.Null(SectionField(form, "_secExchange"))
-                                             Assert.NotNull(SectionField(form, "_secAccount"))
-                                             Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                             Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, keys)
-                                             Assert.DoesNotContain("exchange", keys)
-                                         End Using
-                                     End Sub)
-        End Using
-    End Sub
-
-    <Fact>
-    Public Sub The_build_as_shipped_with_no_switch_and_no_component_offers_the_account_page_and_no_administration()
-        ' ticket 223 T-3: the opened gate itself, with no stand-in - every Windows PC can join the ONE exchange server of its owner
-        ' without a local server: no switch, no component, the account page is there and the administration page is not
-        Using ExchangeFeatures.ForFlow(switchOn:=False, componentInstalled:=False)
-            Assert.True(ExchangeFeatures.IsEnabled(), "the build offers the clients (ExchangeFeatures.Offered)")
-            ExchangeProcess.ExeDirectoryOverride = Component(withExe:=False)
-            ExchangeTestSupport.OnUi(Sub()
-                                         Using form As New Share_Settings_Form()
-                                             Assert.Null(SectionField(form, "_secExchange"))
-                                             Assert.NotNull(SectionField(form, "_secAccount"))
-                                             Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                             Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, keys)
-                                         End Using
-                                     End Sub)
-        End Using
-    End Sub
-
-    <Fact>
-    Public Sub With_the_component_present_client_preferences_still_have_their_own_window()
-        ' the owner's rule of 2026-10-12 unchanged: where the component is installed WITH the program, the client side is on too
-        Using ExchangeFeatures.ForFlow(switchOn:=False, componentInstalled:=True)
-            ExchangeProcess.ExeDirectoryOverride = Component(withExe:=True)
-            ExchangeTestSupport.OnUi(Sub()
-                                         Using form As New Share_Settings_Form()
-                                             Assert.Null(SectionField(form, "_secExchange"))
-                                             Assert.NotNull(SectionField(form, "_secAccount"))
-                                             Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                             Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, keys)
-                                         End Using
-                                     End Sub)
-        End Using
-    End Sub
 
     <Fact>
     Public Sub The_features_on_and_no_account_configured_construct_no_agent()

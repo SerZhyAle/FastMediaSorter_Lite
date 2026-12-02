@@ -38,8 +38,8 @@ Friend NotInheritable Class FolderAccessPreflight
     ''' <summary>The folder set whose SUBTREES have already been walked: the walk touches the disk, so
     ''' repeating it for an unchanged list would be a cost as well as a nag.</summary>
     Private _subtreeCheckedKey As String = ""
-    ''' <summary>The served-folder grant offer is made once per window session.</summary>
-    Private _grantOffered As Boolean
+    ''' <summary>The served-folder grant offer is made once per process across the old window and the kit window (slice 11-H).</summary>
+    Private Shared _grantOffered As Boolean
 
     ''' <param name="hint">Shows a one-line outcome (the window's hint line).</param>
     ''' <param name="alive">False once the owner closed: the preflight then stops after its background step.</param>

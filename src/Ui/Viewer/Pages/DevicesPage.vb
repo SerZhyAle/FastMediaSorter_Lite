@@ -1,0 +1,291 @@
+#If Not NETFRAMEWORK Then
+Option Strict On
+
+Imports System.Collections.Generic
+Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports Fms.UiKit.Model
+
+''' <summary>Page `devices` (20-E1, structure/v-settings-a.md section 9): exchange server accounts and other devices'
+''' folders that can be attached as resources. Absent while ExchangeFeatures.IsEnabled() is False.</summary>
+Friend NotInheritable Class DevicesPage
+
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
+        Return New PageNode("devices", ExchangeResourceText.SectionTitle(), "content.devices") With {
+            .Part = "exchange-account",
+            .Purpose = Localization.T("Учётные записи сервера обмена на этом компьютере и папки ваших устройств, которые можно подключить как ресурсы."),
+            .HelpId = "settings.devices",
+            .Availability = Function() If(ctx.Host.IsExchangeEnabled(), Availability.Ready, Availability.Absent),
+            .Content = Function() Build(ctx, ctx.Host.CreateDevicesBackend())}
+    End Function
+
+    Friend Shared Function Build(ctx As ViewerPageContext, backend As IDevicesPageBackend) As ListPage
+        Dim noSelection As String = Localization.T("Выберите учётную запись в списке")
+        Dim activeSession As IPageSession = Nothing
+
+        Dim entryIdOf As Func(Of CommandContext, String) =
+            Function(c As CommandContext)
+                If c IsNot Nothing AndAlso c.SelectedRows IsNot Nothing AndAlso c.SelectedRows.Count > 0 Then
+                    Dim row As DeviceListRow = TryCast(c.SelectedRows(0), DeviceListRow)
+                    If row IsNot Nothing AndAlso Not String.IsNullOrEmpty(row.EntryId) Then Return row.EntryId
+                End If
+                Return backend.SoleEntryId()
+            End Function
+
+        Dim isOnline As Func(Of CommandContext, Boolean) =
+            Function(c)
+                Dim id As String = entryIdOf(c)
+                Return Not String.IsNullOrEmpty(id) AndAlso backend.AgentStateOf(id) = ExchangeAgentState.Online
+            End Function
+
+        Dim canSignInAgain As Func(Of CommandContext, Boolean) =
+            Function(c)
+                Dim id As String = entryIdOf(c)
+                If String.IsNullOrEmpty(id) Then Return False
+                Dim st As ExchangeAgentState = backend.AgentStateOf(id)
+                Return st = ExchangeAgentState.SignInAgain OrElse st = ExchangeAgentState.PinMismatch OrElse backend.NeedsPinEnrollment(id)
+            End Function
+
+        Dim canDiagnose As Func(Of CommandContext, Boolean) =
+            Function(c)
+                Dim id As String = entryIdOf(c)
+                If String.IsNullOrEmpty(id) Then Return False
+                Dim st As ExchangeAgentState = backend.AgentStateOf(id)
+                Return st = ExchangeAgentState.SignInAgain OrElse st = ExchangeAgentState.PinMismatch OrElse
+                       st = ExchangeAgentState.Reconnecting OrElse st = ExchangeAgentState.Connecting
+            End Function
+
+        Dim canUpdateAddress As Func(Of CommandContext, Boolean) =
+            Function(c)
+                Dim id As String = entryIdOf(c)
+                Return Not String.IsNullOrEmpty(id) AndAlso backend.MovedAddressOf(id).Length > 0
+            End Function
+
+        Dim canStandard As Func(Of CommandContext, Boolean) =
+            Function(c)
+                Dim id As String = entryIdOf(c)
+                Return Not String.IsNullOrEmpty(id) AndAlso backend.OffersSettings(id)
+            End Function
+
+        Dim hasEntry As Func(Of CommandContext, Boolean) =
+            Function(c) Not String.IsNullOrEmpty(entryIdOf(c))
+
+        Dim barAndMenu As CommandPlace = CommandPlace.Bar Or CommandPlace.RowMenu
+        Dim moreAndMenu As CommandPlace = CommandPlace.More Or CommandPlace.RowMenu
+
+        Dim addCommand As New KitCommand("devices_add", ExchangeEntryText.AddButton(),
+            Function(c)
+                activeSession = c.Session
+                Return backend.AddAccountAsync(c.Session)
+            End Function) With {
+            .Rank = CommandRank.Primary,
+            .Place = CommandPlace.Bar,
+            .Glyph = "source.exchange-server",
+            .Availability = Function() If(ctx.Host.IsExchangeEnabled(), Availability.Ready, Availability.Absent)}
+
+        Dim commandSet As KitCommand() = {
+            addCommand,
+            New KitCommand("devices_attach_all", ExchangeEntryText.AttachAllButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.AttachAllAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = barAndMenu, .Glyph = "action.reconnect",
+                .CanRun = isOnline, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_sign_in_again", ExchangeEntryText.SignInAgainButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.SignInAgainAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = barAndMenu, .Glyph = "action.reconnect",
+                .CanRun = canSignInAgain, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_diagnose", ConnectionDiagnosisLocalization.DoorButtonText(Localization.CurrentCode),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.DiagnoseAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = barAndMenu, .Glyph = "action.test-connection",
+                .CanRun = canDiagnose, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_update_address", ExchangeEntryText.UpdateAddressButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.UpdateAddressAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = barAndMenu, .Glyph = "action.refresh",
+                .CanRun = canUpdateAddress, .DisabledReason = Function(c) noSelection,
+                .Confirm = Function(c)
+                               Dim id As String = entryIdOf(c)
+                               Dim entry As ExchangeEntry = backend.EntryOf(id)
+                               Return UpdateAddressQuestion(If(entry?.Server, String.Empty), backend.MovedAddressOf(id))
+                           End Function},
+            New KitCommand("devices_hand_on", ExchangeEntryText.HandOnButton(),
+                Function(c)
+                    activeSession = c.Session
+                    backend.HandOn(entryIdOf(c), c.Session)
+                    Return Task.CompletedTask
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.copy",
+                .CanRun = isOnline, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_change_password", ExchangeEntryText.ChangePasswordButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.ChangePasswordAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.edit",
+                .CanRun = isOnline, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_save_standard", ExchangeEntryText.SaveStandardButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.SaveStandardAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.upload",
+                .CanRun = canStandard, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_read_standard", ExchangeEntryText.ReadStandardButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.ReadStandardAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .NeedsSelection = True, .SingleSelection = True, .Place = moreAndMenu, .Glyph = "action.download",
+                .CanRun = canStandard, .DisabledReason = Function(c) noSelection},
+            New KitCommand("devices_sign_out", ExchangeEntryText.SignOutButton(),
+                Function(c)
+                    activeSession = c.Session
+                    Return backend.SignOutAsync(entryIdOf(c), c.Session)
+                End Function) With {
+                .Rank = CommandRank.Destructive, .NeedsSelection = True, .SingleSelection = True,
+                .Place = moreAndMenu, .Glyph = "nav.exit",
+                .CanRun = hasEntry, .DisabledReason = Function(c) noSelection,
+                .Confirm = Function(c)
+                               Dim entry As ExchangeEntry = backend.EntryOf(entryIdOf(c))
+                               Return SignOutQuestion(If(entry?.DisplayName, String.Empty), If(entry?.Login, String.Empty))
+                           End Function}}
+
+        Dim list As New ListSpec(Of DeviceListRow)("devices_list", Function(r) r.Key,
+            Function(ct) Task.FromResult(backend.LoadRows())) With {
+            .Same = Function(a, b) String.Equals(a.Key, b.Key, StringComparison.Ordinal) AndAlso
+                                   String.Equals(a.Text, b.Text, StringComparison.Ordinal) AndAlso
+                                   String.Equals(a.DeviceText, b.DeviceText, StringComparison.Ordinal) AndAlso
+                                   String.Equals(a.StateText, b.StateText, StringComparison.Ordinal) AndAlso
+                                   a.Muted = b.Muted AndAlso
+                                   IsAttached(a) = IsAttached(b),
+            .GroupKey = Function(r) If(r.ViaDrive, ExchangeDevicesList.DriveKey, r.EntryId),
+            .GroupCaption = Function(g) backend.GroupCaption(g),
+            .GroupOrder = Function() backend.GroupOrder(),
+            .Checked = AddressOf IsAttached,
+            .SetChecked = Sub(r, wanted)
+                              Dim unused As Task = backend.ToggleRowAsync(r, wanted, activeSession)
+                          End Sub,
+            .CheckCaption = Localization.T("Подключена"),
+            .RowTone = Function(r) If(r.Muted, Tone.Neutral, Tone.Neutral),
+            .Filter = False,
+            .MultiSelect = False,
+            .RowRule = False,
+            .Sizing = ColumnSizing.Computed,
+            .DetailsPlace = DetailsPlace.Beside,
+            .Details = Function(r) AccountDetails(backend, r, Sub(s) activeSession = s),
+            .Empty = Function() New EmptyState(Localization.T("Сервер обмена ещё не добавлен.")) With {
+                .Detail = Localization.T("Укажите адрес, логин и пароль - и здесь появятся все папки вашей учётной записи."),
+                .Command = addCommand,
+                .Glyph = "source.exchange-server"},
+            .Columns = New ListColumn(Of DeviceListRow)() {
+                New ListColumn(Of DeviceListRow)("name", Localization.T("Папка"), Function(r) r.Text) With {
+                    .MinWidth = 160, .Weight = 2, .Priority = 0, .Required = True, .Trim = ColumnTrim.End, .Sortable = False,
+                    .Glyph = Function(r) If(r.Kind = DeviceRowKind.Folder, "content.folder", Nothing)},
+                New ListColumn(Of DeviceListRow)("device", Localization.T("Устройство"), Function(r) r.DeviceText) With {
+                    .MinWidth = 120, .Weight = 1, .Priority = 1, .Trim = ColumnTrim.End, .Sortable = False,
+                    .Secondary = AddressOf DeviceSecondary,
+                    .Tone = AddressOf DeviceTone},
+                New ListColumn(Of DeviceListRow)("state", Localization.T("Состояние"), Function(r) r.StateText) With {
+                    .MinWidth = 140, .Weight = 1, .Priority = 2, .Trim = ColumnTrim.End, .MaxLines = 1, .Sortable = False}},
+            .Commands = commandSet}
+
+        Return New ListPage With {
+            .Subscribe = Function(changed) backend.Subscribe(changed),
+            .List = list}
+    End Function
+
+    Friend Shared Function UpdateAddressQuestion(oldAddress As String, newAddress As String) As QuestionDialog
+        Return New QuestionDialog("q.devices-update-address", ExchangeResourceText.SectionTitle(),
+                                  ExchangeEntryText.UpdateAddressQuestion(oldAddress, newAddress)) With {
+            .Severity = Tone.Info,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Нет"), AnswerRole.Cancel),
+                New DialogAnswer("ok", Localization.T("Да"), AnswerRole.Affirmative) With {.IsDefault = True}}}
+    End Function
+
+    Friend Shared Function SignOutQuestion(displayName As String, login As String) As QuestionDialog
+        Return New QuestionDialog("q.devices-sign-out", ExchangeResourceText.SectionTitle(),
+                                  ExchangeEntryText.SignOutQuestion(displayName, login)) With {
+            .Severity = Tone.Warning,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Нет"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("signout", Localization.T("Да"), AnswerRole.Destructive)}}
+    End Function
+
+    Private Shared Function IsAttached(row As DeviceListRow) As Boolean
+        Return row IsNot Nothing AndAlso row.Kind = DeviceRowKind.Folder AndAlso row.Row IsNot Nothing AndAlso row.Row.Attached
+    End Function
+
+    Private Shared Function DeviceSecondary(row As DeviceListRow) As String
+        If row Is Nothing OrElse row.Group Is Nothing Then Return String.Empty
+        If row.Row IsNot Nothing AndAlso row.Row.State = ExchangeResourceState.SharePaused Then
+            Return ExchangeResourceText.SharePaused()
+        End If
+        Return If(row.Group.Online, Localization.T("в сети"), Localization.T("не в сети"))
+    End Function
+
+    Private Shared Function DeviceTone(row As DeviceListRow) As Tone
+        If row Is Nothing OrElse row.Group Is Nothing Then Return Tone.Neutral
+        Return If(row.Group.Online, Tone.Ok, Tone.Neutral)
+    End Function
+
+    Private Shared Function AccountDetails(backend As IDevicesPageBackend, row As DeviceListRow,
+                                           captureSession As Action(Of IPageSession)) As SettingGroup()
+        If row Is Nothing OrElse String.IsNullOrEmpty(row.EntryId) Then Return Array.Empty(Of SettingGroup)()
+        Dim entryId As String = row.EntryId
+        If backend.EntryOf(entryId) Is Nothing Then Return Array.Empty(Of SettingGroup)()
+        Return New SettingGroup() {
+            New SettingGroup("account", Localization.T("Учётная запись")) With {
+                .Collapsible = False,
+                .Flow = GroupFlow.OneColumn,
+                .Rows = New SettingBase() {
+                    New InfoSetting("devices_d_server", Localization.T("Сервер")) With {
+                        .IsData = True,
+                        .LtrValue = True,
+                        .Value = Function() If(backend.EntryOf(entryId)?.Server, String.Empty)},
+                    New InfoSetting("devices_d_login", Localization.T("Логин")) With {
+                        .IsData = True,
+                        .LtrValue = True,
+                        .Value = Function() If(backend.EntryOf(entryId)?.Login, String.Empty)},
+                    New StateSetting("devices_d_state", Localization.T("Связь")) With {
+                        .Text = Function() ExchangeEntryText.StateText(backend.AgentStateOf(entryId)),
+                        .Tone = Function() AccountStateTone(backend.AgentStateOf(entryId))},
+                    New StateSetting("devices_d_auto", ExchangeEntryText.AutoAttachCheckbox()) With {
+                        .Description = ExchangeEntryText.AutoAttachNote(),
+                        .Text = Function() If(If(backend.EntryOf(entryId)?.AutoAttach, False),
+                                              Localization.T("включено"), Localization.T("выключено")),
+                        .Tone = Function() If(If(backend.EntryOf(entryId)?.AutoAttach, False), Tone.Ok, Tone.Neutral),
+                        .Command = New KitCommand("devices_auto_attach", Localization.T("Включить"),
+                            Function(c)
+                                captureSession(c.Session)
+                                Dim currentlyOn As Boolean = If(backend.EntryOf(entryId)?.AutoAttach, False)
+                                Return backend.SetAutoAttachAsync(entryId, Not currentlyOn, c.Session)
+                            End Function) With {
+                            .LiveCaption = Function() If(If(backend.EntryOf(entryId)?.AutoAttach, False),
+                                                         Localization.T("Выключить"), Localization.T("Включить"))}}}}}
+    End Function
+
+    Private Shared Function AccountStateTone(state As ExchangeAgentState) As Tone
+        Select Case state
+            Case ExchangeAgentState.Online : Return Tone.Ok
+            Case ExchangeAgentState.SignInAgain, ExchangeAgentState.PinMismatch, ExchangeAgentState.UpdateNeeded : Return Tone.Warning
+            Case Else : Return Tone.Neutral
+        End Select
+    End Function
+
+End Class
+#End If

@@ -11,11 +11,35 @@ Namespace Dialogs
 
     ''' <summary>Entry point for modal kit dialogs D1-D8.</summary>
     Public NotInheritable Class KitDialogs
+        Private Shared ReadOnly _modelessById As New Dictionary(Of String, KitDialog)(StringComparer.Ordinal)
+
         Private Sub New()
         End Sub
 
-        ''' <summary>Modal and blocking: for WinForms code. ownerHandle = IntPtr.Zero means ownerless
-        ''' (centred on primary screen, topmost, with a taskbar button).</summary>
+        Private Shared Sub ShowModeless(dialog As KitDialog, specId As String)
+            Dim existing As KitDialog = Nothing
+            If _modelessById.TryGetValue(specId, existing) AndAlso existing IsNot Nothing Then
+                _modelessById.Remove(specId)
+                If existing.IsLoaded Then
+                    Try
+                        existing.Close()
+                    Catch
+                    End Try
+                End If
+            End If
+            _modelessById(specId) = dialog
+            AddHandler dialog.Closed,
+                Sub(s, e)
+                    Dim cur As KitDialog = Nothing
+                    If _modelessById.TryGetValue(specId, cur) AndAlso Object.ReferenceEquals(cur, dialog) Then
+                        _modelessById.Remove(specId)
+                    End If
+                End Sub
+            dialog.Show()
+        End Sub
+
+        ''' <summary>Modal and blocking (or modeless owned single-instance when Modal=False): for WinForms code.
+        ''' ownerHandle = IntPtr.Zero means ownerless (centred on primary screen, topmost, with a taskbar button).</summary>
         Public Shared Function Show(ownerHandle As IntPtr, spec As DialogSpec) As DialogOutcome
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
             Dim host = KitApp.Host
@@ -30,6 +54,7 @@ Namespace Dialogs
                 interop.Owner = ownerHandle
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner
                 dialog.ShowInTaskbar = False
+                If ShellNative.IsTopmost(ownerHandle) Then dialog.Topmost = True
             Else
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen
                 dialog.ShowInTaskbar = True
@@ -41,11 +66,16 @@ Namespace Dialogs
                     host?.TimingComplete(spec.Id, KitTimingKind.Dialog, started)
                 End Sub
 
+            If Not spec.Modal Then
+                ShowModeless(dialog, spec.Id)
+                Return New DialogOutcome("opened", AnswerRole.Other, False, Nothing, Nothing)
+            End If
+
             dialog.ShowDialog()
             Return ResolveFallbackOutcome(dialog, spec, host)
         End Function
 
-        ''' <summary>Modal to its owner, awaitable: for kit code (IPageSession.ShowAsync calls it).</summary>
+        ''' <summary>Modal (or modeless single-instance when Modal=False) to its owner, awaitable: for kit code (IPageSession.ShowAsync calls it).</summary>
         Public Shared Function ShowAsync(owner As Window, spec As DialogSpec) As Task(Of DialogOutcome)
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
             Dim host = KitApp.Host
@@ -59,6 +89,7 @@ Namespace Dialogs
                 dialog.OwnerHandleForPrep = New WindowInteropHelper(owner).Handle
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner
                 dialog.ShowInTaskbar = False
+                If owner.Topmost OrElse ShellNative.IsTopmost(dialog.OwnerHandleForPrep) Then dialog.Topmost = True
             Else
                 dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen
                 dialog.ShowInTaskbar = True
@@ -69,6 +100,11 @@ Namespace Dialogs
                 Sub(s, e)
                     host?.TimingComplete(spec.Id, KitTimingKind.Dialog, started)
                 End Sub
+
+            If Not spec.Modal Then
+                ShowModeless(dialog, spec.Id)
+                Return Task.FromResult(New DialogOutcome("opened", AnswerRole.Other, False, Nothing, Nothing))
+            End If
 
             dialog.ShowDialog()
             Return Task.FromResult(ResolveFallbackOutcome(dialog, spec, host))
@@ -104,15 +140,26 @@ Namespace Dialogs
             Dim parts As New DialogClientParts()
 
             Dim rootGrid As New Grid()
+            Dim hasHeader As Boolean = Not String.IsNullOrEmpty(spec.HeaderMark)
+            Dim rowOffset As Integer = If(hasHeader, 1, 0)
+            If hasHeader Then
+                rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+            End If
             rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
             rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
             rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+
+            If hasHeader Then
+                Dim headerBand As FrameworkElement = BuildHeaderBand(spec, m)
+                Grid.SetRow(headerBand, 0)
+                rootGrid.Children.Add(headerBand)
+            End If
 
             parts.BodyHost = New ContentControl With {
                 .Focusable = False,
                 .HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 .VerticalContentAlignment = VerticalAlignment.Stretch,
-                .Margin = New Thickness(m.DialogPad)
+                .Margin = If(hasHeader, New Thickness(m.DialogPad, m.GroupGap, m.DialogPad, m.DialogPad), New Thickness(m.DialogPad))
             }
             parts.BodyScroll = New ScrollViewer With {
                 .Focusable = False,
@@ -120,23 +167,56 @@ Namespace Dialogs
                 .VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 .Content = parts.BodyHost
             }
-            Grid.SetRow(parts.BodyScroll, 0)
+            System.Windows.Input.KeyboardNavigation.SetTabNavigation(parts.BodyScroll, System.Windows.Input.KeyboardNavigationMode.Local)
+            Grid.SetRow(parts.BodyScroll, rowOffset)
             rootGrid.Children.Add(parts.BodyScroll)
 
             parts.NoteLine = New NoteLine(If(host, KitApp.Host)) With {
                 .Margin = New Thickness(m.DialogPad, 0, m.DialogPad, m.GroupGap)
             }
-            Grid.SetRow(parts.NoteLine, 1)
+            Grid.SetRow(parts.NoteLine, rowOffset + 1)
             rootGrid.Children.Add(parts.NoteLine)
 
             parts.Bar = New AnswerBar(host)
-            Grid.SetRow(parts.Bar, 2)
+            System.Windows.Input.KeyboardNavigation.SetTabNavigation(parts.Bar, System.Windows.Input.KeyboardNavigationMode.Local)
+            Grid.SetRow(parts.Bar, rowOffset + 2)
             rootGrid.Children.Add(parts.Bar)
 
             parts.Root = rootGrid
             parts.BodyHost.Content = view.Content
             parts.Bar.SetAnswers(ResolveAnswers(spec, view, host), view.LeadingCommands)
             Return parts
+        End Function
+
+        Private Shared Function BuildHeaderBand(spec As DialogSpec, m As KitMetrics) As FrameworkElement
+            Dim band As New Grid With {
+                .Margin = New Thickness(m.DialogPad, m.DialogPad, m.DialogPad, 0)
+            }
+            band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+            Dim mark As New Glyphs.KitGlyph With {
+                .GlyphId = spec.HeaderMark,
+                .Side = 32.0 * Math.Max(0.5, m.Factor),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(0, 0, m.Gutter, 0)
+            }
+            mark.SetResourceReference(Glyphs.KitGlyph.InkProperty, "Theme.TextPrimary")
+            Probe.ProbeHint.SetAllow(mark, Probe.ProbeAllow.Decorative)
+            Grid.SetColumn(mark, 0)
+            band.Children.Add(mark)
+
+            Dim titleTb As New TextBlock With {
+                .TextWrapping = TextWrapping.Wrap,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .FontWeight = FontWeights.SemiBold,
+                .FontSize = m.TitleText
+            }
+            KitBidi.SetText(titleTb, spec.Title)
+            titleTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            Grid.SetColumn(titleTb, 1)
+            band.Children.Add(titleTb)
+            Return band
         End Function
 
         ''' <summary>The answers a frame shows: the view's own, else the spec's, else the defaults.</summary>

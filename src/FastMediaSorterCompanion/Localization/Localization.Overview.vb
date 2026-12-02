@@ -60,6 +60,10 @@ Partial Public NotInheritable Class Localization
             "इस PC पर एक्सचेंज सर्वर", "এই পিসিতে এক্সচেঞ্জ সার্ভার", "اس PC پر ایکسچینج سرور", "此电脑上的交换服务器")
 
         ' --- SFTP folders card ---
+        Add("Папки для телефона",
+            "Folders for the phone", "Папки для телефону", "Ordner für das Telefon", "Cartelle per il telefono",
+            "Carpetas para el teléfono", "Dossiers pour le téléphone", "Pastas para o celular", "مجلدات للهاتف",
+            "फ़ोन के लिए फ़ोल्डर", "ফোনের জন্য ফোল্ডার", "فون کے لیے فولڈرز", "供手机使用的文件夹")
         Add("Папки для телефона (SFTP)",
             "Folders for the phone (SFTP)", "Папки для телефону (SFTP)", "Ordner für das Telefon (SFTP)", "Cartelle per il telefono (SFTP)",
             "Carpetas para el teléfono (SFTP)", "Dossiers pour le téléphone (SFTP)", "Pastas para o celular (SFTP)", "مجلدات للهاتف (SFTP)",

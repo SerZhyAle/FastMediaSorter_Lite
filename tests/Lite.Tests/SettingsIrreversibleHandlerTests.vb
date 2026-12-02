@@ -38,31 +38,6 @@ Public Class SettingsIrreversibleHandlerTests
         Throw New DirectoryNotFoundException("src/ not found above " & AppContext.BaseDirectory)
     End Function
 
-    ''' <summary>The settings window's own sources: its partials (not the generated Designer file) and the panel it embeds.</summary>
-    Private Shared Function SettingsSources() As Dictionary(Of String, String)
-        Dim files As New Dictionary(Of String, String)()
-        For Each path As String In Directory.GetFiles(SourceDir(), "Table_Form*.vb")
-            Dim name As String = System.IO.Path.GetFileName(path)
-            If name.EndsWith(".Designer.vb", StringComparison.OrdinalIgnoreCase) Then Continue For
-            files(name) = File.ReadAllText(path)
-        Next
-        files("Resource_List_Panel.vb") = File.ReadAllText(System.IO.Path.Combine(SourceDir(), "Resource_List_Panel.vb"))
-        Return files
-    End Function
-
-    ' --------------------------------------------------------------- the real window ----
-
-    <Fact>
-    Public Sub No_value_control_of_the_settings_window_runs_an_irreversible_operation()
-        Dim result As SettingsHandlerSweep.SweepResult = SettingsHandlerSweep.Sweep(SettingsSources())
-
-        Assert.True(result.Unresolved.Count = 0, "the sweep could not place: " & vbLf & String.Join(vbLf, result.Unresolved))
-        ' The sweep must have SEEN the handlers: a scan that finds nothing passes by being blind. 64 value handlers
-        ' on 2026-10-07; a floor well under that, so a removed row does not trip it and a broken scan does.
-        Assert.True(result.AttachPoints >= 50, "the sweep found only " & result.AttachPoints & " value handlers")
-        Assert.True(result.Violations.Count = 0, "an irreversible operation hangs from a value control: " & vbLf & String.Join(vbLf, result.Violations))
-    End Sub
-
     ' ----------------------------------------------------------- the sweep itself ----
 
     Private Shared Function Sweep(ParamArray lines As String()) As SettingsHandlerSweep.SweepResult

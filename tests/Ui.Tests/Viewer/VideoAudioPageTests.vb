@@ -1,6 +1,8 @@
 Option Strict On
 
 Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports fmsl
 Imports Fms.UiKit.Model
 Imports Ui.Tests.Fixtures
@@ -41,11 +43,90 @@ Public NotInheritable Class VideoAudioPageTests
         Assert.Equal(New String() {"basic", "controls"}, page.Groups.Select(Function(g) g.Id).ToArray())
         Assert.Equal(New Boolean() {True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
         Assert.Equal(New String() {"include_video_navigation", "video_autoplay", "video_end_action", "video_remember_position",
-                                   "video_hide_cursor", "preferred_audio_language", "preferred_subtitle_language"}, IdsOf(page, "basic"))
+                                   "video_hide_cursor", "preferred_audio_language", "preferred_subtitle_language",
+                                   "video_frames_folder", "video_frames_folder_value"}, IdsOf(page, "basic"))
         Assert.Equal(New String() {"video_click_action", "video_controls_delay", "video_controls_paused",
                                    "video_seek_short", "video_seek_medium", "video_seek_long"}, IdsOf(page, "controls"))
         Assert.All(page.Groups.SelectMany(Function(g) g.Rows), Sub(r) Assert.Equal(ApplyMode.AtOnce, r.Apply))
     End Sub
+
+    <Fact>
+    Public Sub Video_Frames_Folder_Can_Be_Chosen_And_Reset()
+        Dim fixture As New ViewerFixture()
+        Dim page As SettingsPage = BuildVideo(fixture)
+        Dim row As ActionSetting = DirectCast(RowOf(page, "video_frames_folder"), ActionSetting)
+        Dim info As InfoSetting = DirectCast(RowOf(page, "video_frames_folder_value"), InfoSetting)
+        Dim chooseCmd As KitCommand = row.Commands(0)
+        Dim defaultCmd As KitCommand = row.Commands(1)
+        Dim cmdCtx As New CommandContext(Nothing, Nothing, New StubSession())
+
+        Assert.Equal("VideoFramesFolder", row.Key)
+        Assert.Contains(VideoFrameCapture.DefaultFolder(), info.Value.Invoke())
+        Assert.False(defaultCmd.CanRun.Invoke(cmdCtx))
+
+        fixture.SettingsHost.PickedVideoFramesFolder = "D:\SavedFrames"
+        chooseCmd.Run.Invoke(cmdCtx).GetAwaiter().GetResult()
+        Assert.Equal("D:\SavedFrames", fixture.Preferences.VideoFramesFolder)
+        Assert.Contains("D:\SavedFrames", info.Value.Invoke())
+        Assert.True(defaultCmd.CanRun.Invoke(cmdCtx))
+        Assert.Equal(1, fixture.AppliedCount)
+
+        defaultCmd.Run.Invoke(cmdCtx).GetAwaiter().GetResult()
+        Assert.Equal(String.Empty, fixture.Preferences.VideoFramesFolder)
+        Assert.False(defaultCmd.CanRun.Invoke(cmdCtx))
+        Assert.Equal(2, fixture.AppliedCount)
+
+        fixture.SettingsHost.PickedVideoFramesFolder = VideoFrameCapture.DefaultFolder()
+        chooseCmd.Run.Invoke(cmdCtx).GetAwaiter().GetResult()
+        Assert.Equal(String.Empty, fixture.Preferences.VideoFramesFolder)
+    End Sub
+
+    Private NotInheritable Class StubSession
+        Implements IPageSession
+
+        Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
+            Get
+                Return IntPtr.Zero
+            End Get
+        End Property
+
+        Public ReadOnly Property Cancel As CancellationToken Implements IPageSession.Cancel
+            Get
+                Return CancellationToken.None
+            End Get
+        End Property
+
+        Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
+        End Sub
+
+        Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
+        End Sub
+
+        Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.Notify
+        End Sub
+
+        Public Function RefreshAsync() As Task Implements IPageSession.RefreshAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+            Return Task.FromResult(Of DialogOutcome)(Nothing)
+        End Function
+
+        Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
+            Return Task.FromResult(Of DialogOutcome)(Nothing)
+        End Function
+
+        Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow
+        End Sub
+
+        Public Function RunInStatusAsync(caption As String, work As Func(Of IProgressSink, CancellationToken, Task)) As Task Implements IPageSession.RunInStatusAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+    End Class
 
     <Fact>
     Public Sub Video_Seek_Rows_Are_Seconds_From_1_To_600()

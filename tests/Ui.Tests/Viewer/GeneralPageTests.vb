@@ -47,7 +47,7 @@ Public NotInheritable Class GeneralPageTests
         Assert.Equal(New Boolean() {True, True, True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
         Assert.Equal(New String() {"interface_language", "ui_theme", "interface_scale", "reduce_motion"},
                      GroupOf(page, "basic").Rows.Select(Function(r) r.Id).ToArray())
-        Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_opacity", "chrome_corners"},
+        Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_scale", "chrome_opacity", "chrome_corners"},
                      GroupOf(page, "interface").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"startup_open", "resume_last_playback", "allow_new_windows", "app_commands",
                                    "welcome_replay", "secondary_instance_warning"},
@@ -109,6 +109,21 @@ Public NotInheritable Class GeneralPageTests
         Assert.Equal(1, fixture.AppliedCount)
         Assert.Equal(10, row.Read.Invoke())
         Assert.Equal(6, row.DefaultValue.Invoke())
+    End Sub
+
+    <Fact>
+    Public Sub ChromeScale_Is_Live_Slider_From_30_To_300_And_Applies_At_Once()
+        Dim fixture As New ViewerFixture()
+        Dim row As SliderSetting = DirectCast(RowOf(Build(fixture), "chrome_scale"), SliderSetting)
+        Assert.Equal(30, row.Minimum)
+        Assert.Equal(300, row.Maximum)
+        Assert.Equal(100, row.DefaultValue.Invoke())
+        Assert.True(row.Live)
+        Assert.Equal(100, row.Read.Invoke())
+        row.Write.Invoke(180)
+        Assert.Equal(180, fixture.Preferences.ChromeScalePercent)
+        Assert.Equal(1, fixture.AppliedCount)
+        Assert.Equal(180, row.Read.Invoke())
     End Sub
 
     <Fact>

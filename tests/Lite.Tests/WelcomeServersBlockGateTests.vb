@@ -47,7 +47,7 @@ Public Class WelcomeServersBlockGateTests
     <Fact>
     Public Sub Neither_wizard_file_starts_a_process_opens_a_pipe_or_asks_for_elevation()
         ' Rule 1 and rule 3 of spec 215: the probe is a name lookup, the act is the wake - nothing else.
-        For Each relative As String In {"Welcome\Welcome_Form.vb", "Main_Form.Welcome.vb"}
+        For Each relative As String In {"Ui\Viewer\Dialogs\WelcomeDialogs.vb", "Main_Form.Welcome.vb"}
             Dim text As String = Code(relative)
             For Each forbidden As String In {"Process.Start", "ProcessStartInfo", "EnableViaElevation", "ServerFeatures",
                                              "NamedPipeClientStream", "WorkerIpc", "new Mutex", "TcpListener", "netsh"}

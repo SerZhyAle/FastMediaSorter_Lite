@@ -39,7 +39,6 @@ Public Class DrivePageModelTests
         WithCulture(CultureInfo.InvariantCulture,
             Sub()
                 Assert.Equal(expected, ByteSizeText.Format(bytes))
-                Assert.Equal(expected, OldFormatBytes(bytes))
             End Sub)
     End Sub
 
@@ -128,13 +127,6 @@ Public Class DrivePageModelTests
         Dim packet As New ExchangeDrivePacket(folder, manifest, New ExchangeDrivePacketManifest(), Array.Empty(Of ExchangeDriveFile)(),
                                               ExchangeDriveAddress.Anyone, False)
         Return New DriveQueueRow(packet, role)
-    End Function
-
-    ''' <summary>The settings partial's own formatter, which forwards to <see cref="ByteSizeText.Format"/> since 13-C2.</summary>
-    Private Shared Function OldFormatBytes(bytes As Long) As String
-        Dim method As MethodInfo = GetType(Share_Settings_Form).GetMethod("FormatBytes", BindingFlags.NonPublic Or BindingFlags.Static)
-        Assert.NotNull(method)
-        Return DirectCast(method.Invoke(Nothing, New Object() {bytes}), String)
     End Function
 
     Private Shared Sub WithCulture(culture As CultureInfo, body As Action)

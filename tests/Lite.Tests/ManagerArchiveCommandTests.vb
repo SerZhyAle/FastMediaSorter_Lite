@@ -32,31 +32,6 @@ Public Class ManagerArchiveCommandTests
         Return provider
     End Function
 
-    <Fact>
-    Public Sub Archive_dialog_never_preselects_cleanup_and_disables_it_for_readonly_sources()
-        Dim failure As Exception = Nothing
-        Dim thread As New Thread(Sub()
-                                     Try
-                                         Dim place As New ManagerPlace("dialog", "Local fixture", ResourceKind.Local, root)
-                                         For Each allowed As Boolean In {False, True}
-                                             Using dialog As New ManagerArchiveForm(ManagerLocation.AtRoot(place), Function() Nothing, allowed)
-                                                 Assert.False(dialog.DeleteOriginals)
-                                                 Dim check As System.Windows.Forms.CheckBox = dialog.Controls(0).Controls.OfType(Of OptionRowHost)().Single().Check
-                                                 Assert.Equal(allowed, check.Enabled)
-                                                 Assert.False(check.Checked)
-                                                 Assert.EndsWith(".zip", dialog.ArchiveName, StringComparison.Ordinal)
-                                                 Assert.Equal(System.Windows.Forms.DialogResult.Cancel, DirectCast(dialog.CancelButton, System.Windows.Forms.Button).DialogResult)
-                                             End Using
-                                         Next
-                                     Catch ex As Exception
-                                         failure = ex
-                                     End Try
-                                 End Sub)
-        thread.SetApartmentState(ApartmentState.STA)
-        thread.Start()
-        Assert.True(thread.Join(TimeSpan.FromSeconds(10)))
-        If failure IsNot Nothing Then Throw failure
-    End Sub
     Private Shared Function WithCleanup(job As ManagerArchiveJob) As BatchPlan
         Return job.AddCleanup(BuildManagerTestPlan(job.Request),
             Function(lease, entry) New DeleteDecision With {.Outcome = DeleteOutcome.Permanent, .Reason = PermanentReason.UserAsked})

@@ -246,7 +246,7 @@ Partial Public Class Main_Form
         AddHandler epub_Reader_Host.LinkRequested, Sub(key, anchor) NavigateEpubReader(New DocumentReadingPosition With {.Format = "epub", .SpineKey = key, .Anchor = anchor})
         AddHandler epub_Reader_Host.ExternalLinkRequested, Sub(uri)
             SlideShowStop()
-            If ViewerBox.Show(Me, uri.AbsoluteUri, Localization.T("Открыть"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) = DialogResult.OK Then
+            If AskDialogs.Choose(Me, AskSpecs.ExternalLink(uri.AbsoluteUri, "q.epub-link")) = AskSpecs.ExternalLinkOpen Then
                 Try
                     Process.Start(New ProcessStartInfo(uri.AbsoluteUri) With {.UseShellExecute = True})
                 Catch ex As Exception

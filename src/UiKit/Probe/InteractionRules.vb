@@ -206,16 +206,56 @@ Namespace Probe
 
         Private Shared Function PrecedesInReadingOrder(a As ProbeElement, b As ProbeElement,
                                                        bandTolerance As Double, rtl As Boolean) As Boolean
+            Dim flowPanel As Rows.FlowRowsPanel = CommonMultiColumnFlowPanel(a.Element, b.Element)
+            If flowPanel IsNot Nothing Then
+                Dim colA As Integer = flowPanel.ColumnIndexOf(a.Element)
+                Dim colB As Integer = flowPanel.ColumnIndexOf(b.Element)
+                If colA >= 0 AndAlso colB >= 0 AndAlso colA <> colB Then
+                    ' FlowRowsPanel arranges rows down each column, then across columns (FlowFacts).
+                    Return colA < colB
+                End If
+            End If
             Dim cyA As Double = a.Bounds.Top + (a.Bounds.Height / 2.0)
             Dim cyB As Double = b.Bounds.Top + (b.Bounds.Height / 2.0)
             If Math.Abs(cyA - cyB) < bandTolerance Then
-                If rtl Then
+                If ArrangingFlowIsRtl(a.Element, b.Element, rtl) Then
                     Return a.Bounds.Right > b.Bounds.Right + 0.5
                 Else
                     Return a.Bounds.Left < b.Bounds.Left - 0.5
                 End If
             End If
             Return cyA < cyB - bandTolerance
+        End Function
+
+        ''' <summary>
+        ''' The direction two controls of one row are arranged in: the FlowDirection of their nearest common ancestor,
+        ''' because that is the panel that places them side by side. A control's own FlowDirection only turns its
+        ''' content, so a number box pinned left to right inside a right-to-left row (a port range, FMSWIN-0486) still
+        ''' sits to the right of the box that follows it in tab order. Without a common ancestor the window's direction
+        ''' decides.
+        ''' </summary>
+        Friend Shared Function ArrangingFlowIsRtl(a As DependencyObject, b As DependencyObject, windowIsRtl As Boolean) As Boolean
+            Dim cur As DependencyObject = VisualTreeHelper.GetParent(a)
+            While cur IsNot Nothing
+                If IsDescendant(b, cur) Then
+                    Dim host = TryCast(cur, FrameworkElement)
+                    If host IsNot Nothing Then Return host.FlowDirection = FlowDirection.RightToLeft
+                End If
+                cur = VisualTreeHelper.GetParent(cur)
+            End While
+            Return windowIsRtl
+        End Function
+
+        Private Shared Function CommonMultiColumnFlowPanel(a As DependencyObject, b As DependencyObject) As Rows.FlowRowsPanel
+            Dim cur As DependencyObject = VisualTreeHelper.GetParent(a)
+            While cur IsNot Nothing
+                Dim panel As Rows.FlowRowsPanel = TryCast(cur, Rows.FlowRowsPanel)
+                If panel IsNot Nothing AndAlso panel.ComputedColumns > 1 AndAlso IsDescendant(b, panel) Then
+                    Return panel
+                End If
+                cur = VisualTreeHelper.GetParent(cur)
+            End While
+            Return Nothing
         End Function
 
         Private Shared Function TabRegionOf(fe As DependencyObject, root As FrameworkElement) As DependencyObject

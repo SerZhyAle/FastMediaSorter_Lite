@@ -40,6 +40,7 @@ Friend NotInheritable Class DownloadJob(Of T)
                 If report Is Nothing Then Return
                 If report.Committed AndAlso Not hasCommitted Then
                     hasCommitted = True
+                    sink.Committed()
                     RaiseEvent CommittedChanged()
                 End If
                 Dim fraction As Double? = Nothing

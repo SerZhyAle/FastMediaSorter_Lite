@@ -1,5 +1,9 @@
 <#
 Checks registry versions against contract pointer Version cells and index rows.
+A pending or not-applicable row with no version in either registry cell claims nothing: it is not compared and
+the verdict line names it.
+The canon's contract-lag.ps1 is taken from -LagScript, else from SZA_HARNESS_ROOT, else from the newest sza
+plugin installed in the Claude plugin cache, else from the Codex plugin cache.
 Exit codes: 0 pass, 1 mismatch, 2 could not verify.
 #>
 [CmdletBinding()]
@@ -14,8 +18,16 @@ try {
     if (-not $LagScript) {
         if ($env:SZA_HARNESS_ROOT) { $LagScript = Join-Path (Split-Path (Split-Path $env:SZA_HARNESS_ROOT -Parent) -Parent) 'tools/contract-lag.ps1' }
         else {
-            $candidates = @(Get-ChildItem (Join-Path $HOME '.codex/plugins/cache') -Filter contract-lag.ps1 -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
-            if ($candidates.Count -eq 1) { $LagScript = $candidates[0] }
+            # Newest installed plugin version, compared as versions (the lookup of tools/harness.ps1).
+            $LagScript = Get-ChildItem (Join-Path $HOME '.claude/plugins/cache/sza-unified-rules/sza') -Directory -ErrorAction SilentlyContinue |
+                Where-Object { ($_.Name -as [version]) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'tools/contract-lag.ps1') -PathType Leaf) } |
+                Sort-Object { [version]$_.Name } -Descending |
+                Select-Object -First 1 |
+                ForEach-Object { Join-Path $_.FullName 'tools/contract-lag.ps1' }
+            if (-not $LagScript) {
+                $candidates = @(Get-ChildItem (Join-Path $HOME '.codex/plugins/cache') -Filter contract-lag.ps1 -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+                if ($candidates.Count -eq 1) { $LagScript = $candidates[0] }
+            }
         }
     }
     if (-not $LagScript -or -not (Test-Path -LiteralPath $LagScript -PathType Leaf)) { throw 'canon contract-lag.ps1 not found; supply -LagScript' }
@@ -40,9 +52,12 @@ try {
         }
     }
     $issues = [Collections.Generic.List[string]]::new()
+    $unversioned = [Collections.Generic.List[string]]::new()
     foreach ($row in $rows) {
         $id = [string]$row.contract
         $version = [string]$row.synced
+        # REGISTRY section 2: "-" in both version cells is a valid row (pending, or declared not applicable).
+        if ($id -and -not $version -and [string]$row.state -in 'pending', 'n/a' -and [string]$row.raw -in '', '-') { $unversioned.Add($id); continue }
         if (-not $id -or $version -notmatch '^\d+\.\d+(\.\d+)?$') { $issues.Add("unreadable registry version for $id"); continue }
         $entry = $map[$id]
         if (-not $entry) {
@@ -60,5 +75,7 @@ try {
         }
     }
     if ($issues.Count) { $issues | ForEach-Object { Write-Host "  $_" }; Exit-Verdict 'Test-ContractPointers' 1 "$($issues.Count) mismatches" }
-    Exit-Verdict 'Test-ContractPointers' 0 "$($rows.Count) registry rows checked"
+    $detail = "$($rows.Count - $unversioned.Count) registry rows checked"
+    if ($unversioned.Count) { $detail += "; no version yet, not compared: $($unversioned -join ', ')" }
+    Exit-Verdict 'Test-ContractPointers' 0 $detail
 } catch { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-ContractPointers' 2 'inputs unavailable or unreadable' }

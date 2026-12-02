@@ -76,6 +76,7 @@ Public NotInheritable Class HelpFacts
             End Get
         End Property
         Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
+        Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
         Public ReadOnly Property Parts As IInstalledParts Implements IKitHost.Parts
             Get
                 Return _inner.FixtureParts
@@ -177,7 +178,59 @@ Public NotInheritable Class HelpFacts
                 host.Existing.Clear()
                 HelpRoute.Open(host, win, page, editorAuto)
                 Assert.Equal(Tuple.Create("settings", CType(Nothing, String)), host.Opened.Last())
+
+                ' A row that names a help topic of its own opens that topic, not a section of the page
+                host.AddEntry("settings.video", Nothing)
+                host.AddEntry("settings.video", "autoplay")
+                host.AddEntry("autoplay", Nothing)
+                HelpRoute.Open(host, win, page, editorCustom)
+                Assert.Equal(Tuple.Create("autoplay", CType(Nothing, String)), host.Opened.Last())
             End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub PageHelpId_takes_the_dotted_page_row_then_the_help_id_then_the_surface()
+        Dim page As New PageNode("disks", "Disks", "content.disk-container") With {.HelpId = "share-disks"}
+        Dim win As New WindowSpec("share-main", Function() "Share Manager", Function() NavTree.Single(page)) With {
+            .HelpSurface = "share-main"
+        }
+        Dim host As New HelpMapHost()
+        host.AddEntry("share-main", Nothing)
+        Assert.Equal("share-main", HelpRoute.PageHelpId(host, win, page))
+        host.AddEntry("share-disks", Nothing)
+        Assert.Equal("share-disks", HelpRoute.PageHelpId(host, win, page))
+        host.AddEntry("share-main.share-disks", Nothing)
+        Assert.Equal("share-main.share-disks", HelpRoute.PageHelpId(host, win, page))
+    End Sub
+
+    <Fact>
+    Public Sub A_dialog_opens_its_section_else_the_top_of_its_topic_and_is_silent_only_without_a_topic()
+        Dim host As New HelpMapHost()
+        host.AddEntry("disk-options", Nothing)
+        host.AddEntry("disk-options", "size")
+
+        Assert.True(HelpRoute.OpenDialog(host, "disk-options", "size", Nothing))
+        Assert.Equal(Tuple.Create("disk-options", "size"), host.Opened.Last())
+        Assert.True(HelpRoute.OpenDialog(host, "disk-options", "unknown", Nothing))
+        Assert.Equal(Tuple.Create("disk-options", CType(Nothing, String)), host.Opened.Last())
+        Assert.False(HelpRoute.OpenDialog(host, "no-such-surface", "size", Nothing))
+        Assert.False(HelpRoute.OpenDialog(host, "", Nothing, Nothing))
+        Assert.Equal(2, host.Opened.Count)
+    End Sub
+
+    <Fact>
+    Public Sub The_shipped_map_answers_surfaces_page_rows_and_declared_sections_only()
+        Dim map = FixtureHost.RepositoryHelpMap()
+        Assert.True(Global.fmsl.ContextHelp.HasTarget(map, "share-overview"))
+        Assert.True(Global.fmsl.ContextHelp.HasTarget(map, "share-overview", "overview-checks"))
+        Assert.False(Global.fmsl.ContextHelp.HasTarget(map, "share-overview", "no-such-section"))
+        Assert.True(Global.fmsl.ContextHelp.HasTarget(map, "share-main.internet"))
+        Assert.False(Global.fmsl.ContextHelp.HasTarget(map, "share-main.no-such-page"))
+        Assert.False(Global.fmsl.ContextHelp.HasTarget(map, "installer"))
+
+        Assert.Equal("en/share-overview.html#overview-checks",
+                     Global.fmsl.ContextHelp.Resolve("share-overview", "en", "overview-checks"))
+        Assert.Equal("en/share-main.html#internet-access", Global.fmsl.ContextHelp.Resolve("share-main.internet", "en"))
     End Sub
 
 End Class

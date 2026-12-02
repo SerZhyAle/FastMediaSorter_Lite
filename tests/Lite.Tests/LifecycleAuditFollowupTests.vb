@@ -13,19 +13,6 @@ Imports Xunit
 <Collection("AppFileLogger")>
 Public Class LifecycleAuditFollowupTests
 
-    ' --------------------------------------------------------------- 057.S15-3 ----
-    ' History_Form bounds concurrent probes, checks form disposal, observes faults
-
-    <Fact>
-    Public Sub S15_3_HistoryForm_BoundsProbesAndChecksDisposal()
-        Dim source As String = ReadSource("ExpandedSettingsDialogs.vb")
-        ' Wiring only: the behaviour (permits, queue cap, coalescing, cancellation) is proven by
-        ' ProbeSchedulerTests against the very scheduler this dialog submits to.
-        Assert.Contains("HistoryProbes.Submit(Me, key", source)
-        Assert.Contains("HistoryProbes.CancelOwner(Me)", source)
-        Assert.DoesNotContain("SemaphoreSlim", source)
-    End Sub
-
     ' --------------------------------------------------------------- 057.S15-4 ----
     ' LogPackage BoundedReadStream caps reading to snapshot length
 
@@ -182,17 +169,6 @@ Public Class LifecycleAuditFollowupTests
         End Try
     End Sub
 
-    ' --------------------------------------------------------------- 057.S15-7 ----
-    ' File_Types_Form empty selection handling
-
-    <Fact>
-    Public Sub S15_7_FileTypesForm_PreventsEmptyAcceptance()
-        Dim source As String = ReadSource("ExpandedSettingsDialogs.vb")
-        ' Wiring only: zero / all / subset behaviour is FileTypeSelectionTests, on the very function this calls.
-        Assert.Contains("FileTypeSelection.Evaluate(", source)
-        Assert.Contains("btnOk.Enabled = CurrentVerdict().CanAccept", source)
-    End Sub
-
     ' --------------------------------------------------------------- 057.S13-7 ----
     ' Application_Events process disposal and target disappearance resilience
 
@@ -272,44 +248,6 @@ Public Class LifecycleAuditFollowupTests
         ' SettingsPersistenceTests against SettingsFlushScheduler, the object this form delegates to.
         Assert.Contains("New SettingsFlushScheduler(", source)
         Assert.Contains("SettingsWriter.WriteAll(", source)
-    End Sub
-
-    ' --------------------------------------------------------------- 057.S14-1 ----
-    ' ExpandedSettings refresh on display and language change
-
-    <Fact>
-    Public Sub S14_1_ExpandedSettings_RefreshesOnDisplay()
-        Dim source As String = ReadSource("Table_Form.ExpandedSettings.vb")
-        Assert.Contains("expandedRefreshActions", source)
-        Assert.Contains("RefreshExpandedSettingsRows", source)
-        ' 130: the cache rows' localize+measure actions ride the same list, and
-        ' RefreshCacheUsageMeasurements re-measures them when the Storage page opens.
-        Assert.Contains("cacheUsageRefresh", source)
-        Assert.Contains("expandedRefreshActions.Add(localize)", source)
-        Assert.Contains("RefreshCacheUsageMeasurements", source)
-    End Sub
-
-    ' --------------------------------------------------------------- 057.S14-2 ----
-    ' AssociationButtonCaption chooser
-
-    <Fact>
-    Public Sub S14_2_AssociationButtonCaption_SourceInvariant()
-        Dim source As String = ReadSource("Table_Form.ModernLayout.vb")
-        Assert.Contains("Friend Shared Function AssociationButtonCaption(isPackaged As Boolean) As String", source)
-        ' Wiring only: the chooser itself (mode, caption, every language) is SettingsImportTests.
-        Assert.Contains("AssociationUx.Caption(AssociationUx.ModeFor(isPackaged))", source)
-    End Sub
-
-    ' --------------------------------------------------------------- 057.S14-3 ----
-    ' CreateImportBackup helper
-
-    <Fact>
-    Public Sub S14_3_CreateImportBackup_SourceInvariant()
-        Dim source As String = ReadSource("Table_Form.ExpandedSettings.vb")
-        ' Wiring only: exclusivity, read-back, the 3-name retry, refusal without a TEMP fallback and
-        ' the restore are SettingsImportTests against SettingsImportBackupStore.
-        Assert.Contains("SettingsImportBackupStore.Create(", source)
-        Assert.DoesNotContain("GetTempPath", source)
     End Sub
 
     ' ---------------------------------------------------------------- helpers ----

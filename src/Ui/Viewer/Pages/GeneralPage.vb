@@ -72,9 +72,16 @@ Friend NotInheritable Class GeneralPage
 
         Dim size = PageRows.Choice(ctx, "chrome_size", Localization.T("Размер панелей"),
             Localization.T("Малые, средние или крупные; адаптивный следит и за шириной окна."),
-            Function() PageRows.Items("small", "Маленький", "medium", "Средний", "large", "Большой",
-                                      "adaptive", "Адаптивный", "touch", "Крупные цели (касание)"),
+            Function() PageRows.Items("small", Localization.T("Маленький"), "medium", Localization.T("Средний"), "large", Localization.T("Большой"),
+                                      "adaptive", Localization.T("Адаптивный"), "touch", Localization.T("Крупные цели (касание)")),
             Function(p) p.ChromeSize, Sub(p, v) p.ChromeSize = v)
+
+        Dim panelScale = PageRows.Slider(ctx, "chrome_scale", Localization.T("Масштаб панелей"),
+            Localization.T("Масштаб плавающих панелей от 30 % до 300 %. Изменения сразу видны в окне просмотрщика."),
+            UiScale.MinPanelScalePercent, UiScale.MaxPanelScalePercent, 10, UiScale.DefaultPanelScalePercent,
+            Function(v) String.Format(CultureInfo.CurrentCulture, "{0} %", v),
+            Function(p) p.ChromeScalePercent, Sub(p, v) p.ChromeScalePercent = v,
+            live:=True)
 
         Dim opacity = PageRows.Slider(ctx, "chrome_opacity", Localization.T("Непрозрачность панели"),
             Localization.T("Чем меньше значение, тем прозрачнее плавающие панели."),
@@ -95,7 +102,7 @@ Friend NotInheritable Class GeneralPage
         Return New SettingGroup("interface", Localization.T("Плавающие панели")) With {
             .InitiallyOpen = True,
             .Description = Localization.T("Возвращает перемещённые панели на места по умолчанию, в том числе потерянную. Кнопки и закрепление не меняются."),
-            .Rows = New SettingBase() {pinned, size, opacity, corners},
+            .Rows = New SettingBase() {pinned, size, panelScale, opacity, corners},
             .Commands = New KitCommand() {resetPlaces}}
     End Function
 
@@ -104,7 +111,7 @@ Friend NotInheritable Class GeneralPage
     Private Shared Function StartupGroup(ctx As ViewerPageContext) As SettingGroup
         Dim startOpen = PageRows.Choice(ctx, "startup_open", Localization.T("При запуске открывать"),
             Localization.T("Что будет показано при обычном запуске без файла в командной строке."),
-            Function() PageRows.Items("home", "Стартовую страницу", "lastFolder", "Последнюю папку", "lastFile", "Последний файл"),
+            Function() PageRows.Items("home", Localization.T("Стартовую страницу"), "lastFolder", Localization.T("Последнюю папку"), "lastFile", Localization.T("Последний файл")),
             Function(p) p.StartupOpenMode, Sub(p, v) p.StartupOpenMode = v)
 
         Dim resumeRow = PageRows.Bool(ctx, "resume_last_playback", Localization.T("Продолжать с последнего файла"),

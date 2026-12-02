@@ -69,6 +69,7 @@ Namespace Probe
         Public Event LanguageChanged As EventHandler Implements IKitHost.LanguageChanged
         Public Event ThemeChanged As EventHandler Implements IKitHost.ThemeChanged
         Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
+        Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
 
         Public Function Palette() As KitPalette Implements IKitHost.Palette
             Return ScenePalettes.For(Scene.Theme)

@@ -41,6 +41,13 @@ Public NotInheritable Class QuestionDialogFacts
                     Dim expectedH As Double = 8.0 * host.Metrics().RowHeight + (2.0 * host.Metrics().Border)
                     Assert.True(Math.Abs(qView.DetailsListBox.Height - expectedH) <= 1.0)
 
+                    ' The list carries the question's name and its lines are full targets.
+                    Assert.Equal(spec.Title, System.Windows.Automation.AutomationProperties.GetName(qView.DetailsListBox))
+                    Dim firstLine = Assert.IsAssignableFrom(Of FrameworkElement)(
+                        qView.DetailsListBox.ItemContainerGenerator.ContainerFromIndex(0))
+                    Assert.True(firstLine.ActualHeight >= host.Metrics().TargetMin - 0.5,
+                                $"Line height={firstLine.ActualHeight}, target={host.Metrics().TargetMin}")
+
                     ' Answer row stands at bottom of window
                     Dim barTop = dlg.Bar.TransformToAncestor(dlg).Transform(New Point(0, 0)).Y
                     Assert.True(barTop + dlg.Bar.ActualHeight <= dlg.ActualHeight + 2.0)

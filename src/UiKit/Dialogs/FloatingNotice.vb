@@ -24,7 +24,10 @@ Namespace Dialogs
         Private Const GwlExStyle As Integer = -20
         Private Const WsExNoActivate As Long = &H8000000L
         Private Const WsExToolWindow As Long = &H80L
+        Private Const WsExTransparent As Long = &H20L
+        Private Const WsExLayered As Long = &H80000L
         Private Const DefaultToastSeconds As Double = 4.0
+        Private Const AnchorBottomMargin As Double = 64.0
 
         Private ReadOnly _spec As NoticeSpec
         Private ReadOnly _host As IKitHost
@@ -45,6 +48,7 @@ Namespace Dialogs
             If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 2 Then
                 Throw New ArgumentException("NoticeSpec supports at most two commands.", NameOf(spec))
             End If
+            CheckCard(spec)
             _spec = spec
             _host = If(host, Shell.KitApp.Host)
 
@@ -52,21 +56,32 @@ Namespace Dialogs
             ResizeMode = ResizeMode.NoResize
             ShowInTaskbar = False
             ShowActivated = False
-            Topmost = True
+            If _spec.OwnerHandle = IntPtr.Zero Then
+                Topmost = True
+            Else
+                Dim interop As New WindowInteropHelper(Me)
+                interop.Owner = _spec.OwnerHandle
+                Topmost = Shell.ShellNative.IsTopmost(_spec.OwnerHandle)
+            End If
             SizeToContent = SizeToContent.WidthAndHeight
             Focusable = False
             UseLayoutRounding = True
             SnapsToDevicePixels = True
             TextOptions.SetTextFormattingMode(Me, TextFormattingMode.Display)
-            SetResourceReference(BackgroundProperty, "Theme.SurfaceRaised")
-            SetResourceReference(ForegroundProperty, "Theme.TextPrimary")
+            If _spec.Look = NoticeLook.Card Then
+                ' Both before the handle exists: a window cannot become layered afterwards.
+                AllowsTransparency = True
+                Opacity = NoticeCard.Opacity
+                Background = NoticeCard.Brush(NoticeCard.Fill)
+                Foreground = NoticeCard.Brush(NoticeCard.Ink)
+            Else
+                SetResourceReference(BackgroundProperty, "Theme.SurfaceRaised")
+                SetResourceReference(ForegroundProperty, "Theme.TextPrimary")
+            End If
             SetResourceReference(FontSizeProperty, "Metric.Text")
 
             If _host IsNot Nothing Then
-                FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
-                If Not String.IsNullOrEmpty(_host.FontFamilyName) Then
-                    FontFamily = New FontFamily(_host.FontFamilyName)
-                End If
+                KitLanguageSurface.Apply(Me, _host)
                 AddHandler _host.LanguageChanged, AddressOf OnHostChanged
                 AddHandler _host.ThemeChanged, AddressOf OnHostChanged
                 AddHandler _host.ScaleChanged, AddressOf OnHostChanged
@@ -82,10 +97,12 @@ Namespace Dialogs
             AutomationProperties.SetAutomationId(Me, _spec.Id)
             RefreshText()
 
-            If _spec.Kind = NoticeKind.Chip Then
+            If _spec.Kind = NoticeKind.Chip OrElse _spec.Kind = NoticeKind.Consent Then
                 _chipTimer = New DispatcherTimer With {.Interval = TimeSpan.FromSeconds(1)}
                 AddHandler _chipTimer.Tick, Sub(s, e) RefreshText()
                 _chipTimer.Start()
+            End If
+            If _spec.Kind = NoticeKind.Chip Then
                 AddHandler PreviewMouseLeftButtonDown, AddressOf OnChipMouseLeftButtonDown
             Else
                 Dim timeout As TimeSpan = _spec.Timeout
@@ -100,6 +117,7 @@ Namespace Dialogs
                     _timeoutTimer.Start()
                 End If
             End If
+            If IsAnchored(_spec) Then AddHandler SizeChanged, AddressOf OnAnchoredSizeChanged
         End Sub
 
         Friend ReadOnly Property Spec As NoticeSpec
@@ -107,6 +125,51 @@ Namespace Dialogs
                 Return _spec
             End Get
         End Property
+
+        ''' <summary>True for a notice that lies over NoticeSpec.Anchor instead of the corner stack.</summary>
+        Friend Shared Function IsAnchored(spec As NoticeSpec) As Boolean
+            Return spec.Anchor IsNot Nothing AndAlso spec.Kind <> NoticeKind.Chip
+        End Function
+
+        ''' <summary>Puts an anchored notice over its anchor: cuts it to the anchor, creates the handle when there is
+        ''' none and moves the window in device pixels. A notice on screen also takes the top of its z-order band,
+        ''' without activation. The kit calls it before the show and again after it.</summary>
+        Friend Sub PlaceOverAnchor()
+            If _disposed OrElse Not IsAnchored(_spec) Then Return
+            Dim body = TryCast(Content, FrameworkElement)
+            If body Is Nothing Then Return
+            Dim anchor As System.Drawing.Rectangle = _spec.Anchor.Invoke()
+            If anchor.Width <= 0 OrElse anchor.Height <= 0 Then Return
+
+            Dim hwnd As IntPtr = New WindowInteropHelper(Me).EnsureHandle()
+            ' The owner's scale: the anchor is on its monitor, while this window may still stand on another one.
+            Dim scale As Double = Shell.ShellNative.DpiScaleOf(If(_spec.OwnerHandle <> IntPtr.Zero, _spec.OwnerHandle, hwnd))
+            Dim factor As Double = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0)).Factor
+            body.MaxWidth = NoticePlacement.AnchoredWidthLimit(anchor.Width / scale, factor)
+            body.MaxHeight = anchor.Height / scale
+            body.Measure(New Size(Double.PositiveInfinity, Double.PositiveInfinity))
+
+            Dim pixels As New Size(Math.Ceiling(body.DesiredSize.Width * scale), Math.Ceiling(body.DesiredSize.Height * scale))
+            Dim placed As Rect = NoticePlacement.OverAnchor(New Rect(anchor.Left, anchor.Top, anchor.Width, anchor.Height),
+                                                            pixels, Math.Round(AnchorBottomMargin * factor * scale))
+            ' A position alone (no size): the window keeps sizing itself to its content.
+            Shell.ShellNative.MoveWindow(hwnd, New Int32Rect(CInt(Math.Round(placed.Left)), CInt(Math.Round(placed.Top)), 0, 0))
+            If IsVisible Then Shell.ShellNative.RaiseWithoutActivating(hwnd)
+        End Sub
+
+        Private Sub OnAnchoredSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            Try
+                PlaceOverAnchor()
+            Catch
+                ' The anchor's own window may be on its way out; a notice that stays where it was harms nothing.
+            End Try
+        End Sub
+
+        Protected Overrides Sub OnClosed(e As EventArgs)
+            MyBase.OnClosed(e)
+            ' An owner that goes takes its notice with it; the timers and the open list have to learn that.
+            If _spec.OwnerHandle <> IntPtr.Zero Then Dispose()
+        End Sub
 
         Friend Sub RefreshText()
             Dim text As String
@@ -116,7 +179,7 @@ Namespace Dialogs
                 _overrideText = Nothing
                 text = If(_spec.Text IsNot Nothing, _spec.Text.Invoke(), "")
             End If
-            If _textBlock IsNot Nothing Then _textBlock.Text = If(text, "")
+            If _textBlock IsNot Nothing Then KitBidi.SetText(_textBlock, If(text, ""))
             Title = If(text, "")
             AutomationProperties.SetName(Me, If(text, ""))
         End Sub
@@ -133,7 +196,10 @@ Namespace Dialogs
             Dim hwnd As IntPtr = New WindowInteropHelper(Me).Handle
             If hwnd <> IntPtr.Zero Then
                 Dim ex As Long = GetExStyle(hwnd)
-                SetExStyle(hwnd, ex Or WsExNoActivate Or WsExToolWindow)
+                Dim added As Long = WsExNoActivate Or WsExToolWindow
+                ' Layered and transparent together: the pointer goes to whatever lies under the card.
+                If _spec.Look = NoticeLook.Card Then added = added Or WsExTransparent Or WsExLayered
+                SetExStyle(hwnd, ex Or added)
                 _host?.ApplyTitleBar(hwnd)
             End If
         End Sub
@@ -158,8 +224,9 @@ Namespace Dialogs
 
             KitNotices.RemoveOpen(Me)
             Try
-                ' A window shown but not yet loaded must still be closed, or a topmost window stays on screen.
-                If _shown OrElse IsLoaded Then Close()
+                ' A window shown but not yet loaded must still be closed, or a topmost window stays on screen. An
+                ' owned one is closed even before its handle, so a failed show leaves nothing in the application.
+                If _shown OrElse IsLoaded OrElse _spec.OwnerHandle <> IntPtr.Zero Then Close()
             Catch
             End Try
         End Sub
@@ -171,8 +238,10 @@ Namespace Dialogs
             If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 2 Then
                 Throw New ArgumentException("NoticeSpec supports at most two commands.", NameOf(spec))
             End If
+            CheckCard(spec)
 
             Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            If spec.Look = NoticeLook.Card Then Return BuildCardBody(spec, m)
             Dim isChip As Boolean = (spec.Kind = NoticeKind.Chip)
 
             Dim row As New DockPanel With {
@@ -234,10 +303,10 @@ Namespace Dialogs
             End If
 
             Dim tb As New TextBlock With {
-                .Text = If(spec.Text IsNot Nothing, spec.Text.Invoke(), ""),
                 .VerticalAlignment = VerticalAlignment.Center,
                 .TextWrapping = If(isChip, TextWrapping.NoWrap, TextWrapping.Wrap)
             }
+            KitBidi.SetText(tb, If(spec.Text IsNot Nothing, spec.Text.Invoke(), ""))
             tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
             AutomationProperties.SetLiveSetting(tb, AutomationLiveSetting.Polite)
             row.Children.Add(tb)
@@ -281,6 +350,41 @@ Namespace Dialogs
             Return Tuple.Create(DirectCast(frame, FrameworkElement), tb)
         End Function
 
+        Friend Shared Sub CheckCard(spec As NoticeSpec)
+            If spec.Look = NoticeLook.Card AndAlso spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 0 Then
+                Throw New ArgumentException("A card notice takes no command: the pointer goes through it.", NameOf(spec))
+            End If
+        End Sub
+
+        Private Shared Function BuildCardBody(spec As NoticeSpec, m As KitMetrics) As Tuple(Of FrameworkElement, TextBlock)
+            Dim row As New DockPanel With {.LastChildFill = True}
+
+            Dim stripe As New Border With {
+                .Width = NoticeCard.StripeWidth * m.Factor,
+                .Background = NoticeCard.Brush(NoticeCard.StripeFor(spec.Tone))
+            }
+            DockPanel.SetDock(stripe, Dock.Left)
+            row.Children.Add(stripe)
+
+            Dim tb As New TextBlock With {
+                .VerticalAlignment = VerticalAlignment.Center,
+                .TextWrapping = TextWrapping.Wrap,
+                .Margin = New Thickness(NoticeCard.Padding * m.Factor),
+                .FontSize = m.TitleText,
+                .Foreground = NoticeCard.Brush(NoticeCard.Ink)
+            }
+            KitBidi.SetText(tb, If(spec.Text IsNot Nothing, spec.Text.Invoke(), ""))
+            AutomationProperties.SetLiveSetting(tb, AutomationLiveSetting.Polite)
+            row.Children.Add(tb)
+
+            Dim frame As New Border With {
+                .Background = NoticeCard.Brush(NoticeCard.Fill),
+                .Child = row
+            }
+            AutomationProperties.SetAutomationId(frame, "notice:" & spec.Id)
+            Return Tuple.Create(DirectCast(frame, FrameworkElement), tb)
+        End Function
+
         Private Sub OnCommandCompleted()
             If _spec.Kind <> NoticeKind.Chip Then
                 Dispose()
@@ -291,7 +395,7 @@ Namespace Dialogs
             Dim nowUtc = DateTime.UtcNow
             Dim dt = nowUtc - _lastTickUtc
             _lastTickUtc = nowUtc
-            If _spec.Kind = NoticeKind.Toast AndAlso IsMouseOver Then Return
+            If _spec.Kind = NoticeKind.Toast AndAlso _spec.Look <> NoticeLook.Card AndAlso IsMouseOver Then Return
             _remainingTimeout -= dt
             If _remainingTimeout <= TimeSpan.Zero Then
                 Dispose()
@@ -299,9 +403,7 @@ Namespace Dialogs
         End Sub
 
         Private Sub OnHostChanged(sender As Object, e As EventArgs)
-            If _host IsNot Nothing Then
-                FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
-            End If
+            KitLanguageSurface.Apply(Me, _host)
             RefreshText()
         End Sub
 

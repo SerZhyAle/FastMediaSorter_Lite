@@ -36,7 +36,7 @@ Friend NotInheritable Class AudioPage
 
         Dim endAction As ChoiceSetting = PageRows.Choice(ctx, "audio_end_action", Localization.T("После окончания аудио"),
             Localization.T("Что делать, когда аудиодорожка достигла конца."),
-            Function() PageRows.Items("next", "Автопереход к следующему", "stay", "Проиграть и стоп", "repeat", "По кругу"),
+            Function() PageRows.Items("next", Localization.T("Автопереход к следующему"), "stay", Localization.T("Проиграть и стоп"), "repeat", Localization.T("По кругу")),
             Function(p) p.AudioEndAction, Sub(p, v) p.AudioEndAction = v)
         endAction.Key = "AudioEndAction"
         endAction.DefaultValue = Function() "next"

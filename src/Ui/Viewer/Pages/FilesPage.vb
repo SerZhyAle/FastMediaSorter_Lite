@@ -55,12 +55,12 @@ Friend NotInheritable Class FilesPage
 
         Dim collision = Defaulted(PageRows.Choice(ctx, "name_collision", Localization.T("Совпадение имён"),
             Localization.T("Что делать, если в папке-получателе уже есть файл с тем же именем."),
-            Function() PageRows.Items("ask", "Спрашивать", "skip", "Пропустить", "rename", "Сохранить оба", "replace", "Заменить"),
+            Function() PageRows.Items("ask", Localization.T("Спрашивать"), "skip", Localization.T("Пропустить"), "rename", Localization.T("Сохранить оба"), "replace", Localization.T("Заменить")),
             Function(p) p.NameCollisionPolicy, Sub(p, v) p.NameCollisionPolicy = v), "NameCollisionPolicy", "ask")
 
         Dim after = Defaulted(PageRows.Choice(ctx, "after_file_operation", Localization.T("После копирования или перемещения"),
             Localization.T("Выберите, что показывать после успешной операции."),
-            Function() PageRows.Items("next", "Следующий файл", "stay", "Остаться на текущем", "closeIfEmpty", "Закрыть, если файлов не осталось"),
+            Function() PageRows.Items("next", Localization.T("Следующий файл"), "stay", Localization.T("Остаться на текущем"), "closeIfEmpty", Localization.T("Закрыть, если файлов не осталось")),
             Function(p) p.AfterFileOperation, Sub(p, v) p.AfterFileOperation = v), "AfterFileOperation", "next")
 
         Dim reveal = Defaulted(PageRows.Bool(ctx, "reveal_status_on_file_op", Localization.T("Показывать статусную строку при операциях с файлами"),
@@ -85,7 +85,7 @@ Friend NotInheritable Class FilesPage
 
         Dim confirm = Defaulted(PageRows.Choice(ctx, "confirm_delete", Localization.T("Спрашивать перед удалением"),
             Localization.T("Средний вариант удобен для быстрой разборки: удаление в Корзину проходит молча, а безвозвратное всё равно спросит."),
-            Function() PageRows.Items("always", "Всегда", "permanentOnly", "Только если файл не попадёт в Корзину", "never", "Никогда"),
+            Function() PageRows.Items("always", Localization.T("Всегда"), "permanentOnly", Localization.T("Только если файл не попадёт в Корзину"), "never", Localization.T("Никогда")),
             Function(p) p.ConfirmDelete, Sub(p, v) p.ConfirmDelete = v), "ConfirmDelete", "always")
 
         Dim noConfirmation As New BoolSetting("no_confirmation", Localization.T("Не запрашивать подтверждение")) With {

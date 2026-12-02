@@ -35,10 +35,15 @@ payload/filedo/*
 # Auto-generated version file
 src/My Project/VersionInfo.vb
 
-# Claude Code internal state
-.claude/*
-!.claude/rules/
-!.claude/agents/
+# Local agent instructions, config and memory (REPO-LAYOUT 0.12 rule 8)
+/CLAUDE.md
+/AGENTS.md
+/GEMINI.md
+/.claude/
+/.agents/
+/.codex/
+/.gemini/
+/memory/
 # Locally downloaded build tools
 tools/nuget.exe
 tools/ocr-cache/
@@ -70,8 +75,28 @@ client_secret*.json
 # Editor workspace settings - local, not shared
 .vscode/
 
-# Private working specifications — retained locally, never committed.
+# Private working specifications and development workflow trees (REPO-LAYOUT 0.12 rule 8)
 /docs/specifications/
-
-# Local specification workspace and archive.
 /PLAN/
+/tasks/
+/dev/
+/DEV/
+/logs/
+/DOWNLOADS/
+/.secrets/
+/test_media/
+/.scratchpad/
+spec-catalog*.jsonl
+RELEASE_QUEUE*.md
+RELEASE_READY.md
+
+# Portfolio and harness glue — retained locally on disk, never tracked
+/.sza-canon.json
+/.sza-profile.json
+/docs/contracts/
+/docs/DOCUMENT_REGISTRY.jsonl
+/DOCUMENT_REGISTRY.jsonl
+/docs/releases/
+/tools/harness.ps1
+/r[0-3msw].ps1
+/r[0-3msw].cmd

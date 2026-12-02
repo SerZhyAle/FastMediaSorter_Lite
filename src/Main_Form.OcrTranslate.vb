@@ -280,9 +280,8 @@ Partial Public Class Main_Form
             Return False
         End If
 
-        Dim question As String = Localization.TF("Для распознавания нужны языковые пакеты OCR: {0}. Скачать их сейчас?",
-                                                 OcrLanguageCatalog.DescribeTesseractCodes(wanted))
-        If ViewerBox.Show(Me, question, ProductNames.Full, MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
+        Dim codesDesc As String = OcrLanguageCatalog.DescribeTesseractCodes(wanted)
+        If AskDialogs.Choose(Me, AskSpecs.OcrPacks(codesDesc)) = AskSpecs.OcrPacksDownload Then
             Dim toFetch As List(Of String) = wanted
             If Await OptionalRuntimeManager.DownloadWithDialogAsync(
                     Me, Localization.T("Языковые пакеты OCR"),
@@ -932,21 +931,15 @@ Partial Public Class Main_Form
     ''' Public-ish (Friend) so the toolbar Translate button's right-click can call it.</summary>
     Friend Sub ShowOcrTranslateSettings()
 #If Not NETFRAMEWORK Then
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings("ocr", "ocr_enabled")
-            Return
-        End If
-#End If
+        OpenSettings("ocr", "ocr_enabled")
+#Else
         EnsureOcrSettings()
         EnsureSettingsWindow()
         Table_Form.PrepareForDisplay()
         Table_Form.SelectOcrTab()
         PinToViewerBand(Table_Form)
         If Not Table_Form.Visible Then Table_Form.Show(Me)
-#If NETFRAMEWORK Then
         Table_Form.Activate()
-#Else
-        Table_Form.ActivateModernSettingsOnOwnerMonitor()
 #End If
     End Sub
 

@@ -164,8 +164,7 @@ Namespace Shell
             SetValue(TitlePropertyKey, ShellRules.PlainCaption(page.Caption))
             SetValue(PurposePropertyKey, page.Purpose)
 
-            Dim helpAnchor As String = If(String.IsNullOrEmpty(page.HelpId), page.Id, page.HelpId)
-            SetValue(HasHelpPropertyKey, host.HelpExists(window.HelpSurface, helpAnchor))
+            SetValue(HasHelpPropertyKey, host.HelpExists(HelpRoute.PageHelpId(host, window, page), Nothing))
             SetValue(HelpTipPropertyKey, If(host.Strings IsNot Nothing, host.Strings.PageHelpTip, Nothing))
             SetValue(HelpNamePropertyKey, If(host.Strings IsNot Nothing, host.Strings.Help, Nothing))
 
@@ -265,9 +264,7 @@ Namespace Shell
 
         Friend Sub OpenHelp(focused As DependencyObject)
             If _host Is Nothing OrElse _window Is Nothing OrElse _page Is Nothing Then Return
-            ' 03-M HelpRoute does not exist yet; fall back to host.OpenHelp directly per spec 02-E.
-            Dim anchor As String = If(String.IsNullOrEmpty(_page.HelpId), _page.Id, _page.HelpId)
-            _host.OpenHelp(_window.HelpSurface, anchor)
+            HelpRoute.Open(_host, _window, _page, focused)
         End Sub
 
         Public Overrides Sub OnApplyTemplate()

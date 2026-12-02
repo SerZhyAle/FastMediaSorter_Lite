@@ -114,7 +114,7 @@ Namespace Shell
         End Sub
 
         Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
-            _window.Navigate(pageId, rowId)
+            _window.UserNavigate(pageId, rowId)
         End Sub
 
         Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
@@ -227,6 +227,10 @@ Namespace Shell
 
             Public Sub Stage(index As Integer) Implements IProgressSink.Stage
                 ' Ignored in a status line per spec 02-H.
+            End Sub
+
+            Public Sub Committed() Implements IProgressSink.Committed
+                ' Status-bar progress has no cancel button to disable.
             End Sub
 
             Public Sub Report(fraction As Double?, detail As String) Implements IProgressSink.Report

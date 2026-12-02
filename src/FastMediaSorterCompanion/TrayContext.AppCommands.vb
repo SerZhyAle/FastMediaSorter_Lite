@@ -56,7 +56,7 @@ Partial Friend NotInheritable Class TrayContext
         End Try
         ' The answer is on disk before the manager goes: the sender is waiting for it.
         If String.Equals(request.Command, "quit", StringComparison.Ordinal) AndAlso response.ExitCode = CommandExit.Done Then
-            ExitApplication()
+            StopLiveThenExit()
         End If
     End Sub
 
@@ -66,7 +66,7 @@ Partial Friend NotInheritable Class TrayContext
         If badToken IsNot Nothing Then
             Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue(badToken))
         End If
-        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(request.RequestId, parsed.Spec.Name)
+        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(request.RequestId, parsed)
         If unavailable IsNot Nothing Then Return unavailable
         Select Case parsed.Spec.Name
             Case "status"
@@ -82,6 +82,20 @@ Partial Friend NotInheritable Class TrayContext
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion), data)
 
             Case "show"
+                Dim page As String = parsed.Value("page")
+                If Not String.IsNullOrEmpty(page) Then
+                    Dim landing As Landing = ShareLanding.Resolve(
+                        New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = page},
+                        LandingFactsNow())
+                    If landing.Window = LandingWindow.None Then
+                        Dim refusalText As String = If(landing.Answer = LandingAnswer.NotInstalled,
+                                                       Localization.T("Компонент недоступен. Проверьте установку приложения."),
+                                                       Localization.T("Эта страница сейчас недоступна."))
+                        Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, refusalText)
+                    End If
+                    ApplyLanding(landing)
+                    Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                End If
                 OnPayloadReceived(CompanionCommand.Parse(Program.ShowWindowCommand))
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
@@ -105,11 +119,10 @@ Partial Friend NotInheritable Class TrayContext
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "broadcast open"
-                If target.Length > 0 Then
-                    OnPayloadReceived(CompanionCommand.Parse(CompanionCommand.BroadcastCommandPrefix & target))
-                Else
-                    OnPayloadReceived(CompanionCommand.Parse(Program.ShowWindowCommand))
-                End If
+                Dim bcReq As LandingRequest = If(target.Length > 0,
+                    New LandingRequest(LandingIntent.BroadcastPath, LandingSource.Verb) With {.Path = target},
+                    New LandingRequest(LandingIntent.Broadcasts, LandingSource.Verb))
+                ApplyLanding(ShareLanding.Resolve(bcReq, LandingFactsNow()))
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "clipboard send", "clipboard get"

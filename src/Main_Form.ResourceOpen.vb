@@ -51,7 +51,7 @@ Partial Public Class Main_Form
     Private Function TryHandleResourceArgument(argument As String) As Boolean
         ' ticket 187: a dropped or forwarded .fmsexch file opens the add dialog with its line in the field (the features must be offered)
         If ExchangeFeatures.IsEnabled() AndAlso String.Equals(Path.GetExtension(argument), ".fmsexch", StringComparison.OrdinalIgnoreCase) Then
-            Dim bytes As Byte() = Exchange_Connect_Form.ReadBounded(argument)
+            Dim bytes As Byte() = ExchangeConsumerPortsFactory.ReadBounded(argument)
             OpenExchangeConnect(System.Text.Encoding.UTF8.GetString(bytes))
             Return True
         End If
@@ -104,13 +104,8 @@ Partial Public Class Main_Form
     ''' the same way the Settings window's panel does.</summary>
     Friend Sub ShowResourceManager(Optional draft As ResourceDescriptor = Nothing)
         SlideShowStop()
-        Using dialog As New Resource_Manager_Form(draft, AddressOf OpenShareManagerWindow,
-                                                  AddressOf ShareComponentInstalled,
-                                                  Sub() ActivateShareEntryPoint(managerOnly:=True, addResource:=True, addResourceCamera:=True))
-            Dim answer As DialogResult = DialogLayer.ShowViewerDialog(dialog, Me)
-            ApplyResourceChanges(dialog.RemovedIds)
-            If answer = DialogResult.OK AndAlso dialog.ToOpen IsNot Nothing Then ConnectAndEnterResource(dialog.ToOpen, "")
-        End Using
+        If draft IsNot Nothing Then PendingResourceDraft.Hold(draft)
+        OpenSettings("resources")
     End Sub
 
     ''' <summary>What every host of a resource editor says back to the viewer when it closes and the
@@ -316,15 +311,14 @@ Partial Public Class Main_Form
             Dim outcome As ConnectOutcome = Nothing
             Do
                 If password Is Nothing Then
-                    Using dialog As New Resource_Credential_Form(descriptor.DisplayName, descriptor.UserName, retry)
-                        If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then
-                            If resource_Connect_Cancel Is cancel Then lbl_Status.Text = Localization.T("Подключение отменено")
-                            Return
-                        End If
-                        password = dialog.Credential
-                        remember = dialog.RememberCredential
-                        typed = True
-                    End Using
+                    Dim answer As SecretAnswer = ViewerDialogDoors.AskPassword(Me, descriptor.DisplayName, descriptor.UserName, retry, showRemember:=True)
+                    If answer Is Nothing Then
+                        If resource_Connect_Cancel Is cancel Then lbl_Status.Text = Localization.T("Подключение отменено")
+                        Return
+                    End If
+                    password = answer.Secret
+                    remember = answer.Remember
+                    typed = True
                 End If
                 If cancel.IsCancellationRequested OrElse IsDisposed Then Return
 
@@ -503,11 +497,8 @@ Partial Public Class Main_Form
     Private Function AskTrust(descriptor As ResourceDescriptor, fingerprint As String) As Boolean
         If IsDisposed OrElse Not IsHandleCreated Then Return False
         Dim answer As Object = Me.Invoke(New Func(Of Object)(
-            Function() CObj(ViewerBox.Show(Me,
-                Localization.TF("Этот сервер программе ещё незнаком: {0}{1}Отпечаток его ключа:{1}{2}{1}{1}Сверьте его с отпечатком, который вам дал владелец сервера (в Share Manager он показан рядом с адресом). Доверять этому серверу и запомнить его ключ?",
-                                descriptor.DisplayName, vbLf, fingerprint),
-                Localization.T("Новый сервер"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2))))
-        Return CType(answer, DialogResult) = DialogResult.Yes
+            Function() CObj(AskDialogs.Choose(Me, AskSpecs.TrustNewServer(descriptor.DisplayName, fingerprint)))))
+        Return CInt(answer) = AskSpecs.TrustAccept
     End Function
 
     ''' <summary>The trust prompt for the EXCHANGE server of an outsider link (ticket 171 C4, DEVICE-EXCHANGE item D): asked only for a certificate the
@@ -516,9 +507,10 @@ Partial Public Class Main_Form
     Private Function AskExchangeTrust(descriptor As ResourceDescriptor, fingerprint As String) As Boolean
         If IsDisposed OrElse Not IsHandleCreated Then Return False
         Dim answer As Object = Me.Invoke(New Func(Of Object)(
-            Function() CObj(ViewerBox.Show(Me, ExchangeResourceText.CertificateQuestion(If(descriptor.TunnelHost, ""), fingerprint),
-                                           ExchangeResourceText.CertificateTitle(), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2))))
-        Return CType(answer, DialogResult) = DialogResult.Yes
+            Function() CObj(AskDialogs.Choose(Me, AskSpecs.TrustCertificate(ExchangeResourceText.CertificateTitle(),
+                                                                            ExchangeResourceText.CertificateQuestion(If(descriptor.TunnelHost, ""), fingerprint),
+                                                                            "q.resource-cert")))))
+        Return CInt(answer) = AskSpecs.TrustAccept
     End Function
 
     ''' <summary>Stores the exchange certificate the user accepted for this link, BEFORE the tunnel connects. False means it was not stored, and the
@@ -559,7 +551,7 @@ Partial Public Class Main_Form
         Dim refusal As HostKeyDecision = outcome.HostKeyRefusal
         If outcome.Failure.Kind = ResourceFailureKind.KeyMismatch AndAlso refusal IsNot Nothing Then
             lbl_Status.Text = ResourceMessages.ForFailure(outcome.Failure)
-            ViewerBox.Show(Me,
+            ViewerBox.ShowNamed(Me, "AS-OK", "q.resource-pin-mismatch",
                 Localization.TF("Ключ сервера «{0}» не совпал с запомненным.{1}Запомнен: {2}{1}Предложен: {3}{1}{1}Это может быть переустановка сервера - а может быть подмена. Подключение отменено. Если вы уверены в сервере, откройте «Изменить..» в списке ресурсов и забудьте его ключ.",
                                 descriptor.DisplayName, vbLf, refusal.Expected, refusal.Received),
                 Localization.T("Ключ сервера изменился"), MessageBoxButtons.OK, MessageBoxIcon.Warning)

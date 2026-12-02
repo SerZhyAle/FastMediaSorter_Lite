@@ -72,7 +72,9 @@ Namespace Rows
             Dim customSet = TryCast(setting, CustomSetting)
             If customSet IsNot Nothing Then Return New CustomRowModel(customSet, scope)
 
-            ' ListSetting throws NotSupportedException while KitList (specification 04) is absent.
+            Dim listSet = TryCast(setting, ListSetting)
+            If listSet IsNot Nothing Then Return New ListRowModel(listSet, scope)
+
             Throw New NotSupportedException("No row model for " & setting.GetType().Name)
         End Function
 

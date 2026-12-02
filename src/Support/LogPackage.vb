@@ -1323,7 +1323,7 @@ Public Module LogPackage
         "UiLanguage", "Is_Russian_Language",
         "NameCollisionPolicy", "AfterFileOperation", "AdvanceAfterCopy", "RevealStatusOnFileOperation", "DeleteToRecycleBin", "ConfirmDelete",
         "CreateMissingDestination", "IncludeSubfolders", "IncludedExtensions", "InterfaceScalePercent",
-        "NewImageScaleMode", "ReduceMotion", "ModernChrome", "ChromePinned", "ChromeSize", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "ChromeDocumentPinned", "ChromeOpacityPercent", "ChromeCornerRadius", "RecipientsOverlayPosition", "RecipientsOverlayWidth",
+        "NewImageScaleMode", "ReduceMotion", "ModernChrome", "ChromePinned", "ChromeSize", "ChromeScalePercent", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "ChromeDocumentPinned", "ChromeOpacityPercent", "ChromeCornerRadius", "RecipientsOverlayPosition", "RecipientsOverlayWidth",
         "RecipientsOverlayFontSize", "RecipientsOverlayOpacity", "RecipientsOverlayVisibleRows", "RecipientsOverlayPinned",
         "RecipientsOverlayHasCustomPosition", "RecipientsOverlayCustomX", "RecipientsOverlayCustomY", "RecipientsOverlayPlace",
         "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromeWindowControlsPlace", "ChromeTransportPlace",
@@ -1345,7 +1345,8 @@ Public Module LogPackage
         "Share_WindowX", "Share_WindowY", "Share_WorkerEverStarted", "AppWindowState",
         "Exchange_ListenPort", "Exchange_KeepRunningOnExit", "Exchange_EverStarted",
         "FileManagerViewMode", "FileManagerContentMode", "FileManagerShowHiddenFiles", "FileManagerNonMediaOpenAction",
-        "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort"
+        "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort",
+        "FilesTwoPanes", "FilesPaneModeA", "FilesPaneModeB", "FilesShowTree"
     }
 
     ''' <summary>"|"-joined path lists: the author learns how many, never which.</summary>

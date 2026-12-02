@@ -3,7 +3,9 @@ Option Strict On
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation
 Imports System.Windows.Controls
+Imports System.Windows.Media
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
 Imports Ui.Tests.Rows
@@ -12,6 +14,86 @@ Imports Xunit
 <Trait("Kind", "UiKit")>
 <Collection("UiSerial")>
 Public NotInheritable Class PlainRowFacts
+
+    <Theory>
+    <InlineData("cancel", 0)>
+    <InlineData("reset", 1)>
+    <InlineData(Nothing, 1)>
+    Public Sub Setting_command_runs_only_after_confirmation_when_required(answerId As String, expectedRuns As Integer)
+        Sta.Run(
+            Sub()
+                Dim session As New FixtureSession()
+                Dim runs As Integer = 0
+                Dim question As New QuestionDialog("q.reset", "Reset", "Reset settings?") With {
+                    .Answers = {New DialogAnswer("reset", "Reset", AnswerRole.Destructive),
+                                New DialogAnswer("cancel", "Cancel", AnswerRole.Cancel)}}
+                Dim command As New KitCommand("reset", "Reset",
+                    Function(context)
+                        runs += 1
+                        Return Task.CompletedTask
+                    End Function) With {.Confirm = Function(context) If(answerId Is Nothing, Nothing, question)}
+                If answerId IsNot Nothing Then session.QueueOutcome(answerId)
+                Dim strip As New RowCommandStrip({command}, Function() New CommandContext(Nothing, Nothing, session), Nothing)
+                Dim button As Button = Assert.Single(strip.Buttons)
+
+                button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+
+                Assert.Equal(expectedRuns, runs)
+                If answerId Is Nothing Then
+                    Assert.Empty(session.Dialogs)
+                Else
+                    Assert.Same(question, Assert.Single(session.Dialogs))
+                End If
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub A_command_of_a_state_or_step_row_is_drawn_once()
+        Sta.Run(
+            Sub()
+                Dim run = Function(id As String) New KitCommand(id, "Run " & id, Function(c) Task.CompletedTask)
+                Dim stepCmd As KitCommand = run("step-act")
+                Dim stateCmd As KitCommand = run("state-act")
+                Dim repairCmd As KitCommand = run("state-repair")
+                Dim bothCmd As KitCommand = run("state-both")
+
+                Dim grp As New SettingGroup("g2", "Commands") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New StepSetting("stp", "Step") With {.Done = Function() False, .Command = stepCmd},
+                        New StateSetting("st_cmd", "Declared") With {
+                            .State = Function() Availability.Ready, .Command = stateCmd},
+                        New StateSetting("st_rep", "Repair") With {
+                            .State = Function() Availability.Broken("Down", repairCmd)},
+                        New StateSetting("st_same", "Both") With {
+                            .State = Function() Availability.Broken("Down", bothCmd), .Command = bothCmd}
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Sta.PumpDispatcher()
+
+                For Each pair In {("stp", "Run step-act"), ("st_cmd", "Run state-act"),
+                                  ("st_rep", "Run state-repair"), ("st_same", "Run state-both")}
+                    Dim buttons = ShownButtons(bench.FindSettingRow(pair.Item1)).
+                        Where(Function(b) AutomationProperties.GetName(b) = pair.Item2).ToList()
+                    Assert.True(buttons.Count = 1, pair.Item1 & ": " & buttons.Count.ToString() & " buttons")
+                Next
+            End Sub)
+    End Sub
+
+    Private Shared Iterator Function ShownButtons(root As DependencyObject) As IEnumerable(Of Button)
+        For i As Integer = 0 To VisualTreeHelper.GetChildrenCount(root) - 1
+            Dim child As DependencyObject = VisualTreeHelper.GetChild(root, i)
+            Dim element = TryCast(child, UIElement)
+            If element IsNot Nothing AndAlso element.Visibility <> Visibility.Visible Then Continue For
+            Dim button = TryCast(child, Button)
+            If button IsNot Nothing Then Yield button
+            For Each inner As Button In ShownButtons(child)
+                Yield inner
+            Next
+        Next
+    End Function
 
     <Fact>
     Public Sub Info_state_step_action_link_custom_and_custom_value_rows_work()
@@ -78,6 +160,13 @@ Public NotInheritable Class PlainRowFacts
                 ' Info shows Value() at once; 3 Reevaluate calls coalesce to 1 Compute
                 Dim inf As InfoRowModel = DirectCast(bench.Groups(0).Find("inf"), InfoRowModel)
                 Assert.Equal("Initial", inf.Text)
+                ' A first (cold) show can outlast the 250 ms wait, so the row's own first compute may already
+                ' have started: let it settle and count from there.
+                Thread.Sleep(350)
+                Sta.PumpDispatcher()
+                Thread.Sleep(50)
+                Sta.PumpDispatcher()
+                Dim settledCalls As Integer = computeCalls
                 inf.Reevaluate()
                 inf.Reevaluate()
                 inf.Reevaluate()
@@ -85,7 +174,7 @@ Public NotInheritable Class PlainRowFacts
                 Sta.PumpDispatcher()
                 Thread.Sleep(50)
                 Sta.PumpDispatcher()
-                Assert.Equal(1, computeCalls)
+                Assert.Equal(settledCalls + 1, computeCalls)
                 Assert.Equal("Computed", inf.Text)
 
                 ' Throwing Compute leaves old text
@@ -130,5 +219,71 @@ Public NotInheritable Class PlainRowFacts
                 Assert.Equal(25, customVal)
             End Sub)
     End Sub
+
+    <Theory>
+    <InlineData("ar")>
+    <InlineData("ur")>
+    Public Sub Info_ltr_value_keeps_left_to_right_flow_and_order_in_rtl(language As String)
+        Sta.Run(
+            Sub()
+                Dim sampleText As String = "Copyright (c) 2025 Serhii Zhyhunenko (SZA)" & Environment.NewLine &
+                                           "Permission is hereby granted, free of charge."
+                Dim grp As New SettingGroup("g_ltr", "Info") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("inf_ltr", "Licence") With {
+                            .Value = Function() sampleText,
+                            .LtrValue = True
+                        },
+                        New InfoSetting("inf_rtl", "Other") With {
+                            .Value = Function() sampleText
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, rtl:=True, cultureName:=language)
+
+                Dim ltrModel As InfoRowModel = DirectCast(bench.Groups(0).Find("inf_ltr"), InfoRowModel)
+                Dim rtlModel As InfoRowModel = DirectCast(bench.Groups(0).Find("inf_rtl"), InfoRowModel)
+                Assert.True(ltrModel.LtrValue)
+                Assert.False(rtlModel.LtrValue)
+
+                Dim ltrBox As TextBox = Assert.IsType(Of TextBox)(bench.Editor("inf_ltr"))
+                Dim rtlBox As TextBox = Assert.IsType(Of TextBox)(bench.Editor("inf_rtl"))
+                Assert.Equal(FlowDirection.LeftToRight, ltrBox.FlowDirection)
+                Assert.Equal(FlowDirection.RightToLeft, rtlBox.FlowDirection)
+
+                Dim ltrRow As SettingRow = bench.FindSettingRow("inf_ltr")
+                Dim ltrRich As RichTextBox = RowBench.Descendants(Of RichTextBox)(ltrRow).FirstOrDefault()
+                Assert.NotNull(ltrRich)
+                Assert.Equal(FlowDirection.LeftToRight, ltrRich.FlowDirection)
+
+                Dim cIdx As Integer = 0
+                Dim parenIdx As Integer = sampleText.IndexOf("(SZA)", StringComparison.Ordinal) + 4
+                Dim pIdx As Integer = sampleText.IndexOf("Permission", StringComparison.Ordinal)
+                Dim dotIdx As Integer = sampleText.Length - 1
+
+                Dim ltrStart1 As Double = ScreenX(ltrBox, bench.Root, cIdx)
+                Dim ltrEnd1 As Double = ScreenX(ltrBox, bench.Root, parenIdx)
+                Dim ltrStart2 As Double = ScreenX(ltrBox, bench.Root, pIdx)
+                Dim ltrEnd2 As Double = ScreenX(ltrBox, bench.Root, dotIdx)
+                Assert.True(ltrEnd1 > ltrStart1, $"line 1 not LTR: start={ltrStart1}, end={ltrEnd1}")
+                Assert.True(ltrEnd2 > ltrStart2, $"line 2 not LTR: start={ltrStart2}, end={ltrEnd2}")
+
+                ' Control: without LtrValue, RTL layout reorders trailing punctuation to the left.
+                Dim rtlStart1 As Double = ScreenX(rtlBox, bench.Root, cIdx)
+                Dim rtlEnd1 As Double = ScreenX(rtlBox, bench.Root, parenIdx)
+                Dim rtlStart2 As Double = ScreenX(rtlBox, bench.Root, pIdx)
+                Dim rtlEnd2 As Double = ScreenX(rtlBox, bench.Root, dotIdx)
+                Assert.True(rtlEnd1 <= rtlStart1, $"control line 1 unexpectedly ordered: start={rtlStart1}, end={rtlEnd1}")
+                Assert.True(rtlEnd2 <= rtlStart2, $"control line 2 unexpectedly ordered: start={rtlStart2}, end={rtlEnd2}")
+            End Sub)
+    End Sub
+
+    Private Shared Function ScreenX(box As TextBox, rtlRoot As FrameworkElement, charIndex As Integer) As Double
+        Dim r As Rect = box.GetRectFromCharacterIndex(charIndex, False)
+        Dim pt As Point = box.TransformToAncestor(rtlRoot).Transform(New Point(r.X, r.Y))
+        Return rtlRoot.ActualWidth - pt.X
+    End Function
 
 End Class

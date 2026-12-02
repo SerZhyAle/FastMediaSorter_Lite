@@ -20,6 +20,11 @@ Friend NotInheritable Class PhoneAccessValues
         Return r.ExternalHost & ":" & port.ToString()
     End Function
 
+    ''' <summary>True when <see cref="InternetDisplay"/> holds a copyable host:port address.</summary>
+    Friend Shared Function InternetIsAddress(st As WorkerStatus) As Boolean
+        Return InternetAddress(st).Length > 0
+    End Function
+
     ''' <summary>What the internet cell shows.</summary>
     Friend Shared Function InternetDisplay(st As WorkerStatus) As String
         Dim running As Boolean = st IsNot Nothing AndAlso st.Running

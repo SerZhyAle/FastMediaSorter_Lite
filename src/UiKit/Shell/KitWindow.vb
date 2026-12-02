@@ -1,9 +1,9 @@
 Imports System.ComponentModel
+Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Input
 Imports System.Windows.Interop
-Imports System.Windows.Markup
 Imports System.Windows.Media
 Imports System.Windows.Threading
 Imports Fms.UiKit.Host
@@ -33,12 +33,17 @@ Namespace Shell
 
         Private _ownerHandle As IntPtr = IntPtr.Zero
         Private _currentPageId As String
+        Private _pageFailure As Exception
         Private _currentTree As NavTree
         Private _titleDetail As String
         Private _firstRendered As Boolean
         Private _inSearchMode As Boolean
         Private _subscribedBody As IPageBody
-        Private _pendingLanguageDropBodies As New Dictionary(Of IPageBody, String)()
+        Private _staleDraftBodies As New Dictionary(Of IPageBody, String)()   ' rebuilt when the draft ends
+        Private _leaving As Boolean         ' a draft question is open or its apply runs
+        Private _ownerClosing As Boolean    ' the Close in progress comes from a closing owner
+        Private _hiddenToTray As Boolean
+        Private _closed As Boolean
 
         Public Sub New(spec As WindowSpec, host As IKitHost)
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
@@ -169,6 +174,13 @@ Namespace Shell
             End Get
         End Property
 
+        ''' <summary>Why the last page the window tried to show did not open; Nothing when it opened.</summary>
+        Friend ReadOnly Property PageFailure As Exception
+            Get
+                Return _pageFailure
+            End Get
+        End Property
+
         Friend ReadOnly Property Memory As NavMemory
             Get
                 Return _memory
@@ -220,9 +232,77 @@ Namespace Shell
             Content = element
         End Sub
 
+        ''' <summary>Goes to a page for a request that comes from outside the window (a wake, a command, a door).
+        ''' It asks nothing: a draft stays pending on its page.</summary>
         Public Sub Navigate(pageId As String, Optional rowId As String = Nothing)
             If Not _hasShell Then Return
             NavigateInternal(pageId, rowId, force:=False)
+        End Sub
+
+        ''' <summary>A page change the user asked for (rail row, search hit, a page's own link): asks
+        ''' WindowSpec.DraftQuestion when the open page holds a pending draft.</summary>
+        Friend Sub UserNavigate(pageId As String, rowId As String)
+            If Not _hasShell Then Return
+            ' While a leave is under way only the open page may be revealed (a page's own apply may do that).
+            If _leaving AndAlso Not String.Equals(ResolveTarget(CurrentTree(), pageId, force:=False),
+                                                  _currentPageId, StringComparison.Ordinal) Then
+                RestoreRail()
+                Return
+            End If
+
+            Dim body As IPageBody = _pages.CurrentBody
+            If _spec.DraftQuestion IsNot Nothing AndAlso body IsNot Nothing AndAlso body.HasPendingDraft Then
+                Dim tree As NavTree = CurrentTree()
+                Dim target As String = ResolveTarget(tree, pageId, force:=False)
+                If target IsNot Nothing AndAlso Not String.Equals(target, _currentPageId, StringComparison.Ordinal) Then
+                    Dim leftPage As DraftPage = DraftPageOf(tree, _currentPageId)
+                    Dim leave As New DraftLeave(DraftLeaveKind.PageChange, New DraftPage() {leftPage}, leftPage)
+                    Dim question As QuestionDialog = Nothing
+                    If Not TryBuildDraftQuestion(leave, question) Then
+                        RestoreRail()
+                        Return
+                    End If
+                    If question IsNot Nothing Then
+                        RestoreRail()
+                        BeginLeave(leave, question, Sub() NavigateInternal(target, rowId, force:=False))
+                        Return
+                    End If
+                End If
+            End If
+
+            NavigateInternal(pageId, rowId, force:=False)
+        End Sub
+
+        ''' <summary>Shows the draft question. Tests replace it; Nothing = the modal kit dialog.</summary>
+        Friend Property DraftAsker As Func(Of QuestionDialog, Task(Of DialogOutcome))
+
+        Friend ReadOnly Property IsLeaving As Boolean
+            Get
+                Return _leaving
+            End Get
+        End Property
+
+        Friend ReadOnly Property IsHiddenToTray As Boolean
+            Get
+                Return _hiddenToTray
+            End Get
+        End Property
+
+        ''' <summary>Shows a window that a close hid to the tray.</summary>
+        Friend Sub ShowFromTray()
+            If _closed OrElse Not _hiddenToTray Then Return
+            _hiddenToTray = False
+            Show()
+        End Sub
+
+        ''' <summary>A close because the owner goes away: the tray hook is not asked.</summary>
+        Friend Sub CloseForOwner()
+            _ownerClosing = True
+            Try
+                Close()
+            Finally
+                _ownerClosing = False
+            End Try
         End Sub
 
         Friend Sub RebuildRail(Optional forceRows As Boolean = False)
@@ -298,27 +378,38 @@ Namespace Shell
                 Return
             End If
 
+            ApplySearchBoxStrings()
+            If _rail IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
+                AutomationProperties.SetName(_rail, _host.Strings.NavigationName)
+            End If
+
+            RebuildShell()
+        End Sub
+
+        ''' <summary>An installed part or a feature gate changed: the tree and the pages are built again.</summary>
+        Friend Sub ApplyParts()
+            If Not _hasShell OrElse _closed Then Return
+            RebuildShell()
+        End Sub
+
+        ''' <summary>Drops every page without a draft, builds the tree again and shows the current page anew.</summary>
+        Private Sub RebuildShell()
             If Not String.IsNullOrEmpty(_currentPageId) AndAlso _pages.CurrentBody IsNot Nothing Then
                 _memory.Capture(_currentPageId, _pages.CurrentBody.CaptureState())
             End If
 
-            _pendingLanguageDropBodies.Clear()
+            _staleDraftBodies.Clear()
             For Each pair In _pages.BodiesWithDraft()
-                _pendingLanguageDropBodies(pair.Value) = pair.Key
+                _staleDraftBodies(pair.Value) = pair.Key
             Next
             _pages.DropCache(keepPendingDrafts:=True)
 
             If _searchBox IsNot Nothing Then
                 _inSearchMode = False
                 _searchBox.Clear()
-                ApplySearchBoxStrings()
             End If
             If _searchIndex IsNot Nothing Then
                 _searchIndex.Drop()
-            End If
-
-            If _rail IsNot Nothing AndAlso _host.Strings IsNot Nothing Then
-                AutomationProperties.SetName(_rail, _host.Strings.NavigationName)
             End If
 
             RebuildRail(forceRows:=True)
@@ -369,17 +460,24 @@ Namespace Shell
             MyBase.OnClosing(e)
             If e.Cancel Then Return
 
+            Dim forOwner As Boolean = _ownerClosing
+
+            If RefusesClose(forOwner) Then
+                e.Cancel = True
+                ' A refused CloseWindow(result) must not be answered by a later close.
+                ModalResult = Nothing
+                Return
+            End If
+
             If _hasShell AndAlso Not KitApp.IsClosingAll Then
+                If _leaving Then
+                    e.Cancel = True
+                    Return
+                End If
                 Dim drafts = _pages.BodiesWithDraft()
                 If drafts.Count > 0 Then
                     e.Cancel = True
-                    Dim firstDraftPageId As String = drafts(0).Key
-                    Dispatcher.BeginInvoke(
-                        New Action(Sub()
-                                       Navigate(firstDraftPageId)
-                                       Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.Pending, "Pending")
-                                       _sessionImpl.Notify(msg, Tone.Warning)
-                                   End Sub))
+                    LeaveForClose(drafts, forOwner)
                     Return
                 End If
             End If
@@ -391,9 +489,17 @@ Namespace Shell
                 _memory.Flush()
             End If
             _placer.SaveNow()
+
+            If HidesOnClose(forOwner) Then
+                e.Cancel = True
+                ' WPF refuses Hide while the window is closing.
+                Dispatcher.BeginInvoke(New Action(AddressOf HideToTray))
+            End If
         End Sub
 
         Protected Overrides Sub OnClosed(e As EventArgs)
+            _closed = True
+            _hiddenToTray = False
             _placer.StopTracking()
             DetachCurrentBodyEvents()
             _sessionImpl.Close()
@@ -420,10 +526,13 @@ Namespace Shell
             End If
         End Sub
 
-        Private Sub NavigateInternal(pageId As String, rowId As String, force As Boolean)
-            Dim tree As NavTree = If(_currentTree, If(_spec.Tree IsNot Nothing, _spec.Tree.Invoke(), Nothing))
-            _currentTree = tree
+        Private Function CurrentTree() As NavTree
+            _currentTree = If(_currentTree, If(_spec.Tree IsNot Nothing, _spec.Tree.Invoke(), Nothing))
+            Return _currentTree
+        End Function
 
+        ''' <summary>The page a request opens, or Nothing when it opens none.</summary>
+        Private Function ResolveTarget(tree As NavTree, pageId As String, force As Boolean) As String
             Dim drawn As IReadOnlyList(Of String)
             If _rail IsNot Nothing Then
                 Dim rows As IReadOnlyList(Of NavRailRow) = If(_inSearchMode,
@@ -438,21 +547,187 @@ Namespace Shell
             If Not String.IsNullOrEmpty(pageId) AndAlso Not String.IsNullOrEmpty(_currentPageId) AndAlso Not force Then
                 Dim mappedReq As String = ShellRules.[Alias](pageId, _spec.Aliases)
                 If Not ContainsOrdinal(drawn, mappedReq) Then
-                    Return
+                    Return Nothing
                 End If
             End If
 
             Dim remembered As String = If(String.IsNullOrEmpty(pageId) AndAlso _memory IsNot Nothing, _memory.LastPageId, Nothing)
             Dim target As String = ShellRules.ResolvePage(pageId, remembered, _spec.FirstPage, drawn, _spec.Aliases)
-            If String.IsNullOrEmpty(target) Then Return
+            Return If(String.IsNullOrEmpty(target), Nothing, target)
+        End Function
+
+        Private Sub RestoreRail()
+            If _rail IsNot Nothing AndAlso Not _inSearchMode Then _rail.RestoreOpenPage(_currentPageId)
+        End Sub
+
+        Private Shared Function DraftPageOf(tree As NavTree, pageId As String) As DraftPage
+            Dim page As PageNode = NavRailBuilder.FindPage(tree, pageId)
+            Dim caption As String = If(page IsNot Nothing, ShellRules.PlainCaption(page.Caption), Nothing)
+            Return New DraftPage(pageId, If(String.IsNullOrEmpty(caption), pageId, caption))
+        End Function
+
+        ''' <summary>False = the delegate failed and the user stays where they are.</summary>
+        Private Function TryBuildDraftQuestion(leave As DraftLeave, ByRef question As QuestionDialog) As Boolean
+            question = Nothing
+            If _spec.DraftQuestion Is Nothing Then Return True
+            Try
+                question = _spec.DraftQuestion.Invoke(leave)
+                Return True
+            Catch ex As Exception
+                ReportLeaveFailure(ex)
+                Return False
+            End Try
+        End Function
+
+        Private Sub ReportLeaveFailure(ex As Exception)
+            System.Diagnostics.Trace.TraceError("Window {0}: draft question: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+            Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
+            _sessionImpl.Notify(msg, Tone.Danger)
+        End Sub
+
+        Private Sub LeaveForClose(drafts As IReadOnlyList(Of KeyValuePair(Of String, IPageBody)), forOwner As Boolean)
+            Dim tree As NavTree = CurrentTree()
+            Dim pending As New List(Of String)()
+            For Each pair In drafts
+                pending.Add(pair.Key)
+            Next
+
+            ' Rail order; a page that is no longer drawn comes last.
+            Dim pages As New List(Of DraftPage)()
+            Dim rows As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog)
+            For Each id As String In NavRailBuilder.DrawnPageIds(rows)
+                If pending.Remove(id) Then pages.Add(DraftPageOf(tree, id))
+            Next
+            For Each id As String In pending
+                pages.Add(DraftPageOf(tree, id))
+            Next
+
+            Dim leave As New DraftLeave(DraftLeaveKind.Close, pages, DraftPageOf(tree, _currentPageId))
+            Dim question As QuestionDialog = Nothing
+            If Not TryBuildDraftQuestion(leave, question) Then Return
+            If question IsNot Nothing Then
+                BeginLeave(leave, question, Sub()
+                                                If forOwner Then
+                                                    CloseForOwner()
+                                                Else
+                                                    Close()
+                                                End If
+                                            End Sub)
+                Return
+            End If
+
+            Dim firstDraftPageId As String = drafts(0).Key
+            Dispatcher.BeginInvoke(
+                New Action(Sub()
+                               Navigate(firstDraftPageId)
+                               Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.Pending, "Pending")
+                               _sessionImpl.Notify(msg, Tone.Warning)
+                           End Sub))
+        End Sub
+
+        ''' <summary>Asks outside the event that raised the leave; user navigation and close wait until it ends.</summary>
+        Private Sub BeginLeave(leave As DraftLeave, question As QuestionDialog, [resume] As Action)
+            _leaving = True
+            Dispatcher.BeginInvoke(New Action(Async Sub() Await RunLeaveAsync(leave, question, [resume])))
+        End Sub
+
+        Private Async Function RunLeaveAsync(leave As DraftLeave, question As QuestionDialog, [resume] As Action) As Task
+            Dim proceed As Boolean = False
+            Try
+                If _closed Then Return
+                If WindowState = WindowState.Minimized Then SystemCommands.RestoreWindow(Me)
+
+                Dim ask As Func(Of QuestionDialog, Task(Of DialogOutcome)) = DraftAsker
+                If ask Is Nothing Then ask = Function(q) Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(Me, q)
+                Dim outcome As DialogOutcome = Await ask.Invoke(question)
+                If _closed Then Return
+
+                Select Case outcome?.AnswerId
+                    Case "apply"
+                        proceed = Await ApplyLeaveAsync(leave.Pages)
+                    Case "discard"
+                        For Each page As DraftPage In leave.Pages
+                            DraftBodyOf(page.Id)?.DiscardDrafts()
+                        Next
+                        proceed = True
+                End Select
+            Catch ex As Exception
+                proceed = False
+                If Not _closed Then ReportLeaveFailure(ex)
+            Finally
+                _leaving = False
+            End Try
+
+            If proceed AndAlso Not _closed Then [resume].Invoke()
+        End Function
+
+        ''' <summary>Applies page by page, each one shown while it applies. False = a page refused: it stays open
+        ''' with the rows its draft session revealed.</summary>
+        Private Async Function ApplyLeaveAsync(pages As IReadOnlyList(Of DraftPage)) As Task(Of Boolean)
+            For Each page As DraftPage In pages
+                Dim body As IPageBody = DraftBodyOf(page.Id)
+                If body Is Nothing Then Continue For
+
+                NavigateInternal(page.Id, Nothing, force:=False)
+                Dim applied As Boolean = Await body.ApplyDraftsAsync()
+                If _closed Then Return False
+                If Not applied OrElse body.HasPendingDraft Then
+                    NavigateInternal(page.Id, Nothing, force:=False)
+                    Return False
+                End If
+            Next
+            Return True
+        End Function
+
+        Private Function DraftBodyOf(pageId As String) As IPageBody
+            For Each pair In _pages.BodiesWithDraft()
+                If String.Equals(pair.Key, pageId, StringComparison.Ordinal) Then Return pair.Value
+            Next
+            Return Nothing
+        End Function
+
+        Private Function RefusesClose(forOwner As Boolean) As Boolean
+            If forOwner OrElse KitApp.IsClosingAll OrElse Dispatcher.HasShutdownStarted OrElse _spec.MayClose Is Nothing Then Return False
+            Try
+                Return Not _spec.MayClose.Invoke()
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Window {0}: may close: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                Return False
+            End Try
+        End Function
+
+        Private Function HidesOnClose(forOwner As Boolean) As Boolean
+            If forOwner OrElse KitApp.IsClosingAll OrElse _spec.Modal OrElse _spec.CloseToTray Is Nothing Then Return False
+            Try
+                Return _spec.CloseToTray.Invoke()
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Window {0}: close to tray: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                Return False
+            End Try
+        End Function
+
+        Private Sub HideToTray()
+            If _closed Then Return
+            _hiddenToTray = True
+            If _hasShell Then _pages.SetWindowActive(False)
+            Hide()
+        End Sub
+
+        Private Sub NavigateInternal(pageId As String, rowId As String, force As Boolean)
+            Dim tree As NavTree = CurrentTree()
+            Dim target As String = ResolveTarget(tree, pageId, force)
+            If target Is Nothing Then Return
 
             If force OrElse Not String.Equals(target, _currentPageId, StringComparison.Ordinal) OrElse _pages.CurrentBody Is Nothing Then
                 Dim page As PageNode = NavRailBuilder.FindPage(tree, target)
                 If page Is Nothing Then Return
                 Dim state As PageState = If(_memory IsNot Nothing, _memory.PageStateOf(target), Nothing)
+                _pageFailure = Nothing
                 Try
                     _pages.Show(page, state)
-                Catch
+                Catch ex As Exception
+                    _pageFailure = ex
+                    System.Diagnostics.Trace.TraceWarning("Window {0}: page {1} failed: {2}", _spec.Id, target, ex.GetType().Name)
                     Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
                     _sessionImpl.Notify(msg, Tone.Danger)
                     Return
@@ -472,13 +747,7 @@ Namespace Shell
         End Sub
 
         Private Sub ApplyLanguageSurface()
-            FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
-            If Not String.IsNullOrWhiteSpace(_host.FontFamilyName) Then
-                FontFamily = New FontFamily(_host.FontFamilyName)
-            End If
-            If _host.UiCulture IsNot Nothing Then
-                Language = XmlLanguage.GetLanguage(_host.UiCulture.IetfLanguageTag)
-            End If
+            KitLanguageSurface.Apply(Me, _host)
         End Sub
 
         Private Sub ApplySearchBoxStrings()
@@ -508,7 +777,7 @@ Namespace Shell
 
         Private Sub OnRailPageRequested(sender As Object, e As NavRailEventArgs)
             If e IsNot Nothing AndAlso e.Row IsNot Nothing Then
-                Navigate(e.Row.Id)
+                UserNavigate(e.Row.Id, Nothing)
             End If
         End Sub
 
@@ -538,7 +807,7 @@ Namespace Shell
                 End If
             Else
                 Dim targetRow As String = If(Not String.IsNullOrEmpty(hit.RowId), hit.RowId, hit.GroupId)
-                Navigate(hit.PageId, targetRow)
+                UserNavigate(hit.PageId, targetRow)
             End If
 
             If _searchBox IsNot Nothing Then
@@ -608,8 +877,8 @@ Namespace Shell
             Dim body As IPageBody = TryCast(sender, IPageBody)
             If body IsNot Nothing AndAlso Not body.HasPendingDraft Then
                 Dim deferredPageId As String = Nothing
-                If _pendingLanguageDropBodies.TryGetValue(body, deferredPageId) Then
-                    _pendingLanguageDropBodies.Remove(body)
+                If _staleDraftBodies.TryGetValue(body, deferredPageId) Then
+                    _staleDraftBodies.Remove(body)
                     _pages.DropCachedPage(deferredPageId)
                     If String.Equals(deferredPageId, _currentPageId, StringComparison.Ordinal) Then
                         NavigateInternal(deferredPageId, Nothing, force:=True)

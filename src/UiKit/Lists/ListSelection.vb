@@ -127,6 +127,21 @@ Namespace Lists
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
+        Friend Sub Reset()
+            Dim hadSelection As Boolean = _selected.Count > 0 OrElse _marked.Count > 0
+            Dim hadCursor As Boolean = Not String.IsNullOrEmpty(_cursorKey)
+            _anchorKey = Nothing
+            If Not hadSelection AndAlso Not hadCursor Then Return
+            For Each r As KitRow In CurrentRows()
+                If Not r.IsGroup Then r.SetMarked(False)
+            Next
+            _selected.Clear()
+            _marked.Clear()
+            _cursorKey = Nothing
+            RaiseEvent Changed(Me, EventArgs.Empty)
+            If hadCursor Then RaiseEvent CursorChanged(Me, EventArgs.Empty)
+        End Sub
+
         Public Sub Invert() Implements IListSelection.Invert
             Dim rows = CurrentRows()
             If _markMode Then

@@ -54,18 +54,4 @@ Public Class RowFittingComboBoxTests
                 $"The list ends at {combo.Bottom}, the label starts at {note.Top}."))
         End Sub)
     End Sub
-
-    ''' <summary>These windows fit themselves to their content on load, and the first paint comes after that: a list that gets its
-    ''' height there outgrows the window by the difference.</summary>
-    <Theory>
-    <InlineData("Forms\Share_Root_Params_Form.vb")>
-    <InlineData("Forms\Live_Broadcast_Form.vb")>
-    <InlineData("Forms\Scheduled_Operation_Form.vb")>
-    Public Sub A_window_that_measures_itself_on_load_takes_the_theme_first(source As String)
-        Dim body As String = ExchangeTestSupport.MethodBody(ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(source)),
-                                                            "Protected Overrides Sub OnLoad(e As EventArgs)")
-        Dim theme As Integer = body.IndexOf("ThemeService.Attach(Me)", StringComparison.Ordinal)
-        Dim measure As Integer = body.IndexOf("OptionRows.ArrangeAll(Me)", StringComparison.Ordinal)
-        Assert.True(theme >= 0 AndAlso measure > theme, $"{source}: theme at {theme}, the first measure at {measure}.")
-    End Sub
 End Class

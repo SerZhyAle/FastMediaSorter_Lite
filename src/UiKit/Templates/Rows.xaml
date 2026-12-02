@@ -2,8 +2,10 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:kit="clr-namespace:Fms.UiKit"
                     xmlns:rows="clr-namespace:Fms.UiKit.Rows"
+                    xmlns:probe="clr-namespace:Fms.UiKit.Probe"
                     xmlns:glyphs="clr-namespace:Fms.UiKit.Glyphs"
-                    xmlns:model="clr-namespace:Fms.UiKit.Model">
+                    xmlns:model="clr-namespace:Fms.UiKit.Model"
+                    xmlns:host="clr-namespace:Fms.UiKit.Host">
 
     <rows:RowBoolToVisibilityConverter x:Key="Rows.BoolToVis" />
     <rows:RowStringToVisibilityConverter x:Key="Rows.StrToVis" />
@@ -31,24 +33,31 @@
                   SelectedValuePath="Id"
                   SelectedValue="{Binding SelectedId, Mode=TwoWay}"
                   IsDropDownOpen="{Binding IsDropDownOpen, Mode=TwoWay}"
-                  MaxWidth="{DynamicResource Metric.EditorMaxWidth}"
+                  MaxWidth="{DynamicResource Metric.PathMaxWidth}"
                   HorizontalAlignment="Left"
                   AutomationProperties.AutomationId="{Binding Id}"
                   AutomationProperties.Name="{Binding PlainCaption}"
                   AutomationProperties.HelpText="{Binding EffectiveHelpText}">
             <ComboBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type model:ChoiceItem}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image Source="{Binding Image, Converter={StaticResource Rows.ChoiceImage}}"
+                    <Grid VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image Grid.Column="0"
+                               Source="{Binding Image, Converter={StaticResource Rows.ChoiceImage}}"
                                Height="{DynamicResource Metric.Glyph}"
                                Stretch="Uniform"
                                VerticalAlignment="Center"
                                Visibility="{Binding Image, Converter={StaticResource Rows.StrToVis}}" />
-                        <Border Width="{DynamicResource Metric.GroupGap}"
+                        <Border Grid.Column="1"
+                                Width="{DynamicResource Metric.GroupGap}"
                                 Visibility="{Binding Image, Converter={StaticResource Rows.StrToVis}}"
                                 IsHitTestVisible="False" />
-                        <StackPanel Orientation="Vertical">
-                            <TextBlock TextWrapping="NoWrap">
+                        <StackPanel Grid.Column="2" Orientation="Vertical">
+                            <TextBlock TextWrapping="NoWrap" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Text>
                                     <Binding Path="Text" />
                                 </TextBlock.Text>
@@ -57,12 +66,12 @@
                                        FontSize="{DynamicResource Metric.TextSmall}"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding Description, Converter={StaticResource Rows.StrToVis}}">
-                                <TextBlock.Text>
+                                <host:KitBidi.Text>
                                     <Binding Path="Description" />
-                                </TextBlock.Text>
+                                </host:KitBidi.Text>
                             </TextBlock>
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ComboBox.ItemTemplate>
         </ComboBox>
@@ -91,9 +100,9 @@
                                    FontSize="{DynamicResource Metric.TextSmall}"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding Description, Converter={StaticResource Rows.StrToVis}}">
-                            <TextBlock.Text>
+                            <host:KitBidi.Text>
                                 <Binding Path="Description" />
-                            </TextBlock.Text>
+                            </host:KitBidi.Text>
                         </TextBlock>
                     </StackPanel>
                 </DataTemplate>
@@ -360,7 +369,10 @@
                     ToolTip="{Binding OpenInExplorerCaption}"
                     AutomationProperties.Name="{Binding OpenInExplorerCaption}">
                 <Button.Content>
-                    <glyphs:KitGlyph GlyphId="nav.open-external" Side="{DynamicResource Metric.Glyph}" />
+                    <!-- Decorative: the button carries the name, also while it is disabled. -->
+                    <glyphs:KitGlyph GlyphId="nav.open-external"
+                                     probe:ProbeHint.Allow="Decorative"
+                                     Side="{DynamicResource Metric.Glyph}" />
                 </Button.Content>
             </Button>
         </Grid>
@@ -369,13 +381,15 @@
 
     <!-- 03-H begin: Secret -->
     <DataTemplate DataType="{x:Type rows:SecretRowModel}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <PasswordBox Style="{DynamicResource Kit.PasswordBox}"
-                         Width="{DynamicResource Metric.EditorMaxWidth}"
-                         rows:EditorHooks.CommitOn="EnterAndFocusLoss"
-                         AutomationProperties.AutomationId="{Binding Id}"
-                         AutomationProperties.Name="{Binding PlainCaption}"
-                         AutomationProperties.HelpText="{Binding EffectiveHelpText}" />
+        <!-- In a narrow row the box shrinks, and the "set" mark and the clear button move to the next line. -->
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <rows:CappedWidth Limit="{DynamicResource Metric.EditorMaxWidth}" VerticalAlignment="Center">
+                <PasswordBox Style="{DynamicResource Kit.PasswordBox}"
+                             rows:EditorHooks.CommitOn="EnterAndFocusLoss"
+                             AutomationProperties.AutomationId="{Binding Id}"
+                             AutomationProperties.Name="{Binding PlainCaption}"
+                             AutomationProperties.HelpText="{Binding EffectiveHelpText}" />
+            </rows:CappedWidth>
             <StackPanel Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Visibility="{Binding HasValue, Converter={StaticResource Rows.BoolToVis}}">
@@ -383,7 +397,8 @@
                 <glyphs:KitGlyph GlyphId="status.ok"
                                  Ink="{DynamicResource Theme.Success}"
                                  Side="{DynamicResource Metric.Glyph}"
-                                 VerticalAlignment="Center" />
+                                 VerticalAlignment="Center"
+                                 probe:ProbeHint.Allow="Decorative" />
                 <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
                 <TextBlock Foreground="{DynamicResource Theme.TextMuted}" VerticalAlignment="Center">
                     <TextBlock.Text>
@@ -391,26 +406,27 @@
                     </TextBlock.Text>
                 </TextBlock>
             </StackPanel>
-            <Border Width="{DynamicResource Metric.Gap}"
-                    Visibility="{Binding CanClear, Converter={StaticResource Rows.BoolToVis}}"
-                    IsHitTestVisible="False" />
-            <Button Style="{DynamicResource Kit.RowButton}"
-                    Command="{Binding ClearCommand}"
-                    Visibility="{Binding CanClear, Converter={StaticResource Rows.BoolToVis}}"
-                    AutomationProperties.Name="{Binding ClearLabel}">
-                <Button.Content>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <glyphs:KitGlyph GlyphId="action.clear-input" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" />
-                        <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
-                        <TextBlock VerticalAlignment="Center">
-                            <TextBlock.Text>
-                                <Binding Path="ClearLabel" />
-                            </TextBlock.Text>
-                        </TextBlock>
-                    </StackPanel>
-                </Button.Content>
-            </Button>
-        </StackPanel>
+            <StackPanel Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding CanClear, Converter={StaticResource Rows.BoolToVis}}">
+                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                <Button Style="{DynamicResource Kit.RowButton}"
+                        Command="{Binding ClearCommand}"
+                        AutomationProperties.Name="{Binding ClearLabel}">
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <glyphs:KitGlyph GlyphId="action.clear-input" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" />
+                            <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                            <TextBlock VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding Path="ClearLabel" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+            </StackPanel>
+        </WrapPanel>
     </DataTemplate>
     <!-- 03-H end: Secret -->
 
@@ -431,7 +447,9 @@
                     <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
                 </TextBox.Text>
             </TextBox>
-            <ItemsControl x:Name="PART_DirectPickers" ItemsSource="{Binding DirectPickers}">
+            <!-- A container: focus goes to the buttons in it, never to the list itself. -->
+            <ItemsControl x:Name="PART_DirectPickers" ItemsSource="{Binding DirectPickers}"
+                          Focusable="False" IsTabStop="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" />
@@ -447,7 +465,7 @@
                                     ToolTip="{Binding DisabledReason}"
                                     AutomationProperties.AutomationId="{Binding Id}"
                                     AutomationProperties.Name="{Binding Caption}"
-                                    AutomationProperties.HelpText="{Binding DisabledReason}">
+                                    AutomationProperties.HelpText="{Binding HelpText}">
                                 <Button.Content>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <glyphs:KitGlyph GlyphId="{Binding Glyph}"
@@ -563,31 +581,54 @@
 
     <!-- 03-I begin: Info -->
     <DataTemplate DataType="{x:Type rows:InfoRowModel}">
-        <TextBox x:Name="PART_InfoText"
-                 Style="{DynamicResource Kit.ReadOnlyText}"
-                 TextWrapping="Wrap"
-                 AutomationProperties.AutomationId="{Binding Id}"
-                 AutomationProperties.Name="{Binding PlainCaption}">
-            <TextBox.Text>
-                <Binding Path="Text" Mode="OneWay" />
-            </TextBox.Text>
-        </TextBox>
+        <Grid>
+            <TextBox x:Name="PART_InfoText"
+                     Style="{DynamicResource Kit.ReadOnlyText}"
+                     TextWrapping="Wrap"
+                     HorizontalScrollBarVisibility="Disabled"
+                     rows:EditorHooks.LtrValue="{Binding LtrValue}"
+                     rows:EditorHooks.Monospace="{Binding Monospace}"
+                     AutomationProperties.AutomationId="{Binding Id}"
+                     AutomationProperties.Name="{Binding AccessibleName, Mode=OneWay}">
+                <TextBox.Text>
+                    <Binding Path="Text" Mode="OneWay" />
+                </TextBox.Text>
+            </TextBox>
+            <!-- A value with a left-to-right mark: a TextBox cannot hold runs, so this box takes its place. -->
+            <RichTextBox x:Name="PART_InfoRich"
+                         Style="{DynamicResource Kit.ReadOnlyRichText}"
+                         rows:EditorHooks.LtrValue="{Binding LtrValue}"
+                         rows:EditorHooks.Monospace="{Binding Monospace}"
+                         AutomationProperties.AutomationId="{Binding Id}"
+                         AutomationProperties.Name="{Binding AccessibleName, Mode=OneWay}"
+                         Visibility="Collapsed" />
+        </Grid>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding HasMarks}" Value="True">
+                <Setter TargetName="PART_InfoText" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="PART_InfoRich" Property="Visibility" Value="Visible" />
+                <Setter TargetName="PART_InfoRich" Property="host:KitBidi.DocumentText" Value="{Binding Text}" />
+            </DataTrigger>
+            <!-- A data value wraps like any other text: a box that cannot trim would only scroll its end out of sight. -->
             <DataTrigger Binding="{Binding IsData}" Value="True">
-                <Setter TargetName="PART_InfoText" Property="TextWrapping" Value="NoWrap" />
                 <Setter TargetName="PART_InfoText" Property="ToolTip" Value="{Binding Text}" />
+                <Setter TargetName="PART_InfoRich" Property="host:KitBidi.ToolTipText" Value="{Binding Text}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Ok}">
                 <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Success}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Info}">
                 <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Info}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Info}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Warning}">
                 <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Danger}">
                 <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -603,11 +644,12 @@
                     <Binding Path="RepairHost" />
                 </ContentPresenter.Content>
             </ContentPresenter>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <rows:RowLinePanel VerticalAlignment="Center">
                 <glyphs:KitGlyph x:Name="PART_StateMark"
                                  GlyphId="{Binding Mark}"
                                  Side="{DynamicResource Metric.Glyph}"
-                                 VerticalAlignment="Center" />
+                                 VerticalAlignment="Center"
+                                 probe:ProbeHint.Allow="Decorative" />
                 <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
                 <Button Style="{DynamicResource Kit.Link}"
                         Command="{Binding FollowCommand}"
@@ -631,15 +673,16 @@
                 <Border Width="{DynamicResource Metric.Gap}"
                         Visibility="{Binding Words, Converter={StaticResource Rows.StrToVis}}"
                         IsHitTestVisible="False" />
-                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                <TextBlock rows:RowLinePanel.TakesRest="True"
+                           Foreground="{DynamicResource Theme.TextMuted}"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center"
                            Visibility="{Binding Words, Converter={StaticResource Rows.StrToVis}}">
-                    <TextBlock.Text>
+                    <host:KitBidi.Text>
                         <Binding Path="Words" />
-                    </TextBlock.Text>
+                    </host:KitBidi.Text>
                 </TextBlock>
-            </StackPanel>
+            </rows:RowLinePanel>
         </DockPanel>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding MarkTone}" Value="{x:Static model:Tone.Ok}">
@@ -668,7 +711,7 @@
                     <Binding Path="StepCommandHost" />
                 </ContentPresenter.Content>
             </ContentPresenter>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <rows:RowLinePanel VerticalAlignment="Center">
                 <glyphs:KitGlyph GlyphId="status.ok"
                                  Ink="{DynamicResource Theme.Success}"
                                  Side="{DynamicResource Metric.Glyph}"
@@ -681,7 +724,10 @@
                          VerticalAlignment="Center"
                          Visibility="{Binding IsDone, Converter={StaticResource Rows.BoolToVis}, ConverterParameter=Invert}" />
                 <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
-                <TextBlock VerticalAlignment="Center" AutomationProperties.AutomationId="{Binding Id}">
+                <TextBlock rows:RowLinePanel.TakesRest="True"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center"
+                           AutomationProperties.AutomationId="{Binding Id}">
                     <TextBlock.Text>
                         <Binding Path="PlainCaption" />
                     </TextBlock.Text>
@@ -696,7 +742,7 @@
                         <Binding Path="OptionalText" />
                     </TextBlock.Text>
                 </TextBlock>
-            </StackPanel>
+            </rows:RowLinePanel>
         </DockPanel>
     </DataTemplate>
     <!-- 03-I end: Step -->
@@ -733,8 +779,11 @@
 
     <!-- 03-I begin: List -->
     <DataTemplate DataType="{x:Type rows:ListRowModel}">
-        <Border MinHeight="{DynamicResource Metric.RowHeight}"
-                AutomationProperties.AutomationId="{Binding Id}" />
+        <ContentPresenter AutomationProperties.AutomationId="{Binding Id}">
+            <ContentPresenter.Content>
+                <Binding Path="Element" />
+            </ContentPresenter.Content>
+        </ContentPresenter>
     </DataTemplate>
     <!-- 03-I end: List -->
 
@@ -800,9 +849,9 @@
                            Foreground="{DynamicResource Theme.Danger}"
                            TextWrapping="Wrap"
                            Visibility="{Binding Message, Converter={StaticResource Rows.StrToVis}}">
-                    <TextBlock.Text>
+                    <host:KitBidi.Text>
                         <Binding Path="Message" />
-                    </TextBlock.Text>
+                    </host:KitBidi.Text>
                 </TextBlock>
             </Grid>
         </Border>

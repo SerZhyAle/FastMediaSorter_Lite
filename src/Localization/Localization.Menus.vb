@@ -145,7 +145,13 @@ Partial Public NotInheritable Class Localization
             "Pause", "Пауза", "Pause", "Pausa", "Pausa", "Pause", "Pausa",
             "إيقاف مؤقت", "रोकें", "বিরতি", "وقفہ", "暂停")
 
+        ' The plain key is the answer of a confirmation («Continue?»: the export, the slow transfer, the running
+        ' document job). The video menu's Pause / Resume is the other sense and has its own context.
         Add("Продолжить",
+            "Continue", "Продовжити", "Fortfahren", "Continua", "Continuar", "Continuer",
+            "Continuar", "متابعة", "जारी रखें", "চালিয়ে যান", "جاری رکھیں", "继续")
+
+        AddC("video", "Продолжить",
             "Resume", "Продовжити", "Fortsetzen", "Riprendi", "Reanudar", "Reprendre",
             "Retomar", "متابعة", "जारी रखें", "চালিয়ে যান", "جاری رکھیں", "继续")
 

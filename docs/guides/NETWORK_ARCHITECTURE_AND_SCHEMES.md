@@ -24,9 +24,9 @@ developer-facing files like this one and from program UI that sits behind the ex
 specifications 249 and 273 let the public site name the Media Exchange Server as the third component - in the present tense, as what it does, with no promise marker, and never linked to a download (its shipping gate is shut).
 
 The contracts are cited by id. Their local pointers - what this repository holds and owes - are
-[ANYWHERE-ACCESS](../contracts/ANYWHERE-ACCESS.md), [DEVICE-EXCHANGE](../contracts/DEVICE-EXCHANGE.md),
-[LIVE-BROADCAST](../contracts/LIVE-BROADCAST.md), [SHARE-SESSION](../contracts/SHARE-SESSION.md) and
-[FMSCFG](../contracts/FMSCFG.md).
+`ANYWHERE-ACCESS` (`docs/contracts/ANYWHERE-ACCESS.md`), `DEVICE-EXCHANGE` (`docs/contracts/DEVICE-EXCHANGE.md`),
+`LIVE-BROADCAST` (`docs/contracts/LIVE-BROADCAST.md`), `SHARE-SESSION` (`docs/contracts/SHARE-SESSION.md`) and
+`FMSCFG` (`docs/contracts/FMSCFG.md`).
 
 ## 2. Home network - what is true today
 

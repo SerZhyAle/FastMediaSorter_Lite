@@ -10,11 +10,23 @@ Namespace Shell
         Private Const SwpNomove As UInteger = &H2UI
         Private Const SwpNozorder As UInteger = &H4UI
         Private Const SwpNoactivate As UInteger = &H10UI
+        Private Const SwpNoownerzorder As UInteger = &H200UI
         Private Const MonitorDefaultToNearest As UInteger = 2UI
         Private Const MonitorDefaultToPrimary As UInteger = 1UI
+        Private Const GwlExStyle As Integer = -20
+        Private Const WsExTopmost As Long = &H8L
 
         Private Sub New()
         End Sub
+
+        ''' <summary>True when the native window carries WS_EX_TOPMOST (K-D3).</summary>
+        Friend Shared Function IsTopmost(hwnd As IntPtr) As Boolean
+            If hwnd = IntPtr.Zero Then Return False
+            Dim exStyle As IntPtr = If(IntPtr.Size = 8,
+                                       GetWindowLongPtr64(hwnd, GwlExStyle),
+                                       New IntPtr(GetWindowLong32(hwnd, GwlExStyle)))
+            Return (exStyle.ToInt64() And WsExTopmost) <> 0L
+        End Function
 
         ''' <summary>Two SetWindowPos calls: position alone, then size alone, so a monitor DPI jump settles first.</summary>
         Friend Shared Sub MoveWindow(hwnd As IntPtr, rect As Int32Rect)
@@ -23,6 +35,13 @@ Namespace Shell
             If rect.Width > 0 AndAlso rect.Height > 0 Then
                 SetWindowPos(hwnd, IntPtr.Zero, 0, 0, rect.Width, rect.Height, SwpNomove Or SwpNozorder Or SwpNoactivate)
             End If
+        End Sub
+
+        ''' <summary>The window at the top of its own z-order band, without activating it and without moving its owner:
+        ''' a window shown without activation is not lifted over its owner's other owned windows.</summary>
+        Friend Shared Sub RaiseWithoutActivating(hwnd As IntPtr)
+            If hwnd = IntPtr.Zero Then Return
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNosize Or SwpNomove Or SwpNoactivate Or SwpNoownerzorder)
         End Sub
 
         Friend Shared Function WindowRect(hwnd As IntPtr) As Int32Rect
@@ -98,6 +117,14 @@ Namespace Shell
 
         <DllImport("user32.dll")>
         Private Shared Function GetDpiForWindow(hwnd As IntPtr) As UInteger
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="GetWindowLongW", SetLastError:=True)>
+        Private Shared Function GetWindowLong32(hWnd As IntPtr, nIndex As Integer) As Integer
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="GetWindowLongPtrW", SetLastError:=True)>
+        Private Shared Function GetWindowLongPtr64(hWnd As IntPtr, nIndex As Integer) As IntPtr
         End Function
 
     End Class

@@ -190,7 +190,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Not reachable from the internet."},
             {"could_not_check", "Could not check reachability right now."},
             {"likely_causes", "Likely causes: router port forward is missing, carrier NAT (CGNAT), or firewall."},
-            {"codes_copied", "Diagnosis codes copied to clipboard."}
+            {"codes_copied", "Diagnosis codes copied to clipboard."},
+            {"diagnosis_running", "Checking the connection.."},
+            {"diagnosis_codes", "Codes"},
+            {"diagnosis_no_settings_page", "This step has no Windows settings page."}
         }
         UiTexts("en") = ui
     End Sub
@@ -279,7 +282,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Сервер недоступен из интернета."},
             {"could_not_check", "Не удалось проверить доступность сейчас."},
             {"likely_causes", "Вероятные причины: не проброшен порт на роутере, провайдерский NAT (CGNAT) или брандмауэр."},
-            {"codes_copied", "Коды диагностики скопированы в буфер обмена."}
+            {"codes_copied", "Коды диагностики скопированы в буфер обмена."},
+            {"diagnosis_running", "Проверяю подключение.."},
+            {"diagnosis_codes", "Коды"},
+            {"diagnosis_no_settings_page", "Для этого шага нет страницы настроек Windows."}
         }
         UiTexts("ru") = ui
     End Sub
@@ -368,7 +374,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Сервер недоступний з інтернету."},
             {"could_not_check", "Не вдалося перевірити доступність зараз."},
             {"likely_causes", "Ймовірні причини: не прокинуто порт на роутері, провайдерський NAT (CGNAT) або брандмауер."},
-            {"codes_copied", "Коди діагностики скопійовано в буфер обміну."}
+            {"codes_copied", "Коди діагностики скопійовано в буфер обміну."},
+            {"diagnosis_running", "Перевіряю підключення.."},
+            {"diagnosis_codes", "Коди"},
+            {"diagnosis_no_settings_page", "Для цього кроку немає сторінки налаштувань Windows."}
         }
         UiTexts("uk") = ui
     End Sub
@@ -460,7 +469,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Aus dem Internet nicht erreichbar."},
             {"could_not_check", "Erreichbarkeit konnte nicht geprüft werden."},
             {"likely_causes", "Mögliche Ursachen: Portweiterleitung fehlt, Carrier-NAT (CGNAT) oder Firewall."},
-            {"codes_copied", "Diagnosecodes in die Zwischenablage kopiert."}
+            {"codes_copied", "Diagnosecodes in die Zwischenablage kopiert."},
+            {"diagnosis_running", "Verbindung wird geprüft.."},
+            {"diagnosis_codes", "Codes"},
+            {"diagnosis_no_settings_page", "Für diesen Schritt gibt es keine Windows-Einstellungsseite."}
         }
         AddLocale("de", steps, msgs, ui)
     End Sub
@@ -545,7 +557,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "No accesible desde Internet."},
             {"could_not_check", "No se pudo comprobar la visibilidad en este momento."},
             {"likely_causes", "Causas probables: falta redirección de puertos, CGNAT del operador o firewall."},
-            {"codes_copied", "Códigos de diagnóstico copiados al portapapeles."}
+            {"codes_copied", "Códigos de diagnóstico copiados al portapapeles."},
+            {"diagnosis_running", "Comprobando la conexión.."},
+            {"diagnosis_codes", "Códigos"},
+            {"diagnosis_no_settings_page", "Este paso no tiene página de configuración de Windows."}
         }
         AddLocale("es", steps, msgs, ui)
     End Sub
@@ -630,7 +645,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Non accessible depuis Internet."},
             {"could_not_check", "Impossible de vérifier la visibilité actuellement."},
             {"likely_causes", "Causes probables : redirection de port manquante, CGNAT ou pare-feu."},
-            {"codes_copied", "Codes de diagnostic copiés dans le presse-papiers."}
+            {"codes_copied", "Codes de diagnostic copiés dans le presse-papiers."},
+            {"diagnosis_running", "Vérification de la connexion.."},
+            {"diagnosis_codes", "Codes"},
+            {"diagnosis_no_settings_page", "Cette étape n'a pas de page de paramètres Windows."}
         }
         AddLocale("fr", steps, msgs, ui)
     End Sub
@@ -715,7 +733,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Non raggiungibile da Internet."},
             {"could_not_check", "Impossibile verificare la visibilità ora."},
             {"likely_causes", "Possibili cause: inoltro porte mancante, CGNAT o firewall."},
-            {"codes_copied", "Codici di diagnosi copiati negli appunti."}
+            {"codes_copied", "Codici di diagnosi copiati negli appunti."},
+            {"diagnosis_running", "Verifica della connessione.."},
+            {"diagnosis_codes", "Codici"},
+            {"diagnosis_no_settings_page", "Questo passaggio non ha una pagina delle impostazioni di Windows."}
         }
         AddLocale("it", steps, msgs, ui)
     End Sub
@@ -800,7 +821,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "インターネットから接続できません。"},
             {"could_not_check", "現在外部からの接続確認ができません。"},
             {"likely_causes", "考えられる原因: ルーターのポート開放未設定、CGNAT、ファイアウォール。"},
-            {"codes_copied", "診断コードをクリップボードにコピーしました。"}
+            {"codes_copied", "診断コードをクリップボードにコピーしました。"},
+            {"diagnosis_running", "接続を確認しています.."},
+            {"diagnosis_codes", "コード"},
+            {"diagnosis_no_settings_page", "この手順に対応する Windows 設定ページはありません。"}
         }
         AddLocale("ja", steps, msgs, ui)
     End Sub
@@ -885,7 +909,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "인터넷에서 접근할 수 없습니다."},
             {"could_not_check", "현재 외부 접근성을 확인할 수 없습니다."},
             {"likely_causes", "예상 원인: 공유기 포트포워딩 누락, 통신사 CGNAT 또는 방화벽."},
-            {"codes_copied", "진단 코드가 클립보드에 복사되었습니다."}
+            {"codes_copied", "진단 코드가 클립보드에 복사되었습니다."},
+            {"diagnosis_running", "연결을 확인하는 중.."},
+            {"diagnosis_codes", "코드"},
+            {"diagnosis_no_settings_page", "이 단계에는 Windows 설정 페이지가 없습니다."}
         }
         AddLocale("ko", steps, msgs, ui)
     End Sub
@@ -970,7 +997,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Niedostępny z Internetu."},
             {"could_not_check", "Nie można teraz sprawdzić dostępności."},
             {"likely_causes", "Prawdopodobne przyczyny: brak przekierowania portów, CGNAT lub zapora sieciowa."},
-            {"codes_copied", "Kody diagnostyczne skopiowano do schowka."}
+            {"codes_copied", "Kody diagnostyczne skopiowano do schowka."},
+            {"diagnosis_running", "Sprawdzanie połączenia.."},
+            {"diagnosis_codes", "Kody"},
+            {"diagnosis_no_settings_page", "Ten krok nie ma strony ustawień systemu Windows."}
         }
         AddLocale("pl", steps, msgs, ui)
     End Sub
@@ -1055,7 +1085,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "Inacessível pela Internet."},
             {"could_not_check", "Não foi possível verificar a visibilidade agora."},
             {"likely_causes", "Causas prováveis: falta de encaminhamento de portas, CGNAT ou firewall."},
-            {"codes_copied", "Códigos de diagnóstico copiados para a área de transferência."}
+            {"codes_copied", "Códigos de diagnóstico copiados para a área de transferência."},
+            {"diagnosis_running", "Verificando a conexão.."},
+            {"diagnosis_codes", "Códigos"},
+            {"diagnosis_no_settings_page", "Esta etapa não tem uma página de configurações do Windows."}
         }
         AddLocale("pt", steps, msgs, ui)
     End Sub
@@ -1140,7 +1173,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "İnternet üzerinden erişilemiyor."},
             {"could_not_check", "Erişilebilirlik şu anda kontrol edilemedi."},
             {"likely_causes", "Olası nedenler: bağlantı noktası yönlendirme eksik, CGNAT veya güvenlik duvarı."},
-            {"codes_copied", "Tanı kodları panoya kopyalandı."}
+            {"codes_copied", "Tanı kodları panoya kopyalandı."},
+            {"diagnosis_running", "Bağlantı denetleniyor.."},
+            {"diagnosis_codes", "Kodlar"},
+            {"diagnosis_no_settings_page", "Bu adım için bir Windows ayarları sayfası yok."}
         }
         AddLocale("tr", steps, msgs, ui)
     End Sub
@@ -1225,7 +1261,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "无法从互联网访问。"},
             {"could_not_check", "当前无法检查可访问性。"},
             {"likely_causes", "可能的原因：缺少端口转发、运营商 NAT (CGNAT) 或防火墙。"},
-            {"codes_copied", "诊断代码已复制到剪贴板。"}
+            {"codes_copied", "诊断代码已复制到剪贴板。"},
+            {"diagnosis_running", "正在检查连接.."},
+            {"diagnosis_codes", "代码"},
+            {"diagnosis_no_settings_page", "此步骤没有对应的 Windows 设置页面。"}
         }
         AddLocale("zh", steps, msgs, ui)
     End Sub
@@ -1313,7 +1352,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "لا يمكن الوصول إليه من الإنترنت."},
             {"could_not_check", "تعذر التحقق من إمكانية الوصول الآن."},
             {"likely_causes", "الأسباب المحتملة: غياب توجيه المنفذ في الموجّه، أو CGNAT، أو جدار الحماية."},
-            {"codes_copied", "تم نسخ رموز التشخيص إلى الحافظة."}
+            {"codes_copied", "تم نسخ رموز التشخيص إلى الحافظة."},
+            {"diagnosis_running", "جاري التحقق من الاتصال.."},
+            {"diagnosis_codes", "الرموز"},
+            {"diagnosis_no_settings_page", "لا توجد صفحة إعدادات Windows لهذه الخطوة."}
         }
         AddLocale("ar", steps, msgs, ui)
     End Sub
@@ -1398,7 +1440,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "इंटरनेट से पहुँच योग्य नहीं।"},
             {"could_not_check", "अभी पहुँच की जाँच नहीं हो सकी।"},
             {"likely_causes", "संभावित कारण: राउटर में पोर्ट फ़ॉरवर्ड नहीं है, CGNAT है, या फ़ायरवॉल।"},
-            {"codes_copied", "निदान कोड क्लिपबोर्ड पर कॉपी हो गए।"}
+            {"codes_copied", "निदान कोड क्लिपबोर्ड पर कॉपी हो गए।"},
+            {"diagnosis_running", "कनेक्शन जाँचा जा रहा है.."},
+            {"diagnosis_codes", "कोड"},
+            {"diagnosis_no_settings_page", "इस चरण के लिए कोई Windows सेटिंग पृष्ठ नहीं है।"}
         }
         AddLocale("hi", steps, msgs, ui)
     End Sub
@@ -1483,7 +1528,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "ইন্টারনেট থেকে পৌঁছানো যায় না।"},
             {"could_not_check", "এখন পৌঁছানোর যোগ্যতা যাচাই করা যায়নি।"},
             {"likely_causes", "সম্ভাব্য কারণ: রাউটারে পোর্ট ফরওয়ার্ড নেই, CGNAT, বা ফায়ারওয়াল।"},
-            {"codes_copied", "নির্ণয় কোড ক্লিপবোর্ডে কপি হয়েছে।"}
+            {"codes_copied", "নির্ণয় কোড ক্লিপবোর্ডে কপি হয়েছে।"},
+            {"diagnosis_running", "সংযোগ পরীক্ষা করা হচ্ছে.."},
+            {"diagnosis_codes", "কোড"},
+            {"diagnosis_no_settings_page", "এই ধাপের জন্য কোনো Windows সেটিংস পাতা নেই।"}
         }
         AddLocale("bn", steps, msgs, ui)
     End Sub
@@ -1568,7 +1616,10 @@ Public Module ConnectionDiagnosisLocalization
             {"not_reachable", "انٹرنیٹ سے قابلِ رسائی نہیں۔"},
             {"could_not_check", "ابھی رسائی چیک نہیں ہو سکی۔"},
             {"likely_causes", "ممکنہ وجوہات: راؤٹر میں پورٹ فارورڈ نہیں ہے، CGNAT، یا فائر وال۔"},
-            {"codes_copied", "تشخیصی کوڈ کلپ بورڈ پر کاپی ہو گئے۔"}
+            {"codes_copied", "تشخیصی کوڈ کلپ بورڈ پر کاپی ہو گئے۔"},
+            {"diagnosis_running", "کنکشن جانچا جا رہا ہے.."},
+            {"diagnosis_codes", "کوڈز"},
+            {"diagnosis_no_settings_page", "اس مرحلے کے لیے کوئی Windows سیٹنگز صفحہ نہیں ہے۔"}
         }
         AddLocale("ur", steps, msgs, ui)
     End Sub

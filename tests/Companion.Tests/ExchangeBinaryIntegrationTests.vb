@@ -526,49 +526,6 @@ Public Class ExchangeBinaryIntegrationTests
         End Try
     End Sub
 
-    ''' <summary>The window against the real binary: shown off-screen, it reads the state off the UI thread by
-    ''' itself (the folded summary is live), and the state line follows what the binary holds.</summary>
-    <Fact>
-    Public Sub Selecting_the_exchange_page_reads_the_real_state_and_fills_the_summary()
-        If Not _hasBinary Then Return
-        Assert.True(AddOffline("alice").Ok)
-        Dim summary As String = ""
-        Dim kind As ExchangeRunKind = ExchangeRunKind.Unreadable
-        Dim accountsShown As Integer = -1
-        ExchangeTestSupport.OnUi(
-            Sub()
-                Using form As New Share_Settings_Form(destination:=SettingsDestination.ExchangeServer)
-                    form.StartPosition = System.Windows.Forms.FormStartPosition.Manual
-                    form.Location = New System.Drawing.Point(-5000, -5000)
-                    form.ShowInTaskbar = False
-                    form.Show()
-                    GetType(Share_Settings_Form).GetMethod("SelectSettingsPage", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).Invoke(form, New Object() {"exchange", Nothing})
-                    Dim deadline As DateTime = DateTime.UtcNow.AddSeconds(20)
-                    Dim section As CollapsibleSection = DirectCast(GetType(Share_Settings_Form).GetField("_secExchange",
-                        System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).GetValue(form), CollapsibleSection)
-                    Dim modelField As System.Reflection.FieldInfo = GetType(Share_Settings_Form).GetField("_exModel",
-                        System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic)
-                    Dim listField As System.Reflection.FieldInfo = GetType(Share_Settings_Form).GetField("_lvXAccounts",
-                        System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic)
-                    While DateTime.UtcNow < deadline
-                        System.Windows.Forms.Application.DoEvents()
-                        Dim model As ExchangeGroupModel = DirectCast(modelField.GetValue(form), ExchangeGroupModel)
-                        Dim list As System.Windows.Forms.ListView = DirectCast(listField.GetValue(form), System.Windows.Forms.ListView)
-                        If model IsNot Nothing AndAlso model.Kind <> ExchangeRunKind.Unreadable AndAlso list.Items.Count > 0 Then Exit While
-                        System.Threading.Thread.Sleep(30)
-                    End While
-                    kind = DirectCast(modelField.GetValue(form), ExchangeGroupModel).Kind
-                    summary = section.Summary
-                    accountsShown = DirectCast(listField.GetValue(form), System.Windows.Forms.ListView).Items.Count
-                    ' Disposed, not closed: FormClosing would write this off-screen test window's geometry into the developer's registry.
-                    form.Hide()
-                End Using
-            End Sub)
-        Assert.Equal(ExchangeRunKind.Stopped, kind)
-        Assert.Contains("22022", summary)
-        Assert.Equal(1, accountsShown)
-    End Sub
-
     <Fact>
     Public Sub Exit_stops_the_server_this_session_started_unless_it_is_to_keep_running()
         If Not _hasBinary Then Return

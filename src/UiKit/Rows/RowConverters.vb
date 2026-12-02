@@ -8,6 +8,7 @@ Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
 Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
+Imports Fms.UiKit.Lists
 Imports Fms.UiKit.Model
 
 Namespace Rows
@@ -127,7 +128,7 @@ Namespace Rows
         End Function
     End Class
 
-    ''' <summary>Temporary command strip host for rows/groups/strips until 04-E KitCommandBar lands.</summary>
+    ''' <summary>Command buttons for setting rows and groups.</summary>
     Friend NotInheritable Class RowCommandStrip
         Inherits WrapPanel
 
@@ -240,6 +241,7 @@ Namespace Rows
                     .VerticalAlignment = VerticalAlignment.Center
                 }
                 glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
                 panel.Children.Add(glyph)
                 If Not _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
                     Dim sp As New Border With {.IsHitTestVisible = False}
@@ -276,18 +278,24 @@ Namespace Rows
             AutomationProperties.SetName(btn, If(Not String.IsNullOrEmpty(cmd.Caption), KitText.PlainText(cmd.Caption), cmd.Id))
 
             Dim captured As KitCommand = cmd
+            Dim running As Boolean = False
             AddHandler btn.Click,
                 Async Sub(s, e)
-                    If captured.Run Is Nothing Then Return
-                    Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+                    If running OrElse captured.Run Is Nothing Then Return
+                    running = True
+                    Dim ctx As CommandContext = Nothing
                     Try
+                        ctx = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
                         If captured.CanRun IsNot Nothing AndAlso Not captured.CanRun.Invoke(ctx) Then Return
+                        If Not Await CommandRunner.ConfirmAsync(captured, ctx, ctx.Session) Then Return
+                        If ctx.Session IsNot Nothing Then ctx.Session.Cancel.ThrowIfCancellationRequested()
                         Await captured.Run.Invoke(ctx)
-                    Catch ex As OperationCanceledException When ctx.Session IsNot Nothing AndAlso ctx.Session.Cancel.IsCancellationRequested
+                    Catch ex As OperationCanceledException When ctx?.Session IsNot Nothing AndAlso ctx.Session.Cancel.IsCancellationRequested
                     Catch
                         Dim message As String = Shell.KitApp.Host?.Strings?.CommandFailed
-                        If Not String.IsNullOrEmpty(message) Then ctx.Session?.Notify(message, Tone.Danger)
+                        If Not String.IsNullOrEmpty(message) Then ctx?.Session?.Notify(message, Tone.Danger)
                     Finally
+                        running = False
                         RefreshEnabled()
                     End Try
                 End Sub
@@ -313,8 +321,8 @@ Namespace Rows
         Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
             Dim row As RowModel = TryCast(value, RowModel)
             If row IsNot Nothing Then
-                If row.Command Is Nothing Then Return Nothing
-                Return New RowCommandStrip(New KitCommand() {row.Command}, row.Scope.CommandContext, row.Scope.Host.Parts)
+                If row.FrameCommand Is Nothing Then Return Nothing
+                Return New RowCommandStrip(New KitCommand() {row.FrameCommand}, row.Scope.CommandContext, row.Scope.Host.Parts)
             End If
             Dim cmd As KitCommand = TryCast(value, KitCommand)
             If cmd IsNot Nothing Then

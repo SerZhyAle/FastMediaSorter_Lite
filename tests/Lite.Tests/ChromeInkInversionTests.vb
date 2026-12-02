@@ -74,8 +74,9 @@ Public Class ChromeInkInversionTests
         Dim hint As String = File.ReadAllText(Path.Combine(SourceDir(), "Localization", "Localization.Chrome.vb"))
         Assert.DoesNotMatch("Ниже 50 %|Below 50% the labels|инвертируются|invert", hint)
         Assert.Matches("Add\(""Чем меньше значение, тем прозрачнее плавающие панели\."", ""The lower the value, the more transparent the floating panels\.""", hint)
-        Dim settings As String = File.ReadAllText(Path.Combine(SourceDir(), "Table_Form.ModernLayout.vb"))
-        Assert.Matches("Case ""chrome_opacity"" : Return Localization\.T\(""Чем меньше значение, тем прозрачнее плавающие панели\.""\)", settings)
+        Dim settings As String = File.ReadAllText(Path.Combine(SourceDir(), "Ui", "Viewer", "Pages", "GeneralPage.vb"))
+        Assert.Contains("""chrome_opacity""", settings)
+        Assert.Contains("Localization.T(""Чем меньше значение, тем прозрачнее плавающие панели."")", settings)
     End Sub
 
     Private Shared Function SourceDir() As String

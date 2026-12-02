@@ -15,7 +15,7 @@ Imports Xunit
 ''' </summary>
 Public Class ExternalControlModelTests
 
-    Private Const Entry1 As String = RemoteControlTestKit.Entry
+    Private Const Entry1 As String = RemoteControlTestKit.KitEntryId
     Private Const Device1 As String = RemoteControlTestKit.ControllerId
     Private Const Key1 As String = RemoteControlTestKit.ControllerKey
 

@@ -1,8 +1,8 @@
-Conformance vectors for DEVICE-EXCHANGE section 27 (sealed content, end-to-end encryption), contract version 1.1 (the file is
-byte-identical to the catalog's vectors/e2e-v1.json; the first line said 0.29 when it was taken, label corrected 2026-10-16).
+Conformance vectors for DEVICE-EXCHANGE section 27 (sealed content, end-to-end encryption), contract version 1.24 (the file is
+byte-identical to the catalog's vectors/e2e-v1.json; originally taken at 1.1 on 2026-10-16, re-vendored at 1.24 item GV on 2026-12-01).
 
-source:   vectors/e2e-v1.json of the DEVICE-EXCHANGE contract in the shared catalog (producer: FastMediaSorter Android, ticket S4240)
-vendored:  2026-10-16 by ticket 234 T-1, copied byte for byte, never edited
+source:   vectors/e2e-v1.json of the DEVICE-EXCHANGE contract in the shared catalog (producer: FastMediaSorter Android, ticket S4240; regenerated at 1.24 item GV, S4905)
+vendored:  2026-12-01 by ticket FMSWIN-0516 (originally 2026-10-16 by ticket 234 T-1), copied byte for byte, never edited
 used by:   tests/Lite.Tests/ExchangeSealedBoxTests.vb and ExchangeSealedStreamTests.vb (the hash below is checked first)
 
 It is a separate file from PROVENANCE.txt on purpose: that one belongs to the exchange-server generator and is compared with
@@ -10,4 +10,4 @@ exchange-server/testdata/vectors/PROVENANCE.txt byte for byte (ExchangeRecordRep
 The privateKey members of the file exist only so a replaying product can open the boxes; a real key never leaves its device.
 
 sha256:
-  e2e-v1.json 5391a9ae33450c5de82b622278a5acb38773bdf2819ebe8ff8604114758fde35
+  e2e-v1.json 961de699ac475eea32b416aa8f773c7ac1f97df2dcbadd008a1716a9f3710fe3

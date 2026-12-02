@@ -43,7 +43,8 @@ Namespace Controls
 
         Public ReadOnly Property Commands As IReadOnlyList(Of KitCommand)
 
-        Friend Property Wraps As Boolean
+        ''' <summary>A long bar wraps whole buttons onto a further row.</summary>
+        Public Property Wraps As Boolean
             Get
                 Return _wraps
             End Get
@@ -66,6 +67,13 @@ Namespace Controls
                 If _surface IsNot Nothing Then Refresh()
             End Set
         End Property
+
+        ''' <summary>Opens the menu of a bar command that declares a submenu, as its button does.</summary>
+        Public Sub OpenMenu(commandId As String)
+            Dim button = _buttons.FirstOrDefault(Function(item) String.Equals(item.Command.Id, commandId, StringComparison.Ordinal))
+            If button Is Nothing OrElse PresentationSource.FromVisual(button) Is Nothing Then Return
+            button.OpenMenu()
+        End Sub
 
         Friend Sub Attach(runner As CommandRunner)
             If runner Is Nothing Then Throw New ArgumentNullException(NameOf(runner))

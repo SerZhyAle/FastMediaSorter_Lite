@@ -12,6 +12,8 @@ Namespace Model
         Public Property HasValue As Func(Of Boolean)
         Public Property Write As Action(Of String)
         Public Property Clear As Action
+        ''' <summary>Caption of the clear button, naming what it removes; Nothing or "" = the host word.</summary>
+        Public Property ClearCaption As String
         Public Property Validate As Func(Of String, String)
     End Class
 

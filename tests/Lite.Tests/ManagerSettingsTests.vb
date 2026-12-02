@@ -104,6 +104,10 @@ Public Class ManagerSettingsTests
         Assert.Contains("FileManagerShowResourcePlaces", allowed)
         Assert.Contains("FileManagerShowDevicePlaces", allowed)
         Assert.Contains("FileManagerRememberSort", allowed)
+        Assert.Contains("FilesTwoPanes", allowed)
+        Assert.Contains("FilesPaneModeA", allowed)
+        Assert.Contains("FilesPaneModeB", allowed)
+        Assert.Contains("FilesShowTree", allowed)
         ' Sensitive per-place dictionary is omitted
         Assert.DoesNotContain("FileManagerPlaceSorts", allowed)
     End Sub
@@ -113,7 +117,8 @@ Public Class ManagerSettingsTests
         For Each key As String In {
             "FileManagerViewMode", "FileManagerContentMode", "FileManagerShowHiddenFiles",
             "FileManagerNonMediaOpenAction", "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces",
-            "FileManagerShowDevicePlaces", "FileManagerRememberSort", "FileManagerPlaceSorts"}
+            "FileManagerShowDevicePlaces", "FileManagerRememberSort", "FileManagerPlaceSorts",
+            "FilesTwoPanes", "FilesPaneModeA", "FilesPaneModeB", "FilesShowTree"}
             Assert.True(ProfileResetScope.IsResetName(key), "Key '" & key & "' must be in ProfileResetScope.ResetNames")
         Next
     End Sub

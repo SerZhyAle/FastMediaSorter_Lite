@@ -4,6 +4,8 @@
 .DESCRIPTION
     Validates:
       1. Every concrete Form type in Modern viewer and Share Manager has exactly one surface row in help-map.json.
+         A kit window row carries 'window' instead of 'type': the id is a WindowSpec of a kit catalog and each of its
+         pages is a page declared beside it (the exact pairing is model check M10 of tests/Ui.Tests).
       2. No duplicate surface IDs.
       3. Every 'none' and 'inherit' row carries a written reason; inherit parents resolve.
       4. Subordinate settings pages and wizard steps are covered.
@@ -89,9 +91,52 @@ if ($map.schemaVersion -ne 1) {
 $seenIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $declaredTypes = [Collections.Generic.List[string]]::new()
 
+# Window id -> the page ids and page help ids declared in the same catalog folder, read from the declaration literals.
+$kitWindows = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+foreach ($uiFolder in @('src/Ui', 'src/FastMediaSorterCompanion/Ui')) {
+    $folder = Join-Path $Root $uiFolder
+    if (-not (Test-Path -LiteralPath $folder)) { continue }
+    $pageKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $windowIds = [Collections.Generic.List[string]]::new()
+    foreach ($file in (Get-ChildItem -LiteralPath $folder -Filter '*.vb' -Recurse)) {
+        $text = [IO.File]::ReadAllText($file.FullName)
+        foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|Id\b)')) {
+            if ($m.Groups[1].Success) { $windowIds.Add($m.Groups[1].Value); continue }
+            $constant = [regex]::Match($text, '\bConst Id As String = "([^"]+)"')
+            if ($constant.Success) { $windowIds.Add($constant.Groups[1].Value) }
+        }
+        foreach ($m in [regex]::Matches($text, '(?:New PageNode\(\s*|\.HelpId\s*=\s*)"([^"]+)"')) { [void]$pageKeys.Add($m.Groups[1].Value) }
+    }
+    foreach ($id in $windowIds) { $kitWindows[$id] = $pageKeys }
+}
+
 foreach ($surface in $map.surfaces) {
     if (-not $seenIds.Add($surface.id)) {
         Problem "Duplicate surface id: $($surface.id)"
+    }
+    $windowMember = $surface.PSObject.Properties['window']
+    if ($windowMember) {
+        if ($kitWindows.Count -eq 0) {
+            Exit-Verdict 'Test-ContextHelp' 2 'a row names a kit window, but no WindowSpec declaration could be read'
+        }
+        $windowId = [string]$windowMember.Value
+        if ($surface.PSObject.Properties['type']) {
+            Problem "Surface '$($surface.id)' has both type and window; a row names one of the two"
+        }
+        if (-not $kitWindows.ContainsKey($windowId)) {
+            Problem "Surface '$($surface.id)' names window '$windowId', which no kit catalog declares"
+        } else {
+            foreach ($page in @($surface.pages | Where-Object { $_ })) {
+                # A page row is "<key>" or "<surface or window>.<key>", the key being the page's HelpId or id.
+                $keys = @($page.id)
+                foreach ($prefix in @("$($surface.id).", "$windowId.")) {
+                    if ($page.id.StartsWith($prefix, [StringComparison]::Ordinal)) { $keys += $page.id.Substring($prefix.Length) }
+                }
+                if (-not ($keys | Where-Object { $kitWindows[$windowId].Contains($_) })) {
+                    Problem "Surface '$($surface.id)' lists page '$($page.id)', which is no page of window '$windowId'"
+                }
+            }
+        }
     }
     if ($surface.form -notin @('page', 'both', 'inherit', 'none')) {
         Problem "Unknown form '$($surface.form)' on surface '$($surface.id)'"
@@ -120,8 +165,10 @@ foreach ($surface in $map.surfaces) {
             Problem "Surface '$($surface.id)' has elements but form '$($surface.form)'; only a page or both row has a page to anchor into"
         }
         $seenControls = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        # A WinForms control is a Control.Name; a kit window names a row id or a help anchor, which may be dotted.
+        $controlShape = if ($windowMember) { '^[A-Za-z0-9_.\-]+$' } else { '^[A-Za-z0-9_]+$' }
         foreach ($element in @($elementsMember.Value)) {
-            if ([string]::IsNullOrWhiteSpace($element.control) -or $element.control -notmatch '^[A-Za-z0-9_]+$') {
+            if ([string]::IsNullOrWhiteSpace($element.control) -or $element.control -notmatch $controlShape) {
                 Problem "Surface '$($surface.id)' has an element with no usable control name ('$($element.control)')"
             } elseif ($element.control -ceq 'contextHelp') {
                 Problem "Surface '$($surface.id)' maps the help button; it opens the beginning of the help (CONTEXT-HELP 0.3 item K)"
@@ -229,6 +276,8 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
 
     # Pages check
     $helpTopics = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help } | Select-Object -ExpandProperty help -Unique)
+    $windowTopics = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help -and $_.PSObject.Properties['window'] } |
+        Select-Object -ExpandProperty help -Unique)
 
     foreach ($locale in $locales) {
         $localeDir = Join-Path $helpRoot $locale
@@ -396,6 +445,8 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
         if ($topic -eq 'index') { continue }
         $kind = if ($declared.ContainsKey($topic)) { $declared[$topic].capture } else { 'harness' }
         if ($kind -eq 'none') { $gapCount++ }
+        $methods = @('Shown WinForms window; PrintWindow by process-owned HWND')
+        if ($topic -cin $windowTopics) { $methods += 'Shown kit window; PrintWindow by process-owned HWND' }
         foreach ($locale in $allLocales) {
             $page = Join-Path $helpRoot "$locale/$topic.html"
             if (Test-Path -LiteralPath $page) {
@@ -423,7 +474,7 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
                 if (!$record) { Problem "Missing capture evidence: $relative"; continue }
                 if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $record.sha256) { Problem "Capture hash drift: $relative" }
                 if ($record.locale -cne $locale -or $record.theme -cne $theme -or $record.topic -cne $topic -or
-                    $record.method -cne 'Shown WinForms window; PrintWindow by process-owned HWND' -or !$record.capturedUtc -or !$record.state) {
+                    $record.method -cnotin $methods -or !$record.capturedUtc -or !$record.state) {
                     Problem "Incomplete real-window provenance: $relative"
                 }
             }

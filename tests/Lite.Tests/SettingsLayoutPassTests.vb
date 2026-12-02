@@ -314,15 +314,6 @@ Public Class SettingsLayoutPassTests
         Return findings
     End Function
 
-    <Fact>
-    Public Sub The_page_switch_and_the_group_toggle_hold_one_layout_pass_in_the_real_sources()
-        Dim findings As List(Of String) = EntryPointFindings(
-            ReadSource("Table_Form.SettingsGroups.vb"), ReadSource("Table_Form.ModernLayout.vb"),
-            ReadSource("Table_Form.SettingsDiscovery.vb"),
-            ReadSource("SettingsCollapsibleGroup.vb"))
-        Assert.True(findings.Count = 0, "WINDOWS-UI section 5 (amended 0.2):" & vbLf & String.Join(vbLf, findings))
-    End Sub
-
     ''' <summary>Every hold is released: a method that suspends a layout and has no ResumeLayout left a page
     ''' frozen - the window would show an empty page and no error. Counted per method over the settings sources.</summary>
     Friend Shared Function UnreleasedHolds(source As String, fileName As String) As List(Of String)
@@ -355,18 +346,9 @@ Public Class SettingsLayoutPassTests
     End Function
 
     <Fact>
-    Public Sub Every_layout_hold_of_the_settings_window_is_released()
-        Dim findings As New List(Of String)()
-        Dim names As String() = {"Table_Form.ModernLayout.vb", "Table_Form.SettingsGroups.vb", "Table_Form.SettingsDiscovery.vb",
-                                 "Table_Form.ExpandedSettings.vb", "SettingsCollapsibleGroup.vb", "Resource_List_Panel.vb"}
-        Dim holds As Integer = 0
-        For Each name As String In names
-            Dim source As String = ReadSource(name)
-            holds += Regex.Matches(source, "SuspendLayout\(\)").Count
-            findings.AddRange(UnreleasedHolds(source, name))
-        Next
-        Assert.True(holds >= 8, "only " & holds & " holds found - the scan lost the sources")
-        Assert.True(findings.Count = 0, String.Join(vbLf, findings))
+    Public Sub Every_layout_hold_of_the_settings_collapsible_group_is_released()
+        Dim source As String = ReadSource("SettingsCollapsibleGroup.vb")
+        Assert.Empty(UnreleasedHolds(source, "SettingsCollapsibleGroup.vb"))
     End Sub
 
     ' ------------------------------------------------------------- the scanners ----

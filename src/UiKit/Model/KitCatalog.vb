@@ -12,6 +12,10 @@ Namespace Model
         Public ReadOnly Property WindowId As String
         Public ReadOnly Property Build As Func(Of String, DialogSpec)
         Public Property States As String()
+
+        ''' <summary>Builds a fresh, scripted dialog for a state reached by answering it. Return Nothing for
+        ''' other states. All callbacks in this fixture must be local and must not call real services.</summary>
+        Public Property BuildAfterAnswer As Func(Of String, DialogSpec)
     End Class
 
     Public NotInheritable Class KitCatalog

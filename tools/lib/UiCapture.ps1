@@ -9,7 +9,7 @@ function Split-UiList {
 function Get-UiWindowPrograms {
     [ordered]@{
         viewer  = @('settings', 'files', 'editor', 'ask', 'hotkeys', 'spike-text')
-        manager = @('share-main', 'scheduled-manager', 'exchange-server')
+        manager = @('share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server')
         fixture = @('kit-fixture')
     }
 }
@@ -66,6 +66,35 @@ function ConvertFrom-UiCaptureName {
         scale    = [int]$parts[6]
         profile  = $parts[7]
     }
+}
+
+# What the layout walk did not judge, by name (KIT_API 7.6: never dropped), from the rows of its summary file: one
+# line per window, entry and state with the sets and the scene count, and one line per entry that got no scene at
+# all. Scenes and Entries are the two counts of the verdict detail.
+function Get-UiNotApplicableReport {
+    param([object[]]$Rows)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $scenes = 0
+    $entries = 0
+    foreach ($row in @($Rows | Where-Object { $_ })) {
+        $name = if ($row.entry -eq '-') { $row.window } else { "$($row.window)/$($row.entry)" }
+        $skipped = @($row.notApplicableScenes | Where-Object { $_ })
+        if (-not $skipped.Count) {
+            if ($row.notApplicable) {
+                $why = if ($row.entry -eq '-') { 'no page or dialog' } else { 'no scene in the requested sets' }
+                $lines.Add("NOT APPLICABLE ${name}: $why")
+                $entries++
+            }
+            continue
+        }
+        foreach ($group in ($skipped | Group-Object -Property state)) {
+            $count = [int]($group.Group | Measure-Object -Property scenes -Sum).Sum
+            $sets = @($group.Group | ForEach-Object { $_.set } | Sort-Object -Unique) -join ', '
+            $scenes += $count
+            $lines.Add("NOT APPLICABLE $name state $($group.Name) (sets $sets): $count scenes")
+        }
+    }
+    [pscustomobject]@{ Lines = $lines.ToArray(); Scenes = $scenes; Entries = $entries }
 }
 
 function Invoke-UiTestHost {

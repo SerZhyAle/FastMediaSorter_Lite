@@ -19,6 +19,15 @@ Namespace Probe
         End Sub
     End Class
 
+    ''' <summary>The asked page did not render: building it threw, it has no body, or the window shows another page.</summary>
+    Public NotInheritable Class PageRenderException
+        Inherits Exception
+
+        Public Sub New(message As String, Optional inner As Exception = Nothing)
+            MyBase.New(message, inner)
+        End Sub
+    End Class
+
     ''' <summary>Renders the headless layout of ProbeStage to a PNG (RenderTargetBitmap) with blank-render refusal.</summary>
     Public NotInheritable Class PageRenderer
 

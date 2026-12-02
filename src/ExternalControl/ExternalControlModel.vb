@@ -407,18 +407,23 @@ Public NotInheritable Class ExternalControlModel
         End Select
     End Function
 
+    ''' <summary>FMSWIN-0402 13-I: the controller column of a T5 log row - the verified device name, <paramref name="unknownDevice"/> for an
+    ''' unnamed one, or the clear id cut to eight characters with <see cref="UnverifiedMark"/> when the box did not open.</summary>
+    Public Shared Function LogWho(entry As ExternalControlLogLine, Optional unknownDevice As String = "?") As String
+        If entry Is Nothing Then Throw New ArgumentNullException(NameOf(entry))
+        If entry.Verified Then
+            Return If(IsUnnamed(entry.DeviceName), If(unknownDevice, "?"), entry.DeviceName)
+        End If
+        Return CutWithDots(entry.DeviceId, IdShownLength) & UnverifiedMark
+    End Function
+
     ''' <summary>The line of section T5: <c>{time} {deviceName} - {verb summary}: {outcome}</c>. A line whose box did not open shows the clear id,
     ''' cut to eight characters and marked unverified, and has no verb part (the log has no verb for it).</summary>
     Public Shared Function FormatLine(entry As ExternalControlLogLine, words As ExternalControlLineWords) As String
         If entry Is Nothing Then Throw New ArgumentNullException(NameOf(entry))
         Dim useWords As ExternalControlLineWords = If(words, New ExternalControlLineWords())
         Dim time As String = If(useWords.FormatTime Is Nothing, entry.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), useWords.FormatTime.Invoke(entry.Time))
-        Dim who As String
-        If entry.Verified Then
-            who = If(IsUnnamed(entry.DeviceName), useWords.UnknownDevice, entry.DeviceName)
-        Else
-            who = CutWithDots(entry.DeviceId, IdShownLength) & UnverifiedMark
-        End If
+        Dim who As String = LogWho(entry, useWords.UnknownDevice)
         Dim outcome As String = If(useWords.OutcomeWord Is Nothing, entry.Outcome, useWords.OutcomeWord.Invoke(entry.Outcome))
         If entry.Verb.Length = 0 Then
             Return String.Format(CultureInfo.InvariantCulture, "{0} {1}: {2}", time, who, outcome)

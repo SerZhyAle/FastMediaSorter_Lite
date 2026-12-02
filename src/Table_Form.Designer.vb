@@ -1,3 +1,4 @@
+#If NETFRAMEWORK Then
 <Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()> _
 Partial Class Table_Form
     Inherits System.Windows.Forms.Form
@@ -698,3 +699,4 @@ Partial Class Table_Form
     Friend WithEvents btn_Set_As_Default As Button
     Friend WithEvents btn_Set_As_Default_Video As Button
 End Class
+#End If

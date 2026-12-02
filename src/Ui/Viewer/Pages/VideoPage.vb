@@ -2,6 +2,7 @@
 Option Strict On
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.Threading.Tasks
 Imports Fms.UiKit.Model
 
 ''' <summary>Page `video` of the window `settings` (structure/v-settings-a.md section 5, slice 20-D1). Every row AtOnce, every
@@ -69,7 +70,7 @@ Friend NotInheritable Class VideoPage
 
         Dim endAction = Defaulted(PageRows.Choice(ctx, "video_end_action", Localization.T("После окончания видео"),
             Localization.T("Что делать, когда воспроизведение достигло конца."),
-            Function() PageRows.Items("stay", "Проиграть и стоп", "nextFile", "Автопереход к следующему", "repeat", "По кругу"),
+            Function() PageRows.Items("stay", Localization.T("Проиграть и стоп"), "nextFile", Localization.T("Автопереход к следующему"), "repeat", Localization.T("По кругу")),
             Function(p) p.VideoEndAction, Sub(p, v) p.VideoEndAction = v), "VideoEndAction", "stay")
 
         Dim remember = Defaulted(PageRows.Bool(ctx, "video_remember_position", Localization.T("Запоминать позицию просмотра"),
@@ -86,13 +87,51 @@ Friend NotInheritable Class VideoPage
             Function(p) p.PreferredAudioLanguage, Sub(p, v) p.PreferredAudioLanguage = v), "PreferredAudioLanguage", "")
 
         Dim subtitleLanguage = Defaulted(PageRows.Choice(ctx, "preferred_subtitle_language", Localization.T("Предпочтительный язык субтитров"),
-            Localization.T("Если такой дорожки нет, выбор остаётся за плеером."),
+            Localization.T("Если субтитров на этом языке нет, плеер покажет свои по умолчанию."),
             Function() TrackLanguageChoices(subtitles:=True),
             Function(p) p.PreferredSubtitleLanguage, Sub(p, v) p.PreferredSubtitleLanguage = v), "PreferredSubtitleLanguage", "")
 
+        Dim chooseFrames As New KitCommand("video_frames_choose", Localization.T("Выбрать папку.."),
+            Function(c)
+                Dim start As String = FramesFolderInForce(ctx)
+                Dim chosen As String = ctx.Host.PickVideoFramesFolder(c.Session.OwnerHandle, start)
+                If chosen Is Nothing Then Return Task.CompletedTask
+                PageRows.Store(ctx, Sub(p) p.VideoFramesFolder = NormalizeFramesFolder(chosen))
+                Return c.Session.RefreshAsync()
+            End Function) With {.Glyph = "action.choose-folder"}
+
+        Dim defaultFrames As New KitCommand("video_frames_default", Localization.T("Папка по умолчанию"),
+            Function(c)
+                PageRows.Store(ctx, Sub(p) p.VideoFramesFolder = String.Empty)
+                Return c.Session.RefreshAsync()
+            End Function) With {
+            .Glyph = "action.reset",
+            .CanRun = Function(c) Not String.IsNullOrEmpty(ctx.Preferences.Invoke().VideoFramesFolder)}
+
+        Dim framesFolder As New ActionSetting("video_frames_folder", Localization.T("Папка для сохранённых кадров")) With {
+            .Description = Localization.T("Папка, куда сохраняются кадры из видео. Кнопка «Папка по умолчанию» возвращает стандартный путь."),
+            .Key = "VideoFramesFolder",
+            .Commands = New KitCommand() {chooseFrames, defaultFrames}}
+
+        Dim framesFolderValue As New InfoSetting("video_frames_folder_value", String.Empty) With {
+            .IsData = True,
+            .Value = Function() Localization.TF("Кадр из видео сохраняется сюда: {0}", Localization.LtrValue(FramesFolderInForce(ctx)))}
+
         Return New SettingGroup("basic", Localization.T("Воспроизведение")) With {
             .InitiallyOpen = True,
-            .Rows = New SettingBase() {navigation, autoplay, endAction, remember, hideCursor, audioLanguage, subtitleLanguage}}
+            .Rows = New SettingBase() {navigation, autoplay, endAction, remember, hideCursor, audioLanguage, subtitleLanguage, framesFolder, framesFolderValue}}
+    End Function
+
+    Friend Shared Function FramesFolderInForce(ctx As ViewerPageContext) As String
+        Dim chosen As String = ctx.Preferences.Invoke().VideoFramesFolder
+        Return If(String.IsNullOrWhiteSpace(chosen), VideoFrameCapture.DefaultFolder(), chosen)
+    End Function
+
+    Friend Shared Function NormalizeFramesFolder(path As String) As String
+        If String.IsNullOrWhiteSpace(path) Then Return String.Empty
+        Dim trimmed As String = path.Trim()
+        If VideoFrameCapture.SameFolder(trimmed, VideoFrameCapture.DefaultFolder()) Then Return String.Empty
+        Return trimmed
     End Function
 
     ''' <summary>The choice list of Table_Form.TrackLanguageChoices (structure 5.2 rows 6-7): "do not choose" first, for subtitles
@@ -117,7 +156,7 @@ Friend NotInheritable Class VideoPage
     Private Shared Function ControlsGroup(ctx As ViewerPageContext) As SettingGroup
         Dim click = Defaulted(PageRows.Choice(ctx, "video_click_action", Localization.T("Одиночный клик по видео"),
             Localization.T("Действие левой кнопки мыши на поверхности видео."),
-            Function() PageRows.Items("pauseResume", "Пауза / продолжить", "nextFile", "Следующий файл"),
+            Function() PageRows.Items("pauseResume", Localization.T("Пауза / продолжить"), "nextFile", Localization.T("Следующий файл")),
             Function(p) p.VideoSingleClickAction, Sub(p, v) p.VideoSingleClickAction = v), "VideoSingleClickAction", "pauseResume")
 
         Dim delay = Keyed(PageRows.Number(ctx, "video_controls_delay", Localization.T("Задержка скрытия панели управления видео"),

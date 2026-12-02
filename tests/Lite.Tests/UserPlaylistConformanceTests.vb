@@ -67,14 +67,15 @@ Namespace Lite.Tests
             Assert.Equal(4, checked)
         End Sub
 
-        ''' <summary>`USER-PLAYLIST` section 6 A (L0327): the JSON carrier is refused whole with ONE reason naming the format.</summary>
+        ''' <summary>`USER-PLAYLIST` section 6 A and section 10 item 2 (L0327, FMSWIN-0422): the JSON carrier is refused whole with ONE reason starting `JsonCarrierUnread:`.</summary>
         <Fact>
         Public Sub The_json_carrier_vector_is_refused_whole_with_one_reason_naming_the_format()
+            Assert.Equal("JsonCarrierUnread", M3uPlaylistReader.JsonCarrierStatus)
             Dim result = M3uPlaylistReader.ReadPath(Vector("valid-playlist.sza-playlist.json"))
             Assert.Empty(result.Rows)
             Assert.Equal(0, result.TotalEntriesFound)
             Dim refusal = Assert.Single(result.Refusals)
-            Assert.StartsWith(M3uPlaylistReader.JsonCarrierStatus & ":", refusal.Reason, StringComparison.Ordinal)
+            Assert.StartsWith("JsonCarrierUnread:", refusal.Reason, StringComparison.Ordinal)
             Assert.Contains(".sza-playlist.json", refusal.Reason, StringComparison.Ordinal)
         End Sub
 
@@ -296,6 +297,112 @@ Namespace Lite.Tests
                 "https://station.example.com/live")
             Dim row = Assert.Single(M3uPlaylistReader.ReadPath(path).Rows)
             Assert.Equal(String.Empty, row.DeclaredKind)
+        End Sub
+
+        ' -------------------------------------- section 10 & 11 duplicate key ----
+
+        ''' <summary>`USER-PLAYLIST` 0.14 section 11 items 1 and 3: exact normalized duplicate key cases.</summary>
+        <Fact>
+        Public Sub Section11_exact_duplicate_key_replays_all_contract_cases()
+            ' HTTP://EXAMPLE.test:80 and http://example.test/ compare equal.
+            Assert.Equal("http://example.test/", StreamIdentity.GetExactUrlKey("HTTP://EXAMPLE.test:80"))
+            Assert.Equal(StreamIdentity.GetExactUrlKey("HTTP://EXAMPLE.test:80"),
+                         StreamIdentity.GetExactUrlKey("http://example.test/"))
+            Assert.Equal(StreamIdentity.GetExactUrlKey("HTTPS://EXAMPLE.test:443"),
+                         StreamIdentity.GetExactUrlKey("https://example.test/"))
+            Assert.Equal(StreamIdentity.GetExactUrlKey("RTSP://EXAMPLE.test:554/live"),
+                         StreamIdentity.GetExactUrlKey("rtsp://example.test/live"))
+
+            ' https://example.test/ and http://example.test/ compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("https://example.test/"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/"))
+
+            ' /live and /live/ compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/live"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live/"))
+
+            ' /Live and /live compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/Live"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live"))
+
+            ' Queries with different order or case compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/live?a=1&b=2"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live?b=2&a=1"))
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/live?a=1&b=2"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live?a=1&B=2"))
+
+            ' Different fragment spellings compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/live#one"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live#two"))
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/live#one"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live"))
+
+            ' Different userinfo spellings compare distinct.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://alice:one@example.test/live"),
+                            StreamIdentity.GetExactUrlKey("http://bob:two@example.test/live"))
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://alice@example.test/live"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live"))
+
+            ' Raw percent escapes are preserved without parser rewrites.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/%7euser"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/%7Euser"))
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test/%7euser"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/~user"))
+
+            ' Non-default ports are preserved.
+            Assert.NotEqual(StreamIdentity.GetExactUrlKey("http://example.test:8080/live"),
+                            StreamIdentity.GetExactUrlKey("http://example.test/live"))
+
+            ' A value without a parsed scheme and host keeps its trimmed spelling.
+            Assert.Equal("not-a-url", StreamIdentity.GetExactUrlKey("  not-a-url  "))
+        End Sub
+
+        ''' <summary>`USER-PLAYLIST` 0.14 section 11 items 2 and 3: later exact-key occurrence in the file counts as skipped and leaves the first row intact.</summary>
+        <Fact>
+        Public Sub Section11_later_occurrence_of_equal_key_is_skipped_and_keeps_first_row_intact()
+            Dim path As String = WritePlaylist("exact-repeat.m3u8",
+                "#EXTM3U",
+                "#EXTINF:-1,First Title",
+                "HTTP://EXAMPLE.test:80",
+                "#EXTINF:-1,Second Title",
+                "http://example.test/",
+                "#EXTINF:-1,NonRoot NoSlash",
+                "http://example.test/live",
+                "#EXTINF:-1,NonRoot WithSlash",
+                "http://example.test/live/",
+                "#EXTINF:-1,Case Variant",
+                "http://example.test/Live")
+
+            Dim result = M3uPlaylistReader.ReadPath(path)
+            Assert.Equal(5, result.TotalEntriesFound)
+            Assert.Equal(4, result.Rows.Count)
+            Assert.Single(result.Skipped)
+            Assert.Equal("First Title", result.Rows(0).Name)
+            Assert.Equal("http://example.test/", result.Skipped(0).RawUrl)
+        End Sub
+
+        ''' <summary>`USER-PLAYLIST` 0.14 section 10 item 1 and section 11: exact repeat is counted as skipped before the STREAM-BANK identity fold counts HTTP/HTTPS twin as folded.</summary>
+        <Fact>
+        Public Sub Section10_and_11_exact_repeat_and_http_https_twin_report_one_skipped_and_one_folded()
+            Dim path As String = WritePlaylist("skipped-and-folded.m3u8",
+                "#EXTM3U",
+                "#EXTINF:-1,Original HTTP",
+                "HTTP://EXAMPLE.test:80/live",
+                "#EXTINF:-1,Exact Repeat",
+                "http://example.test/live",
+                "#EXTINF:-1,HTTPS Twin",
+                "https://example.test/live")
+
+            Dim outZip As String = System.IO.Path.Combine(testDir, "skipped-and-folded.zip")
+            Dim buildResult = StreamCatalogProducer.Build(path, outZip)
+
+            Assert.True(buildResult.Success, buildResult.ErrorDescription)
+            Assert.Equal(3, buildResult.Report.TotalEntriesFound)
+            Assert.Single(buildResult.Report.Skipped)
+            Assert.Single(buildResult.Report.Folds)
+            Assert.Equal(1, buildResult.Report.ShippedRowCount)
+            Assert.Contains("Skipped duplicates:      1", buildResult.Report.FormatReportText(), StringComparison.Ordinal)
+            Assert.Contains("Folded duplicates:       1", buildResult.Report.FormatReportText(), StringComparison.Ordinal)
         End Sub
 
     End Class

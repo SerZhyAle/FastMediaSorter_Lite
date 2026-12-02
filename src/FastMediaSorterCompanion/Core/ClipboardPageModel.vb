@@ -36,6 +36,8 @@ Friend NotInheritable Class ClipboardPageModel
     Private _lastResult As ClipboardFinishedEventArgs
     Private _sizeText As String = UnknownSizeText()
     Private _measureFailure As String = ""
+    Private _fixtureBusy As Boolean
+    Private _fixtureProgress As String = ""
 
     ''' <param name="coordinator">The process-wide coordinator unless a test hands in its own.</param>
     ''' <param name="exchange">One metadata reader for this page unless a test hands in its own.</param>
@@ -67,7 +69,7 @@ Friend NotInheritable Class ClipboardPageModel
 
     ''' <summary>True while a transfer or a size measurement runs: the two transfer commands and the refresh are off meanwhile.</summary>
     Friend Function IsBusy() As Boolean
-        Return _queryRunning OrElse _coordinator.IsRunning
+        Return _fixtureBusy OrElse _queryRunning OrElse _coordinator.IsRunning
     End Function
 
     ''' <summary>Starts one send or one get through the coordinator. Its result arrives as <see cref="LastResult"/>.</summary>
@@ -78,10 +80,19 @@ Friend NotInheritable Class ClipboardPageModel
     ''' <summary>"Sending the clipboard.. 42 %" while a transfer runs, else "".</summary>
     Friend ReadOnly Property ProgressText As String
         Get
+            If _fixtureBusy Then Return _fixtureProgress
             If Not _coordinator.IsRunning Then Return ""
             Return _coordinator.ProgressText
         End Get
     End Property
+
+    ''' <summary>Poses a fixture model without starting a transfer or contacting a server.</summary>
+    Friend Sub SeedFixture(sizeText As String, progressText As String, busy As Boolean, lastResult As ClipboardFinishedEventArgs)
+        _sizeText = If(sizeText, UnknownSizeText())
+        _fixtureProgress = If(progressText, "")
+        _fixtureBusy = busy
+        _lastResult = lastResult
+    End Sub
 
     ''' <summary>The last finished transfer (its paragraph and whether it succeeded); Nothing until the first one ends.</summary>
     Friend ReadOnly Property LastResult As ClipboardFinishedEventArgs
@@ -124,7 +135,12 @@ Friend NotInheritable Class ClipboardPageModel
                 For Each slot As ClipboardSlotStatus In slots
                     lines.Add(slot.DisplayText())
                 Next
-                _sizeText = If(lines.Count = 0, ClipboardMessages.TextOf(New ClipboardLine(ClipboardLineCode.NoServer)), String.Join(Environment.NewLine, lines))
+                If lines.Count = 0 Then
+                    _sizeText = ClipboardMessages.TextOf(New ClipboardLine(ClipboardLineCode.NoServer))
+                Else
+                    lines.Add(Localization.TF("Измерено: {0}", DateTime.Now.ToString("t", Globalization.CultureInfo.CurrentCulture)))
+                    _sizeText = String.Join(Environment.NewLine, lines)
+                End If
             End Using
         Catch ex As OperationCanceledException
             ' Closing the page cancels the metadata sessions.

@@ -166,11 +166,15 @@ Public Module OcrBlockBuilder
 
         ' Drop blocks whose text is not worth translating (OCR noise, a bare URL,
         ' a single stray word from a texture).
+        ' OCR-PIPELINE 1.5 A: the translatability gate reads the RAW text so pipe noise is dropped
+        ' unrepaired and the discard record keeps the raw text; a cluster that passes the gate has
+        ' its bare "|" misreads repaired to "I" before the plate (or its dissolved per-line plates)
+        ' is built.
         Dim kept As New List(Of OcrBlock)
         For Each b As OcrBlock In blocks
             Dim rejection As String = OcrTextFilter.RejectionReason(b.SourceText, b.Lines.Count)
             If rejection.Length = 0 Then
-                kept.Add(b)
+                kept.Add(MakeBlock(RepairPipeMisreads(b.Lines)))
             ElseIf dropped IsNot Nothing Then
                 dropped.Add(New OcrDroppedLine With {
                     .Text = b.SourceText,
@@ -324,6 +328,195 @@ Public Module OcrBlockBuilder
     Private Function MedianLineHeight(lines As List(Of OcrLine)) As Integer
         Dim heights As List(Of Integer) = lines.Select(Function(l) l.Box.Height).OrderBy(Function(h) h).ToList()
         If heights.Count = 0 Then Return 12
+        Return heights(heights.Count \ 2)
+    End Function
+
+    ' --- OCR-PIPELINE 1.5 A: pipe repair after the translatability gate --------
+
+    Private Structure BoxedPipeToken
+        Public LineIndex As Integer
+        Public WordIndex As Integer
+        Public CenterX As Double
+    End Structure
+
+    ''' <summary>
+    ''' Rewrites bare <c>|</c> tokens to <c>I</c> on a cluster that has already passed the
+    ''' translatability gate (<c>OCR-PIPELINE</c> amendment 1.5 A).
+    ''' <list type="bullet">
+    ''' <item>Only a token that is a single <c>|</c> between the line's spaces is rewritten; a pipe
+    ''' welded to letters (<c>|ike</c>) or doubled (<c>||</c>) is left alone.</item>
+    ''' <item>A pipe whose word box is taller than <see cref="TypeSizeRatio"/> (1.6) times the
+    ''' cluster's median ink height is an outline or rule and is left alone.</item>
+    ''' <item>A pipe belonging to a table grid (at least two columns whose word-box horizontal
+    ''' centres repeat within one median ink height on at least half the cluster's pipe-carrying
+    ''' lines, and on at least two lines) is left alone; a stray bar or single column outside the
+    ''' grid is repaired.</item>
+    ''' <item>A token with no word box is repaired.</item>
+    ''' </list>
+    ''' Never mutates the input <see cref="OcrLine"/> or <see cref="OcrWord"/> instances.
+    ''' </summary>
+    Public Function RepairPipeMisreads(lines As List(Of OcrLine)) As List(Of OcrLine)
+        If lines Is Nothing OrElse lines.Count = 0 Then Return lines
+
+        Dim pipeCarryingLines As Integer = 0
+        For Each l As OcrLine In lines
+            If LineHasBarePipeToken(l) Then pipeCarryingLines += 1
+        Next
+        If pipeCarryingLines = 0 Then Return lines
+
+        Dim medianInk As Integer = ClusterMedianInkHeight(lines)
+        Dim tallLimit As Double = medianInk * TypeSizeRatio
+
+        Dim boxedPipes As New List(Of BoxedPipeToken)()
+        For li As Integer = 0 To lines.Count - 1
+            Dim l As OcrLine = lines(li)
+            If l Is Nothing OrElse l.Words Is Nothing Then Continue For
+            For wi As Integer = 0 To l.Words.Count - 1
+                Dim w As OcrWord = l.Words(wi)
+                If IsBarePipeWord(w) AndAlso w.Box.Width > 0 AndAlso w.Box.Height > 0 Then
+                    If medianInk <= 0 OrElse w.Box.Height <= tallLimit Then
+                        boxedPipes.Add(New BoxedPipeToken With {
+                            .LineIndex = li,
+                            .WordIndex = wi,
+                            .CenterX = w.Box.Left + (w.Box.Width / 2.0)
+                        })
+                    End If
+                End If
+            Next
+        Next
+
+        Dim gridSpared As New HashSet(Of String)(StringComparer.Ordinal)
+        If pipeCarryingLines >= 2 AndAlso medianInk > 0 AndAlso boxedPipes.Count >= 2 Then
+            Dim sortedPipes As List(Of BoxedPipeToken) = boxedPipes.OrderBy(Function(p) p.CenterX).ToList()
+            Dim columns As New List(Of List(Of BoxedPipeToken))()
+            For Each token As BoxedPipeToken In sortedPipes
+                If columns.Count = 0 OrElse (token.CenterX - columns(columns.Count - 1)(0).CenterX) > medianInk Then
+                    columns.Add(New List(Of BoxedPipeToken) From {token})
+                Else
+                    columns(columns.Count - 1).Add(token)
+                End If
+            Next
+
+            Dim repeatingColumns As New List(Of List(Of BoxedPipeToken))()
+            For Each col As List(Of BoxedPipeToken) In columns
+                Dim distinctLines As Integer = col.Select(Function(p) p.LineIndex).Distinct().Count()
+                If distinctLines >= 2 AndAlso distinctLines * 2 >= pipeCarryingLines Then
+                    repeatingColumns.Add(col)
+                End If
+            Next
+
+            If repeatingColumns.Count >= 2 Then
+                For Each col As List(Of BoxedPipeToken) In repeatingColumns
+                    For Each p As BoxedPipeToken In col
+                        gridSpared.Add(p.LineIndex.ToString() & ":" & p.WordIndex.ToString())
+                    Next
+                Next
+            End If
+        End If
+
+        Dim repaired As New List(Of OcrLine)(lines.Count)
+        For li As Integer = 0 To lines.Count - 1
+            Dim l As OcrLine = lines(li)
+            If l Is Nothing Then
+                repaired.Add(Nothing)
+                Continue For
+            End If
+
+            If l.Words IsNot Nothing AndAlso l.Words.Count > 0 Then
+                Dim lineChanged As Boolean = False
+                Dim newWords As New List(Of OcrWord)(l.Words.Count)
+                For wi As Integer = 0 To l.Words.Count - 1
+                    Dim w As OcrWord = l.Words(wi)
+                    If IsBarePipeWord(w) Then
+                        Dim hasBox As Boolean = w.Box.Width > 0 AndAlso w.Box.Height > 0
+                        Dim isTall As Boolean = hasBox AndAlso medianInk > 0 AndAlso w.Box.Height > tallLimit
+                        Dim isInGrid As Boolean = hasBox AndAlso gridSpared.Contains(li.ToString() & ":" & wi.ToString())
+                        If Not isTall AndAlso Not isInGrid Then
+                            newWords.Add(New OcrWord With {
+                                .Text = "I",
+                                .Box = w.Box,
+                                .Confidence = w.Confidence
+                            })
+                            lineChanged = True
+                            Continue For
+                        End If
+                    End If
+                    newWords.Add(w)
+                Next
+
+                If lineChanged Then
+                    repaired.Add(New OcrLine With {
+                        .Words = newWords,
+                        .Box = l.Box,
+                        .Confidence = l.Confidence,
+                        .Text = OcrTextJoin.JoinLineWords(newWords)
+                    })
+                Else
+                    repaired.Add(l)
+                End If
+            Else
+                Dim rewrittenText As String = RewriteBarePipeTokens(l.Text)
+                If Not String.Equals(rewrittenText, l.Text, StringComparison.Ordinal) Then
+                    repaired.Add(New OcrLine With {
+                        .Words = New List(Of OcrWord)(),
+                        .Box = l.Box,
+                        .Confidence = l.Confidence,
+                        .Text = rewrittenText
+                    })
+                Else
+                    repaired.Add(l)
+                End If
+            End If
+        Next
+
+        Return repaired
+    End Function
+
+    Private Function IsBarePipeWord(w As OcrWord) As Boolean
+        Return w IsNot Nothing AndAlso String.Equals(w.Text, "|", StringComparison.Ordinal)
+    End Function
+
+    Private Function LineHasBarePipeToken(line As OcrLine) As Boolean
+        If line Is Nothing Then Return False
+        If line.Words IsNot Nothing AndAlso line.Words.Count > 0 Then
+            Return line.Words.Any(Function(w) IsBarePipeWord(w))
+        End If
+        If String.IsNullOrEmpty(line.Text) Then Return False
+        Return line.Text.Split(" "c).Any(Function(t) String.Equals(t, "|", StringComparison.Ordinal))
+    End Function
+
+    Private Function RewriteBarePipeTokens(text As String) As String
+        If String.IsNullOrEmpty(text) Then Return text
+        Dim parts As String() = text.Split(" "c)
+        Dim changed As Boolean = False
+        For i As Integer = 0 To parts.Length - 1
+            If String.Equals(parts(i), "|", StringComparison.Ordinal) Then
+                parts(i) = "I"
+                changed = True
+            End If
+        Next
+        Return If(changed, String.Join(" ", parts), text)
+    End Function
+
+    Private Function ClusterMedianInkHeight(lines As List(Of OcrLine)) As Integer
+        Dim heights As New List(Of Integer)()
+        For Each l As OcrLine In lines
+            If l Is Nothing Then Continue For
+            Dim h As Integer = 0
+            If l.Words IsNot Nothing AndAlso l.Words.Count > 0 Then
+                Dim nonPipeWords As List(Of OcrWord) = l.Words.
+                    Where(Function(w) w IsNot Nothing AndAlso Not String.Equals(w.Text, "|", StringComparison.Ordinal) AndAlso w.Box.Height > 0).ToList()
+                If nonPipeWords.Count > 0 Then
+                    h = OcrLineSplitter.MedianWordHeightOf(nonPipeWords)
+                Else
+                    h = OcrLineSplitter.MedianWordHeight(l)
+                End If
+            End If
+            If h <= 0 Then h = l.Box.Height
+            If h > 0 Then heights.Add(h)
+        Next
+        If heights.Count = 0 Then Return 0
+        heights.Sort()
         Return heights(heights.Count \ 2)
     End Function
 

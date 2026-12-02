@@ -64,10 +64,9 @@ Friend NotInheritable Class ResourceImportFlow
 
         Dim password As String = Nothing
         If preview.NeedsPassword Then
-            Using dialog As New Resource_Credential_Form(read.Plan.ResourceName, read.Plan.UserName, retry:=False, showRemember:=False)
-                If DialogLayer.ShowViewerDialog(dialog, owner) <> DialogResult.OK Then Return New List(Of String)()
-                password = dialog.Credential
-            End Using
+            Dim answer As SecretAnswer = ViewerDialogDoors.AskPassword(owner, read.Plan.ResourceName, read.Plan.UserName, retry:=False, showRemember:=False)
+            If answer Is Nothing Then Return New List(Of String)()
+            password = answer.Secret
         End If
 
         Dim confirmedPin As Boolean

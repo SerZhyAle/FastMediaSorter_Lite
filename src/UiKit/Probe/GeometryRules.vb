@@ -50,10 +50,10 @@ Namespace Probe
 
                 Dim tb As TextBlock = TryCast(e.Element, TextBlock)
                 If tb Is Nothing Then Continue For
-                If String.IsNullOrEmpty(tb.Text) Then Continue For
+                Dim text As String = Host.KitBidi.ShownText(tb)   ' a marked line is drawn as runs
+                If String.IsNullOrEmpty(text) Then Continue For
                 If IsInsideAccessText(e) Then Continue For
 
-                Dim text As String = tb.Text
                 Dim visW As Double = tb.ActualWidth
                 Dim visH As Double = tb.ActualHeight
                 Dim clipGeo As Geometry = LayoutInformation.GetLayoutClip(tb)

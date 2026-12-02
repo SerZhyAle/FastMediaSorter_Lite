@@ -22,7 +22,7 @@ Public Class DesignerDialogSweepTests
     ''' <summary>The Designer-built forms of the viewer, judged 2026-11-15 (file under src/ to the finding).</summary>
     Private Shared ReadOnly Judged As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
         {"Main_Form.Designer.vb", "the main window - not a secondary window, nothing in it is a dialog whose text grows (the floating chrome lays itself out from its own measurements)"},
-        {"Table_Form.Designer.vb", "the Settings window, a FixedDialog in the Designer - the modern build sizes it to its content (Table_Form.SettingsDiscovery, FitModernSettingsClientSize: the widest caption, the page height, bounded by the work area); the net48 fallback keeps the Designer size under the maintenance policy"}
+        {"Table_Form.Designer.vb", "the net48 fallback Settings window (whole-file #If NETFRAMEWORK; retired from the mainline build in FMSWIN-0485 in favour of the kit Settings window)"}
     }
 
     Private Shared Function SourceDir() As String
@@ -71,20 +71,6 @@ Public Class DesignerDialogSweepTests
             "Main_Form.Designer.vb", "My Project\Resources.Designer.vb", "My Project/Settings.Designer.vb",
             "Sub\New_Dialog.Designer.vb", "obj/x/Generated.Designer.vb", "Main_Form.vb"})
         Assert.Equal({"Main_Form.Designer.vb", "Sub/New_Dialog.Designer.vb"}, found.ToArray())
-    End Sub
-
-    <Fact>
-    Public Sub The_designer_built_settings_dialog_is_sized_to_its_content_by_the_modern_build()
-        Dim root As String = SourceDir()
-        Dim layout As String = File.ReadAllText(Path.Combine(root, "Table_Form.ModernLayout.vb"))
-        Dim discovery As String = File.ReadAllText(Path.Combine(root, "Table_Form.SettingsDiscovery.vb"))
-        Assert.Contains("Private Sub FitModernSettingsClientSize(", layout, StringComparison.Ordinal)
-        Assert.Contains("WindowPlacement.BoundMinimum(", layout, StringComparison.Ordinal)
-        ' two callers: the remembered size and the size the content asks for
-        Assert.Contains("FitModernSettingsClientSize(Screen.FromControl(Me).WorkingArea, savedWidth, savedHeight)", layout, StringComparison.Ordinal)
-        Assert.Contains("FitModernSettingsClientSize(Screen.FromControl(If(Owner, Me)).WorkingArea, desiredWidth, desiredHeight)", discovery, StringComparison.Ordinal)
-        ' what the content asks for is measured, not typed: the widest caption of the first page
-        Assert.Contains("TextRenderer.MeasureText(r.Title.Text, r.Title.Font).Width", discovery, StringComparison.Ordinal)
     End Sub
 
 End Class

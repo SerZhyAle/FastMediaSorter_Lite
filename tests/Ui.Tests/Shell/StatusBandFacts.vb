@@ -3,6 +3,8 @@ Option Strict On
 Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Controls
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Shell
 Imports Ui.Tests.Fixtures
@@ -85,6 +87,31 @@ Public NotInheritable Class StatusBandFacts
                 Assert.True(w2.StatusBandControl.HasContent)
                 PumpFor(200)
                 Assert.False(w2.StatusBandControl.HasContent)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Strip_Follows_The_Band_Content()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim spec As New WindowSpec("st-strip", Function() "Strip", Function() New NavTree()) With {.Kind = WindowKind.SinglePage}
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                Dim w As New KitWindow(spec, host)
+                Dim ps As PageSession = DirectCast(w.Session, PageSession)
+                ps.NoticeLife = TimeSpan.FromMilliseconds(50)
+                w.View.ApplyTemplate()
+                w.View.Measure(New Size(1000.0, 700.0))
+                w.View.Arrange(New Rect(0.0, 0.0, 1000.0, 700.0))
+                w.View.UpdateLayout()
+                Dim strip = DirectCast(w.View.Template.FindName("PART_StatusBand", w.View), Border)
+
+                Assert.Equal(Visibility.Collapsed, strip.Visibility)
+                ps.Notify("Hello", Tone.Info)
+                Sta.PumpDispatcher()
+                Assert.Equal(Visibility.Visible, strip.Visibility)
+                PumpFor(200)
+                Assert.Equal(Visibility.Collapsed, strip.Visibility)
             End Sub)
     End Sub
 

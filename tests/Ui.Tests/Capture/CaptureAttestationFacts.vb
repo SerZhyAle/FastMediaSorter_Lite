@@ -1,0 +1,220 @@
+Option Explicit On
+Option Strict On
+Option Compare Binary
+Option Infer On
+
+Imports System.Windows.Media
+Imports System.Windows.Media.Imaging
+Imports Xunit
+
+''' <summary>
+''' The attestation half of the built-program capture (FMSWIN-0486): which account may write the programs' settings
+''' hive, what a picture must look like to be called light or dark, and that a refused configuration writes nothing.
+''' Pure functions of <see cref="ShownCapture"/>; no window is shown and no hive is written.
+''' </summary>
+<Trait("Kind", "UiKit")>
+Public NotInheritable Class CaptureAttestationFacts
+
+    <Theory>
+    <InlineData("fmscap", "fmscap")>
+    <InlineData("FMSCAP-2", "FMSCAP-2")>
+    <InlineData("fmscap01", "fmscap01")>
+    <InlineData("WDAGUtilityAccount", "WDAGUtilityAccount")>
+    <InlineData("wdagutilityaccount", "wdagutilityaccount")>
+    Public Sub A_disposable_account_is_named_by_its_name(user As String, expected As String)
+        Assert.Equal(expected, ShownCapture.DisposableAccountName(user))
+    End Sub
+
+    <Theory>
+    <InlineData("serzh")>
+    <InlineData("sza")>
+    <InlineData("Administrator")>
+    <InlineData("myfmscap")>
+    <InlineData("capture")>
+    <InlineData("")>
+    <InlineData(Nothing)>
+    Public Sub Any_other_account_is_not_disposable(user As String)
+        Assert.Equal("", ShownCapture.DisposableAccountName(user))
+    End Sub
+
+    <Theory>
+    <InlineData("light", 0.95, True)>
+    <InlineData("light", 0.5, True)>
+    <InlineData("light", 0.49, False)>
+    <InlineData("light", 0.1, False)>
+    <InlineData("dark", 0.05, True)>
+    <InlineData("dark", 0.4, True)>
+    <InlineData("dark", 0.41, False)>
+    <InlineData("dark", 0.9, False)>
+    <InlineData("contrast", 0.0, True)>
+    <InlineData("contrast", 1.0, True)>
+    Public Sub A_picture_must_look_like_the_theme_it_is_attested_as(theme As String, luminance As Double, accepted As Boolean)
+        Dim refusal As String = ShownCapture.ThemeRenderRefusal(theme, luminance)
+        If accepted Then
+            Assert.Null(refusal)
+        Else
+            Assert.NotNull(refusal)
+            Assert.Contains(theme, refusal)
+        End If
+    End Sub
+
+    <Theory>
+    <InlineData(96UI, 100)>
+    <InlineData(120UI, 125)>
+    <InlineData(144UI, 150)>
+    <InlineData(168UI, 175)>
+    <InlineData(192UI, 200)>
+    <InlineData(216UI, 225)>
+    Public Sub A_dpi_value_is_the_display_scale_in_percent(dpi As UInteger, expected As Integer)
+        Assert.Equal(expected, ShownCapture.ScaleOfDpi(dpi))
+    End Sub
+
+    <Fact>
+    Public Sub Mean_luminance_tells_a_white_picture_from_a_black_one_and_a_grey_one_between()
+        Assert.InRange(ShownCapture.MeanLuminance(Solid(255)), 0.99, 1.0)
+        Assert.InRange(ShownCapture.MeanLuminance(Solid(0)), 0.0, 0.01)
+        Assert.InRange(ShownCapture.MeanLuminance(Solid(128)), 0.45, 0.55)
+    End Sub
+
+    <Fact>
+    Public Sub A_picture_the_program_drew_in_the_other_theme_is_refused()
+        Assert.NotNull(ShownCapture.ThemeRenderRefusal("light", ShownCapture.MeanLuminance(Solid(20))))
+        Assert.NotNull(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.MeanLuminance(Solid(240))))
+        Assert.Null(ShownCapture.ThemeRenderRefusal("light", ShownCapture.MeanLuminance(Solid(240))))
+        Assert.Null(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.MeanLuminance(Solid(20))))
+    End Sub
+
+    <Theory>
+    <InlineData("xx", "dark")>
+    <InlineData("", "light")>
+    <InlineData("RU", "light")>
+    Public Sub An_unknown_language_is_refused_before_anything_is_written(language As String, theme As String)
+        Dim refusal As String = ShownCapture.ConfigureDisposableProfile(language, theme)
+        Assert.NotNull(refusal)
+        Assert.Contains("UI language", refusal)
+    End Sub
+
+    <Theory>
+    <InlineData("pink")>
+    <InlineData("")>
+    <InlineData("Dark")>
+    Public Sub An_unknown_theme_is_refused_before_anything_is_written(theme As String)
+        Dim refusal As String = ShownCapture.ConfigureDisposableProfile("ru", theme)
+        Assert.NotNull(refusal)
+        Assert.Contains("theme", refusal)
+    End Sub
+
+    ''' <summary>
+    ''' Outside a disposable account the configuration refuses and the owner's own hive keeps its values. Skipped
+    ''' (passes) when the suite itself runs in a disposable account, where writing is the intended behaviour.
+    ''' </summary>
+    <Fact>
+    Public Sub The_machines_own_profile_is_never_written()
+        If ShownCapture.DisposableProfileName().Length > 0 Then Return
+        Const app As String = "SZA"
+        Const section As String = "FastMediaSorter"
+        Dim before As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>")
+        Dim beforeTheme As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>")
+
+        Dim refusal As String = ShownCapture.ConfigureDisposableProfile("de", "dark")
+
+        Assert.NotNull(refusal)
+        Assert.Contains("disposable", refusal)
+        Assert.Equal(before, Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>"))
+        Assert.Equal(beforeTheme, Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>"))
+    End Sub
+
+    ''' <summary>
+    ''' The own-account route (owner decision of 2026-12-02): what the snapshot saved comes back exactly, and a value
+    ''' that was not there is deleted again. Runs against a scratch settings application name, never the programs' hive.
+    ''' </summary>
+    <Fact>
+    Public Sub A_snapshot_puts_the_saved_values_back_and_deletes_the_ones_that_were_absent()
+        Dim app As String = "FmsCaptureFacts_" & Guid.NewGuid().ToString("N")
+        Const section As String = "FastMediaSorter"
+        Try
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "UiLanguage", "ru")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "UiTheme", "system")
+            Dim snapshot As Dictionary(Of String, String) = ShownCapture.SnapshotValues(app, section)
+
+            Assert.Null(ShownCapture.WriteSceneValues(app, section, "ar", "dark"))
+            Assert.Equal("ar", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>"))
+            Assert.Equal("dark", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>"))
+            Assert.Equal("1", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "WelcomeDone", "<none>"))
+
+            ShownCapture.RestoreValues(app, section, snapshot)
+
+            Assert.Equal("ru", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>"))
+            Assert.Equal("system", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "WelcomeDone", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Welcome_ManagerDone", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Is_Russian_Language", "<none>"))
+        Finally
+            Try
+                Microsoft.VisualBasic.Interaction.DeleteSetting(app)
+            Catch ex As ArgumentException
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_snapshot_survives_the_backup_file()
+        Dim folder As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fms-capture-facts-" & Guid.NewGuid().ToString("N"))
+        Dim file As String = System.IO.Path.Combine(folder, "backup.json")
+        Try
+            Dim values As New Dictionary(Of String, String) From {{"UiLanguage", "ru"}, {"UiTheme", "<absent>"}}
+            ShownCapture.SaveSnapshot(file, values)
+
+            Dim loaded As Dictionary(Of String, String) = ShownCapture.LoadSnapshot(file)
+
+            Assert.Equal(2, loaded.Count)
+            Assert.Equal("ru", loaded("UiLanguage"))
+            Assert.Equal("<absent>", loaded("UiTheme"))
+            Assert.Null(ShownCapture.LoadSnapshot(System.IO.Path.Combine(folder, "none.json")))
+        Finally
+            If System.IO.Directory.Exists(folder) Then System.IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    ''' <summary>Without the explicit opt-in the own-account route refuses, saves nothing and writes nothing.</summary>
+    <Fact>
+    Public Sub The_own_account_route_writes_nothing_without_the_opt_in()
+        If ShownCapture.OwnProfileRequested() Then Return
+        Const app As String = "SZA"
+        Const section As String = "FastMediaSorter"
+        Dim before As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>")
+        Dim beforeTheme As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>")
+        Dim snapshot As Dictionary(Of String, String) = Nothing
+
+        Dim refusal As String = ShownCapture.ConfigureOwnProfile("de", "dark", snapshot)
+
+        Assert.NotNull(refusal)
+        Assert.Contains(ShownCapture.OwnProfileVariable, refusal)
+        Assert.Null(snapshot)
+        Assert.Equal(before, Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "<none>"))
+        Assert.Equal(beforeTheme, Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "<none>"))
+    End Sub
+
+    <Fact>
+    Public Sub The_own_account_route_refuses_an_unknown_language_or_theme_first()
+        Dim snapshot As Dictionary(Of String, String) = Nothing
+        Assert.Contains("UI language", ShownCapture.ConfigureOwnProfile("xx", "dark", snapshot))
+        Assert.Contains("theme", ShownCapture.ConfigureOwnProfile("ru", "pink", snapshot))
+        Assert.Null(snapshot)
+    End Sub
+
+    Private Shared Function Solid(level As Byte) As BitmapSource
+        Const side As Integer = 16
+        Dim pixels(side * side * 4 - 1) As Byte
+        For i As Integer = 0 To pixels.Length - 1 Step 4
+            pixels(i) = level
+            pixels(i + 1) = level
+            pixels(i + 2) = level
+            pixels(i + 3) = 255
+        Next
+        Dim picture As BitmapSource = BitmapSource.Create(side, side, 96, 96, PixelFormats.Bgra32, Nothing, pixels, side * 4)
+        picture.Freeze()
+        Return picture
+    End Function
+
+End Class

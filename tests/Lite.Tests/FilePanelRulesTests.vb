@@ -5,6 +5,9 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Collections.Generic
+Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 Public Class FilePanelRulesTests
@@ -174,5 +177,98 @@ Public Class FilePanelRulesTests
         Assert.EndsWith(Localization.T("нажмите, чтобы увидеть подробности"), PanelReportLine.Compose(report))
         Assert.True(PanelReportLine.IsClickable(report))
     End Sub
+
+    <Fact>
+    Public Sub BuildRequest_carries_collision_policy_unchanged()
+        Dim place As ManagerPlace = ManagerPlace.ForDrive("D:\MOV", "D")
+        Dim prefs As New ModernViewerPreferences With {.NameCollisionPolicy = "rename"}
+        Using req As ManagerCommandRequest = ManagerCommandLauncher.BuildRequest(
+            ManagerCommandKind.Copy, ManagerLocation.AtRoot(place), 3, Array.Empty(Of ManagerEntry)(),
+            Nothing, Nothing, "D:\Out", "", prefs)
+            Assert.Equal("rename", req.CollisionPolicy)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub BuildRequest_carries_confirm_delete_unchanged()
+        Dim place As ManagerPlace = ManagerPlace.ForDrive("D:\MOV", "D")
+        Dim prefs As New ModernViewerPreferences With {.ConfirmDelete = "permanentOnly"}
+        Using req As ManagerCommandRequest = ManagerCommandLauncher.BuildRequest(
+            ManagerCommandKind.Delete, ManagerLocation.AtRoot(place), 4, Array.Empty(Of ManagerEntry)(),
+            Nothing, Nothing, "", "", prefs)
+            Assert.Equal("permanentOnly", req.ConfirmDelete)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub BuildRequest_carries_delete_to_recycle_bin_unchanged()
+        Dim place As ManagerPlace = ManagerPlace.ForDrive("D:\MOV", "D")
+        Dim prefs As New ModernViewerPreferences With {.DeleteToRecycleBin = False}
+        Using req As ManagerCommandRequest = ManagerCommandLauncher.BuildRequest(
+            ManagerCommandKind.Delete, ManagerLocation.AtRoot(place), 5, Array.Empty(Of ManagerEntry)(),
+            Nothing, Nothing, "", "", prefs)
+            Assert.False(req.UseRecycleBin)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ContentMode_respects_override_descriptor_and_stored_preference()
+        Dim descAll As ResourceDescriptor = Resource()
+        descAll.AllFiles = True
+        Dim descMedia As ResourceDescriptor = Resource()
+        descMedia.AllFiles = False
+        Dim remoteAll As ManagerPlace = ManagerPlace.ForResource(descAll)
+        Dim remoteMedia As ManagerPlace = ManagerPlace.ForResource(descMedia)
+
+        Assert.Equal(ManagerContentMode.Documents, ManagerViewState.ContentMode(ManagerContentMode.Documents, remoteAll, {descAll}, "media"))
+        Assert.Equal(ManagerContentMode.All, ManagerViewState.ContentMode(Nothing, remoteAll, {descAll}, "media"))
+        Assert.Equal(ManagerContentMode.Media, ManagerViewState.ContentMode(Nothing, remoteMedia, {descMedia}, "all"))
+        Assert.Equal(ManagerContentMode.Documents, ManagerViewState.ContentMode(Nothing, Nothing, Array.Empty(Of ResourceDescriptor)(), "documents"))
+        Assert.Equal(ManagerContentMode.All, ManagerViewState.ContentMode(Nothing, Nothing, Array.Empty(Of ResourceDescriptor)(), "all"))
+        Assert.Equal(ManagerContentMode.Media, ManagerViewState.ContentMode(Nothing, Nothing, Array.Empty(Of ResourceDescriptor)(), "x"))
+    End Sub
+
+    <Fact>
+    Public Sub ShowHidden_respects_override_descriptor_and_stored_preference()
+        Dim desc As ResourceDescriptor = Resource()
+        desc.ShowHiddenFiles = True
+        Dim remote As ManagerPlace = ManagerPlace.ForResource(desc)
+
+        Assert.False(ManagerViewState.ShowHidden(False, remote, {desc}, True))
+        Assert.True(ManagerViewState.ShowHidden(Nothing, remote, {desc}, False))
+        Assert.True(ManagerViewState.ShowHidden(Nothing, Nothing, Array.Empty(Of ResourceDescriptor)(), True))
+        Assert.False(ManagerViewState.ShowHidden(Nothing, Nothing, Array.Empty(Of ResourceDescriptor)(), False))
+    End Sub
+
+    <Fact>
+    Public Sub PanelListModel_loads_sorts_removes_and_lists_missing_metadata()
+        Dim model As New PanelListModel(StringComparer.OrdinalIgnoreCase)
+        Dim changedCount As Integer = 0
+        AddHandler model.Changed, Sub() changedCount += 1
+
+        Dim rowB As New PanelFileRow With {.Path = "D:\Pics\b.jpg", .SizeBytes = 200, .Modified = New DateTime(2026, 1, 2)}
+        Dim rowA As New PanelFileRow With {.Path = "D:\Pics\a.jpg", .SizeBytes = -1}
+        Dim rowC As New PanelFileRow With {.Path = "D:\Pics\c.jpg", .SizeBytes = -1}
+
+        model.Load({rowB, rowA, rowC})
+        model.SetSort(PanelSortColumn.Name, False)
+        Assert.Equal(New String() {"a.jpg", "b.jpg", "c.jpg"}, model.Display.Select(Function(r) r.Name).ToArray())
+        Assert.Same(rowB, model.Find("D:\PICS\B.JPG"))
+        Assert.Single(model.MissingMetadata(1))
+
+        Dim removed As Integer = model.RemovePaths({"d:\pics\b.jpg"})
+        Assert.Equal(1, removed)
+        Assert.Equal(2, model.Rows.Count)
+        Assert.Equal(New String() {"a.jpg", "c.jpg"}, model.Display.Select(Function(r) r.Name).ToArray())
+        Assert.Null(model.Find("D:\Pics\b.jpg"))
+        Assert.True(changedCount >= 3)
+    End Sub
+
+    <Fact>
+    Public Async Function PlaceFreeSpace_returns_nothing_for_remote_place() As Task
+        Dim remote As ManagerPlace = ManagerPlace.ForResource(Resource())
+        Dim freeBytes As Long? = Await PlaceFreeSpace.ReadAsync(remote, CancellationToken.None)
+        Assert.False(freeBytes.HasValue)
+    End Function
 End Class
 #End If

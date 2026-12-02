@@ -45,6 +45,7 @@ Friend NotInheritable Class FixtureWindows
         Public Property ProbeRowHeight As Double = 20.0 Implements IProbeList.ProbeRowHeight
         Public Property ProbeHeaderHeight As Double = 24.0 Implements IProbeList.ProbeHeaderHeight
         Public Property ProbeViewportWidth As Double = 400.0 Implements IProbeList.ProbeViewportWidth
+        Public Property ProbeStateHeight As Double = 0.0 Implements IProbeList.ProbeStateHeight
         Public Property Columns As List(Of ProbeColumn) = New List(Of ProbeColumn)()
 
         Friend Sub New()

@@ -107,13 +107,13 @@ Public Class AppCommandsRemoteManifestTests
     <Fact>
     Public Sub The_command_set_version_of_each_program_is_held_and_the_since_of_the_member_stays_the_version_that_added_it()
         ' The viewer's set moved on to 1.3 (the --developer option, section 3) and 1.4 (settings open, FMSWIN-0393); the
-        ' member stays as old as it is.
+        ' member stays as old as it is. The Share Manager's set moved to 1.5 (show --page, FMSWIN-0393 30-A).
         Assert.Equal("1.4", ViewerCommandTable.CliVersion)
         Assert.Equal("1.2", ViewerCommandTable.RemoteSince)
-        Assert.Equal("1.4", ShareManagerCommandTable.CliVersion)
+        Assert.Equal("1.5", ShareManagerCommandTable.CliVersion)
         Assert.Equal("1.4", ShareManagerCommandTable.RemoteSince)
         Assert.Equal("1.4", ViewerCommandTable.Build().CliVersion)
-        Assert.Equal("1.4", ShareManagerCommandTable.Build().CliVersion)
+        Assert.Equal("1.5", ShareManagerCommandTable.Build().CliVersion)
         ' Rule 18 of the profile: a verb is never newer than its manifest.
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim cli As Version = Version.Parse(manifest.CliVersion)
@@ -133,7 +133,7 @@ Public Class AppCommandsRemoteManifestTests
         Dim viewerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
         Assert.Equal("1.4", viewerRoot.GetString("cliVersion"))
         Dim managerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
-        Assert.Equal("1.4", managerRoot.GetString("cliVersion"))
+        Assert.Equal("1.5", managerRoot.GetString("cliVersion"))
     End Sub
 
     <Fact>

@@ -84,6 +84,8 @@ Namespace Controls
 
             If _divider IsNot Nothing Then
                 AutomationProperties.SetAutomationId(_divider, "split-divider")
+                AutomationProperties.SetName(_divider, "Pane divider")
+                Probe.ProbeHint.SetAllow(_divider, Probe.ProbeAllow.SmallTarget)
                 AddHandler _divider.DragDelta, AddressOf OnDividerDragDelta
                 AddHandler _divider.KeyDown, AddressOf OnDividerKeyDown
             End If

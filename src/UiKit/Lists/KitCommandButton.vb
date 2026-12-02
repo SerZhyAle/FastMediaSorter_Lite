@@ -64,6 +64,8 @@ Namespace Controls
             _activity.Visibility = If(busy, Visibility.Visible, Visibility.Hidden)
             _activity.IsIndeterminate = busy
             IsEnabled = _runner.Evaluate(Command, args, reason)
+            ' The glyph carries its own ink, so the disabled caption colour does not reach it.
+            TryCast(_icon, KitGlyph)?.SetResourceReference(KitGlyph.InkProperty, InkKey(Command.Rank, IsEnabled))
             ToolTip = If(String.IsNullOrEmpty(reason), Nothing, reason)
             AutomationProperties.SetName(Me, ShellRules.PlainCaption(caption))
             AutomationProperties.SetHelpText(Me, String.Join(" ", {reason, Command.Shortcut}.Where(
@@ -72,10 +74,24 @@ Namespace Controls
 
         Private Async Sub OnClickCommand(sender As Object, e As RoutedEventArgs)
             e.Handled = True
+            ' A parent runs nothing itself: its button opens the children below it.
+            If Command.Submenu IsNot Nothing Then
+                OpenMenu()
+                Return
+            End If
             Dim running = _runner.RunAsync(Command, _context())
             Refresh()
             Await running
             Refresh()
+        End Sub
+
+        Friend Sub OpenMenu()
+            If Command.Submenu Is Nothing Then Return
+            Dim menu = KitMenus.Build(Command.Submenu.Invoke(), Nothing, _context, _runner, _runner.Host)
+            menu.PlacementTarget = Me
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+            ContextMenu = menu
+            menu.IsOpen = True
         End Sub
 
         Private Shared Function StyleKey(rank As CommandRank, look As CommandLook) As String
@@ -98,9 +114,13 @@ Namespace Controls
             End If
             If String.IsNullOrEmpty(command.Glyph) Then Return Nothing
             Dim glyph As New KitGlyph With {.GlyphId = command.Glyph, .Side = side}
-            glyph.SetResourceReference(KitGlyph.InkProperty,
-                If(command.Rank = CommandRank.Destructive, "Theme.Danger", "Theme.TextPrimary"))
+            glyph.SetResourceReference(KitGlyph.InkProperty, InkKey(command.Rank, True))
             Return glyph
+        End Function
+
+        Private Shared Function InkKey(rank As CommandRank, enabled As Boolean) As String
+            If Not enabled Then Return "Theme.TextDisabled"
+            Return If(rank = CommandRank.Destructive, "Theme.Danger", "Theme.TextPrimary")
         End Function
     End Class
 End Namespace

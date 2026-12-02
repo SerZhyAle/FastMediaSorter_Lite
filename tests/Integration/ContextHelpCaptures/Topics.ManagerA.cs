@@ -158,6 +158,8 @@ static partial class Topics
             Settle: async form =>
             {
                 var status = MAStatus();
+                var viewType = typeof(Manager.MainWindow).GetNestedType("MainView", BindingFlags.Public | BindingFlags.NonPublic);
+                MASet(form, "_view", Enum.Parse(viewType, "Folders"));
                 MACall(form, "LoadLocalState");
                 MACall(form, "ApplyGate");
                 MASet(form, "_status", status);

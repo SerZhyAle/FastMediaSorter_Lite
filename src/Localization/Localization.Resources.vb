@@ -1741,6 +1741,157 @@ Partial Public NotInheritable Class Localization
             "لم تُدخل كلمة المرور.",
             "पासवर्ड दर्ज नहीं किया गया।", "পাসওয়ার্ড দেওয়া হয়নি।", "پاس ورڈ درج نہیں کیا گیا۔",
             "未输入密码。")
+
+        ' --- FMSWIN-0479 (21-G1, 21-G2, 21-H): Resources page, pending draft and Resource editor ---
+        Add("Здесь пока нет ресурсов.",
+            "No resources yet.", "Тут поки немає ресурсів.",
+            "Hier gibt es noch keine Ressourcen.", "Non ci sono ancora risorse.",
+            "Todavía no hay recursos aquí.", "Aucune ressource pour l'instant.", "Ainda não há recursos aqui.",
+            "لا توجد موارد هنا بعد.",
+            "यहाँ अभी कोई संसाधन नहीं है।", "এখানে এখনও কোনো রিসোর্স নেই।", "یہاں ابھی کوئی وسیلہ نہیں ہے۔",
+            "这里还没有资源。")
+
+        Add("Добавьте сервер вручную или импортируйте файл настроек из {0} (.fmscfg).",
+            "Add a server manually or import a settings file from {0} (.fmscfg).", "Додайте сервер вручну або імпортуйте файл налаштувань із {0} (.fmscfg).",
+            "Fügen Sie einen Server manuell hinzu oder importieren Sie eine Einstellungsdatei aus {0} (.fmscfg).", "Aggiungi un server manualmente o importa un file di impostazioni da {0} (.fmscfg).",
+            "Añada un servidor manualmente o importe un archivo de configuración desde {0} (.fmscfg).", "Ajoutez un serveur manuellement ou importez un fichier de paramètres depuis {0} (.fmscfg).", "Adicione um servidor manualmente ou importe um arquivo de configurações do {0} (.fmscfg).",
+            "أضف خادماً يدوياً أو استورد ملف إعدادات من {0} (.fmscfg).",
+            "सर्वर हाथ से जोड़ें या {0} से सेटिंग फ़ाइल (.fmscfg) आयात करें।", "হাতে সার্ভার যোগ করুন বা {0} থেকে সেটিংস ফাইল (.fmscfg) আমদানি করুন।", "سرور ہاتھ سے شامل کریں یا {0} سے ترتیبات کی فائل (.fmscfg) درآمد کریں۔",
+            "请手动添加服务器，或从 {0} 导入设置文件 (.fmscfg)。")
+
+        Add("Добавьте сервер вручную или импортируйте файл настроек (.fmscfg).",
+            "Add a server manually or import a settings file (.fmscfg).", "Додайте сервер вручну або імпортуйте файл налаштувань (.fmscfg).",
+            "Fügen Sie einen Server manuell hinzu oder importieren Sie eine Einstellungsdatei (.fmscfg).", "Aggiungi un server manualmente o importa un file di impostazioni (.fmscfg).",
+            "Añada un servidor manualmente o importe un archivo de configuración (.fmscfg).", "Ajoutez un serveur manuellement ou importez un fichier de paramètres (.fmscfg).", "Adicione um servidor manualmente ou importe um arquivo de configurações (.fmscfg).",
+            "أضف خادماً يدوياً أو استورد ملف إعدادات (.fmscfg).",
+            "सर्वर हाथ से जोड़ें या सेटिंग फ़ाइल (.fmscfg) आयात करें।", "হাতে সার্ভার যোগ করুন বা সেটিংস ফাইল (.fmscfg) আমদানি করুন।", "سرور ہاتھ سے شامل کریں یا ترتیبات کی فائل (.fmscfg) درآمد کریں۔",
+            "请手动添加服务器，或导入设置文件 (.fmscfg)。")
+
+        Add("Общий доступ с этого компьютера",
+            "Sharing from this computer", "Спільний доступ із цього комп'ютера",
+            "Freigabe von diesem Computer", "Condivisione da questo computer",
+            "Compartición desde este equipo", "Partage depuis cet ordinateur", "Compartilhamento deste computador",
+            "المشاركة من هذا الكمبيوتر",
+            "इस कंप्यूटर से साझाकरण", "এই কম্পিউটার থেকে শেয়ারিং", "اس کمپیوٹر سے اشتراک",
+            "从此计算机共享")
+
+        Add("Общие папки этого компьютера показаны в списке ниже; изменять и удалять их можно в {0}.",
+            "This computer's shared folders appear in the list below; change or remove them in {0}.", "Спільні папки цього комп'ютера показані у списку нижче; змінювати й видаляти їх можна в {0}.",
+            "Die freigegebenen Ordner dieses Computers stehen in der Liste unten; ändern und entfernen können Sie sie in {0}.", "Le cartelle condivise di questo computer compaiono nell'elenco sotto; puoi modificarle o rimuoverle in {0}.",
+            "Las carpetas compartidas de este equipo aparecen en la lista siguiente; puede cambiarlas o quitarlas en {0}.", "Les dossiers partagés de cet ordinateur apparaissent ci-dessous ; vous pouvez les modifier ou les supprimer dans {0}.", "As pastas compartilhadas deste computador aparecem na lista abaixo; altere ou remova no {0}.",
+            "تظهر المجلدات المشتركة لهذا الكمبيوتر في القائمة أدناه؛ يمكنك تعديلها أو حذفها في {0}.",
+            "इस कंप्यूटर के साझा फ़ोल्डर नीचे सूची में दिखाए गए हैं; उन्हें {0} में बदल या हटा सकते हैं।", "এই কম্পিউটারের শেয়ার করা ফোল্ডারগুলো নিচের তালিকায় দেখানো হয়েছে; {0}-এ পরিবর্তন বা মুছে ফেলা যাবে।", "اس کمپیوٹر کے مشترک فولڈر نیچے فہرست میں دکھائے گئے ہیں؛ آپ انہیں {0} میں بدل یا حذف کر سکتے ہیں۔",
+            "此计算机的共享文件夹显示在下方列表中；可在 {0} 中修改或删除。")
+
+        Add("С этого компьютера ничего не открыто.",
+            "Nothing is shared from this computer.", "З цього комп'ютера нічого не відкрито.",
+            "Von diesem Computer ist nichts freigegeben.", "Nulla è condiviso da questo computer.",
+            "No hay nada compartido desde este equipo.", "Rien n'est partagé depuis cet ordinateur.", "Nada está compartilhado deste computador.",
+            "لا يوجد شيء مشترك من هذا الكمبيوتر.",
+            "इस कंप्यूटर से कुछ भी साझा नहीं किया गया है।", "এই কম্পিউটার থেকে কিছুই শেয়ার করা হয়নি।", "اس کمپیوٹر سے کچھ بھی مشترک نہیں ہے۔",
+            "此计算机尚未共享任何文件夹。")
+
+        Add("Открыто с этого компьютера: {0}.",
+            "Shared from this computer: {0}.", "Відкрито з цього комп'ютера: {0}.",
+            "Von diesem Computer freigegeben: {0}.", "Condiviso da questo computer: {0}.",
+            "Compartido desde este equipo: {0}.", "Partagé depuis cet ordinateur : {0}.", "Compartilhado deste computador: {0}.",
+            "المشترك من هذا الكمبيوتر: {0}.",
+            "इस कंप्यूटर से साझा: {0}।", "এই কম্পিউটার থেকে শেয়ার করা: {0}।", "اس کمپیوٹر سے مشترک: {0}۔",
+            "此计算机已共享：{0}。")
+
+        Add("Установлены операции по расписанию; общий доступ не установлен.",
+            "Scheduled operations are installed; folder sharing is not installed.", "Установлено операції за розкладом; спільний доступ не встановлено.",
+            "Geplante Vorgänge sind installiert; Ordnerfreigabe ist nicht installiert.", "Le operazioni pianificate sono installate; la condivisione cartelle non è installata.",
+            "Las operaciones programadas están instaladas; la compartición de carpetas no está instalada.", "Les opérations planifiées sont installées ; le partage de dossiers ne l'est pas.", "As operações agendadas estão instaladas; o compartilhamento de pastas não está instalado.",
+            "العمليات المجدولة مثبّتة؛ مشاركة المجلدات غير مثبّتة.",
+            "निर्धारित कार्य इंस्टॉल हैं; फ़ोल्डर साझाकरण इंस्टॉल नहीं है।", "নির্ধারিত কাজ ইনস্টল আছে; ফোল্ডার শেয়ারিং ইনস্টল নেই।", "شیڈول آپریشنز انسٹال ہیں؛ فولڈر اشتراک انسٹال نہیں ہے۔",
+            "已安装计划操作；未安装文件夹共享。")
+
+        Add("У этого ресурса нет адреса сервера.",
+            "This resource has no server address.", "У цього ресурсу немає адреси сервера.",
+            "Diese Ressource hat keine Serveradresse.", "Questa risorsa non ha un indirizzo server.",
+            "Este recurso no tiene dirección de servidor.", "Cette ressource n'a pas d'adresse de serveur.", "Este recurso não tem endereço de servidor.",
+            "لا يملك هذا المورد عنوان خادم.",
+            "इस संसाधन का कोई सर्वर पता नहीं है।", "এই রিসোর্সের কোনো সার্ভার ঠিকানা নেই।", "اس وسیلے کا کوئی سرور پتہ نہیں ہے۔",
+            "此资源没有服务器地址。")
+
+        Add("Новый ресурс из адреса",
+            "New resource from address", "Новий ресурс із адреси",
+            "Neue Ressource aus Adresse", "Nuova risorsa da indirizzo",
+            "Nuevo recurso desde dirección", "Nouvelle ressource depuis l'adresse", "Novo recurso do endereço",
+            "مورد جديد من العنوان",
+            "पते से नया संसाधन", "ঠিকানা থেকে নতুন রিসোর্স", "پتے سے نیا وسیلہ",
+            "从地址新建资源")
+
+        Add("Адрес из строки пути не сохранён",
+            "The address from the path bar is not saved", "Адресу з рядка шляху не збережено",
+            "Die Adresse aus der Pfadzeile ist nicht gespeichert", "L'indirizzo dalla barra del percorso non è salvato",
+            "La dirección de la barra de ruta no está guardada", "L'adresse de la barre de chemin n'est pas enregistrée", "O endereço da barra de caminho não foi salvo",
+            "العنوان من شريط المسار غير محفوظ",
+            "पथ पट्टी का पता सहेजा नहीं गया है", "পাথ বারের ঠিকানা সংরক্ষিত নয়", "پاتھ بار کا پتہ محفوظ نہیں ہے",
+            "路径栏中的地址尚未保存")
+
+        Add("Сохраните его как ресурс, чтобы открывать без повторного ввода.",
+            "Save it as a resource to open it without typing it again.", "Збережіть її як ресурс, щоб відкривати без повторного введення.",
+            "Speichern Sie sie als Ressource, um sie ohne erneute Eingabe zu öffnen.", "Salvalo come risorsa per aprirlo senza digitarlo di nuovo.",
+            "Guárdela como recurso para abrirla sin escribirla de nuevo.", "Enregistrez-la comme ressource pour l'ouvrir sans la ressaisir.", "Salve-o como recurso para abrir sem digitar novamente.",
+            "احفظه كمورد لفتحه دون إعادة إدخاله.",
+            "इसे संसाधन के रूप में सहेजें ताकि दोबारा टाइप किए बिना खोल सकें।", "আবার টাইপ না করেই খুলতে এটি রিসোর্স হিসেবে সংরক্ষণ করুন।", "دوبارہ ٹائپ کیے بغیر کھولنے کے لیے اسے وسیلے کے طور پر محفوظ کریں۔",
+            "将其保存为资源，以后无需重复输入即可打开。")
+
+        Add("Тип сохранённого ресурса не меняется: пароль и ключ сервера принадлежат одному типу.",
+            "A saved resource's type cannot be changed: its password and server key belong to one type.", "Тип збереженого ресурсу не змінюється: пароль і ключ сервера належать одному типу.",
+            "Der Typ einer gespeicherten Ressource lässt sich nicht ändern: Kennwort und Serverschlüssel gehören zu einem Typ.", "Il tipo di una risorsa salvata non cambia: password e chiave del server appartengono a un solo tipo.",
+            "El tipo de un recurso guardado no cambia: la contraseña y la clave del servidor pertenecen a un solo tipo.", "Le type d'une ressource enregistrée ne change pas : le mot de passe et la clé du serveur appartiennent à un même type.", "O tipo de um recurso salvo não muda: a senha e a chave do servidor pertencem a um único tipo.",
+            "لا يتغير نوع المورد المحفوظ: فكلمة المرور ومفتاح الخادم ينتميان إلى نوع واحد.",
+            "सहेजे गए संसाधन का प्रकार नहीं बदला जा सकता: पासवर्ड और सर्वर कुंजी एक ही प्रकार की होती हैं।", "সংরক্ষিত রিসোর্সের ধরন পরিবর্তন করা যায় না: পাসওয়ার্ড ও সার্ভার কী একই ধরনের।", "محفوظ وسیلے کی قسم تبدیل نہیں کی جا سکتی: پاس ورڈ اور سرور کی کلید ایک ہی قسم کی ہوتی ہیں۔",
+            "已保存资源的类型无法更改：密码和服务器密钥仅属于同一类型。")
+
+        Add("Ключ сервера",
+            "Server key", "Ключ сервера", "Serverschlüssel", "Chiave del server",
+            "Clave del servidor", "Clé du serveur", "Chave do servidor", "مفتاح الخادم",
+            "सर्वर कुंजी", "সার্ভার কী", "سرور کی کلید", "服务器密钥")
+
+        Add("Пароль",
+            "Password", "Пароль", "Passwort", "Password",
+            "Contraseña", "Mot de passe", "Senha", "كلمة المرور",
+            "पासवर्ड", "পাসওয়ার্ড", "پاس ورڈ", "密码")
+
+        Add("Если пусто, в списке стоит адрес.",
+            "If left empty, the address is shown in the list.", "Якщо порожньо, у списку стоїть адреса.",
+            "Wenn leer, steht die Adresse in der Liste.", "Se lasciato vuoto, nell'elenco compare l'indirizzo.",
+            "Si se deja vacío, en la lista aparece la dirección.", "Si vide, l'adresse apparaît dans la liste.", "Se ficar vazio, o endereço aparece na lista.",
+            "إذا تُرك فارغاً يظهر العنوان في القائمة.",
+            "खाली छोड़ने पर सूची में पता दिखता है।", "খালি রাখলে তালিকায় ঠিকানা দেখাবে।", "خالی چھوڑنے پر فہرست میں پتہ نظر آتا ہے۔",
+            "若留空，列表中将显示地址。")
+
+        Add("Сетевая папка",
+            "Network folder", "Мережева папка", "Netzwerkordner", "Cartella di rete",
+            "Carpeta de red", "Dossier réseau", "Pasta de rede", "مجلد شبكة",
+            "नेटवर्क फ़ोल्डर", "নেটওয়ার্ক ফোল্ডার", "نیٹ ورک فولڈر", "网络文件夹")
+
+        Add("Порт",
+            "Port", "Порт", "Port", "Porta",
+            "Puerto", "Port", "Porta", "المنفذ",
+            "पोर्ट", "পোর্ট", "پورٹ", "端口")
+
+        Add("Пользователь",
+            "User", "Користувач", "Benutzer", "Utente",
+            "Usuario", "Utilisateur", "Usuário", "المستخدم",
+            "उपयोगकर्ता", "ব্যবহারকারী", "صارف", "用户")
+
+        Add("Папка на сервере",
+            "Folder on the server", "Папка на сервері", "Ordner auf dem Server", "Cartella sul server",
+            "Carpeta en el servidor", "Dossier sur le serveur", "Pasta no servidor", "المجلد على الخادم",
+            "सर्वर पर फ़ोल्डर", "সার্ভারে ফোল্ডার", "سرور پر فولڈر", "服务器上的文件夹")
+
+        Add("Сначала заполните адрес.",
+            "Fill in the address first.", "Спочатку заповніть адресу.",
+            "Geben Sie zuerst die Adresse ein.", "Inserisci prima l'indirizzo.",
+            "Complete primero la dirección.", "Renseignez d'abord l'adresse.", "Preencha o endereço primeiro.",
+            "أدخل العنوان أولاً.",
+            "पहले पता भरें।", "প্রথমে ঠিকানা লিখুন।", "پہلے پتہ بھریں۔",
+            "请先填写地址。")
     End Sub
 
 End Class

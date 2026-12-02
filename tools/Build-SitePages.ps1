@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Renders the per-language first pages of the site - lang/<code>/index.html -
     from tools/site-copy.json, and the install-trust page from tools/trust-copy.json,
@@ -1625,9 +1625,30 @@ function Complete-ChildFooter([string]$html, [string]$pageCode = '') {
 }
 
 # The authored HTML keeps its content; these two shared regions are rendered from the same source as the locale pages.
-$registry = Get-Content -LiteralPath (Join-Path $Root 'docs/DOCUMENT_REGISTRY.jsonl') | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }
-foreach ($record in $registry | Where-Object { $_.role -eq 'source' -and $_.path -match '\.html$' -and $_.path -notmatch '^docs/help/' }) {
-    $sourcePath = Join-Path $Root $record.path
+$registryPath = Join-Path $Root 'docs/DOCUMENT_REGISTRY.jsonl'
+$sourceHtmlPaths = if (Test-Path -LiteralPath $registryPath -PathType Leaf) {
+    $registry = Get-Content -LiteralPath $registryPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }
+    @($registry | Where-Object { $_.role -eq 'source' -and $_.path -match '\.html$' -and $_.path -notmatch '^docs/help/' } | ForEach-Object { [string]$_.path })
+} else {
+    $fallback = [Collections.Generic.List[string]]::new()
+    foreach ($fixed in @('index.html', 'docs/index.html', 'docs/publish-folders-android.html', 'assets/help/port-forward.html', 'tools/ui-gallery.template.html')) {
+        if (Test-Path -LiteralPath (Join-Path $Root $fixed) -PathType Leaf) { $fallback.Add($fixed) }
+    }
+    foreach ($dirSpec in @(
+        @{ Dir = ''; Filter = 'how-to-*.html' },
+        @{ Dir = 'tools/site-pages'; Filter = '*.src.html' }
+    )) {
+        $dirPath = if ($dirSpec.Dir) { Join-Path $Root $dirSpec.Dir } else { $Root }
+        if (Test-Path -LiteralPath $dirPath -PathType Container) {
+            foreach ($f in Get-ChildItem -LiteralPath $dirPath -Filter $dirSpec.Filter -File) {
+                $fallback.Add([IO.Path]::GetRelativePath($Root, $f.FullName).Replace('\', '/'))
+            }
+        }
+    }
+    @($fallback | Sort-Object -Unique)
+}
+foreach ($sourceRel in $sourceHtmlPaths) {
+    $sourcePath = Join-Path $Root $sourceRel
     if (-not (Test-Path -LiteralPath $sourcePath)) { continue }
     $sourceText = [IO.File]::ReadAllText($sourcePath)
     $updated = [regex]::Replace($sourceText, '(?s)<script>\s*\(function\(\)\{(?:(?!</script>).)*?sza-theme(?:(?!</script>).)*?data-lang(?:(?!</script>).)*?</script>', [Text.RegularExpressions.MatchEvaluator]{ param($m) $ThemeResolver }, 1)
@@ -1635,8 +1656,8 @@ foreach ($record in $registry | Where-Object { $_.role -eq 'source' -and $_.path
     # Compared as LF: git normalises these files, and the resolver's own line breaks follow this script's checkout,
     # so a fresh Windows clone (core.autocrlf=true) differed only in CR and failed every page.
     if (($sourceText -replace "`r`n", "`n") -ne ($updated -replace "`r`n", "`n")) {
-        if ($Check) { $stale += $record.path + ' shared locale resolver' }
-        else { [IO.File]::WriteAllText($sourcePath, $updated, (New-Object Text.UTF8Encoding $false)); $written += $record.path + ' shared locale resolver' }
+        if ($Check) { $stale += $sourceRel + ' shared locale resolver' }
+        else { [IO.File]::WriteAllText($sourcePath, $updated, (New-Object Text.UTF8Encoding $false)); $written += $sourceRel + ' shared locale resolver' }
     }
 }
 

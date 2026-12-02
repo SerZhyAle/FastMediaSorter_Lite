@@ -25,8 +25,6 @@ End Class
 Friend NotInheritable Class ManagerKitHost
     Inherits KitHost
 
-    Private ReadOnly _fallbackParts As IInstalledParts = New FallbackInstalledParts()
-
     Public Overrides ReadOnly Property Profile As KitProfile
         Get
             Return KitProfile.Compact
@@ -35,9 +33,7 @@ Friend NotInheritable Class ManagerKitHost
 
     Public Overrides ReadOnly Property Parts As IInstalledParts
         Get
-            Dim live As IInstalledParts = ManagerPageContext.Current.Parts
-            If live IsNot Nothing Then Return live
-            Return _fallbackParts
+            Return ManagerPageContext.LiveParts
         End Get
     End Property
 
@@ -103,25 +99,5 @@ Friend NotInheritable Class ManagerKitHost
                                          x As Integer, y As Integer, cx As Integer, cy As Integer,
                                          flags As UInteger) As Boolean
     End Function
-
-    Private NotInheritable Class FallbackInstalledParts
-        Implements IInstalledParts
-
-        Public ReadOnly Property SetId As String Implements IInstalledParts.SetId
-            Get
-                Return "live"
-            End Get
-        End Property
-
-        Public Function Has(partId As String) As Boolean Implements IInstalledParts.Has
-            Select Case If(partId, "")
-                Case "sharing" : Return InstallComponentSelection.Current.Sharing AndAlso WorkerProcess.IsAvailable()
-                Case "scheduling" : Return InstallComponentSelection.Current.Scheduling
-                Case "exchange-server" : Return InstallComponentSelection.Current.ExchangeServer AndAlso ExchangeProcess.IsAvailable()
-                Case "remote-admin" : Return ExchangeRemoteAdminFeatures.IsEnabled()
-                Case Else : Return False
-            End Select
-        End Function
-    End Class
 
 End Class

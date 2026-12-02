@@ -34,6 +34,8 @@ Namespace Probe
         ReadOnly Property ProbeRowHeight As Double
         ReadOnly Property ProbeHeaderHeight As Double
         ReadOnly Property ProbeViewportWidth As Double
+        ''' <summary>The natural height of the empty-state message the list shows instead of rows; 0 when it shows none.</summary>
+        ReadOnly Property ProbeStateHeight As Double
         Function ProbeColumns() As IReadOnlyList(Of ProbeColumn)
     End Interface
 
@@ -69,6 +71,7 @@ Namespace Probe
                 If (e.Allow And ProbeAllow.HScroll) <> 0 Then Continue For
                 If sv.ViewportWidth <= 0.0 Then Continue For
                 If sv.ExtentWidth <= sv.ViewportWidth + t Then Continue For
+                If IsOwnTextScroll(sv) Then Continue For
 
                 Dim ownerList As IProbeList = FindOwningList(e, lists)
                 If ownerList IsNot Nothing Then
@@ -81,6 +84,14 @@ Namespace Probe
                     sv.ExtentWidth, sv.ViewportWidth))
             Next
         End Sub
+
+        ''' <summary>KIT_API 7.4, F4: the content host of a text box that draws no horizontal bar scrolls the box's own
+        ''' value with the caret; nothing is cut, so it is not a fault. A drawn bar still is.</summary>
+        Friend Shared Function IsOwnTextScroll(sv As ScrollViewer) As Boolean
+            Dim owner As DependencyObject = sv.TemplatedParent
+            If Not (TypeOf owner Is Primitives.TextBoxBase OrElse TypeOf owner Is PasswordBox) Then Return False
+            Return sv.ComputedHorizontalScrollBarVisibility <> Visibility.Visible
+        End Function
 
         Friend Shared Sub CutColumns(stage As ProbeStage, walk As ProbeWalk, sink As ProbeSink,
                                      options As ProbeOptions, lists As List(Of Tuple(Of ProbeElement, IProbeList)),
@@ -150,6 +161,8 @@ Namespace Probe
                     rows = Math.Min(rows, lst.ProbeMaxRows)
                 End If
                 Dim expectedMax As Double = lst.ProbeHeaderHeight + (rows * lst.ProbeRowHeight) + (2.0 * border)
+                ' A list with no rows may be as tall as the message it shows instead, never taller.
+                If lst.ProbeRowCount = 0 Then expectedMax = Math.Max(expectedMax, lst.ProbeStateHeight)
                 If el.Element.ActualHeight > expectedMax + t Then
                     Dim id As String = If(String.IsNullOrEmpty(lst.ProbeId), el.Id, lst.ProbeId)
                     sink.Add(FaultCode.F6, id, String.Format(CultureInfo.InvariantCulture,
@@ -287,6 +300,12 @@ Namespace Probe
         Public ReadOnly Property ProbeHeaderHeight As Double Implements IProbeList.ProbeHeaderHeight
             Get
                 Return _list.ProbeHeaderHeight
+            End Get
+        End Property
+
+        Public ReadOnly Property ProbeStateHeight As Double Implements IProbeList.ProbeStateHeight
+            Get
+                Return _list.ProbeStateHeight
             End Get
         End Property
 

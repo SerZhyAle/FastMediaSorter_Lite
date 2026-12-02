@@ -936,7 +936,9 @@ Partial Public Class Main_Form
         UpdateLanguageButtonCaption()
         LngCh()
         lbl_Info.Text = Application.ProductVersion & " sza@ukr.net"
+#If NETFRAMEWORK Then
         If Table_Form IsNot Nothing Then Table_Form.LngCh()
+#End If
 
         lbl_Help_Info.Visible = GetSetting(App_name, Second_App_Name, "FirstRun", "1") = "1"
 
@@ -1061,23 +1063,15 @@ Partial Public Class Main_Form
 
         If is_Table_Form_Open Then
 #If Not NETFRAMEWORK Then
-            If KitSwitch.UseKit("settings") Then
-                BeginInvoke(New MethodInvoker(Sub() OpenSettings(Nothing)))
-            Else
-#End If
+            BeginInvoke(New MethodInvoker(Sub() OpenSettings(Nothing)))
+#Else
             EnsureSettingsWindow()
             ' chkbox_Top_Most was restored above, so the viewer may already be pinned -
             ' the restored settings window has to join that band, not hide behind it.
             PinToViewerBand(Table_Form)
             ' TopMost puts it into the right band; the explicit owner also keeps it
             ' above the viewer within that band.
-#If Not NETFRAMEWORK Then
-            ' Placed before the window gets its handle (see Main_Form.KeyboardInput.vb ShowSettingsWindow).
-            Table_Form.PrepareShowBeside(Me)
-#End If
             Table_Form.Show(Me)
-#If Not NETFRAMEWORK Then
-            End If
 #End If
         End If
         is_TextBox_Editing = False
@@ -1664,7 +1658,7 @@ Partial Public Class Main_Form
             add("AnimatedPerspective", If(Is_Animated_Perspective, "1", "0"))
             add("AnimatedPerspectiveSpeed", HaloSpeedToSetting(Halo_Animation_Speed))
 #If Not NETFRAMEWORK Then
-            add("TableOpened", If(SettingsWindowOpener.IsOpen OrElse (Table_Form IsNot Nothing AndAlso Table_Form.Visible), "1", "0"))
+            add("TableOpened", If(SettingsWindowOpener.IsOpen, "1", "0"))
 #Else
             add("TableOpened", If(Table_Form IsNot Nothing AndAlso Table_Form.Visible, "1", "0"))
 #End If

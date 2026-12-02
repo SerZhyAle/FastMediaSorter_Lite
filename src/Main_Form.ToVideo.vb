@@ -193,11 +193,10 @@ Partial Public Class Main_Form
     Private Function ConfirmReplaceWithVideo(sourcePath As String, targetPath As String, hasAlpha As Boolean) As Boolean
         If to_Video_Confirm_Skipped_This_Session Then Return True
 
-        Using dialog As New Video_Replace_Confirm_Form(Path.GetFileName(sourcePath), Path.GetFileName(targetPath), hasAlpha)
-            If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then Return False
-            If dialog.DoNotAskAgain Then to_Video_Confirm_Skipped_This_Session = True
-        End Using
-        Return True
+        Dim sourceName As String = Path.GetFileName(sourcePath)
+        Dim targetName As String = Path.GetFileName(targetPath)
+        Return VideoConvertDialogs.ConfirmReplace(
+            Me, sourceName, targetName, hasAlpha, to_Video_Confirm_Skipped_This_Session)
     End Function
 
     ''' <summary>The path to ffmpeg.exe, or "" when it is not there and the user did not
@@ -209,41 +208,15 @@ Partial Public Class Main_Form
 
     ''' <summary>
     ''' Runs the encoder behind the modal progress dialog.
-    '''
-    ''' ShowDialog runs a nested message loop, so the awaited continuations below still land
-    ''' on this thread - which is what lets the dialog be closed from inside the very task it
-    ''' is waiting for. The window closes only once the encoder has really stopped, so a
-    ''' Cancel can never race the temp file's deletion against a process still writing it.
+    ''' The window closes only once the encoder has really stopped, so a Cancel can never
+    ''' race the temp file's deletion against a process still writing it.
     ''' </summary>
     Private Async Function EncodeWithProgressAsync(ffmpegExe As String, sourcePath As String, tempPath As String,
                                                    fps As Integer, durationMs As Integer) As Task(Of AnimationToVideo.EncoderRun)
-        Using dialog As New Video_Convert_Form(determinate:=durationMs > 0)
-            Dim reporter As New Progress(Of Integer)(Sub(percent As Integer) dialog.ReportPercent(percent))
-            Dim work As Task(Of AnimationToVideo.EncoderRun) = Nothing
-
-            AddHandler dialog.Shown,
-                Sub()
-                    work = RunEncoderThenCloseAsync(dialog, ffmpegExe, sourcePath, tempPath, fps, durationMs, reporter)
-                End Sub
-
-            DialogLayer.ShowViewerDialog(dialog, Me)
-
-            ' Shown never fired - the window could not be displayed at all. Nothing ran, so
-            ' nothing may be deleted.
-            If work Is Nothing Then Return New AnimationToVideo.EncoderRun With {.Cancelled = True}
-            Return Await work.ConfigureAwait(True)
-        End Using
-    End Function
-
-    Private Async Function RunEncoderThenCloseAsync(dialog As Video_Convert_Form, ffmpegExe As String,
-                                                    sourcePath As String, tempPath As String, fps As Integer,
-                                                    durationMs As Integer, reporter As IProgress(Of Integer)) As Task(Of AnimationToVideo.EncoderRun)
-        Try
-            Return Await AnimationToVideo.RunAsync(ffmpegExe, sourcePath, tempPath, fps, durationMs,
-                                                   reporter, dialog.Token).ConfigureAwait(True)
-        Finally
-            dialog.Finish()
-        End Try
+        Dim job As New VideoConvertJob(
+            determinate:=durationMs > 0,
+            encode:=Function(reporter, token) AnimationToVideo.RunAsync(ffmpegExe, sourcePath, tempPath, fps, durationMs, reporter, token))
+        Return Await VideoConvertDialogs.Run(Me, job).ConfigureAwait(True)
     End Function
 
     ''' <summary>The temporary file onto the target name. The target cannot already exist -
@@ -304,14 +277,14 @@ Partial Public Class Main_Form
                 ' доступность..", then the VLC line - before this sentence is ever
                 ' painted, and the user is never told the original stayed, nor why.
                 ' A box survives the reopen (057.S09-2).
-                ViewerBox.Show(Me, lbl_Status.Text, Localization.T("Преобразовать в видео"),
-                                MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                ViewerBox.ShowNamed(Me, "AS-OK", "q.tovideo-warn", lbl_Status.Text, Localization.T("Преобразовать в видео"),
+                                    MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Case VideoReplaceOutcome.OriginalKeptUnverified
                 Notify(Localization.TF("Видео создано, но его полноту не удалось проверить - оригинал сохранён: {0}", Path.GetFileName(targetPath)), NotifyLevel.Info)
                 ' Same reopen (057.S09-2). Information, not Warning: nothing failed -
                 ' the original is kept only because the video could not be proven whole.
-                ViewerBox.Show(Me, lbl_Status.Text, Localization.T("Преобразовать в видео"),
-                                MessageBoxButtons.OK, MessageBoxIcon.Information)
+                ViewerBox.ShowNamed(Me, "AS-OK", "q.tovideo-info", lbl_Status.Text, Localization.T("Преобразовать в видео"),
+                                    MessageBoxButtons.OK, MessageBoxIcon.Information)
             Case VideoReplaceOutcome.Cancelled
                 Notify(Localization.T("Преобразование отменено"), NotifyLevel.Info)
             Case Else

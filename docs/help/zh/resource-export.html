@@ -30,7 +30,7 @@
     <h2>界面元素</h2>
 <details id="warning"><summary>警告</summary><p>名称下方的那一行说明，该文件携带了访问服务器的密钥：只能交给其所有者，切勿留在共享磁盘上。它同样适用于文件、复制的文本和代码。</p></details>
 <details id="password-choice"><summary>不带或带密码</summary><p>「不带密码」一开始就是选中的。只有在已保存的密码可以读回时，「带密码」才可用；否则会显示提示「密码未保存 - 文件将不含密码。」密码仅在内存中为导出而解密，不会去往其他任何地方。</p></details>
-<details id="save-copy"><summary><svg class="element-glyph" data-glyph="action.export" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9,16h6v-6h4l-7,-7 -7,7h4zM5,18h14v2H5z" fill="currentColor"/></svg><svg class="element-glyph" data-glyph="action.copy" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16,1L4,1C2.9,1 2,1.9 2,3L2,17L4,17L4,3L16,3L16,1ZM19,5L8,5C6.9,5 6,5.9 6,7L6,21C6,22.1 6.9,23 8,23L19,23C20.1,23 21,22.1 21,21L21,7C21,5.9 20.1,5 19,5ZM19,21L8,21L8,7L19,7L19,21Z" fill="currentColor"/></svg>保存、复制文本、复制代码</summary><p>「保存到文件..」通过保存对话框写入一个 .fmscfg 文件；写入程序会拒绝 FAT 或 exFAT 磁盘、网络磁盘以及其他用户可以更改的文件夹，并且绝不会留下写了一半的文件。「复制文本」把设置文档放到剪贴板，「复制代码」则放入内容相同的短代码。两者复制时都带有隐私标记（不进入剪贴板历史，不进行云同步）。状态栏显示结果。</p></details>
+<details id="save-copy"><summary>保存、复制文本、复制代码</summary><p>「保存到文件..」通过保存对话框写入一个 .fmscfg 文件；写入程序会拒绝 FAT 或 exFAT 磁盘、网络磁盘以及其他用户可以更改的文件夹，并且绝不会留下写了一半的文件。「复制文本」把设置文档放到剪贴板，「复制代码」则放入内容相同的短代码。两者复制时都带有隐私标记（不进入剪贴板历史，不进行云同步）。状态栏显示结果。</p></details>
 <details id="requirements"><summary>可导出的内容</summary><p>只有查看器已经记住其密钥的 SFTP 服务器才能导出。窗口无论如何都会打开，点击按钮时，拒绝原因会显示在状态栏：网络文件夹 (SMB) 无法用该文件描述；没有记住服务器密钥（请打开一次该资源并确认密钥）；资源没有可交出的地址；文件夹的写法不被该文件接受（请通过「编辑..」修正）。</p></details>
     <p><a href="settings.html">设置</a></p>
   </section>

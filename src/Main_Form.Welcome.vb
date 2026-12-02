@@ -1,8 +1,103 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Windows.Forms
+
+''' <summary>Host contract for the kit welcome wizard (22-J1) so declarations never reference Main_Form.</summary>
+Friend Interface IWelcomeHost
+    ReadOnly Property CurrentLanguage As String
+    ReadOnly Property ColorScheme As Integer
+    ReadOnly Property WheelZooms As Boolean
+    ReadOnly Property KeyOneFolder As String
+    ReadOnly Property DeleteToRecycleBin As Boolean
+    Sub SetUiLanguage(code As String)
+    Sub SaveSettingsNow()
+    Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean)
+    Sub ApplyKeyOne(folder As String)
+    Sub ApplyDeleteToRecycleBin(toBin As Boolean)
+    Sub RegisterImages()
+    Function ServerBlock() As IReadOnlyList(Of WelcomeServerRow)
+    Sub OpenServerManager(act As ServerAct)
+    Sub RecordExit()
+End Interface
+
+Friend NotInheritable Class WelcomeMainHost
+    Implements IWelcomeHost
+
+    Private ReadOnly _form As Main_Form
+
+    Friend Sub New(form As Main_Form)
+        _form = form
+    End Sub
+
+    Public ReadOnly Property CurrentLanguage As String Implements IWelcomeHost.CurrentLanguage
+        Get
+            Return Localization.CurrentCode
+        End Get
+    End Property
+
+    Public ReadOnly Property ColorScheme As Integer Implements IWelcomeHost.ColorScheme
+        Get
+            Return Form_Color_Scheme
+        End Get
+    End Property
+
+    Public ReadOnly Property WheelZooms As Boolean Implements IWelcomeHost.WheelZooms
+        Get
+            Return Zoom_Wheel_Zooms
+        End Get
+    End Property
+
+    Public ReadOnly Property KeyOneFolder As String Implements IWelcomeHost.KeyOneFolder
+        Get
+            Return If(Hardkeys_to_move_mediafile(1), String.Empty)
+        End Get
+    End Property
+
+    Public ReadOnly Property DeleteToRecycleBin As Boolean Implements IWelcomeHost.DeleteToRecycleBin
+        Get
+            Return _form.GetModernPreferences().DeleteToRecycleBin
+        End Get
+    End Property
+
+    Public Sub SetUiLanguage(code As String) Implements IWelcomeHost.SetUiLanguage
+        _form.SetUiLanguage(code)
+    End Sub
+
+    Public Sub SaveSettingsNow() Implements IWelcomeHost.SaveSettingsNow
+        _form.SaveSettingsNow()
+    End Sub
+
+    Public Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean) Implements IWelcomeHost.ApplyAppearance
+        _form.WelcomeApplyAppearance(scheme, wheelZooms)
+    End Sub
+
+    Public Sub ApplyKeyOne(folder As String) Implements IWelcomeHost.ApplyKeyOne
+        _form.WelcomeApplyKeyOne(folder)
+    End Sub
+
+    Public Sub ApplyDeleteToRecycleBin(toBin As Boolean) Implements IWelcomeHost.ApplyDeleteToRecycleBin
+        _form.WelcomeApplyDeleteToRecycleBin(toBin)
+    End Sub
+
+    Public Sub RegisterImages() Implements IWelcomeHost.RegisterImages
+        _form.WelcomeRegisterImages()
+    End Sub
+
+    Public Function ServerBlock() As IReadOnlyList(Of WelcomeServerRow) Implements IWelcomeHost.ServerBlock
+        Return _form.WelcomeServerBlock()
+    End Function
+
+    Public Sub OpenServerManager(act As ServerAct) Implements IWelcomeHost.OpenServerManager
+        _form.WelcomeOpenServerManager(act)
+    End Sub
+
+    Public Sub RecordExit() Implements IWelcomeHost.RecordExit
+        _form.WelcomeRecordExit()
+    End Sub
+End Class
 
 ' <summary>
 ' The welcome wizard's host in the viewer (spec 184): what a launch knows about the profile before it writes anything,
@@ -101,17 +196,11 @@ Partial Public Class Main_Form
         welcome_Open = True
         UpdateWelcomeInvite()
         Try
-            Using dialog As New Welcome_Form(Me, IsPackagedApp())
-                welcome_Dialog = dialog
-                DialogLayer.ShowViewerDialog(dialog, Me)
-            End Using
+            WelcomeDialogs.Show(Me, New WelcomeMainHost(Me), IsPackagedApp())
         Finally
             welcome_Dialog = Nothing
             welcome_Open = False
             UpdateWelcomeInvite()
-            If Table_Form IsNot Nothing AndAlso Not Table_Form.IsDisposed AndAlso Table_Form.Visible Then
-                Table_Form.PrepareForDisplay()
-            End If
         End Try
     End Sub
 

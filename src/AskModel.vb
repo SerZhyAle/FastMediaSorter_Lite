@@ -28,13 +28,17 @@ Friend NotInheritable Class AskButton
     Friend ReadOnly Role As ButtonGlyphRole
     ''' <summary>The vocabulary id of the verb's own meaning; empty takes the bare answer's glyph for its role.</summary>
     Friend ReadOnly GlyphId As String
+    ''' <summary>True places the answer at the reading start (AnswerRole.Other) in the kit frame.</summary>
+    Friend ReadOnly IsOther As Boolean
 
     Friend Sub New(caption As String, Optional destructive As Boolean = False,
-                   Optional role As ButtonGlyphRole = ButtonGlyphRole.Neutral, Optional glyphId As String = "")
+                   Optional role As ButtonGlyphRole = ButtonGlyphRole.Neutral, Optional glyphId As String = "",
+                   Optional isOther As Boolean = False)
         Me.Caption = If(caption, String.Empty)
         Me.Destructive = destructive
         Me.Role = role
         Me.GlyphId = If(glyphId, String.Empty)
+        Me.IsOther = isOther
     End Sub
 End Class
 
@@ -42,11 +46,17 @@ End Class
 ''' or <see cref="CancelIndex"/> for Escape and the close box - never a system DialogResult whose "No" can be
 ''' mistaken for "Cancel".</summary>
 Friend NotInheritable Class AskSpec
+    ''' <summary>The capture, layout and timing id of this question; Nothing defaults to "ask".</summary>
+    Friend Property Id As String
     Friend ReadOnly Title As String
     Friend ReadOnly Body As String
     ''' <summary>An optional block of detail under the message (the two files of a name collision); may hold
     ''' several lines.</summary>
     Friend ReadOnly Detail As String
+    ''' <summary>Optional read-only details list rendered once by the kit frame (G28); Nothing when absent.</summary>
+    Friend ReadOnly Items As IReadOnlyList(Of String)
+    ''' <summary>Lead detail sentence kept apart from <see cref="Items"/> so the kit does not repeat the list.</summary>
+    Friend ReadOnly LeadDetail As String
     Friend ReadOnly Icon As AskIcon
     Friend ReadOnly Buttons As IReadOnlyList(Of AskButton)
     Friend ReadOnly DefaultIndex As Integer
@@ -62,12 +72,35 @@ Friend NotInheritable Class AskSpec
         Me.DefaultIndex = defaultIndex
         Me.CancelIndex = cancelIndex
         Me.Detail = If(detail, String.Empty)
+        Me.LeadDetail = Me.Detail
+    End Sub
+
+    Friend Sub New(title As String, message As String, icon As AskIcon, buttons As IReadOnlyList(Of AskButton),
+                   defaultIndex As Integer, cancelIndex As Integer, detail As String, items As IReadOnlyList(Of String))
+        Me.Title = If(title, String.Empty)
+        Me.Body = If(message, String.Empty)
+        Me.Icon = icon
+        Me.Buttons = buttons
+        Me.DefaultIndex = defaultIndex
+        Me.CancelIndex = cancelIndex
+        Me.LeadDetail = If(detail, String.Empty)
+        Me.Items = items
+        Dim joinedItems As String = If(items IsNot Nothing AndAlso items.Count > 0, String.Join(Environment.NewLine, items), String.Empty)
+        If Me.LeadDetail.Length > 0 AndAlso joinedItems.Length > 0 Then
+            Me.Detail = Me.LeadDetail & Environment.NewLine & Environment.NewLine & joinedItems
+        ElseIf joinedItems.Length > 0 Then
+            Me.Detail = joinedItems
+        Else
+            Me.Detail = Me.LeadDetail
+        End If
     End Sub
 End Class
 
 ''' <summary>A one-line text question (rename, a file number, an address): the typed text is checked while the
 ''' dialog is still up, so a refused answer keeps what was typed and says why beside the field.</summary>
 Friend NotInheritable Class PromptSpec
+    ''' <summary>The capture, layout and timing id of this prompt; Nothing defaults to "ask-prompt".</summary>
+    Friend Property Id As String
     Friend Property IsPassword As Boolean
     Friend ReadOnly Title As String
     Friend ReadOnly Body As String

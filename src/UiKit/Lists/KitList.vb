@@ -109,6 +109,7 @@ Namespace Controls
                                     New Dictionary(Of String, String)(StringComparer.Ordinal))
 
             _header = New ListHeader(_source, _store, _host)
+            AddHandler _header.SortRequested, Sub(columnId, descending) _spec.SortChosen?.Invoke(columnId, descending)
             _cellEditHost = New CellEditHost(Me, _host)
             _lazyValues = New LazyValues(_source, SynchronizationContext.Current)
             _headerDrag = New HeaderDrag(Me, _header)
@@ -129,6 +130,9 @@ Namespace Controls
                 .ItemsSource = _core.Rows,
                 .SelectionMode = If(spec.MultiSelect, SelectionMode.Extended, SelectionMode.Single)
             }
+            ' The rows control is what takes the focus, so it carries the name given to the list.
+            _listBox.SetBinding(AutomationProperties.NameProperty,
+                                New System.Windows.Data.Binding With {.Source = Me, .Path = New PropertyPath(AutomationProperties.NameProperty)})
             _layout.Host = host
             _layout.Source = _source
             _layout.Presentation = _presentation
@@ -166,6 +170,7 @@ Namespace Controls
             AddHandler _listBox.LostKeyboardFocus, AddressOf OnListBoxFocusChanged
             AddHandler _listBox.SizeChanged, AddressOf OnListBoxSizeChanged
             AddHandler Loaded, AddressOf OnKitListLoaded
+            AddHandler ContextMenuOpening, AddressOf OnOwnContextMenuOpening
 
             UpdateMetricsIntoLayout()
         End Sub
@@ -193,6 +198,38 @@ Namespace Controls
             End If
             _listBox.Focus()
             RaiseEvent Activated(Me, EventArgs.Empty)
+        End Sub
+
+        ''' <summary>The presentation on screen. A value the declaration does not allow is ignored.</summary>
+        Public Property Presentation As ListPresentation
+            Get
+                Return _presentation
+            End Get
+            Set(value As ListPresentation)
+                If (_spec.Presentations And value) = 0 Then Return
+                _store.SetPresentation(value)
+            End Set
+        End Property
+
+        Public Function IsColumnVisible(columnId As String) As Boolean
+            Return _store.VisibleColumns().Contains(columnId)
+        End Function
+
+        ''' <summary>A required column stays visible.</summary>
+        Public Sub SetColumnVisible(columnId As String, visible As Boolean)
+            _store.SetVisible(columnId, visible)
+        End Sub
+
+        ''' <summary>Drops the column sort: the rows show in the order they were loaded.</summary>
+        Public Sub ShowUnsorted()
+            _store.SetSort(Nothing, False)
+            _spec.Unsorted?.Invoke()
+        End Sub
+
+        ''' <summary>Orders the rows by a column as a header click would, without telling SortChosen; no column id
+        ''' is the load order. A column the list does not declare is ignored.</summary>
+        Public Sub ShowSort(columnId As String, descending As Boolean)
+            _store.SetSort(columnId, descending)
         End Sub
 
         Friend Sub CyclePresentation()
@@ -270,6 +307,12 @@ Namespace Controls
                 Return _cellEditHost
             End Get
         End Property
+
+        ''' <summary>Drops the selection, the marks and the cursor: the next rows are another list's, and none of them
+        ''' may inherit the old cursor's place.</summary>
+        Public Sub ResetSelection()
+            _selection.Reset()
+        End Sub
 
         Public Sub ScrollTo(key As String)
             If String.IsNullOrEmpty(key) Then Return
@@ -608,8 +651,25 @@ Namespace Controls
 
         Friend ReadOnly Property ProbeHeaderHeight As Double
             Get
-                If _headerHost Is Nothing OrElse _headerHost.Visibility <> Visibility.Visible Then Return 0.0
-                Return _headerHost.ActualHeight
+                Dim h As Double = 0.0
+                If _headerHost IsNot Nothing AndAlso _headerHost.Visibility = Visibility.Visible Then
+                    h += _headerHost.ActualHeight
+                End If
+                If _toolHost IsNot Nothing AndAlso _toolHost.Visibility = Visibility.Visible Then
+                    h += _toolHost.ActualHeight
+                End If
+                If _failedHost IsNot Nothing AndAlso _failedHost.Visibility = Visibility.Visible Then
+                    h += _failedHost.ActualHeight
+                End If
+                Return h
+            End Get
+        End Property
+
+        Private _emptyStateHeight As Double
+
+        Friend ReadOnly Property ProbeStateHeight As Double
+            Get
+                Return If(_core.State = ListLoadState.Empty AndAlso _spec.Empty IsNot Nothing, _emptyStateHeight, 0.0)
             End Get
         End Property
 
@@ -714,6 +774,7 @@ Namespace Controls
             UpdateMetricsIntoLayout()
             If _core.State = ListLoadState.Empty AndAlso _spec.Empty IsNot Nothing Then
                 Dim measured = MyBase.MeasureOverride(New Size(constraint.Width, Double.PositiveInfinity))
+                _emptyStateHeight = measured.Height
                 Dim h As Double = If(Double.IsInfinity(constraint.Height), measured.Height, Math.Min(constraint.Height, measured.Height))
                 Return New Size(measured.Width, h)
             End If
@@ -841,6 +902,18 @@ Namespace Controls
             Next
 
             Dim distributed = ColumnDistributor.Distribute(requests, available, userSizing)
+            ' Column edges go on whole device pixels, counted from the first: layout rounding would otherwise take
+            ' half a pixel up in one column after another, and the sum past the viewport.
+            Dim pixelsPerUnit As Double = VisualTreeHelper.GetDpi(Me).DpiScaleX
+            Dim edge As Double = 0.0
+            Dim edgePixel As Double = 0.0
+            For i As Integer = 0 To distributed.Length - 1
+                If distributed(i).Left Then Continue For
+                edge += distributed(i).Width
+                Dim nextPixel As Double = Math.Floor(edge * pixelsPerUnit + 0.001)
+                distributed(i).Width = (nextPixel - edgePixel) / pixelsPerUnit
+                edgePixel = nextPixel
+            Next
             _columnWidths = distributed
             _layout.VisibleColumns = cols
             _layout.Widths = distributed
@@ -1418,10 +1491,29 @@ Namespace Controls
 
         Private Sub OnListBoxContextMenuOpening(sender As Object, e As ContextMenuEventArgs)
             e.Handled = True
-            OpenRowMenu()
+            If _spec.EmptyAreaCommands IsNot Nothing AndAlso
+                FindRowFromVisual(TryCast(e.OriginalSource, DependencyObject)) Is Nothing Then
+                OpenEmptyAreaMenu()
+            Else
+                OpenRowMenu()
+            End If
         End Sub
 
-        Friend Sub OpenRowMenu()
+        ''' <summary>The list box is hidden while a state overlay is shown, so the control itself answers there.</summary>
+        Private Sub OnOwnContextMenuOpening(sender As Object, e As ContextMenuEventArgs)
+            If e.Handled OrElse _spec.EmptyAreaCommands Is Nothing OrElse _listBox.IsVisible Then Return
+            e.Handled = True
+            OpenEmptyAreaMenu()
+        End Sub
+
+        Private Sub OpenEmptyAreaMenu()
+            If _spec.EmptyAreaCommands Is Nothing OrElse _spec.EmptyAreaCommands.Length = 0 Then Return
+            Dim menu = KitMenus.Build(_spec.EmptyAreaCommands, Nothing, AddressOf Context, _runner, _host)
+            menu.PlacementTarget = Me
+            menu.IsOpen = True
+        End Sub
+
+        Public Sub OpenRowMenu()
             If _spec.Commands Is Nothing OrElse _spec.Commands.Length = 0 Then Return
             Dim hasPart As Func(Of String, Boolean) = Function(part) If(_host?.Parts?.Has(part), False)
             Dim items = CommandLayout.RowMenu(_spec.Commands, _spec.DefaultCommand, hasPart)

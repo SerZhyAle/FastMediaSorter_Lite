@@ -104,10 +104,10 @@ Partial Public Class Main_Form
         Dim mode As String
         Dim shownName = If(snapshot IsNot Nothing, snapshot.DisplayName, IO.Path.GetFileName(path))
         Dim scopeNote = If(snapshot IsNot Nothing, snapshot.ScopeNote, "")
-        Select Case AskDialogs.Choose(Me, AskSpecs.DocumentConvertPanel(shownName, probe.VersionText, preferences.DocumentProcessingMode,
-                                                                        opensInViewer:=snapshot Is Nothing AndAlso ResultOpensInViewer(preferences),
-                                                                        recognitionForced:=String.Equals(preferences.DocumentOcrMode, "force", StringComparison.Ordinal),
-                                                                        scopeNote:=scopeNote))
+        Select Case DocumentConvertDialogs.Choose(Me, shownName, probe.VersionText, preferences.DocumentProcessingMode,
+                                                  opensInViewer:=snapshot Is Nothing AndAlso ResultOpensInViewer(preferences),
+                                                  recognitionForced:=String.Equals(preferences.DocumentOcrMode, "force", StringComparison.Ordinal),
+                                                  scopeNote:=scopeNote)
             Case AskSpecs.DocumentConvertBrowser : mode = DocHtmlJobArguments.ModeBrowser
             Case AskSpecs.DocumentConvertOnly : mode = DocHtmlJobArguments.ModeConvert
             Case AskSpecs.DocumentConvertLocal : mode = DocHtmlJobArguments.ModeLocal

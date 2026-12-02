@@ -648,7 +648,7 @@ Partial Public Class Main_Form
                 Dim confirmMsg = Localization.TF("Вы уверены, что хотите безвозвратно удалить файл '{0}'? Обратно его уже не уговорить.", Path.GetFileName(doomed_File))
 
                 If Not Is_no_request_before_file_operation AndAlso
-                    ViewerBox.Show(Me, confirmMsg, Localization.T("Подтверждение удаления"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
+                    ViewerBox.ShowNamed(Me, "AS-DELETE", "q.delete-media", confirmMsg, Localization.T("Подтверждение удаления"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
 
                     Return False ' User cancelled
                 End If

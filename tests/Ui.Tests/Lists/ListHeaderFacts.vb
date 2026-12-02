@@ -1,5 +1,6 @@
 Option Strict On
 
+Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports Fms.UiKit.Controls
@@ -83,5 +84,43 @@ Public NotInheritable Class ListHeaderFacts
                 End Try
             End Sub)
     End Sub
+
+    <Fact>
+    Public Sub Column_chooser_marks_the_columns_that_are_on()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim ran As New List(Of String)()
+                Dim spec = ListFixtures.Operations(ListFixtures.Rows(3), ran)
+                Dim list As New KitList(spec, New FixtureSession(), Nothing, host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    list.StateStore.SetVisible("source", False)
+
+                    Dim menu = ColumnChooser.BuildMenu(list.Source, list.StateStore, host.Strings, host)
+                    Dim columns = menu.Items.OfType(Of MenuItem)().Where(Function(i) i.IsCheckable).ToList()
+                    Assert.Equal(5, columns.Count)
+                    For Each item In columns
+                        Assert.Equal(If(item.IsChecked, Visibility.Visible, Visibility.Hidden), MarkOf(item).Visibility)
+                    Next
+                    Dim hidden = columns.Single(Function(i) AutomationProperties.GetAutomationId(i) = "col:source")
+                    Assert.Equal(Visibility.Hidden, MarkOf(hidden).Visibility)
+                    hidden.IsChecked = True
+                    Assert.Equal(Visibility.Visible, MarkOf(hidden).Visibility)
+                    Assert.Equal(Visibility.Visible, MarkOf(columns(0)).Visibility)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    ''' <summary>The check mark that leads the caption in a chooser row.</summary>
+    Private Shared Function MarkOf(item As MenuItem) As FrameworkElement
+        Dim header = Assert.IsType(Of DockPanel)(item.Header)
+        Dim mark = DirectCast(header.Children(0), FrameworkElement)
+        Assert.Equal("KitGlyph", mark.GetType().Name)
+        Return mark
+    End Function
 
 End Class

@@ -185,6 +185,43 @@ Partial Public NotInheritable Class Localization
             "Não foi possível girar ou espelhar: {0}", "تعذّر التدوير أو الانعكاس: {0}",
             "घुमाने या फ़्लिप करने में विफल: {0}", "ঘোরানো বা ফ্লিপ করা যায়নি: {0}",
             "گھمانے یا فلیپ کرنے میں ناکام: {0}", "无法旋转或翻转：{0}")
+        Add("Отразить по вертикали",
+            "Flip vertically", "Віддзеркалити по вертикалі", "Vertikal spiegeln", "Rifletti verticalmente",
+            "Voltear verticalmente", "Retourner verticalement", "Inverter verticalmente", "قلب عمودي",
+            "लंबवत रूप से पलटें", "উল্লম্বভাবে উল্টান", "عمودی طور پر پلٹیں", "垂直翻转")
+        Add("Рисование, поворот и обрезка изображения; сохранение поверх оригинала или в новый файл",
+            "Drawing, rotation and cropping; save over the original or to a new file",
+            "Малювання, поворот і обрізання зображення; збереження поверх оригіналу або в новий файл",
+            "Zeichnen, Drehen und Zuschneiden; über das Original oder in eine neue Datei speichern",
+            "Disegno, rotazione e ritaglio dell'immagine; salvataggio sull'originale o in un nuovo file",
+            "Dibujo, rotación y recorte de la imagen; guardar sobre el original o en un archivo nuevo",
+            "Dessin, rotation et rognage de l'image ; enregistrer sur l'original ou dans un nouveau fichier",
+            "Desenho, rotação e recorte da imagem; salvar sobre o original ou em um novo arquivo",
+            "رسم الصورة وتدويرها واقتصاصها؛ الحفظ فوق الأصل أو في ملف جديد",
+            "छवि पर चित्रकारी, घुमाना और काट-छाँट; मूल फ़ाइल पर या नई फ़ाइल में सहेजना",
+            "ছবিতে আঁকা, ঘোরানো ও ছাঁটাই; মূল ফাইলের উপরে বা নতুন ফাইলে সংরক্ষণ",
+            "تصویر پر ڈرائنگ، گھمانا اور کٹائی؛ اصل فائل پر یا نئی فائل میں محفوظ کرنا",
+            "在图片上绘制、旋转和裁剪；覆盖原文件或另存为新文件")
+
+        ' --- colour swatch accessible names (Чёрный and Белый live in Localization.Settings.vb) ---
+        Add("Красный",
+            "Red", "Червоний", "Rot", "Rosso", "Rojo", "Rouge", "Vermelho",
+            "أحمر", "लाल", "লাল", "سرخ", "红色")
+        Add("Жёлтый",
+            "Yellow", "Жовтий", "Gelb", "Giallo", "Amarillo", "Jaune", "Amarelo",
+            "أصفر", "पीला", "হলুদ", "پیلا", "黄色")
+        Add("Лаймовый",
+            "Lime", "Лаймовий", "Limettengrün", "Verde lime", "Verde lima", "Vert citron", "Verde-limão",
+            "أخضر ليموني", "लाइम", "লাইম", "لائم", "青柠色")
+        Add("Синий",
+            "Blue", "Синій", "Blau", "Blu", "Azul", "Bleu", "Azul",
+            "أزرق", "नीला", "নীল", "نیلا", "蓝色")
+        Add("Пурпурный",
+            "Magenta", "Пурпуровий", "Magenta", "Magenta", "Magenta", "Magenta", "Magenta",
+            "أرجواني", "मैजेंटा", "ম্যাজেন্টা", "میجنٹا", "品红色")
+        Add("Серый",
+            "Gray", "Сірий", "Grau", "Grigio", "Gris", "Gris", "Cinza",
+            "رمادي", "धूसर", "ধূসর", "سرمئی", "灰色")
 
         Add("Выбрать цвет",
             "Choose a colour", "Вибрати колір", "Farbe wählen", "Scegli il colore",

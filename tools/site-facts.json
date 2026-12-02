@@ -450,8 +450,8 @@
         "label": "Scheduled file operations (copy, move, delete, archive on a timetable) in their own scheduling window and the Share Manager settings page; a viewer command with an assignable shortcut and the folder action with source prefill; installed together with the Share Manager",
         "evidence": [
           "CHANGELOG.md",
-          "src/FastMediaSorterCompanion/Forms/Scheduled_Manager_Form.vb",
-          "src/FastMediaSorterCompanion/Forms/Scheduled_Manager_Panel.vb"
+          "src/FastMediaSorterCompanion/Ui/ScheduledWindow.vb",
+          "src/FastMediaSorterCompanion/Ui/Pages/ScheduledPage.vb"
         ],
         "surfaces": [
           "A",
@@ -538,7 +538,7 @@
         "label": "Exchange account: this PC joins an account on an exchange server; the account's devices as places, the server clipboard, end-to-end encryption",
         "evidence": [
           "CHANGELOG.md",
-          "src/FastMediaSorterCompanion/Forms/Share_Settings_Form.Exchange.vb"
+          "src/FastMediaSorterCompanion/Ui/Pages/ExchangeAccountPage.vb"
         ],
         "surfaces": [
           "A",
@@ -567,8 +567,7 @@
         "since": null,
         "label": "Commands from my other devices: choose which devices in an exchange account may control the 64-bit viewer or Share Manager",
         "evidence": [
-          "src/ExternalControl/ExternalControlForm.vb",
-          "docs/contracts/REMOTE-CONTROL.md",
+          "src/Ui/Viewer/Pages/ExternalControlPage.vb",
           "CHANGELOG.md"
         ],
         "surfaces": [

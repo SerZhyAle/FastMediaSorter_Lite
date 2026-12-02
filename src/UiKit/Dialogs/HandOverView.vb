@@ -1,26 +1,34 @@
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
+Imports System.Windows.Input
+Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Threading
+Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Lists
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
 Imports Microsoft.Win32
 
 Namespace Dialogs
 
-    ''' <summary>D8 - show-once hand-over dialog (secret, invitation, QR, expiry).</summary>
+    ''' <summary>D8 - show-once hand-over dialog (secret, invitation, QR, expiry). With HandOverDialog.QrImage
+    ''' the picture is the dialog's subject: it opens large, follows the window size and acts on a click.</summary>
     Friend NotInheritable Class HandOverView
         Implements IDialogView
 
         Private Const QrEdgeUnits As Double = 160.0
+        Private Const PictureEdgeSlack As Double = 24.0    ' room left between the largest picture and the screen edge
+        Private Const SideTolerance As Double = 1.5        ' layout rounding moves a side by up to a device pixel
         Private Const MaskedPlaceholder As String = "●●●●-●●●●-●●●●-●●●●"
 
         ''' <summary>Text -> QR picture of the given edge in device pixels. Set once by the adapter; Nothing =
@@ -40,14 +48,22 @@ Namespace Dialogs
 
         Private ReadOnly _spec As HandOverDialog
         Private ReadOnly _host As IKitHost
-        Private ReadOnly _root As StackPanel
-        Private ReadOnly _valueBox As HandOverValueBox
-        Private ReadOnly _qrHost As Border
+        Private ReadOnly _root As Panel
+        Private ReadOnly _valueBox As HandOverValueBox      ' Nothing when the value is not drawn
+        Private ReadOnly _qrHost As Border                  ' the code encoded from the value
+        Private ReadOnly _picture As QrPicture              ' the product's own picture
+        Private ReadOnly _square As QrSquare
         Private ReadOnly _expiryText As TextBlock
+        Private ReadOnly _waitingText As TextBlock
+        Private ReadOnly _modeDraft As DraftValues
         Private ReadOnly _answers As DialogAnswer()
         Private _dialog As KitDialog
         Private _expiryTimer As DispatcherTimer
+        Private _receiveCts As CancellationTokenSource
         Private _expired As Boolean
+        Private _pictureFailed As Boolean
+        Private _hasValue As Boolean = True
+        Private _closed As Boolean
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -58,29 +74,54 @@ Namespace Dialogs
             _answers = BuildAnswers()
 
             Dim m = CurrentMetrics()
-            _root = New StackPanel()
+            ' A supplied picture takes the height that is left, so its frame is a grid with one star row.
+            _root = If(IsPictureFrame, DirectCast(New Grid(), Panel), New StackPanel())
 
             If Not String.IsNullOrEmpty(spec.Subject) Then
                 Dim subj As New TextBlock With {
-                    .Text = spec.Subject,
                     .TextWrapping = TextWrapping.Wrap,
                     .Margin = New Thickness(0, 0, 0, m.GroupGap)
                 }
-                _root.Children.Add(subj)
+                KitBidi.SetText(subj, spec.Subject)
+                AddRow(subj)
             End If
 
-            _valueBox = New HandOverValueBox(spec.IsSecret) With {
-                .IsReadOnly = True,
-                .FlowDirection = FlowDirection.LeftToRight,
-                .FontFamily = New FontFamily("Consolas"),
-                .TextWrapping = TextWrapping.Wrap,
-                .MinHeight = m.ControlHeight,
-                .Margin = New Thickness(0, 0, 0, m.GroupGap)
-            }
-            _valueBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.HandOverValue")
-            AutomationProperties.SetAutomationId(_valueBox, "handover-value")
-            AutomationProperties.SetName(_valueBox, KitText.PlainText(If(spec.Subject, spec.Title)))
-            _root.Children.Add(_valueBox)
+            If spec.Mode IsNot Nothing Then
+                _modeDraft = New DraftValues()
+                Dim modeGroup As New SettingGroup("mode", String.Empty) With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {spec.Mode}
+                }
+                Dim modeRows As New KitRows({modeGroup}, Nothing, If(host, Shell.KitApp.Host)) With {
+                    .FrameDraft = _modeDraft,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                Dim stack = modeRows.Stack
+                If stack IsNot Nothing Then
+                    For Each g In stack.Groups
+                        g.OpenForVisit()
+                    Next
+                End If
+                AddHandler _modeDraft.Changed, AddressOf OnModeDraftChanged
+                AddRow(modeRows)
+            End If
+
+            If spec.ValueVisible Then
+                _valueBox = New HandOverValueBox(spec.IsSecret) With {
+                    .IsReadOnly = True,
+                    .FlowDirection = FlowDirection.LeftToRight,
+                    .FontFamily = New FontFamily("Consolas"),
+                    .TextWrapping = TextWrapping.Wrap,
+                    .MinHeight = m.ControlHeight,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                _valueBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.HandOverValue")
+                AutomationProperties.SetAutomationId(_valueBox, "handover-value")
+                AutomationProperties.SetName(_valueBox, KitText.PlainText(If(spec.Subject, spec.Title)))
+                ' Ctrl+C, Ctrl+Insert and the box's menu all raise this; a secret never takes the plain way out.
+                If spec.IsSecret Then DataObject.AddCopyingHandler(_valueBox, AddressOf OnSecretCopying)
+                AddRow(_valueBox)
+            End If
 
             If Not String.IsNullOrEmpty(spec.Warning) Then
                 Dim warn As New NoteLine(If(host, Shell.KitApp.Host)) With {
@@ -88,10 +129,21 @@ Namespace Dialogs
                     .Text = spec.Warning,
                     .Margin = New Thickness(0, 0, 0, m.GroupGap)
                 }
-                _root.Children.Add(warn)
+                AddRow(warn)
             End If
 
-            If spec.ShowQr Then
+            If IsPictureFrame Then
+                _picture = New QrPicture(KitText.PlainText(If(spec.Subject, spec.Title)))
+                _picture.FlowDirection = FlowDirection.LeftToRight   ' a code is never mirrored
+                AddHandler _picture.Activated, AddressOf OnPictureActivated
+                AddHandler _picture.Dismissed, AddressOf OnPictureDismissed
+                _square = New QrSquare With {
+                    .PreferredSide = EntrySide(SystemParameters.WorkArea.Height),
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap),
+                    .Child = _picture
+                }
+                AddRow(_square, fills:=True)
+            ElseIf spec.ShowQr Then
                 Dim side As Double = QrEdgeUnits * m.Factor
                 _qrHost = New Border With {
                     .Width = side,
@@ -102,7 +154,17 @@ Namespace Dialogs
                 _qrHost.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
                 _qrHost.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
                 _qrHost.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceRaised")
-                _root.Children.Add(_qrHost)
+                AddRow(_qrHost)
+            End If
+
+            If Not String.IsNullOrEmpty(spec.Description) Then
+                Dim description As New TextBlock With {
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                KitBidi.SetText(description, spec.Description)
+                description.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                AddRow(description)
             End If
 
             If spec.ExpiresAt IsNot Nothing Then
@@ -110,16 +172,55 @@ Namespace Dialogs
                     .TextWrapping = TextWrapping.Wrap
                 }
                 _expiryText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-                _root.Children.Add(_expiryText)
+                AddRow(_expiryText)
+            End If
+
+            If spec.Receive IsNot Nothing AndAlso Not String.IsNullOrEmpty(spec.WaitingText) Then
+                _waitingText = New TextBlock With {
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, m.ToolbarGap, 0, 0)
+                }
+                KitBidi.SetText(_waitingText, spec.WaitingText)
+                _waitingText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                AddRow(_waitingText)
             End If
 
             PopulateValueAndQr()
             UpdateExpiry()
         End Sub
 
+        Private ReadOnly Property IsPictureFrame As Boolean
+            Get
+                Return _spec.ShowQr AndAlso _spec.QrImage IsNot Nothing
+            End Get
+        End Property
+
+        Private Sub AddRow(element As UIElement, Optional fills As Boolean = False)
+            Dim grid = TryCast(_root, Grid)
+            If grid IsNot Nothing Then
+                grid.RowDefinitions.Add(New RowDefinition With {
+                    .Height = If(fills, New GridLength(1, GridUnitType.Star), GridLength.Auto)
+                })
+                Grid.SetRow(element, grid.RowDefinitions.Count - 1)
+            End If
+            _root.Children.Add(element)
+        End Sub
+
         Friend ReadOnly Property ValueBox As TextBox
             Get
                 Return _valueBox
+            End Get
+        End Property
+
+        Friend ReadOnly Property Picture As QrPicture
+            Get
+                Return _picture
+            End Get
+        End Property
+
+        Friend ReadOnly Property Square As QrSquare
+            Get
+                Return _square
             End Get
         End Property
 
@@ -149,30 +250,52 @@ Namespace Dialogs
 
         Public ReadOnly Property InitialFocus As IInputElement Implements IDialogView.InitialFocus
             Get
-                Return _valueBox
+                If _valueBox IsNot Nothing Then Return _valueBox
+                If _square IsNot Nothing AndAlso _square.Visibility = Visibility.Visible Then Return _picture
+                Return Nothing
             End Get
         End Property
 
         Public ReadOnly Property Resizable As Boolean Implements IDialogView.Resizable
             Get
-                Return False
+                Return IsPictureFrame
             End Get
         End Property
 
-        Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
+        Public Async Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
+            If String.Equals(answer.Id, "paste", StringComparison.Ordinal) AndAlso _spec.ReceiveFromClipboard IsNot Nothing Then
+                Dim res As HandOverReceiveResult = Await _spec.ReceiveFromClipboard.Invoke()
+                If res Is Nothing Then Return Nothing
+                If Not String.IsNullOrEmpty(res.ErrorText) Then
+                    _dialog?.ShowLine(res.ErrorText, Tone.Danger)
+                    Return Nothing
+                End If
+                If Not String.IsNullOrEmpty(res.Text) Then
+                    CancelReceive()
+                    Return New DialogOutcome("ok", AnswerRole.Affirmative, False, Nothing, res.Text)
+                End If
+                Return Nothing
+            End If
+
+            If _spec.HandOff IsNot Nothing Then
+                If String.Equals(answer.Id, "copy", StringComparison.Ordinal) Then
+                    RunHandOff(HandOffParts.Copy)
+                    Return Nothing
+                End If
+                If String.Equals(answer.Id, "save", StringComparison.Ordinal) Then
+                    RunHandOff(HandOffParts.Save)
+                    Return Nothing
+                End If
+            End If
+
             If String.Equals(answer.Id, "copy", StringComparison.Ordinal) Then
-                If _expired Then Return Task.FromResult(Of DialogOutcome)(Nothing)
-                Dim raw = If(_spec.Value?.Invoke(), "")
-                Try
-                    Clipboard.SetText(raw)
-                Catch
-                End Try
-                _dialog?.ShowLine(If(_host?.Strings?.Copied, "Copied"), Tone.Ok)
-                Return Task.FromResult(Of DialogOutcome)(Nothing)
+                If _expired Then Return Nothing
+                CopyText(If(_spec.Value?.Invoke(), ""))
+                Return Nothing
             End If
 
             If String.Equals(answer.Id, "save", StringComparison.Ordinal) Then
-                If _expired Then Return Task.FromResult(Of DialogOutcome)(Nothing)
+                If _expired Then Return Nothing
                 Dim dlg As New SaveFileDialog With {
                     .FileName = If(_spec.SaveFileName, "value.txt")
                 }
@@ -181,35 +304,269 @@ Namespace Dialogs
                     Dim raw = If(_spec.Value?.Invoke(), "")
                     File.WriteAllText(dlg.FileName, raw, New UTF8Encoding(False))
                 End If
-                Return Task.FromResult(Of DialogOutcome)(Nothing)
+                Return Nothing
             End If
 
-            Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
+            If answer.Role = AnswerRole.Cancel Then
+                CancelReceive()
+            End If
+            Return New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing)
+        End Function
+
+        ''' <summary>The side a supplied picture opens with, from the height of the screen's work area.</summary>
+        Friend Shared Function EntrySide(workHeight As Double) As Double
+            Return Math.Max(200.0, Math.Min(720.0, 0.9 * workHeight - 220.0))
+        End Function
+
+        ''' <summary>The step a click takes: twice the side while that fits, then the largest side that fits, then
+        ''' back to the entry side.</summary>
+        Friend Shared Function NextPictureSide(current As Double, entry As Double, largest As Double) As Double
+            If current * 2.0 <= largest + SideTolerance Then Return Math.Min(current * 2.0, largest)
+            If current < largest - SideTolerance Then Return largest
+            Return Math.Min(entry, largest)
+        End Function
+
+        Private Sub CopyText(text As String)
+            ' A secret leaves as it is; any other value leaves without a display mark.
+            If KitClipboard.TrySetText(If(_spec.IsSecret, text, KitBidi.Plain(text)), _spec.IsSecret) Then
+                _dialog?.ShowLine(If(_spec.CopiedLine, If(_host?.Strings?.Copied, "Copied")), Tone.Ok)
+            Else
+                _dialog?.ShowLine(If(_spec.CopyFailedLine, If(_host?.Strings?.CommandFailed, "Command failed.")), Tone.Danger)
+            End If
+        End Sub
+
+        ' The box's own copy of a secret is replaced by the guarded one. A drag does not touch the clipboard.
+        Private Sub OnSecretCopying(sender As Object, e As DataObjectCopyingEventArgs)
+            If e.IsDragDrop Then Return
+            e.CancelCommand()
+            If _expired Then Return
+            Dim selected As String = _valueBox.SelectedText
+            If selected.Length > 0 Then CopyText(selected)
+        End Sub
+
+        Private Sub RunHandOff(parts As HandOffParts)
+            If _expired OrElse _spec.HandOff Is Nothing Then Return
+            Try
+                Dim report As HandOffReport = _spec.HandOff.Invoke(parts)
+                If report IsNot Nothing Then _dialog?.ShowLine(report.Text, report.Tone)
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: hand-off: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                ShowFailure()
+            End Try
+        End Sub
+
+        Private Sub ShowFailure()
+            _dialog?.ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+        End Sub
+
+        Private Sub OnPictureActivated(sender As Object, e As EventArgs)
+            If _expired Then Return
+            RunHandOff(HandOffParts.Save Or HandOffParts.Copy)
+            StepPictureSide()
+        End Sub
+
+        Private Async Sub OnPictureDismissed(sender As Object, e As EventArgs)
+            If _dialog Is Nothing Then Return
+            Try
+                Await _dialog.RunAnswerAsync("close")
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: close: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+            End Try
+        End Sub
+
+        ' Ctrl+C and Ctrl+S act without disabling the body, so the focus stays where it is.
+        Private Sub OnPictureKeyDown(sender As Object, e As KeyEventArgs)
+            If e.Handled OrElse Keyboard.Modifiers <> ModifierKeys.Control Then Return
+            If e.Key = Key.C Then
+                ' The value box copies its own selection.
+                If _valueBox IsNot Nothing AndAlso _valueBox.IsKeyboardFocused Then Return
+                e.Handled = True
+                Dim copy = _answers.First(Function(a) String.Equals(a.Id, "copy", StringComparison.Ordinal))
+                AnswerAsync(copy)
+            ElseIf e.Key = Key.S AndAlso _spec.HandOff IsNot Nothing Then
+                e.Handled = True
+                RunHandOff(HandOffParts.Save)
+            End If
+        End Sub
+
+        Private Sub OnPictureDialogSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            ' The user dragged the frame (WPF drops SizeToContent) or maximised it: the picture takes the room.
+            Dim fill As Boolean = _dialog.SizeToContent = SizeToContent.Manual OrElse _dialog.WindowState = WindowState.Maximized
+            If fill = _square.Fill Then Return
+            _square.Fill = fill
+            _square.InvalidateMeasure()
+        End Sub
+
+        Private Sub OpenPictureFrame()
+            _dialog.LetBodyFill()
+            AddHandler _dialog.PreviewKeyDown, AddressOf OnPictureKeyDown
+
+            Dim work As Rect = PictureWorkArea()
+            _dialog.MaxWidth = Math.Max(_dialog.MinWidth, work.Width)
+            _dialog.MaxHeight = Math.Max(200.0, work.Height)
+            If _square.Visibility = Visibility.Visible Then
+                ApplyPictureSide(Math.Min(EntrySide(work.Height), LargestPictureSide(work)))
+                _dialog.MinHeight = Math.Min(_dialog.MaxHeight, _dialog.ActualHeight - _square.Side + QrSquare.MinimumSide)
+            End If
+            AddHandler _dialog.SizeChanged, AddressOf OnPictureDialogSizeChanged
+        End Sub
+
+        Private Sub StepPictureSide()
+            If _dialog Is Nothing OrElse _square Is Nothing OrElse _square.Visibility <> Visibility.Visible Then Return
+            _dialog.UpdateLayout()   ' the report line above has just taken its height
+            Dim current As Double = _square.Side
+            Dim work As Rect = PictureWorkArea()
+            If _dialog.WindowState = WindowState.Maximized Then
+                _dialog.WindowState = WindowState.Normal
+                _dialog.UpdateLayout()
+            End If
+            Dim largest As Double = LargestPictureSide(work)
+            ApplyPictureSide(NextPictureSide(current, Math.Min(EntrySide(work.Height), largest), largest))
+        End Sub
+
+        ''' <summary>The largest side the screen holds together with everything else the frame draws.</summary>
+        Private Function LargestPictureSide(work As Rect) As Double
+            Dim chrome As Size = NonClientSize()
+            Dim aroundW As Double = chrome.Width + 2.0 * CurrentMetrics().DialogPad
+            Dim aroundH As Double = Math.Max(0.0, _dialog.ActualHeight - _square.ActualHeight)
+            Return Math.Max(QrSquare.MinimumSide,
+                            Math.Min(work.Width - aroundW, work.Height - aroundH) - PictureEdgeSlack)
+        End Function
+
+        Private Function NonClientSize() As Size
+            Dim client = TryCast(_dialog.Content, FrameworkElement)
+            If client Is Nothing OrElse client.ActualWidth <= 0 Then Return New Size(0, 0)
+            Return New Size(Math.Max(0.0, _dialog.ActualWidth - client.ActualWidth),
+                            Math.Max(0.0, _dialog.ActualHeight - client.ActualHeight))
+        End Function
+
+        ' Sizes the frame around a picture of this side, keeping the frame's centre; a frame that was on the
+        ' screen stays wholly on it.
+        Private Sub ApplyPictureSide(side As Double)
+            Dim hwnd As IntPtr = New WindowInteropHelper(_dialog).Handle
+            Dim before As Int32Rect = Shell.ShellNative.WindowRect(hwnd)
+
+            Dim aroundW As Double = NonClientSize().Width + 2.0 * CurrentMetrics().DialogPad
+            _square.Fill = False
+            _square.PreferredSide = side
+            _square.InvalidateMeasure()
+            ' Back to SizeToContent first: a width change while the frame is user-sized would set Fill again.
+            _dialog.SizeToContent = SizeToContent.Height
+            _dialog.Width = Math.Min(_dialog.MaxWidth, Math.Max(_dialog.MinWidth, side + aroundW))
+            _dialog.UpdateLayout()
+
+            Dim after As Int32Rect = Shell.ShellNative.WindowRect(hwnd)
+            If Not before.HasArea OrElse Not after.HasArea Then Return
+            Dim centreX As Integer = before.X + before.Width \ 2
+            Dim centreY As Integer = before.Y + before.Height \ 2
+            Dim x As Integer = centreX - after.Width \ 2
+            Dim y As Integer = centreY - after.Height \ 2
+            Dim screen As Int32Rect = Shell.ShellNative.WorkAreaOf(hwnd)
+            If screen.HasArea AndAlso centreX >= screen.X AndAlso centreX < screen.X + screen.Width AndAlso
+               centreY >= screen.Y AndAlso centreY < screen.Y + screen.Height Then
+                x = Math.Max(screen.X, Math.Min(x, screen.X + screen.Width - after.Width))
+                y = Math.Max(screen.Y, Math.Min(y, screen.Y + screen.Height - after.Height))
+            End If
+            Shell.ShellNative.MoveWindow(hwnd, New Int32Rect(x, y, 0, 0))
+        End Sub
+
+        ''' <summary>The work area of the frame's monitor in device-independent units.</summary>
+        Private Function PictureWorkArea() As Rect
+            Dim hwnd As IntPtr = New WindowInteropHelper(_dialog).Handle
+            If hwnd <> IntPtr.Zero Then
+                Dim px As Int32Rect = Shell.ShellNative.WorkAreaOf(hwnd)
+                Dim scale As Double = Shell.ShellNative.DpiScaleOf(hwnd)
+                If px.HasArea AndAlso scale > 0 Then Return New Rect(px.X / scale, px.Y / scale, px.Width / scale, px.Height / scale)
+            End If
+            Return SystemParameters.WorkArea
         End Function
 
         Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
             _dialog = dialog
             SyncActionButtons()
+            If IsPictureFrame Then OpenPictureFrame()
+            If _pictureFailed Then ShowFailure()
             If _spec.ExpiresAt IsNot Nothing AndAlso Not _expired Then
                 _expiryTimer = New DispatcherTimer With {.Interval = TimeSpan.FromSeconds(1)}
                 AddHandler _expiryTimer.Tick, Sub(s, e) UpdateExpiry()
                 _expiryTimer.Start()
             End If
+            If _spec.Receive IsNot Nothing Then
+                Dim unused = RunReceiveAsync()
+            End If
         End Sub
 
         Public Sub Closed() Implements IDialogView.Closed
+            _closed = True
+            CancelReceive()
+            If _modeDraft IsNot Nothing Then
+                RemoveHandler _modeDraft.Changed, AddressOf OnModeDraftChanged
+            End If
             If _expiryTimer IsNot Nothing Then
                 _expiryTimer.Stop()
                 _expiryTimer = Nothing
             End If
-            _valueBox.Text = ""
+            If _dialog IsNot Nothing AndAlso IsPictureFrame Then
+                RemoveHandler _dialog.PreviewKeyDown, AddressOf OnPictureKeyDown
+                RemoveHandler _dialog.SizeChanged, AddressOf OnPictureDialogSizeChanged
+            End If
+            ClearSecrets()
+        End Sub
+
+        Private Sub OnModeDraftChanged(sender As Object, e As EventArgs)
+            If _spec.Mode Is Nothing OrElse _modeDraft Is Nothing Then Return
+            Dim chosen As String = _modeDraft.Get(Of String)(_spec.Mode.Id)
+            If _spec.Mode.Write IsNot Nothing Then
+                _spec.Mode.Write.Invoke(chosen)
+            End If
+            PopulateValueAndQr()
+            SyncActionButtons()
+        End Sub
+
+        Private Async Function RunReceiveAsync() As Task
+            CancelReceive()
+            _receiveCts = New CancellationTokenSource()
+            Dim token = _receiveCts.Token
+            Try
+                Dim received As String = Await _spec.Receive.Invoke(token)
+                If _closed OrElse token.IsCancellationRequested Then Return
+                If Not String.IsNullOrEmpty(received) Then
+                    _dialog?.CloseWithOutcome(New DialogOutcome("ok", AnswerRole.Affirmative, False, Nothing, received))
+                End If
+            Catch ex As OperationCanceledException
+            Catch ex As Exception
+                If Not _closed AndAlso Not token.IsCancellationRequested Then
+                    System.Diagnostics.Trace.TraceError("Dialog {0}: receive: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                    _dialog?.ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+                End If
+            End Try
+        End Function
+
+        Private Sub CancelReceive()
+            If _receiveCts IsNot Nothing Then
+                Try
+                    _receiveCts.Cancel()
+                    _receiveCts.Dispose()
+                Catch
+                End Try
+                _receiveCts = Nothing
+            End If
+        End Sub
+
+        Private Sub ClearSecrets()
+            If _valueBox IsNot Nothing Then _valueBox.Text = ""
             If _qrHost IsNot Nothing Then _qrHost.Child = Nothing
+            If _picture IsNot Nothing Then _picture.Source = Nothing
         End Sub
 
         Private Sub PopulateValueAndQr()
-            Dim raw = If(_spec.Value?.Invoke(), "")
             Dim mask As Boolean = _spec.IsSecret AndAlso MaskSecrets
-            _valueBox.Text = If(mask, MaskedPlaceholder, raw)
+            If _picture IsNot Nothing Then PopulatePicture(mask)
+            If _valueBox Is Nothing AndAlso _qrHost Is Nothing Then Return
+
+            Dim raw = If(_spec.Value?.Invoke(), "")
+            _hasValue = Not String.IsNullOrEmpty(raw)
+            If _valueBox IsNot Nothing Then _valueBox.Text = If(mask, MaskedPlaceholder, raw)
 
             If _qrHost Is Nothing Then Return
             If mask Then
@@ -237,6 +594,20 @@ Namespace Dialogs
             _qrHost.Visibility = Visibility.Visible
         End Sub
 
+        Private Sub PopulatePicture(mask As Boolean)
+            ' Masked: the white ground stands for the picture, which is never asked for.
+            If mask Then Return
+            Dim picture As ImageSource = Nothing
+            Try
+                picture = _spec.QrImage.Invoke()
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: picture: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                _pictureFailed = True
+            End Try
+            _picture.Source = picture
+            If picture Is Nothing Then _square.Visibility = Visibility.Collapsed
+        End Sub
+
         Private Sub UpdateExpiry()
             If _spec.ExpiresAt Is Nothing Then Return
             Dim target = _spec.ExpiresAt.Invoke()
@@ -249,11 +620,9 @@ Namespace Dialogs
                     _expiryTimer.Stop()
                     _expiryTimer = Nothing
                 End If
-                _valueBox.Text = ""
-                If _qrHost IsNot Nothing Then
-                    _qrHost.Child = Nothing
-                    _qrHost.Visibility = Visibility.Collapsed
-                End If
+                ClearSecrets()
+                If _qrHost IsNot Nothing Then _qrHost.Visibility = Visibility.Collapsed
+                If _square IsNot Nothing Then _square.Visibility = Visibility.Collapsed
                 If _expiryText IsNot Nothing Then
                     _expiryText.Text = FormatExpiresText(TimeSpan.Zero)
                 End If
@@ -276,17 +645,24 @@ Namespace Dialogs
 
         Private Sub SyncActionButtons()
             If _dialog Is Nothing Then Return
-            _dialog.Bar.SetAnswerEnabled("copy", Not _expired)
-            _dialog.Bar.SetAnswerEnabled("save", Not _expired)
+            Dim canAct As Boolean = (Not _expired) AndAlso (IsPictureFrame OrElse _hasValue OrElse _spec.HandOff IsNot Nothing)
+            _dialog.Bar.SetAnswerEnabled("copy", canAct)
+            _dialog.Bar.SetAnswerEnabled("save", canAct)
         End Sub
 
         Private Function BuildAnswers() As DialogAnswer()
             Dim strings = _host?.Strings
             Dim list As New List(Of DialogAnswer) From {
-                New DialogAnswer("copy", If(strings?.Copy, "Copy"), AnswerRole.Other)
+                New DialogAnswer("copy", If(strings?.Copy, "Copy"), AnswerRole.Other) With {.Glyph = "action.copy"}
             }
-            If Not String.IsNullOrEmpty(_spec.SaveFileName) Then
-                list.Add(New DialogAnswer("save", If(strings?.SaveToFile, "Save to file.."), AnswerRole.Other))
+            If _spec.Receive IsNot Nothing AndAlso _spec.ReceiveFromClipboard IsNot Nothing AndAlso
+               Not String.IsNullOrEmpty(_spec.ReceiveCommandCaption) Then
+                list.Add(New DialogAnswer("paste", _spec.ReceiveCommandCaption, AnswerRole.Other) With {.Glyph = "action.paste"})
+            End If
+            If Not String.IsNullOrEmpty(_spec.SaveFileName) OrElse _spec.HandOff IsNot Nothing Then
+                Dim saveCaption As String = If(String.IsNullOrEmpty(_spec.SaveCaption),
+                                               If(strings?.SaveToFile, "Save to file.."), _spec.SaveCaption)
+                list.Add(New DialogAnswer("save", saveCaption, AnswerRole.Other))
             End If
             list.Add(New DialogAnswer("close", If(strings?.Close, "Close"), AnswerRole.Cancel) With {.IsDefault = True})
             Return list.ToArray()

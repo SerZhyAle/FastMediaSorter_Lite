@@ -245,6 +245,7 @@ Namespace Lite.Tests
 
             Assert.True(buildResult.Success)
             Assert.Equal(1, buildResult.Report.ShippedRowCount)
+            Assert.Empty(buildResult.Report.Skipped)
             Assert.Equal(2, buildResult.Report.Folds.Count)
 
             ' Check surviving row has HTTPS URL
@@ -258,6 +259,39 @@ Namespace Lite.Tests
                     Assert.Equal("https://host/a", parsed(1)(3))
                 End Using
             End Using
+        End Sub
+
+        <Fact>
+        Public Sub Criterion7b_ExactUrlFirstPass_CountsSkippedSeparatelyFromChannelIdentityFolds()
+            ' USER-PLAYLIST 0.14 sections 10 and 11: exact normalized URL duplicates are counted under Skipped
+            ' (both within a file and across files in a folder) before the STREAM-BANK identity fold counts Folds.
+            Dim subDir = Path.Combine(testDir, "dedup_two_step")
+            Directory.CreateDirectory(subDir)
+
+            File.WriteAllText(Path.Combine(subDir, "01.m3u8"),
+                              "#EXTM3U" & vbLf &
+                              "#EXTINF:-1,Primary HTTP" & vbLf &
+                              "HTTP://EXAMPLE.com:80/live" & vbLf &
+                              "#EXTINF:-1,InFile Exact Repeat" & vbLf &
+                              "http://example.com/live" & vbLf,
+                              Encoding.UTF8)
+
+            File.WriteAllText(Path.Combine(subDir, "02.m3u8"),
+                              "#EXTM3U" & vbLf &
+                              "#EXTINF:-1,CrossFile Exact Repeat" & vbLf &
+                              "http://EXAMPLE.com/live" & vbLf &
+                              "#EXTINF:-1,HTTPS Twin" & vbLf &
+                              "https://example.com/live" & vbLf,
+                              Encoding.UTF8)
+
+            Dim outZip = Path.Combine(testDir, "dedup_two_step.zip")
+            Dim buildResult = StreamCatalogProducer.Build(subDir, outZip)
+
+            Assert.True(buildResult.Success, buildResult.ErrorDescription)
+            Assert.Equal(4, buildResult.Report.TotalEntriesFound)
+            Assert.Equal(2, buildResult.Report.Skipped.Count)
+            Assert.Single(buildResult.Report.Folds)
+            Assert.Equal(1, buildResult.Report.ShippedRowCount)
         End Sub
 
         <Fact>

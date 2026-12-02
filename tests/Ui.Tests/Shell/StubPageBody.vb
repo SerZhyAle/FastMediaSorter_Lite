@@ -29,6 +29,8 @@ Namespace ShellTests
         Public Property DiscardDraftCalls As Integer
         Public Property CloseCalls As Integer
         Public Property RefreshFailure As Exception
+        Public Property ApplyResult As Boolean = True
+        Public Property ResolvesDraft As Boolean      ' a successful apply and a discard end the draft
 
         Public Sub New(Optional page As PageNode = Nothing, Optional content As PageContent = Nothing)
             _root = New Border With {.Focusable = True}
@@ -113,11 +115,13 @@ Namespace ShellTests
 
         Public Function ApplyDraftsAsync() As Task(Of Boolean) Implements IPageBody.ApplyDraftsAsync
             ApplyDraftCalls += 1
-            Return Task.FromResult(True)
+            If ApplyResult AndAlso ResolvesDraft Then HasPendingDraft = False
+            Return Task.FromResult(ApplyResult)
         End Function
 
         Public Sub DiscardDrafts() Implements IPageBody.DiscardDrafts
             DiscardDraftCalls += 1
+            If ResolvesDraft Then HasPendingDraft = False
         End Sub
 
         Public Sub Close() Implements IPageBody.Close

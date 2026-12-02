@@ -106,7 +106,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
     End Function
 
     Friend Function ChromeLayoutKey() As String
-        Return JsonSerializer.Serialize(New Object() {InterfaceScalePercent, InterfaceScaleRelativePercent, ChromeSize,
+        Return JsonSerializer.Serialize(New Object() {InterfaceScalePercent, InterfaceScaleRelativePercent, ChromeSize, ChromeScalePercent,
             ChromePinned, ChromeOpacityPercent, ChromeCornerRadius, ChromeRow1Pinned, ChromeRow2Pinned, ChromeStatusPinned,
             ChromeWindowControlsPinned, ChromeDocumentPinned, ChromeRow1Place, ChromeRow2Place, ChromeStatusPlace,
             ChromeWindowControlsPlace, ChromeTransportPlace})
@@ -153,6 +153,9 @@ Partial Public NotInheritable Class ModernViewerPreferences
     ''' "adaptive" (follows the width of the window as well as the monitor scale) or "touch" (large targets: every button at least 44 px, 125 Q125-4). It multiplies
     ''' whatever <see cref="InterfaceScalePercent"/> settles on, so it never fights that setting.</summary>
     Public Property ChromeSize As String = "medium"
+
+    ''' <summary>Continuous floating-panel scale percentage (30..300 %, default 100 %, FMSWIN-0431).</summary>
+    Public Property ChromeScalePercent As Integer = 100
 
     ''' <summary>Per-panel pins, set by the small button in each panel's corner: a pinned panel never
     ''' auto-hides. <see cref="ChromePinned"/> is the same thing for every panel at once.</summary>
@@ -298,12 +301,20 @@ Partial Public NotInheritable Class ModernViewerPreferences
     Public Property FileManagerViewMode As String = "grid"
     Public Property FileManagerContentMode As String = "media"
     Public Property FileManagerShowHiddenFiles As Boolean = False
+    ''' <summary>How each pane of the file panel window shows its files: details, list or thumbs. A change also
+    ''' writes the nearest of grid and list to the two view values above, which the x86 exe reads.</summary>
+    Public Property FilesPaneModeA As String = "details"
+    Public Property FilesPaneModeB As String = "details"
+    ''' <summary>The file panel window shows its tree of places.</summary>
+    Public Property FilesShowTree As Boolean = True
     Public Property FileManagerNonMediaOpenAction As String = "default"
     Public Property FileManagerShowLocalPlaces As Boolean = True
     Public Property FileManagerShowResourcePlaces As Boolean = True
     Public Property FileManagerShowDevicePlaces As Boolean = True
     Public Property FileManagerRememberSort As Boolean = True
     Public Property FileManagerPlaceSorts As String = "{}"
+    ''' <summary>The file panel window shows a second pane (slice 23-Q).</summary>
+    Public Property FilesTwoPanes As Boolean = False
 
     ''' <summary>Side of a thumbnail card in the F3 panel, in pixels: 96, 128, 192 or 256
     ''' (PG-3). Zero means "not chosen here yet" - the panel then follows the legacy card size
@@ -482,6 +493,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.ChromeCornerRadius = ReadInt("ChromeCornerRadius", p.ChromeCornerRadius, 0, 16)
         p.ChromePinned = ReadBool("ChromePinned", p.ChromePinned)
         p.ChromeSize = ReadChoice("ChromeSize", p.ChromeSize, "medium", "small", "large", "adaptive", "touch")
+        p.ChromeScalePercent = ReadInt("ChromeScalePercent", p.ChromeScalePercent, UiScale.MinPanelScalePercent, UiScale.MaxPanelScalePercent)
         p.ChromeRow1Pinned = ReadBool("ChromeRow1Pinned", p.ChromeRow1Pinned)
         p.ChromeRow2Pinned = ReadBool("ChromeRow2Pinned", p.ChromeRow2Pinned)
         p.ChromeStatusPinned = ReadBool("ChromeStatusPinned", p.ChromeStatusPinned)
@@ -549,6 +561,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.FileManagerShowDevicePlaces = ReadBool("FileManagerShowDevicePlaces", p.FileManagerShowDevicePlaces)
         p.FileManagerRememberSort = ReadBool("FileManagerRememberSort", p.FileManagerRememberSort)
         p.FileManagerPlaceSorts = ReadString("FileManagerPlaceSorts", p.FileManagerPlaceSorts)
+        p.FilesTwoPanes = ReadBool("FilesTwoPanes", p.FilesTwoPanes)
+        p.FilesPaneModeA = ReadChoice("FilesPaneModeA", p.FilesPaneModeA, "details", "list", "thumbs")
+        p.FilesPaneModeB = ReadChoice("FilesPaneModeB", p.FilesPaneModeB, "details", "list", "thumbs")
+        p.FilesShowTree = ReadBool("FilesShowTree", p.FilesShowTree)
         p.PanelThumbnailSize = SnapPanelThumbnailSize(ReadInt("PanelThumbnailSize", p.PanelThumbnailSize, 0, 256))
         p.PanelThumbCacheMb = ReadInt("PanelThumbCacheMb", p.PanelThumbCacheMb, 0, 4096)
         p.ArchiveCacheMaxMb = ReadInt("ArchiveCacheMaxMb", p.ArchiveCacheMaxMb, ArchiveCacheMaxMbMin, ArchiveCacheMaxMbMax)
@@ -597,6 +613,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteString("ChromeCornerRadius", ChromeCornerRadius.ToString(CultureInfo.InvariantCulture))
         WriteBool("ChromePinned", ChromePinned)
         WriteString("ChromeSize", ChromeSize)
+        WriteString("ChromeScalePercent", ChromeScalePercent.ToString(CultureInfo.InvariantCulture))
         WriteBool("ChromeRow1Pinned", ChromeRow1Pinned)
         WriteBool("ChromeRow2Pinned", ChromeRow2Pinned)
         WriteBool("ChromeStatusPinned", ChromeStatusPinned)
@@ -664,6 +681,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteBool("FileManagerShowDevicePlaces", FileManagerShowDevicePlaces)
         WriteBool("FileManagerRememberSort", FileManagerRememberSort)
         WriteString("FileManagerPlaceSorts", NormalizePlaceSorts(FileManagerPlaceSorts))
+        WriteBool("FilesTwoPanes", FilesTwoPanes)
+        WriteString("FilesPaneModeA", FilesPaneModeA)
+        WriteString("FilesPaneModeB", FilesPaneModeB)
+        WriteBool("FilesShowTree", FilesShowTree)
         WriteString("PanelThumbnailSize", PanelThumbnailSize.ToString(CultureInfo.InvariantCulture))
         WriteString("PanelThumbCacheMb", PanelThumbCacheMb.ToString(CultureInfo.InvariantCulture))
         WriteString("ArchiveCacheMaxMb", ArchiveCacheMaxMb.ToString(CultureInfo.InvariantCulture))
@@ -882,6 +903,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         RecipientsOverlayCustomY = Clamp(RecipientsOverlayCustomY, RecipientsOverlayCoordinateMin, RecipientsOverlayCoordinateMax)
         RecipientsOverlayPlace = NormalizePlace(RecipientsOverlayPlace)
         ChromeSize = Choice(ChromeSize, "medium", "medium", "small", "large", "adaptive", "touch")
+        ChromeScalePercent = Clamp(ChromeScalePercent, UiScale.MinPanelScalePercent, UiScale.MaxPanelScalePercent)
         ChromeOpacityPercent = Clamp(ChromeOpacityPercent, 0, 100)
         ChromeCornerRadius = Clamp(ChromeCornerRadius, 0, 16)
         ChromeRow1Place = NormalizePlace(ChromeRow1Place)
@@ -916,6 +938,8 @@ Partial Public NotInheritable Class ModernViewerPreferences
         PanelViewMode = Choice(PanelViewMode, "grid", "grid", "list")
         FileManagerViewMode = Choice(FileManagerViewMode, "grid", "grid", "list")
         FileManagerContentMode = Choice(FileManagerContentMode, "media", "media", "documents", "all")
+        FilesPaneModeA = Choice(FilesPaneModeA, "details", "details", "list", "thumbs")
+        FilesPaneModeB = Choice(FilesPaneModeB, "details", "details", "list", "thumbs")
         FileManagerNonMediaOpenAction = Choice(FileManagerNonMediaOpenAction, "default", "default", "openWith")
         FileManagerPlaceSorts = NormalizePlaceSorts(FileManagerPlaceSorts)
         PanelThumbnailSize = SnapPanelThumbnailSize(PanelThumbnailSize)
@@ -943,6 +967,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         NormalizeDocumentPreferences()
         NormalizeHtmlPreferences()
         NormalizeTextPreferences()
+        NormalizeGesturePreferences()
     End Sub
 
     Private Shared Function ReadString(key As String, defaultValue As String) As String

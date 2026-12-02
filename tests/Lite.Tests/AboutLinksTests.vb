@@ -55,6 +55,11 @@ Public Class AboutLinksTests
     End Sub
 
     <Fact>
+    Public Sub TheAuthorRowOpensTheAuthorsPage()
+        Assert.Equal(AboutAuthor.SiteUrl, AboutLinks.Address("about_author"))
+    End Sub
+
+    <Fact>
     Public Sub TheHelpRowOpensTheAboutSurface()
         Assert.Equal(ProductLinks.Url(ProductLinks.Help, Localization.CurrentCode, "settings.about"), AboutLinks.Address("project_help"))
     End Sub

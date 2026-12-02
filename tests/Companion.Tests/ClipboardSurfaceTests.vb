@@ -631,7 +631,7 @@ Public Class ClipboardSurfaceTests
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         While dir IsNot Nothing
             If Directory.Exists(Path.Combine(dir.FullName, "src", "FastMediaSorterCompanion")) AndAlso
-               File.Exists(Path.Combine(dir.FullName, "CLAUDE.md")) Then Return dir.FullName
+               File.Exists(Path.Combine(dir.FullName, "FastMediaSorter.sln")) Then Return dir.FullName
             dir = dir.Parent
         End While
         Return Nothing
@@ -645,16 +645,13 @@ Public Class ClipboardSurfaceTests
 
     <Fact>
     Public Sub Nothing_is_drawn_without_an_account_the_buttons_start_hidden_and_the_tray_decides_when_the_menu_opens()
-        Dim window As String = CompanionSource("Forms", "MainWindow.Clipboard.vb")
-        Assert.Contains(".Visible = False", window)
-        Assert.Contains("_clipboard.IsOffered()", window)
-        Dim access As String = CompanionSource("Forms", "MainWindow.Access.vb")
-        Assert.Contains("RefreshClipboardButtons()", access)
         Dim tray As String = CompanionSource("TrayContext.vb")
         Assert.Contains("IsOffered()", tray)
         Assert.Contains("Opening", tray)
-        Dim settings As String = CompanionSource("Forms", "Share_Settings_Form.Clipboard.vb")
-        Assert.Contains("ClipboardCoordinator.AnyAccount()", settings)
+        Dim ctx As String = CompanionSource("Ui", "ManagerPageContext.vb")
+        Assert.Contains("ClipboardCoordinator.AnyAccount()", ctx)
+        Dim page As String = CompanionSource("Ui", "Pages", "ClipboardPage.vb")
+        Assert.Contains("ClipboardAnyAccount()", page)
     End Sub
 
     <Fact>
@@ -668,13 +665,16 @@ Public Class ClipboardSurfaceTests
                 callers.Add(Path.GetFileName(file))
             Next
         Next
-        Assert.Equal(New String() {"Share_Settings_Form.Clipboard.vb"}, callers.ToArray())
-        ' ... and inside that file only the handler of the button names it.
-        Dim settings As String = CompanionSource("Forms", "Share_Settings_Form.Clipboard.vb")
-        Dim handler As Integer = settings.IndexOf("Private Sub OnClipboardShortcuts()", StringComparison.Ordinal)
-        Dim callPos As Integer = settings.IndexOf("ClipboardShortcuts.CreateOnDesktop(", StringComparison.Ordinal)
-        Assert.True(handler >= 0 AndAlso callPos > handler)
-        Assert.Contains("AddressOf OnClipboardShortcuts", settings)
+        callers.Sort(StringComparer.Ordinal)
+        Assert.Equal(New String() {"ManagerPageContext.vb"}, callers.ToArray())
+        ' ... and inside the surface only the explicit button handler invokes it.
+        Dim ctxSource As String = CompanionSource("Ui", "ManagerPageContext.vb")
+        Assert.Contains("Friend Function CreateDesktopClipboardShortcuts(", ctxSource)
+        Dim pageSource As String = CompanionSource("Ui", "Pages", "ClipboardPage.vb")
+        Dim pageHandler As Integer = pageSource.IndexOf("Private Shared Function MakeShortcutsAsync(", StringComparison.Ordinal)
+        Dim pageCall As Integer = pageSource.IndexOf("CreateDesktopClipboardShortcuts(", StringComparison.Ordinal)
+        Assert.True(pageHandler >= 0 AndAlso pageCall > pageHandler)
+        Assert.Contains("MakeShortcutsAsync(", pageSource)
     End Sub
 
     <Fact>

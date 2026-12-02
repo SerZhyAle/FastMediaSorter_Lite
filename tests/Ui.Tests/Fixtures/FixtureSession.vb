@@ -12,6 +12,8 @@ Friend NotInheritable Class FixtureSession
     Public ReadOnly Windows As New List(Of (WindowId As String, PageId As String))()
     Public ReadOnly Dialogs As New List(Of DialogSpec)()
     Public ReadOnly StatusJobs As New List(Of String)()
+    ''' <summary>When set, answers a shown dialog in place of the queued ids (a picked path, an editor's save).</summary>
+    Public Property Responder As Func(Of DialogSpec, Task(Of DialogOutcome))
     Public Property CloseResult As Object
     Public Property TitleDetail As String
     Public Property RefreshCount As Integer
@@ -42,6 +44,7 @@ Friend NotInheritable Class FixtureSession
 
     Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
         Dialogs.Add(dialog)
+        If Responder IsNot Nothing Then Return Responder.Invoke(dialog)
         Dim answerId As String = If(_answers.Count > 0, _answers.Dequeue(), "cancel")
         Dim answer As DialogAnswer = If(dialog.Answers, Array.Empty(Of DialogAnswer)()).
             FirstOrDefault(Function(item) String.Equals(item.Id, answerId, StringComparison.Ordinal))
@@ -74,6 +77,9 @@ Friend NotInheritable Class FixtureSession
         End Sub
 
         Public Sub Report(fraction As Double?, detail As String) Implements IProgressSink.Report
+        End Sub
+
+        Public Sub Committed() Implements IProgressSink.Committed
         End Sub
     End Class
 End Class

@@ -64,28 +64,22 @@ Public Class DesktopUxConformanceTests
     End Sub
 
     ''' <summary>
-    ''' APP-BEHAVIOUR rule 8 (ticket 028 Ф-7): every window of the Share Manager takes its
-    ''' direction and script font from UiLanguage.ApplyTo - the one reader of the language
-    ''' table's direction flag. Qr_Zoom_Form was the one that did not. A form is matched by
-    ''' its class file (a partial class counts as one form across its files).
+    ''' APP-BEHAVIOUR rule 8 (ticket 028 Ф-7): after FMSWIN-0475 all Share Manager windows
+    ''' are WPF kit surfaces (direction set by KitWindow); no WinForms Form subclass remains
+    ''' under src/FastMediaSorterCompanion/Forms.
     ''' </summary>
     <Fact>
     Public Sub Every_form_takes_its_direction_from_the_language()
         Dim srcDir = FindCompanionSourceDir()
         Dim formsDir = Path.Combine(srcDir, "Forms")
         Dim missing As New List(Of String)()
-        Dim formCount = 0
         For Each formFile In Directory.GetFiles(formsDir, "*.vb")
             Dim text = File.ReadAllText(formFile)
             If Not text.Contains("Inherits Form") Then Continue For
-            formCount += 1
             Dim stem = Path.GetFileNameWithoutExtension(formFile)
             Dim applied = Directory.GetFiles(formsDir, stem & "*.vb").Any(Function(f) File.ReadAllText(f).Contains("UiLanguage.ApplyTo("))
             If Not applied Then missing.Add(stem)
         Next
-        ' The consent dialog of "send the log" is built in code, not as a class.
-        Assert.Contains("UiLanguage.ApplyTo(", File.ReadAllText(Path.Combine(formsDir, "SendLogsFlow.vb")))
-        Assert.True(formCount >= 8, "Only " & formCount & " forms found.")
         Assert.True(missing.Count = 0, "Forms that set no direction from the language: " & String.Join(", ", missing))
     End Sub
 

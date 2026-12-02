@@ -6,13 +6,113 @@
 # string arguments (after the context for AddC). A string literal may be split by `&` and a line continuation; both
 # are joined. Read as text - nothing is compiled or run.
 
+if (-not ('FmsUiStringsHelper' -as [type])) {
+    Add-Type -ReferencedAssemblies System.Collections, System.Net.Primitives, System.Text.RegularExpressions -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+
+public static class FmsUiStringsHelper
+{
+    private static readonly Regex TagRx = new Regex("<[^>]+>", RegexOptions.Compiled);
+    private static readonly Regex WsRx = new Regex(@"[\s\u00A0]+", RegexOptions.Compiled);
+    private static readonly char[] StripQuotes = new char[] { '\u00AB', '\u00BB', '\u201C', '\u201D', '\u2018', '\u2019', '"', '\'' };
+    private static readonly char[] TrimEndChars = new char[] { '.', ':', ',' };
+
+    public static string Normalize(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+        string x = WebUtility.HtmlDecode(s);
+        x = TagRx.Replace(x, "");
+        x = WsRx.Replace(x, " ");
+        foreach (char q in StripQuotes)
+        {
+            if (x.IndexOf(q) >= 0) x = x.Replace(q.ToString(), "");
+        }
+        x = x.Trim().TrimEnd(TrimEndChars).Trim();
+        return x.ToLowerInvariant();
+    }
+
+    public static void CollectFile(string path, HashSet<string> ruSet, HashSet<string> enSet, HashSet<string> ukSet)
+    {
+        string t = System.IO.File.ReadAllText(path, Encoding.UTF8);
+        var strs = new List<string>(8);
+        var sb = new StringBuilder();
+        foreach (string call in new[] { "AddC(", "Add(" })
+        {
+            int skip = call.Length == 5 ? 1 : 0;
+            int i = 0;
+            while ((i = t.IndexOf(call, i, StringComparison.Ordinal)) >= 0)
+            {
+                if (i > 0 && (char.IsLetterOrDigit(t[i - 1]) || t[i - 1] == '_'))
+                {
+                    i += call.Length;
+                    continue;
+                }
+                int k = i + call.Length;
+                strs.Clear();
+                sb.Clear();
+                bool inStr = false;
+                int depth = 1;
+                while (k < t.Length)
+                {
+                    char ch = t[k];
+                    if (inStr)
+                    {
+                        if (ch == '"')
+                        {
+                            if (k + 1 < t.Length && t[k + 1] == '"')
+                            {
+                                sb.Append('"');
+                                k += 2;
+                                continue;
+                            }
+                            inStr = false;
+                            k++;
+                            continue;
+                        }
+                        sb.Append(ch);
+                        k++;
+                        continue;
+                    }
+                    if (ch == '"') { inStr = true; k++; continue; }
+                    if (ch == '\'')
+                    {
+                        int nl = t.IndexOf('\n', k);
+                        k = nl < 0 ? t.Length : nl + 1;
+                        continue;
+                    }
+                    if (ch == '(') depth++;
+                    else if (ch == ')')
+                    {
+                        depth--;
+                        if (depth == 0) { strs.Add(sb.ToString()); break; }
+                    }
+                    else if (ch == ',' && depth == 1)
+                    {
+                        strs.Add(sb.ToString());
+                        sb.Clear();
+                    }
+                    k++;
+                }
+                if (strs.Count >= skip + 3)
+                {
+                    ruSet.Add(Normalize(strs[skip]));
+                    enSet.Add(Normalize(strs[skip + 1]));
+                    ukSet.Add(Normalize(strs[skip + 2]));
+                }
+                i = Math.Max(k, i + call.Length);
+            }
+        }
+    }
+}
+'@
+}
+
 function Normalize-UiName([string]$s) {
-    $x = [Net.WebUtility]::HtmlDecode($s) -replace '<[^>]+>', '' -replace '[\s ]+', ' '
-    $quotes = [char[]]@(0x00AB, 0x00BB, 0x201C, 0x201D, 0x2018, 0x2019, 0x0022, 0x0027)
-    foreach ($q in $quotes) { $x = $x.Replace([string]$q, '') }
-    # one trailing "..", ".", ":" or "," is punctuation around a name, not part of it
-    $x = $x.Trim().TrimEnd('.', ':', ',').Trim()
-    $x.ToLowerInvariant()
+    [FmsUiStringsHelper]::Normalize($s)
 }
 
 # Returns @{ en = HashSet; ru = HashSet; uk = HashSet } of normalized product strings.
@@ -20,41 +120,7 @@ function Get-UiStrings([string]$Root) {
     $sets = @{ en = [System.Collections.Generic.HashSet[string]]::new(); ru = [System.Collections.Generic.HashSet[string]]::new(); uk = [System.Collections.Generic.HashSet[string]]::new() }
     $dirs = @('src\Localization', 'src\FastMediaSorterCompanion\Localization') | ForEach-Object { Join-Path $Root $_ } | Where-Object { Test-Path $_ }
     foreach ($f in (Get-ChildItem -LiteralPath $dirs -Filter '*.vb' -File)) {
-        $t = [IO.File]::ReadAllText($f.FullName, [Text.Encoding]::UTF8)
-        foreach ($call in 'AddC(', 'Add(') {
-            $i = 0
-            while (($i = $t.IndexOf($call, $i, [StringComparison]::Ordinal)) -ge 0) {
-                # not the tail of a longer identifier (AddC( contains no "Add(" but "XAdd(" would)
-                if ($i -gt 0 -and ([char]::IsLetterOrDigit($t[$i - 1]) -or $t[$i - 1] -eq '_')) { $i += $call.Length; continue }
-                $k = $i + $call.Length
-                $strs = [System.Collections.Generic.List[string]]::new()
-                $sb = [System.Text.StringBuilder]::new()
-                $inStr = $false; $depth = 1
-                while ($k -lt $t.Length) {
-                    $ch = $t[$k]
-                    if ($inStr) {
-                        if ($ch -eq '"') {
-                            if ($k + 1 -lt $t.Length -and $t[$k + 1] -eq '"') { [void]$sb.Append('"'); $k += 2; continue }
-                            $inStr = $false; $k++; continue
-                        }
-                        [void]$sb.Append($ch); $k++; continue
-                    }
-                    if ($ch -eq '"') { $inStr = $true; $k++; continue }
-                    if ($ch -eq "'") { while ($k -lt $t.Length -and $t[$k] -ne "`n") { $k++ }; continue }
-                    if ($ch -eq '(') { $depth++ }
-                    elseif ($ch -eq ')') { $depth--; if ($depth -eq 0) { $strs.Add($sb.ToString()); break } }
-                    elseif ($ch -eq ',' -and $depth -eq 1) { $strs.Add($sb.ToString()); [void]$sb.Clear() }
-                    $k++
-                }
-                $skip = if ($call -eq 'AddC(') { 1 } else { 0 }
-                if ($strs.Count -ge $skip + 3) {
-                    [void]$sets.ru.Add((Normalize-UiName $strs[$skip]))
-                    [void]$sets.en.Add((Normalize-UiName $strs[$skip + 1]))
-                    [void]$sets.uk.Add((Normalize-UiName $strs[$skip + 2]))
-                }
-                $i = [Math]::Max($k, $i + $call.Length)
-            }
-        }
+        [FmsUiStringsHelper]::CollectFile($f.FullName, $sets.ru, $sets.en, $sets.uk)
     }
     $sets
 }

@@ -110,8 +110,8 @@ Public Class RecipientsOverlayPlacePreferencesTests
 
     <Fact>
     Public Sub The_corner_pick_and_the_reset_row_clear_the_place_with_the_triple()
-        Dim settings As String = Source("Table_Form.ExpandedSettings.vb")
-        Assert.Contains("Main_Form.GetModernPreferences().RecipientsOverlayPlace = """"", settings)
+        Dim settings As String = Source("Ui\Viewer\Pages\RecipientsPage.vb")
+        Assert.Contains("p.RecipientsOverlayPlace = String.Empty", settings)
         Dim overlay As String = Source("Main_Form.RecipientsOverlay.vb")
         Assert.Contains("prefs.RecipientsOverlayPlace = """"", overlay)
     End Sub

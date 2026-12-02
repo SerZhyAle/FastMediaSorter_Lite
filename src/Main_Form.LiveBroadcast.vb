@@ -15,9 +15,7 @@ Imports System.Windows.Forms
 Partial Public Class Main_Form
 
     Private Function AskLivePassword() As String
-        Dim question As New PromptSpec(Localization.T("Открыть live-трансляцию"), Localization.T("Пароль:"), "",
-                                       Localization.T("Подключиться"), Nothing) With {.IsPassword = True}
-        Return AskDialogs.Prompt(Me, question)
+        Return LivePasswordDialogs.Ask(Me)
     End Function
 
     Private WithEvents live_Cast_Timer As New System.Windows.Forms.Timer() With {.Interval = 2000}
@@ -120,20 +118,15 @@ Partial Public Class Main_Form
     ''' </summary>
     Friend Sub ShowLiveBroadcastDialog()
         SlideShowStop()
-        Dim openSettings As Boolean = False
-        Using dlg As New LiveBroadcast_Form()
-            If DialogLayer.ShowViewerDialog(dlg, Me) = DialogResult.OK Then
-                If dlg.ResultDescriptor IsNot Nothing Then
-                    PlayLiveBroadcast(dlg.ResultDescriptor)
-                ElseIf Not String.IsNullOrEmpty(dlg.ResultOnDemandUrl) Then
-                    ' The user did not mark the address as live: the ordinary "Open URL.." path, unchanged.
-                    OpenMediaUrl(dlg.ResultOnDemandUrl)
-                End If
-            End If
-            openSettings = dlg.SettingsRequested
-        End Using
+        Dim answer As LiveOpenAnswer = LiveOpenDialogs.Open(Me)
+        If answer.Descriptor IsNot Nothing Then
+            PlayLiveBroadcast(answer.Descriptor)
+        ElseIf Not String.IsNullOrEmpty(answer.OnDemandUrl) Then
+            ' The user did not mark the address as live: the ordinary "Open URL.." path, unchanged.
+            OpenMediaUrl(answer.OnDemandUrl)
+        End If
         ' The window's link to the automatic-accept setting (L0332): the settings window opens once this window is gone.
-        If openSettings Then ShowSettingsWindowAtLiveCast()
+        If answer.SettingsRequested Then ShowSettingsWindowAtLiveCast()
     End Sub
 
     ''' <summary>
@@ -160,7 +153,7 @@ Partial Public Class Main_Form
     ''' Starts playback of a live broadcast descriptor. A session already on screen is replaced; the budget of the
     ''' new one starts from nothing.
     ''' </summary>
-    Friend Sub PlayLiveBroadcast(descriptor As LiveBroadcastDescriptor)
+    Friend Sub PlayLiveBroadcast(descriptor As LiveBroadcastDescriptor, Optional skipPendingWait As Boolean = False)
         If descriptor Is Nothing Then Return
 
         If descriptor.AuthScheme.Length > 0 AndAlso descriptor.Password Is Nothing Then
@@ -181,7 +174,12 @@ Partial Public Class Main_Form
         live_Current_Endpoint = endpoint
 
         EnterLiveBroadcastDisplayState()
-        StartLiveRunner()
+        ' Item S: a link handed before the start waits instead of failing; "Connect again" (skipPendingWait) plays at once.
+        If descriptor.IsPending AndAlso Not skipPendingWait Then
+            BeginLivePendingWait()
+        Else
+            StartLiveRunner()
+        End If
     End Sub
 
     Private Sub EnterLiveBroadcastDisplayState()
@@ -252,6 +250,7 @@ Partial Public Class Main_Form
     ''' </summary>
     Private Sub CancelLiveRunner(finishVisibly As Boolean)
         live_Drift_Timer.Stop()
+        EndLivePendingWait()
         Dim cts As CancellationTokenSource = live_Runner_Cts
         If Not finishVisibly Then live_Runner_Cts = Nothing
         If cts IsNot Nothing Then
@@ -505,9 +504,90 @@ Partial Public Class Main_Form
     ''' <summary>Reconnects to the current live broadcast starting a fresh budget from scratch (section 7).</summary>
     Friend Sub ReconnectLiveBroadcast()
         If live_Current_Descriptor IsNot Nothing Then
-            PlayLiveBroadcast(live_Current_Descriptor)
+            PlayLiveBroadcast(live_Current_Descriptor, skipPendingWait:=True)
         End If
     End Sub
+
+    ' ---- Pending descriptor (LIVE-BROADCAST 1.4 item S, FMSWIN-0514) ----------------------------------------------------
+
+    Private WithEvents live_Pending_Timer As New System.Windows.Forms.Timer() With {.Interval = 1000}
+    Private live_Pending_Waiting As Boolean
+    Private live_Pending_Busy As Boolean
+    Private live_Pending_LastProbeMs As Long?
+    Private live_Pending_Cts As CancellationTokenSource
+    Private ReadOnly live_Pending_Clock As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
+
+    ''' <summary>Shows the waiting state for a pending link and starts the bounded probe. The reconnect loop is NOT started,
+    ''' so no retry budget is spent on the relay's 404 before the start; playing stays the person's action.</summary>
+    Private Sub BeginLivePendingWait()
+        live_Pending_Waiting = True
+        live_Pending_Busy = False
+        live_Pending_LastProbeMs = Nothing
+        live_Pending_Cts = New CancellationTokenSource()
+        If LivePendingProbe.IsExpired(live_Current_Descriptor.PendingUntil, DateTimeOffset.UtcNow) Then
+            ShowLivePendingExpired()
+            Return
+        End If
+        lbl_Status.Text = Localization.T("Трансляция ещё не началась. Проверяю каждые 30 с..")
+        live_Pending_Timer.Start()
+        PollLivePending()
+    End Sub
+
+    Private Sub EndLivePendingWait()
+        live_Pending_Waiting = False
+        live_Pending_Timer.Stop()
+        Dim cts As CancellationTokenSource = live_Pending_Cts
+        live_Pending_Cts = Nothing
+        If cts IsNot Nothing Then
+            Try
+                cts.Cancel()
+            Catch ex As ObjectDisposedException
+            End Try
+        End If
+    End Sub
+
+    Private Sub ShowLivePendingExpired()
+        EndLivePendingWait()
+        lbl_Status.Text = Localization.T("Ссылка на трансляцию больше не действует")
+    End Sub
+
+    Private Sub Live_Pending_Timer_Tick(sender As Object, e As EventArgs) Handles live_Pending_Timer.Tick
+        PollLivePending()
+    End Sub
+
+    ''' <summary>Only while the waiting surface is on screen (the window is shown and not minimised) and at most every 30 s.</summary>
+    Private Async Sub PollLivePending()
+        If Not live_Pending_Waiting OrElse live_Pending_Busy OrElse IsDisposed OrElse live_Current_Descriptor Is Nothing Then Return
+        If LivePendingProbe.IsExpired(live_Current_Descriptor.PendingUntil, DateTimeOffset.UtcNow) Then
+            ShowLivePendingExpired()
+            Return
+        End If
+        Dim visible As Boolean = Me.Visible AndAlso Me.WindowState <> FormWindowState.Minimized
+        Dim nowMs As Long = live_Pending_Clock.ElapsedMilliseconds
+        If Not LivePendingProbe.MayProbe(visible, live_Pending_LastProbeMs, nowMs) Then Return
+
+        Dim generation As Integer = media_Generation
+        Dim cts As CancellationTokenSource = live_Pending_Cts
+        If cts Is Nothing Then Return
+        live_Pending_Busy = True
+        live_Pending_LastProbeMs = nowMs
+        Dim state As LivePendingState = LivePendingState.Unknown
+        Try
+            state = Await LivePendingProbe.ProbeAsync(live_Current_Descriptor.Url, cts.Token)
+        Finally
+            live_Pending_Busy = False
+        End Try
+        If IsDisposed OrElse Not live_Pending_Waiting OrElse generation <> media_Generation OrElse cts.IsCancellationRequested Then Return
+        Select Case state
+            Case LivePendingState.Started
+                lbl_Status.Text = Localization.T("Трансляция началась. Нажмите «Подключиться снова»")
+            Case LivePendingState.StartedNoUpload
+                lbl_Status.Text = Localization.T("Трансляция началась, звук ещё не передаётся..")
+            Case Else
+                lbl_Status.Text = Localization.T("Трансляция ещё не началась. Проверяю каждые 30 с..")
+        End Select
+    End Sub
+
 
     Private Sub ShowLiveBroadcastError(status As LiveReadStatus)
         lbl_Status.Text = LiveBroadcastMessages.ForReadStatus(status)

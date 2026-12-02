@@ -19,16 +19,39 @@ Namespace Dialogs
             If spec.Commands IsNot Nothing AndAlso spec.Commands.Length > 2 Then
                 Throw New ArgumentException("NoticeSpec supports at most two commands.", NameOf(spec))
             End If
+            FloatingNotice.CheckCard(spec)
 
             Dim host = KitApp.Host
             Dim notice = Build(spec, host)
             _open.Add(notice)
-            PositionNotice(notice, host)
-            notice.Show()
-            If spec.Kind <> NoticeKind.Chip Then
-                Restack(host)
+            If FloatingNotice.IsAnchored(spec) Then
+                ShowAnchored(notice)
+            Else
+                PositionNotice(notice, host)
+                notice.Show()
+                If spec.Kind <> NoticeKind.Chip Then
+                    Restack(host)
+                End If
             End If
             Return notice
+        End Function
+
+        ''' <summary>An anchor or an owner that fails leaves no window behind.</summary>
+        Private Shared Sub ShowAnchored(notice As FloatingNotice)
+            Dim shown As Boolean = False
+            Try
+                notice.PlaceOverAnchor()
+                notice.Show()
+                notice.PlaceOverAnchor()
+                shown = True
+            Finally
+                If Not shown Then notice.Dispose()
+            End Try
+        End Sub
+
+        ''' <summary>A toast or a consent strip of the corner stack: not a chip, not anchored.</summary>
+        Private Shared Function IsStacked(spec As NoticeSpec) As Boolean
+            Return spec.Kind <> NoticeKind.Chip AndAlso Not FloatingNotice.IsAnchored(spec)
         End Function
 
         Friend Shared ReadOnly Property Open As IReadOnlyList(Of FloatingNotice)
@@ -49,7 +72,7 @@ Namespace Dialogs
 
         Friend Shared Sub RemoveOpen(notice As FloatingNotice)
             If notice Is Nothing Then Return
-            If _open.Remove(notice) AndAlso notice.Spec.Kind <> NoticeKind.Chip Then
+            If _open.Remove(notice) AndAlso IsStacked(notice.Spec) Then
                 Restack(KitApp.Host)
             End If
         End Sub
@@ -89,7 +112,7 @@ Namespace Dialogs
         Private Shared Sub Restack(host As IKitHost)
             Dim stacked As New List(Of FloatingNotice)()
             For i As Integer = _open.Count - 1 To 0 Step -1
-                If _open(i).Spec.Kind <> NoticeKind.Chip Then
+                If IsStacked(_open(i).Spec) Then
                     stacked.Add(_open(i))
                 End If
             Next

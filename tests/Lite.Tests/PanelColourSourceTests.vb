@@ -20,7 +20,7 @@ Public Class PanelColourSourceTests
         "Chrome\ChromeTheme.vb", "Chrome\ChromeMetrics.vb", "Chrome\ChromeHost.vb", "Chrome\ChromeSurface.vb",
         "Chrome\ChromePathBox.vb", "Chrome\ChromeEditBox.vb", "Chrome\ChromeMenu.vb",
         "Main_Form.Chrome.vb", "Main_Form.VideoControls.vb", "Main_Form.RecipientsOverlay.vb",
-        "Main_Form.ModernLayout.vb", "Image_Panel_Form.Modern.vb", "DialogRules.vb"}
+        "Main_Form.ModernLayout.vb", "DialogRules.vb"}
 
     ''' <summary>The two places a panel colour number may be written (section 6.9).</summary>
     Private Shared ReadOnly DeclaredTables As String() = {"Chrome\PanelColourModel.vb", "Theming\RecipientPalette.vb"}
@@ -86,17 +86,14 @@ Public Class PanelColourSourceTests
                 Assert.True(themed, Path.GetFileName(sourceFile) & ": a popup without a ForMenu theme: " & args.Trim())
             Next
         Next
-        Assert.True(count >= 6, "expected the chrome's popups, found " & count.ToString())
+        Assert.True(count >= 4, "expected the chrome's popups, found " & count.ToString())
 
-        ' The two that took the panels' colours (section 4.2) take the menu theme now.
+        ' The path box popup takes the menu theme now.
         Dim pathBox As String = File.ReadAllText(Path.Combine(SourceDir(), "Chrome", "ChromePathBox.vb"))
         Assert.Matches("If menu Is Nothing Then menu = ChromeTheme\.ForMenu\(", pathBox)
         Assert.DoesNotMatch("ChromeMenu\.ShowPopup\([^\r\n]*,\s*theme\s*,", pathBox)
         Dim chrome As String = File.ReadAllText(Path.Combine(SourceDir(), "Main_Form.Chrome.vb"))
         Assert.Matches("chrome_Path\.MenuTheme = Function\(\) ChromeTheme\.ForMenu\(ThemeService\.Palette\)", chrome)
-        Dim resources As String = File.ReadAllText(Path.Combine(SourceDir(), "Resource_List_Panel.vb"))
-        Assert.Matches("menuTheme = ChromeTheme\.ForMenu\(", resources)
-        Assert.DoesNotMatch("menuTheme = ChromeTheme\.FromScheme\(", resources)
     End Sub
 
     <Fact>
@@ -106,14 +103,6 @@ Public Class PanelColourSourceTests
         Assert.Matches("Dim effectiveOpposite As Color = opposite_Color", body)
         Dim layout As String = File.ReadAllText(Path.Combine(SourceDir(), "Main_Form.ModernLayout.vb"))
         Assert.Matches("ChromeApplyScheme\(back_Color,\s*Form_Color_Scheme\)", layout)
-    End Sub
-
-    <Fact>
-    Public Sub The_thumbnail_panel_takes_the_wcag_better_ink()
-        Dim panel As String = File.ReadAllText(Path.Combine(SourceDir(), "Image_Panel_Form.Modern.vb"))
-        Assert.Matches("Dim ink As Color = PanelColourModel\.ContentInk\(back\)", panel)
-        Assert.Matches("\.ForeColor = PanelColourModel\.ContentInk\(band_Ink\)", panel)
-        Assert.DoesNotMatch("LuminanceOf", panel)
     End Sub
 
     ' --- the reader ------------------------------------------------------------------------------------

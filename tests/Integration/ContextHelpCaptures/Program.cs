@@ -32,6 +32,7 @@ static partial class Program
                 form.Activate();
                 await Task.Delay(250); // Allow native layout/paint, not a synchronization substitute in a test.
                 if (settle != null) await settle(form);
+                form.Update();
                 if (!Screen.FromControl(form).Bounds.Contains(form.Bounds))
                     throw new InvalidOperationException("The window does not fit on the capture display: " + path);
                 using var image = new Bitmap(form.Width, form.Height);
@@ -195,7 +196,7 @@ static partial class Topics
 
     static IEnumerable<Topic> Core() => new[]
     {
-        new Topic("live-broadcast", true, () => Program.ViewerForm("LiveBroadcast_Form", false),
+        new Topic("live-broadcast", true, () => Program.ViewerForm("LiveBroadcast_Form"),
             "receiver with nothing pasted; Connect not pressed"),
         new Topic("share-live-broadcast", false, () => new Manager.Live_Broadcast_Form(),
             "producer before Start; no capture source opened"),

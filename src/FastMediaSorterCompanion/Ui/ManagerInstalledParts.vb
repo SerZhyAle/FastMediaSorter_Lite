@@ -16,12 +16,32 @@ Friend NotInheritable Class ManagerInstalledParts
     Private _has As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
 
     ''' <param name="viewerPath">TrayContext.ViewerExePath; "" when no viewer is installed.</param>
-    ''' <param name="fileDo">FileDO presence check; Function() False until specification 11 supplies its check.</param>
+    ''' <param name="fileDo">FileDO presence check, normally <see cref="FileDoInstalled()"/>.</param>
     Friend Sub New(viewerPath As Func(Of String), fileDo As Func(Of Boolean))
         _viewerPath = If(viewerPath, Function() "")
         _fileDo = If(fileDo, Function() False)
         Reload()
     End Sub
+
+    ''' <summary>FileDO is installed: its command line (the bundle beside this program, a registered folder) or
+    ''' its disk manager is found.</summary>
+    Friend Shared Function FileDoInstalled() As Boolean
+        Return FileDoInstalled(AddressOf FileDoLocator.Find, AddressOf FileDoDiskManager.Locate)
+    End Function
+
+    ''' <summary>The same question over injected look-ups; a look-up that fails counts as "not found".</summary>
+    Friend Shared Function FileDoInstalled(cli As Func(Of String), manager As Func(Of String)) As Boolean
+        Return Found(cli) OrElse Found(manager)
+    End Function
+
+    Private Shared Function Found(locate As Func(Of String)) As Boolean
+        Try
+            Return Not String.IsNullOrEmpty(locate())
+        Catch ex As Exception
+            AppFileLogger.LogException("FileDO presence", ex)
+            Return False
+        End Try
+    End Function
 
     Friend Sub Reload()
         Dim serviceOffered As Boolean = False

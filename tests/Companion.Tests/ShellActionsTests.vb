@@ -106,7 +106,7 @@ Public Class ShellActionsTests
 
         Assert.Equal(("exchange-server", "exchange-network"), session.Windows(0))
         Assert.Equal(("scheduled-manager", "scheduled"), session.Windows(1))
-        Assert.Equal(("scheduled-manager", "scheduled-history"), session.Windows(2))
+        Assert.Equal(("scheduled-history", "scheduled-history"), session.Windows(2))
         Assert.Equal(("scheduled-manager", "scheduled:add"), session.Windows(3))
         Assert.Equal(("exchange-server", "setup"), session.Windows(4))
     End Function

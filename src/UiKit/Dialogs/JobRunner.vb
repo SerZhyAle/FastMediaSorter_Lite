@@ -31,6 +31,7 @@ Namespace Dialogs
         Private _lastEmitTicks As Long = -1000L
         Private _dirty As Boolean
         Private _scheduled As Boolean
+        Private _committed As Boolean
 
         Friend Event Changed As EventHandler
 
@@ -81,6 +82,14 @@ Namespace Dialogs
             End Get
         End Property
 
+        Friend ReadOnly Property IsCommitted As Boolean
+            Get
+                SyncLock _gate
+                    Return _committed
+                End SyncLock
+            End Get
+        End Property
+
         Friend Async Function StartAsync() As Task
             Dim token As CancellationToken
             SyncLock _gate
@@ -97,6 +106,7 @@ Namespace Dialogs
                 _fraction = Nothing
                 _detail = ""
                 _result = Nothing
+                _committed = False
             End SyncLock
             EmitImmediate()
 
@@ -124,11 +134,24 @@ Namespace Dialogs
             EmitImmediate()
         End Function
 
+        ''' <summary>Takes the failed phase of a result without running the job (layout probe and capture only).
+        ''' False for any other result.</summary>
+        Friend Function Pose(failure As JobResult) As Boolean
+            If failure Is Nothing OrElse failure.Kind <> JobResultKind.Failed Then Return False
+            SyncLock _gate
+                _result = failure
+                _phase = JobPhase.Failed
+                _dirty = False
+            End SyncLock
+            RaiseEvent Changed(Me, EventArgs.Empty)
+            Return True
+        End Function
+
         Friend Sub Cancel()
             Dim ctsToCancel As CancellationTokenSource = Nothing
             Dim changedPhase As Boolean = False
             SyncLock _gate
-                If _phase = JobPhase.Running Then
+                If _phase = JobPhase.Running AndAlso Not _committed Then
                     _phase = JobPhase.Cancelling
                     ctsToCancel = _cts
                     changedPhase = True
@@ -159,11 +182,24 @@ Namespace Dialogs
                 clamped = Math.Max(0.0, Math.Min(1.0, fraction.Value))
             End If
             SyncLock _gate
-                _fraction = clamped
+                _fraction = If(_committed, CType(Nothing, Double?), clamped)
                 _detail = If(detail, "")
                 _dirty = True
             End SyncLock
             ScheduleCoalesced()
+        End Sub
+
+        Public Sub Committed() Implements IProgressSink.Committed
+            Dim changedNow As Boolean = False
+            SyncLock _gate
+                If Not _committed Then
+                    _committed = True
+                    _fraction = Nothing
+                    _dirty = False
+                    changedNow = True
+                End If
+            End SyncLock
+            If changedNow Then EmitImmediate()
         End Sub
 
         Private Sub ScheduleCoalesced()

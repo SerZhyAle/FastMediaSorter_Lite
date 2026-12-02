@@ -56,12 +56,14 @@ Partial Public NotInheritable Class Localization
         AddRemoteControlStrings()
         AddExternalControlStrings()    ' FMSWIN-0387 P1: the External control window and its confirmation (table linked from the viewer)
         AddShareManagerCommandStrings() ' ticket L0316: what became of a folder offered by "share add"
+        AddKitAccountStrings()         ' ticket FMSWIN-0402 (FMSWIN-0393 stage 13): the exchange account pages of the kit window
         AddKitFoldersStrings() ' ticket FMSWIN-0400: the shared-folder list words of the kit page
         AddOverviewStrings()           ' ticket FMSWIN-0376: the overview view of the Share Manager's main window - cards, states, warnings
         AddKitShellStrings()           ' ticket FMSWIN-0399 (FMSWIN-0393 stage 10): Share Manager kit shell, overview, first steps, dialogs, tray
         AddDiagnosticsStrings()        ' ticket FMSWIN-0379 P1: the task list and the "is everything working" checks (Core/DiagnosticsModel.vb)
         AddDiagnosticsWindowStrings()  ' ticket FMSWIN-0379 P2: the diagnostics window and the overview's foot (Forms/Diagnostics_Form.vb)
         AddTicketReceiveStrings()      ' ticket FMSWIN-0389 R2b: receiving tickets from the phone - the switch, the inbox folder, the explanation
+        AddKitSettingsStrings()        ' ticket FMSWIN-0401 (FMSWIN-0393 stage 12): Share Manager settings pages (startup, network, hosting, help)
         AddUiKitStrings()              ' shared WPF UI kit strings
     End Sub
 

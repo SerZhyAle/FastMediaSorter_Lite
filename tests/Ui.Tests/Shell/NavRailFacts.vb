@@ -161,11 +161,16 @@ Public NotInheritable Class NavRailFacts
                     Dim w As Integer = Math.Max(1, CInt(Math.Ceiling(item.ActualWidth)))
                     Dim h As Integer = Math.Max(1, CInt(Math.Ceiling(item.ActualHeight)))
                     Dim b As Byte() = RenderElement(item)
-                    Dim px As Color = PixelAt(b, w, CInt(host.Metrics().RailInset) + 1, h \ 2)
+                    Dim sampleX As Integer = CInt(host.Metrics().RailInset + host.Metrics().Glyph) + 1
+                    Dim px As Color = PixelAt(b, w, sampleX, h \ 2)
                     If px.A = 0 AndAlso px.R = 0 AndAlso px.G = 0 AndAlso px.B = 0 Then
                         Assert.Fail("OpenRow_WithFocus_AddsOnlyTheRectangle: no interactive desktop")
                     End If
-                    Assert.Equal(host.Palette().ColorOf("SelectionFill"), px)
+                    Dim expectedFill As Color = host.Palette().ColorOf("SelectionFill")
+                    Assert.Equal(expectedFill, px)
+                    Assert.Equal(expectedFill, PixelAt(b, w, CInt(host.Metrics().RailInset) + 1, 1))
+                    Dim focusInset As Integer = CInt(host.Metrics().Hair2)
+                    Assert.Equal(host.Palette().ColorOf("SelectionInk"), PixelAt(b, w, focusInset, focusInset))
                 Finally
                     win.Close()
                 End Try

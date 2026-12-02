@@ -25,6 +25,7 @@ Friend NotInheritable Class ExchangePublishingPageModel
 
     Private ReadOnly _agentSource As Func(Of ExchangeDeviceAgent)
     Private ReadOnly _copyText As Func(Of String, Boolean)
+    Private ReadOnly _fixture As ExchangePublishingFixture
     Private ReadOnly _gate As New Object()
 
     ' the subscription (guarded by _gate): the callback, the token that owns it and the two objects it is hooked to
@@ -44,6 +45,19 @@ Friend NotInheritable Class ExchangePublishingPageModel
         _agentSource = agent
         _copyText = copyText
     End Sub
+
+    Private Sub New(fixture As ExchangePublishingFixture, copyText As Func(Of String, Boolean))
+        _agentSource = Function() Nothing
+        _fixture = fixture
+        _copyText = copyText
+    End Sub
+
+    ''' <summary>A model over in-memory fixture state for Ui.Tests (no agent, no registry).</summary>
+    Friend Shared Function ForFixture(fixture As ExchangePublishingFixture,
+                                      Optional copyText As Func(Of String, Boolean) = Nothing) As ExchangePublishingPageModel
+        If fixture Is Nothing Then Throw New ArgumentNullException(NameOf(fixture))
+        Return New ExchangePublishingPageModel(fixture, copyText)
+    End Function
 
     ' --- reading the producer ---
 
@@ -138,6 +152,10 @@ Friend NotInheritable Class ExchangePublishingPageModel
     ''' <summary>ApplyProducerState: reads the agent and its producer (never creates either), keeps the subscription on them while one is
     ''' open, and decides what the rows show.</summary>
     Friend Function Model() As ExchangePublishModel
+        If _fixture IsNot Nothing Then
+            Return ExchangePublishModel.Build(_fixture.Configured, _fixture.Online, _fixture.Publish, _fixture.ThirdParty,
+                                              If(_fixture.Snapshot, ExchangePublishSnapshot.Empty))
+        End If
         Dim agent As ExchangeDeviceAgent = CurrentAgent()
         SyncLock _gate
             If _token IsNot Nothing Then HookLocked(agent)
@@ -153,6 +171,7 @@ Friend NotInheritable Class ExchangePublishingPageModel
     End Function
 
     Private Function CurrentSnapshot() As ExchangePublishSnapshot
+        If _fixture IsNot Nothing Then Return If(_fixture.Snapshot, ExchangePublishSnapshot.Empty)
         Dim publisher As ExchangePublisher = CurrentPublisher()
         Return If(publisher Is Nothing, ExchangePublishSnapshot.Empty, publisher.Snapshot)
     End Function
@@ -184,12 +203,14 @@ Friend NotInheritable Class ExchangePublishingPageModel
 
     ''' <summary>The stored choice "publish my shares" (False without a producer).</summary>
     Friend Function PublishShares() As Boolean
+        If _fixture IsNot Nothing Then Return _fixture.Publish
         Dim publisher As ExchangePublisher = CurrentPublisher()
         Return publisher IsNot Nothing AndAlso publisher.Settings.PublishShares()
     End Function
 
     ''' <summary>The stored choice "let other SFTP programs.." (False without a producer).</summary>
     Friend Function ThirdPartyPort() As Boolean
+        If _fixture IsNot Nothing Then Return _fixture.ThirdParty
         Dim publisher As ExchangePublisher = CurrentPublisher()
         Return publisher IsNot Nothing AndAlso publisher.Settings.ThirdPartyPort()
     End Function
@@ -199,6 +220,11 @@ Friend NotInheritable Class ExchangePublishingPageModel
     ''' <summary>OnPxPublishChanged + ApplyProducerChoiceAsync: the choice is saved at once (before the first await), then the producer acts
     ''' on it. Nothing happens without a producer.</summary>
     Friend Function SetPublishSharesAsync(value As Boolean, ct As CancellationToken) As Task
+        If _fixture IsNot Nothing Then
+            _fixture.Publish = value
+            OnSourceChanged(Me, EventArgs.Empty)
+            Return Task.CompletedTask
+        End If
         Dim publisher As ExchangePublisher = CurrentPublisher()
         If publisher Is Nothing Then Return Task.CompletedTask
         publisher.Settings.SetPublishShares(value)
@@ -207,6 +233,11 @@ Friend NotInheritable Class ExchangePublishingPageModel
 
     ''' <summary>OnPxThirdChanged + ApplyProducerChoiceAsync.</summary>
     Friend Function SetThirdPartyPortAsync(value As Boolean, ct As CancellationToken) As Task
+        If _fixture IsNot Nothing Then
+            _fixture.ThirdParty = value
+            OnSourceChanged(Me, EventArgs.Empty)
+            Return Task.CompletedTask
+        End If
         Dim publisher As ExchangePublisher = CurrentPublisher()
         If publisher Is Nothing Then Return Task.CompletedTask
         publisher.Settings.SetThirdPartyPort(value)
@@ -306,4 +337,13 @@ Friend NotInheritable Class ExchangePublishingPageModel
         Return Interlocked.Exchange(_outsideFolder, Nothing)
     End Function
 
+End Class
+
+''' <summary>In-memory publishing facts for Ui.Tests scenes (no agent, no registry).</summary>
+Friend NotInheritable Class ExchangePublishingFixture
+    Friend Property Configured As Boolean = True
+    Friend Property Online As Boolean = True
+    Friend Property Publish As Boolean = True
+    Friend Property ThirdParty As Boolean
+    Friend Property Snapshot As ExchangePublishSnapshot = ExchangePublishSnapshot.Empty
 End Class

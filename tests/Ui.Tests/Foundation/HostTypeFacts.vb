@@ -90,6 +90,14 @@ Public NotInheritable Class HostTypeFacts
     End Sub
 
     <Fact>
+    Public Sub KitText_keeps_an_ampersand_that_marks_nothing()
+        Const title As String = "Manager - Sorter & Sharing"
+        Assert.Equal(title, KitText.PlainText(title))
+        Assert.Equal(title, KitText.ToAccessText(title))
+        Assert.Equal("A &", KitText.PlainText("A &"))
+    End Sub
+
+    <Fact>
     Public Sub KeyChord_key_data_layout()
         Dim chord As New KeyChord With {
             .VirtualKey = &H71,
@@ -288,6 +296,7 @@ Public NotInheritable Class HostTypeFacts
             End Get
         End Property
         Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
+        Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
         Public ReadOnly Property Parts As IInstalledParts Implements IKitHost.Parts
             Get
                 Return Nothing

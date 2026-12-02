@@ -2,11 +2,13 @@ Option Strict On
 
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
+Imports System.Threading.Tasks
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
+<Collection("UiSerial")>
 Public NotInheritable Class RowModelFacts
 
     <Fact>
@@ -117,8 +119,60 @@ Public NotInheritable Class RowModelFacts
         second.Refresh()
         Assert.True(second.Checked)
 
-        ' ListSetting still throws NotSupportedException while KitList is absent
-        Assert.Throws(Of NotSupportedException)(Function() RowModelFactory.Create(New ListSetting("l1", "List"), scope))
+    End Sub
+
+    <Fact>
+    Public Sub List_setting_builds_a_list_as_tall_as_its_rows_with_its_command_bar()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim scope As New RowScope(host, New FakeSession(), "p1")
+                Dim rows As IReadOnlyList(Of String) = New String() {"a", "b"}
+                Dim spec As New ListSpec(Of String)("l1-spec", Function(s) s, Function(ct) Task.FromResult(rows)) With {
+                    .Columns = New ListColumn(Of String)() {New ListColumn(Of String)("name", "Name", Function(s) s)},
+                    .Commands = New KitCommand() {
+                        New KitCommand("add", "Add", Function(c) Task.CompletedTask) With {.Place = CommandPlace.Bar}}}
+
+                Dim model = Assert.IsType(Of ListRowModel)(
+                    RowModelFactory.Create(New ListSetting("l1", "List") With {.List = spec, .MaxRows = 6}, scope))
+
+                Assert.Equal(RowArrangement.Wide, model.Arrangement)
+                Assert.Equal(6, model.MaxRows)
+                Assert.NotNull(model.Element)
+                Assert.Same(model.Element, model.Element)
+                Assert.Equal(6, model.Control.MaxRows)
+                Assert.NotNull(model.CommandBar)
+                Assert.False(model.IsRefused)
+                model.Close()
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Note_without_a_caption_is_named_by_its_text()
+        Sta.Run(
+            Sub()
+                Dim scope As New RowScope(New ShellFixtureHost(), New FakeSession(), "p1")
+                Dim bare As New InfoRowModel(New InfoSetting("i1", "") With {.Value = Function() "Read me"}, scope)
+                Dim named As New InfoRowModel(New InfoSetting("i2", "State") With {.Value = Function() "Ready"}, scope)
+
+                Assert.Equal("Read me", bare.AccessibleName)
+                Assert.Equal("State", named.AccessibleName)
+                bare.Close()
+                named.Close()
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub List_setting_without_a_list_says_so_in_the_row()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim model = Assert.IsType(Of ListRowModel)(
+                    RowModelFactory.Create(New ListSetting("l2", "List"), New RowScope(host, New FakeSession(), "p1")))
+
+                Assert.Null(model.Element)
+                Assert.True(model.IsRefused)
+            End Sub)
     End Sub
 
 End Class

@@ -5,6 +5,7 @@ Imports System.Windows.Controls
 Imports Fms.UiKit.Dialogs
 Imports Fms.UiKit.Lists
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Probe
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -66,6 +67,37 @@ Public NotInheritable Class ProgressReportFacts
                 Finally
                     dlg.Close()
                 End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Probe_poses_a_declared_failure_and_never_starts_the_job()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim runs As Integer = 0
+                Const reason As String = "Нет доступа к папке назначения."
+                Dim spec As New ProgressDialog(
+                    "fixture-posed-failure",
+                    "Копирование",
+                    Function(sink, cancel)
+                        runs += 1
+                        Return Task.FromResult(JobResult.Done(""))
+                    End Function) With {
+                    .CanCancel = False,
+                    .ProbeFailure = JobResult.Failed(reason)}
+                Dim scene As New ProbeScene With {.Language = "ru", .SetId = "viewer-only", .State = "failed"}
+                Dim sceneHost As New SceneHost(host, scene, SceneSets.Parts("viewer-only"))
+
+                Using stage = ProbeStage.ForDialog(spec, scene, sceneHost, ProbeOptions.Default)
+                    Assert.True(stage.StateApplied)
+                    Dim bar = Assert.Single(ProbeStage.FindAllVisuals(Of AnswerBar)(stage.PageBody))
+                    Assert.NotNull(bar.ButtonFor("retry"))
+                    Assert.NotNull(bar.ButtonFor("close"))
+                    Assert.Contains(ProbeStage.FindAllVisuals(Of NoteLine)(stage.PageBody),
+                                    Function(n) String.Equals(n.Text, reason, StringComparison.Ordinal))
+                    Assert.Equal(0, runs)
+                End Using
             End Sub)
     End Sub
 

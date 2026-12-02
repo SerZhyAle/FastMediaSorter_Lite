@@ -250,25 +250,6 @@ Public Class ScheduledPageModelTests
         Assert.NotEqual(ScheduledText.FeatureStateText(True), ScheduledText.FeatureStateText(False))
     End Sub
 
-    ' --- the landing -----------------------------------------------------------------------------------------------------
-
-    <Fact, Trait("Kind", "Unit")>
-    Public Sub The_landing_returns_the_folder_once_and_then_nothing()
-        Dim landing As New ScheduledLanding()
-        Assert.False(landing.HasPending)
-        Assert.Equal("", landing.Take())
-        landing.Offer("C:\photos")
-        Assert.True(landing.HasPending)
-        Assert.Equal("C:\photos", landing.Take())
-        Assert.False(landing.HasPending)
-        Assert.Equal("", landing.Take())
-        landing.Offer("C:\a")
-        landing.Offer("")
-        Assert.False(landing.HasPending)
-        landing.Offer(Nothing)
-        Assert.Equal("", landing.Take())
-    End Sub
-
     ' --- the failure endpoint -----------------------------------------------------------------------------------------
 
     Private Shared Function Found(host As String, port As Integer) As Func(Of String, ResourceDescriptor)

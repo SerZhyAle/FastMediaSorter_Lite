@@ -65,13 +65,12 @@
 
   <ItemGroup>
     <!-- Link the production source directly (same assembly => Friend members visible). -->
+    <Compile Include="..\..\src\Support\LoadSampler.vb" Link="Linked\Support\LoadSampler.vb" />
     <Compile Include="..\..\src\Archives\ArchiveWriteManifest.vb" Link="Linked\Archives\ArchiveWriteManifest.vb" />
     <Compile Include="..\..\src\Archives\VerifiedZipWriter.vb" Link="Linked\Archives\VerifiedZipWriter.vb" />
     <Compile Include="..\..\src\Archives\ArchiveExtractionPlan.vb" Link="Linked\Archives\ArchiveExtractionPlan.vb" />
     <Compile Include="..\..\src\Archives\ArchiveExtractionReader.vb" Link="Linked\Archives\ArchiveExtractionReader.vb" />
     <Compile Include="..\..\src\FileManager\ManagerArchiveCommands.vb" Link="Linked\FileManager\ManagerArchiveCommands.vb" />
-    <Compile Include="..\..\src\FileManager\ManagerArchiveForm.vb" Link="Linked\FileManager\ManagerArchiveForm.vb" />
-    <Compile Include="..\..\src\FileManager\ManagerDestinationForm.vb" Link="Linked\FileManager\ManagerDestinationForm.vb" />
     <Compile Include="..\..\src\FileManager\ManagerExchangePlaces.vb" Link="Linked\FileManager\ManagerExchangePlaces.vb" />
     <Compile Include="..\..\src\FileManager\ManagerExchangeAccess.vb" Link="Linked\FileManager\ManagerExchangeAccess.vb" />
     <Compile Include="..\..\src\FileManager\ManagerTransferPreflight.vb" Link="Linked\FileManager\ManagerTransferPreflight.vb" />
@@ -309,7 +308,6 @@
     <Compile Include="..\..\src\DialogRules.vb"><Link>Linked\DialogRules.vb</Link></Compile>
     <!-- Ticket 124 UX-216: the pure rules of the text view's selection and scroll cue. -->
     <Compile Include="..\..\src\TextViewRules.vb"><Link>Linked\TextViewRules.vb</Link></Compile>
-    <Compile Include="..\..\src\NotifyToast.vb"><Link>Linked\NotifyToast.vb</Link></Compile>
     <Compile Include="..\..\src\DialogLayout.vb"><Link>Linked\DialogLayout.vb</Link></Compile>
     <!-- T-11b: the boolean option row of the dialogs; DialogLayout.FitContent sizes it. Whole-file modern-only. -->
     <Compile Include="..\..\src\DialogOptionRow.vb"><Link>Linked\DialogOptionRow.vb</Link></Compile>
@@ -320,6 +318,10 @@
     <Compile Include="..\..\src\ViewerBox.vb"><Link>Linked\ViewerBox.vb</Link></Compile>
     <!-- Ticket 243 T-12a: the pure MessageBox -> AskSpec mapping that ViewerBox routes its questions through. -->
     <Compile Include="..\..\src\ViewerBoxMapping.vb"><Link>Linked\ViewerBoxMapping.vb</Link></Compile>
+    <!-- FMSWIN-0478 22-C: viewer-only named answer sets and routing for OK and RetryCancel. -->
+    <Compile Include="..\..\src\ViewerBoxAnswerSets.vb"><Link>Linked\ViewerBoxAnswerSets.vb</Link></Compile>
+    <!-- FMSWIN-0478 22-F1: doors between Lite.Tests-linked files and kit dialogs. -->
+    <Compile Include="..\..\src\ViewerDialogDoors.vb"><Link>Linked\ViewerDialogDoors.vb</Link></Compile>
     <Compile Include="..\..\src\AskModel.vb"><Link>Linked\AskModel.vb</Link></Compile>
     <Compile Include="..\..\src\Welcome\WelcomeRules.vb"><Link>Linked\WelcomeRules.vb</Link></Compile>
     <!-- Spec 211 section 7: the where-pairing gate lives in WelcomeWhereGateTests.vb, picked up by the
@@ -335,12 +337,7 @@
     <!-- The secondary windows whose layout the dialog-layer tests drive at 100/150/175 % (124 UX-202/UX-203):
          built in code, so a layout rule is checked by building them. Resource_Edit_Form and
          Resource_Credential_Form are linked further down with the resource tests. -->
-    <Compile Include="..\..\src\Secure_Password_Form.vb"><Link>Linked\Secure_Password_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\LiveBroadcast_Form.vb"><Link>Linked\LiveBroadcast_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\Batch_Report_Form.vb"><Link>Linked\Batch_Report_Form.vb</Link></Compile>
     <Compile Include="..\..\src\File_Details_Form.vb"><Link>Linked\File_Details_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\Hotkeys_Form.vb"><Link>Linked\Hotkeys_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\Video\Video_Convert_Form.vb"><Link>Linked\Video\Video_Convert_Form.vb</Link></Compile>
     <Compile Include="..\..\src\Chrome\UiScale.vb">
       <Link>Linked\Chrome\UiScale.vb</Link>
     </Compile>
@@ -414,6 +411,12 @@
     <Compile Include="..\..\src\EditorGeometry.vb">
       <Link>Linked\EditorGeometry.vb</Link>
     </Compile>
+    <Compile Include="..\..\src\EditorSaveRules.vb">
+      <Link>Linked\EditorSaveRules.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\EditorDocument.vb">
+      <Link>Linked\EditorDocument.vb</Link>
+    </Compile>
     <!-- The crop itself (Ф-4). Outside the window for the same reason: "the kept pixels
          arrive unchanged, at the right offset" is exact and checkable, while an off-by-one
          or a quietly resampled crop looks perfectly right on a canvas scaled to a fifth of
@@ -472,6 +475,7 @@
          Whole-file "#If Not NETFRAMEWORK"; everything they call (ResourceRegistry, ResourceCommit, ResourceConnect, ResourceProbe,
          WorkerShares, DriveProvider, ExchangeResourceText, ResourceMessages, FmsConfigReader, SmbPathUtil, ProductNames) is linked here
          already. ResourceListSourceLive.vb (Main_Form.ShareComponentInstalled) is deliberately NOT linked. -->
+    <Compile Include="..\..\src\SettingsLogic\PendingResourceDraft.vb"><Link>Linked\SettingsLogic\PendingResourceDraft.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsLogic\ResourceListSource.vb"><Link>Linked\SettingsLogic\ResourceListSource.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsLogic\ResourceRowText.vb"><Link>Linked\SettingsLogic\ResourceRowText.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsLogic\ResourceTester.vb"><Link>Linked\SettingsLogic\ResourceTester.vb</Link></Compile>
@@ -765,39 +769,20 @@
     <Compile Include="..\..\src\Resources\ExchangeDevicesList.vb"><Link>Linked\Resources\ExchangeDevicesList.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeEntryApi.vb"><Link>Linked\Resources\ExchangeEntryApi.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeViewerEntries.vb"><Link>Linked\Resources\ExchangeViewerEntries.vb</Link></Compile>
+    <Compile Include="..\..\src\Resources\ExchangeConsumerPortsFactory.vb"><Link>Linked\Resources\ExchangeConsumerPortsFactory.vb</Link></Compile>
+    <!-- FMSWIN-0432: ExchangeViewerEntries names ExchangeCommandHost (FMSWIN-0373 P4); the host file is the only
+         missing link. Whole-file "#If Not NETFRAMEWORK" like the Exchange\ folder above. -->    <Compile Include="..\..\src\Exchange_CommandHost.vb"><Link>Linked\Exchange_CommandHost.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeSettingsStandard.vb"><Link>Linked\Resources\ExchangeSettingsStandard.vb</Link></Compile>
-    <Compile Include="..\..\src\Exchange_Connect_Form.vb"><Link>Linked\Exchange_Connect_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\Exchange_Password_Change_Form.vb"><Link>Linked\Exchange_Password_Change_Form.vb</Link></Compile>
-    <Compile Include="..\..\src\Exchange_Settings_Standard_Form.vb"><Link>Linked\Exchange_Settings_Standard_Form.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeTunnel.vb"><Link>Linked\Resources\ExchangeTunnel.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\FmsTunnelPaths.vb"><Link>Linked\Resources\FmsTunnelPaths.vb</Link></Compile>
-    <Compile Include="..\..\src\Exchange_Devices_Panel.vb"><Link>Linked\Exchange_Devices_Panel.vb</Link></Compile>
     <!-- FMSWIN-0393 specs/20 slice 20-A7: the add-a-connection dialog opener moved out of the panel's file; the linked panel calls Run. -->
     <Compile Include="..\..\src\Exchange_ConnectFlowUi.vb"><Link>Linked\Exchange_ConnectFlowUi.vb</Link></Compile>
-    <Compile Include="..\..\src\Resource_Credential_Form.vb">
-      <Link>Linked\Resource_Credential_Form.vb</Link>
-    </Compile>
-    <Compile Include="..\..\src\Resource_Edit_Form.vb">
-      <Link>Linked\Resource_Edit_Form.vb</Link>
-    </Compile>
     <Compile Include="..\..\src\ResourceImportFlow.vb">
       <Link>Linked\ResourceImportFlow.vb</Link>
-    </Compile>
-    <Compile Include="..\..\src\Resource_Manager_Form.vb">
-      <Link>Linked\Resource_Manager_Form.vb</Link>
     </Compile>
     <!-- Ticket 118 moved the resource list into its own panel, hosted by both the
          manager dialog and the settings page; whole-file "#If Not NETFRAMEWORK",
          so the net48 leg compiles it to nothing. -->
-    <Compile Include="..\..\src\Resource_List_Panel.vb">
-      <Link>Linked\Resource_List_Panel.vb</Link>
-    </Compile>
-    <Compile Include="..\..\src\Resource_Export_Form.vb">
-      <Link>Linked\Resource_Export_Form.vb</Link>
-    </Compile>
-    <Compile Include="..\..\src\Resources\Resource_Phone_Code_Form.vb">
-      <Link>Linked\Resources\Resource_Phone_Code_Form.vb</Link>
-    </Compile>
     <Compile Include="..\..\src\Common_Module.vb">
       <Link>Linked\Common_Module.vb</Link>
     </Compile>
@@ -1019,6 +1004,7 @@
     </Compile>
     <Compile Include="..\..\src\PanelText.vb"><Link>Linked\PanelText.vb</Link></Compile>
     <Compile Include="..\..\src\PanelKeys.vb"><Link>Linked\PanelKeys.vb</Link></Compile>
+    <Compile Include="..\..\src\PanelListModel.vb"><Link>Linked\PanelListModel.vb</Link></Compile>
     <!-- The F3 panel's file manager mode (257): location rules, row mapping, history state, the address bar's meaning,
          the generation-guarded browser and the provider opener. All pure or thread-only, whole-file "#If Not NETFRAMEWORK";
          the net48 leg compiles them to nothing and the net48 viewer project lists them by hand. -->
@@ -1049,6 +1035,8 @@
     <Compile Include="..\..\src\FileManager\ManagerCommandPlanner.vb"><Link>Linked\FileManager\ManagerCommandPlanner.vb</Link></Compile>
     <Compile Include="..\..\src\FileManager\ManagerPolicyProjection.vb"><Link>Linked\FileManager\ManagerPolicyProjection.vb</Link></Compile>
     <Compile Include="..\..\src\FileManager\ManagerDestinationPlaces.vb"><Link>Linked\FileManager\ManagerDestinationPlaces.vb</Link></Compile>
+    <Compile Include="..\..\src\FileManager\ManagerCommandLauncher.vb"><Link>Linked\FileManager\ManagerCommandLauncher.vb</Link></Compile>
+    <Compile Include="..\..\src\FileManager\ManagerViewState.vb"><Link>Linked\FileManager\ManagerViewState.vb</Link></Compile>
     <Compile Include="..\..\src\FileManager\ManagerArchiveRules.vb"><Link>Linked\FileManager\ManagerArchiveRules.vb</Link></Compile>
     <Compile Include="..\..\src\FileManager\ManagerListingText.vb"><Link>Linked\FileManager\ManagerListingText.vb</Link></Compile>
     <Compile Include="..\..\src\FileManager\ManagerTreePlan.vb"><Link>Linked\FileManager\ManagerTreePlan.vb</Link></Compile>
@@ -1107,6 +1095,9 @@
     </Compile>
     <Compile Include="..\..\src\LiveBroadcast\LiveReconnectPolicy.vb">
       <Link>Linked\LiveBroadcast\LiveReconnectPolicy.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\LiveBroadcast\LivePendingProbe.vb">
+      <Link>Linked\LiveBroadcast\LivePendingProbe.vb</Link>
     </Compile>
     <Compile Include="..\..\src\LiveBroadcast\ProgressReadStream.vb">
       <Link>Linked\LiveBroadcast\ProgressReadStream.vb</Link>
@@ -1368,6 +1359,9 @@
     <Compile Include="..\..\src\Documents\HtmlBrowserLauncher.vb" />
     <Compile Include="..\..\src\ModernViewerPreferences.Html.vb" />
     <Compile Include="..\..\src\ModernViewerPreferences.Text.vb" />
+    <!-- FMSWIN-0432: the gestures partial of the preferences class; the main file calls into it
+         (whole-file modern-only, like the partials above). -->
+    <Compile Include="..\..\src\ModernViewerPreferences.Gestures.vb" />
     <Compile Include="..\..\src\Documents\EpubMetadata.vb">
       <Link>Linked\Documents\EpubMetadata.vb</Link>
     </Compile>

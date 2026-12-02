@@ -113,5 +113,25 @@ Public NotInheritable Class DialogLogicMoveTests
             Assert.True(New Uri(intake.Url).IsLoopback)
         End Using
     End Sub
+
+    <Fact>
+    Public Sub Doors_are_empty_by_default()
+        Assert.Null(ViewerDialogDoors.AskPasswordDoor)
+        Assert.Null(ViewerDialogDoors.ChangePasswordDoor)
+        Assert.Null(ViewerDialogDoors.StandardDoor)
+        Assert.Null(ViewerDialogDoors.ConnectDoor)
+        Assert.Null(ViewerDialogDoors.ReceivePhoneCodeDoor)
+        Assert.Null(ViewerDialogDoors.ExportDoor)
+        Assert.Null(Download_Progress_Form.KitDoor)
+        Assert.Null(Connection_Diagnosis_Dialog.KitDoor)
+        Assert.Null(ResourcePinPromptUi.KitDoor)
+    End Sub
+
+    <Fact>
+    Public Sub Secret_answer_to_string_names_no_secret()
+        Dim answer As New SecretAnswer("top-secret-password", True)
+        Assert.DoesNotContain("top-secret-password", answer.ToString(), StringComparison.Ordinal)
+        Assert.Equal("SecretAnswer", answer.ToString())
+    End Sub
 End Class
 #End If

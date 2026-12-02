@@ -15,6 +15,9 @@ Namespace Model
         Public Property Compute As Func(Of CancellationToken, Task(Of String))
         Public Property Tone As Func(Of Tone)
         Public Property IsData As Boolean                  ' allows a data ellipsis with a tooltip
+        Public Property LtrValue As Boolean                ' whole-value left-to-right flow (e.g. English licence text)
+        ''' <summary>Draws the info value in a monospace font (K-D12).</summary>
+        Public Property Monospace As Boolean
     End Class
 
     Public NotInheritable Class StateSetting
@@ -31,6 +34,9 @@ Namespace Model
         Public Property TargetPage As String
         Public Property TargetRow As String                ' a row id or a group id of TargetPage
         Public Property TargetWindow As String             ' a window id of the catalog; excludes TargetPage
+        ''' <summary>The row link for a target the program opens by itself (a window outside the catalog). When set it
+        ''' wins over TargetPage and TargetWindow.</summary>
+        Public Property FollowAction As Action(Of IPageSession)
     End Class
 
     Public NotInheritable Class StepSetting

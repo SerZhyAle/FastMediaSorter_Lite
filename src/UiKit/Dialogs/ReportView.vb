@@ -1,8 +1,11 @@
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports System.Windows.Media
+Imports System.Windows.Controls.Primitives
+Imports System.Windows.Input
+Imports System.Windows.Interop
 Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
@@ -10,7 +13,7 @@ Imports Fms.UiKit.Model
 
 Namespace Dialogs
 
-    ''' <summary>D3 - report frame: sections (selectable label/value pairs) OR a KitList table (MaxRows=12).</summary>
+    ''' <summary>D3 - report frame: sections (static or streamed via Source, selectable label/value pairs) OR a KitList table (MaxRows=12), with optional leading Commands.</summary>
     Friend NotInheritable Class ReportView
         Implements IDialogView
 
@@ -18,30 +21,38 @@ Namespace Dialogs
         Private ReadOnly _host As IKitHost
         Private ReadOnly _root As StackPanel
         Private ReadOnly _answers As DialogAnswer()
+        Private ReadOnly _leadingButtons As New List(Of Tuple(Of KitCommand, Button))()
+        Private ReadOnly _session As ReportSession
         Private _dialog As KitDialog
         Private _table As KitList
+        Private _tableRefreshStarted As Boolean
+        Private _sectionsPanel As StackPanel
+        Private _loadingText As TextBlock
+        Private _sourceCts As CancellationTokenSource
+        Private _closed As Boolean
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
         Friend Sub New(spec As ReportDialog, host As IKitHost)
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
-            If spec.Sections IsNot Nothing AndAlso spec.Table IsNot Nothing Then
-                Throw New InvalidOperationException("ReportDialog '" & spec.Id & "' cannot declare both Sections and Table.")
+            If (spec.Sections IsNot Nothing OrElse spec.Source IsNot Nothing) AndAlso spec.Table IsNot Nothing Then
+                Throw New InvalidOperationException("ReportDialog '" & spec.Id & "' cannot declare both Sections/Source and Table.")
             End If
 
             _spec = spec
             _host = host
+            _session = New ReportSession(Me)
             _answers = If(spec.Answers IsNot Nothing AndAlso spec.Answers.Length > 0,
                           spec.Answers,
                           AnswerRules.Defaults(spec, host?.Strings))
 
-            Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            Dim m = CurrentMetrics()
             _root = New StackPanel With {.Orientation = Orientation.Vertical}
 
-            Dim header As New StackPanel With {
-                .Orientation = Orientation.Horizontal,
-                .Margin = New Thickness(0, 0, 0, m.Gap)
-            }
+            ' A grid, not a horizontal panel: the summary needs a bounded width to wrap in.
+            Dim header As New Grid With {.Margin = New Thickness(0, 0, 0, m.Gap)}
+            header.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            header.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
             Dim glyphId = QuestionView.SeverityGlyph(spec.Severity)
             If Not String.IsNullOrEmpty(glyphId) Then
                 Dim g As New KitGlyph With {
@@ -51,69 +62,63 @@ Namespace Dialogs
                     .VerticalAlignment = VerticalAlignment.Center
                 }
                 g.SetResourceReference(KitGlyph.InkProperty, QuestionView.SeverityRole(spec.Severity))
+                Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)   ' the summary beside it says it
                 header.Children.Add(g)
             End If
 
             Dim summaryTb As New TextBlock With {
-                .Text = If(spec.Summary, ""),
                 .TextWrapping = TextWrapping.Wrap,
                 .FontWeight = FontWeights.SemiBold,
                 .VerticalAlignment = VerticalAlignment.Center
             }
+            KitBidi.SetText(summaryTb, spec.Summary)
             summaryTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            Grid.SetColumn(summaryTb, 1)
             header.Children.Add(summaryTb)
             _root.Children.Add(header)
 
-            If spec.Sections IsNot Nothing Then
-                For Each sec As ReportSection In spec.Sections
-                    If sec Is Nothing Then Continue For
-                    Dim secCaption As New TextBlock With {
-                        .Text = sec.Caption,
-                        .FontWeight = FontWeights.SemiBold,
-                        .Margin = New Thickness(0, m.Gap, 0, m.GroupGap)
-                    }
-                    secCaption.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
-                    _root.Children.Add(secCaption)
-
-                    If sec.Lines Is Nothing Then Continue For
-                    For Each line As ReportLine In sec.Lines
-                        If line Is Nothing Then Continue For
-                        Dim row As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
-                        row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
-                        row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
-
-                        Dim lbl As New TextBlock With {
-                            .Text = If(line.Label, ""),
-                            .Margin = New Thickness(0, 0, m.Gutter, 0),
-                            .VerticalAlignment = VerticalAlignment.Top
-                        }
-                        lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-                        Grid.SetColumn(lbl, 0)
-                        row.Children.Add(lbl)
-
-                        Dim valBox As New TextBox With {
-                            .Text = If(line.Value, ""),
-                            .IsReadOnly = True,
-                            .BorderThickness = New Thickness(0),
-                            .Background = Brushes.Transparent,
-                            .TextWrapping = TextWrapping.Wrap,
-                            .Padding = New Thickness(0),
-                            .VerticalAlignment = VerticalAlignment.Top
-                        }
-                        valBox.SetResourceReference(TextBox.ForegroundProperty, QuestionView.SeverityRole(line.Tone))
-                        AutomationProperties.SetName(valBox, If(line.Label, ""))
-                        Grid.SetColumn(valBox, 1)
-                        row.Children.Add(valBox)
-                        _root.Children.Add(row)
-                    Next
-                Next
-            ElseIf spec.Table IsNot Nothing Then
-                _table = New KitList(spec.Table, Nothing, Nothing, host) With {
+            If spec.Table IsNot Nothing Then
+                _table = New KitList(spec.Table, _session, Nothing, host) With {
                     .MaxRows = 12
                 }
+                AutomationProperties.SetName(_table, If(spec.Title, ""))
+                AddHandler _table.Selection.Changed, AddressOf OnTableSelectionChanged
                 _root.Children.Add(_table)
+                _tableRefreshStarted = True
+                Dim unused = _table.RefreshAsync()
+            ElseIf spec.Sections IsNot Nothing OrElse spec.Source IsNot Nothing Then
+                _sectionsPanel = New StackPanel With {.Orientation = Orientation.Vertical}
+                _root.Children.Add(_sectionsPanel)
+                If spec.Sections IsNot Nothing Then
+                    For Each sec As ReportSection In spec.Sections
+                        AppendSectionControl(sec)
+                    Next
+                End If
+                If spec.Source IsNot Nothing AndAlso Not String.IsNullOrEmpty(spec.LoadingText) Then
+                    _loadingText = New TextBlock With {
+                        .TextWrapping = TextWrapping.Wrap,
+                        .Margin = New Thickness(0, m.Gap, 0, 0)
+                    }
+                    KitBidi.SetText(_loadingText, spec.LoadingText)
+                    _loadingText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                    _root.Children.Add(_loadingText)
+                End If
             End If
+
+            BuildLeadingCommands()
         End Sub
+
+        Friend ReadOnly Property TableControl As KitList
+            Get
+                Return _table
+            End Get
+        End Property
+
+        Friend ReadOnly Property SectionsCount As Integer
+            Get
+                Return If(_sectionsPanel IsNot Nothing, _sectionsPanel.Children.Count, 0)
+            End Get
+        End Property
 
         Public ReadOnly Property Content As FrameworkElement Implements IDialogView.Content
             Get
@@ -129,7 +134,7 @@ Namespace Dialogs
 
         Public ReadOnly Property LeadingCommands As IReadOnlyList(Of FrameworkElement) Implements IDialogView.LeadingCommands
             Get
-                Return Array.Empty(Of FrameworkElement)()
+                Return _leadingButtons.Select(Function(p) DirectCast(p.Item2, FrameworkElement)).ToArray()
             End Get
         End Property
 
@@ -147,12 +152,12 @@ Namespace Dialogs
 
         Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
             If String.Equals(answer.Id, "copy", StringComparison.Ordinal) AndAlso _spec.CopyText IsNot Nothing Then
-                Dim text = If(_spec.CopyText.Invoke(), "")
-                Try
-                    Clipboard.SetDataObject(text, True)
-                Catch
-                End Try
-                _dialog?.ShowLine(If(_host?.Strings?.Copied, "Copied"), Tone.Info)
+                Dim text = KitBidi.Plain(_spec.CopyText.Invoke())
+                If KitClipboard.TrySetText(text, isSecret:=False) Then
+                    _dialog?.ShowLine(If(_spec.CopiedLine, If(_host?.Strings?.Copied, "Copied")), Tone.Ok)
+                Else
+                    _dialog?.ShowLine(If(_spec.CopyFailedLine, If(_host?.Strings?.CommandFailed, "Command failed.")), Tone.Danger)
+                End If
                 Return Task.FromResult(Of DialogOutcome)(Nothing)
             End If
             Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
@@ -160,13 +165,315 @@ Namespace Dialogs
 
         Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
             _dialog = dialog
-            If _table IsNot Nothing Then
+            _session.AttachDialog(dialog)
+            If _dialog IsNot Nothing AndAlso _leadingButtons.Count > 0 Then
+                AddHandler _dialog.PreviewKeyDown, AddressOf OnDialogPreviewKeyDown
+            End If
+            RefreshLeadingCommands()
+            If _table IsNot Nothing AndAlso Not _tableRefreshStarted Then
+                _tableRefreshStarted = True
                 Dim unused = _table.RefreshAsync()
+            End If
+            If _spec.Source IsNot Nothing Then
+                Dim unused = RunSourceAsync()
             End If
         End Sub
 
         Public Sub Closed() Implements IDialogView.Closed
+            _closed = True
+            CancelSource()
+            _session.EndSession()
+            If _table IsNot Nothing Then
+                RemoveHandler _table.Selection.Changed, AddressOf OnTableSelectionChanged
+            End If
+            If _dialog IsNot Nothing AndAlso _leadingButtons.Count > 0 Then
+                RemoveHandler _dialog.PreviewKeyDown, AddressOf OnDialogPreviewKeyDown
+            End If
         End Sub
+
+        Private Sub AppendSectionControl(sec As ReportSection)
+            If sec Is Nothing OrElse _sectionsPanel Is Nothing Then Return
+            Dim m = CurrentMetrics()
+            Dim block As New StackPanel With {.Orientation = Orientation.Vertical}
+
+            Dim secCaption As New TextBlock With {
+                .Text = sec.Caption,
+                .FontWeight = FontWeights.SemiBold,
+                .Margin = New Thickness(0, m.Gap, 0, m.GroupGap)
+            }
+            secCaption.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            block.Children.Add(secCaption)
+
+            If sec.Lines IsNot Nothing Then
+                For Each line As ReportLine In sec.Lines
+                    If line Is Nothing Then Continue For
+                    Dim row As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
+                    row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                    row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+                    Dim lbl As New TextBlock With {
+                        .Text = If(line.Label, ""),
+                        .Margin = New Thickness(0, 0, m.Gutter, 0),
+                        .VerticalAlignment = VerticalAlignment.Center
+                    }
+                    lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                    Grid.SetColumn(lbl, 0)
+                    row.Children.Add(lbl)
+
+                    Dim valBox As TextBoxBase = KitBidi.ValueBox(line.Value)
+                    valBox.MinWidth = m.TargetMin
+                    valBox.MinHeight = m.TargetMin
+                    valBox.VerticalContentAlignment = VerticalAlignment.Center
+                    valBox.VerticalAlignment = VerticalAlignment.Top
+                    valBox.SetResourceReference(Control.ForegroundProperty, QuestionView.SeverityRole(line.Tone))
+                    AutomationProperties.SetName(valBox, If(line.Label, ""))
+                    Grid.SetColumn(valBox, 1)
+                    row.Children.Add(valBox)
+                    block.Children.Add(row)
+                Next
+            End If
+            _sectionsPanel.Children.Add(block)
+        End Sub
+
+        Private Async Function RunSourceAsync() As Task
+            CancelSource()
+            _sourceCts = New CancellationTokenSource()
+            Dim token = _sourceCts.Token
+            Dim sink As New SectionSink(Me)
+            Try
+                Await _spec.Source.Invoke(sink, token)
+            Catch ex As OperationCanceledException
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: report source: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                sink.Fail(If(_host?.Strings?.CommandFailed, "Command failed."))
+            Finally
+                DispatchToUi(Sub()
+                                 If _loadingText IsNot Nothing Then _loadingText.Visibility = Visibility.Collapsed
+                             End Sub)
+            End Try
+        End Function
+
+        Private Sub CancelSource()
+            If _sourceCts IsNot Nothing Then
+                Try
+                    _sourceCts.Cancel()
+                    _sourceCts.Dispose()
+                Catch
+                End Try
+                _sourceCts = Nothing
+            End If
+        End Sub
+
+        Private Sub DispatchToUi(action As Action)
+            If _closed OrElse _root Is Nothing Then Return
+            If _root.Dispatcher.CheckAccess() Then
+                action()
+            Else
+                _root.Dispatcher.BeginInvoke(action)
+            End If
+        End Sub
+
+        Private Sub BuildLeadingCommands()
+            _leadingButtons.Clear()
+            If _spec.Commands Is Nothing Then Return
+            Dim m = CurrentMetrics()
+
+            For Each cmd As KitCommand In _spec.Commands
+                If cmd Is Nothing Then Continue For
+                Dim content As New StackPanel With {.Orientation = Orientation.Horizontal, .VerticalAlignment = VerticalAlignment.Center}
+                If Not String.IsNullOrEmpty(cmd.Glyph) Then
+                    Dim glyph As New KitGlyph With {
+                        .GlyphId = cmd.Glyph,
+                        .Side = m.Glyph,
+                        .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
+                        .VerticalAlignment = VerticalAlignment.Center
+                    }
+                    Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
+                    content.Children.Add(glyph)
+                End If
+                content.Children.Add(New AccessText With {
+                    .Text = KitText.ToAccessText(cmd.Caption),
+                    .VerticalAlignment = VerticalAlignment.Center
+                })
+
+                Dim btn As New Button With {
+                    .Content = content,
+                    .MinHeight = m.ControlHeight,
+                    .Padding = New Thickness(m.ButtonPadX, 0, m.ButtonPadX, 0)
+                }
+                btn.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.AnswerButton")
+                ToolTipService.SetShowOnDisabled(btn, True)
+                AutomationProperties.SetAutomationId(btn, "cmd:" & cmd.Id)
+                AutomationProperties.SetName(btn, KitText.PlainText(cmd.Caption))
+
+                Dim capturedCmd = cmd
+                AddHandler btn.Click,
+                    Async Sub(s, e)
+                        e.Handled = True
+                        Await InvokeCommandAsync(capturedCmd)
+                    End Sub
+                _leadingButtons.Add(Tuple.Create(cmd, btn))
+            Next
+            RefreshLeadingCommands()
+        End Sub
+
+        Private Async Function InvokeCommandAsync(cmd As KitCommand) As Task
+            If cmd Is Nothing OrElse cmd.Run Is Nothing Then Return
+            Dim ctx = CurrentContext()
+            If Not IsCommandEnabled(cmd, ctx) Then Return
+            Try
+                Await cmd.Run.Invoke(ctx)
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}/cmd:{1}: {2}: {3}", _spec.Id, cmd.Id, ex.GetType().Name, ex.Message)
+                _dialog?.ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+            Finally
+                RefreshLeadingCommands()
+            End Try
+        End Function
+
+        Private Sub OnTableSelectionChanged(sender As Object, e As EventArgs)
+            RefreshLeadingCommands()
+        End Sub
+
+        Private Async Sub OnDialogPreviewKeyDown(sender As Object, e As KeyEventArgs)
+            If e.Handled OrElse Keyboard.Modifiers <> ModifierKeys.Control OrElse e.Key <> Key.C Then Return
+            Dim tb = TryCast(Keyboard.FocusedElement, TextBoxBase)
+            If tb IsNot Nothing Then
+                Dim plainTb = TryCast(tb, TextBox)
+                If plainTb IsNot Nothing AndAlso plainTb.SelectionLength > 0 Then Return
+            End If
+            For Each pair In _leadingButtons
+                If String.Equals(pair.Item1.Shortcut, "Ctrl+C", StringComparison.OrdinalIgnoreCase) Then
+                    e.Handled = True
+                    Await InvokeCommandAsync(pair.Item1)
+                    Return
+                End If
+            Next
+        End Sub
+
+        Private Sub RefreshLeadingCommands()
+            If _leadingButtons.Count = 0 Then Return
+            Dim ctx = CurrentContext()
+            For Each pair In _leadingButtons
+                Dim cmd = pair.Item1
+                Dim btn = pair.Item2
+                Dim enabled As Boolean = IsCommandEnabled(cmd, ctx)
+                btn.IsEnabled = enabled
+                Dim reason As String = If(Not enabled AndAlso cmd.DisabledReason IsNot Nothing, cmd.DisabledReason.Invoke(ctx), Nothing)
+                btn.ToolTip = If(String.IsNullOrEmpty(reason), Nothing, reason)
+            Next
+        End Sub
+
+        Private Shared Function IsCommandEnabled(cmd As KitCommand, ctx As CommandContext) As Boolean
+            Dim count As Integer = If(ctx?.SelectedKeys IsNot Nothing, ctx.SelectedKeys.Count, 0)
+            If cmd.NeedsSelection AndAlso count = 0 Then Return False
+            If cmd.SingleSelection AndAlso count <> 1 Then Return False
+            If cmd.CanRun IsNot Nothing AndAlso Not cmd.CanRun.Invoke(ctx) Then Return False
+            If cmd.DisabledReason IsNot Nothing AndAlso Not String.IsNullOrEmpty(cmd.DisabledReason.Invoke(ctx)) Then Return False
+            Return True
+        End Function
+
+        Private Function CurrentContext() As CommandContext
+            If _table IsNot Nothing Then Return _table.Context()
+            Return New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), _session)
+        End Function
+
+        Private Function CurrentMetrics() As KitMetrics
+            Return If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+        End Function
+
+        Private NotInheritable Class SectionSink
+            Implements ISectionSink
+
+            Private ReadOnly _owner As ReportView
+
+            Friend Sub New(owner As ReportView)
+                _owner = owner
+            End Sub
+
+            Public Sub Add(section As ReportSection) Implements ISectionSink.Add
+                If section Is Nothing Then Return
+                _owner.DispatchToUi(Sub() _owner.AppendSectionControl(section))
+            End Sub
+
+            Public Sub Fail(message As String) Implements ISectionSink.Fail
+                _owner.DispatchToUi(Sub()
+                                        If _owner._loadingText IsNot Nothing Then _owner._loadingText.Visibility = Visibility.Collapsed
+                                        _owner._dialog?.ShowLine(If(message, ""), Tone.Danger)
+                                    End Sub)
+            End Sub
+        End Class
+
+        Private NotInheritable Class ReportSession
+            Implements IPageSession
+
+            Private ReadOnly _owner As ReportView
+            Private ReadOnly _cts As New CancellationTokenSource()
+            Private _dialog As KitDialog
+
+            Friend Sub New(owner As ReportView)
+                _owner = owner
+            End Sub
+
+            Friend Sub AttachDialog(dialog As KitDialog)
+                _dialog = dialog
+            End Sub
+
+            Friend Sub EndSession()
+                Try
+                    _cts.Cancel()
+                Catch
+                End Try
+                _cts.Dispose()
+            End Sub
+
+            Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
+                Get
+                    If _dialog Is Nothing Then Return IntPtr.Zero
+                    Return New WindowInteropHelper(_dialog).Handle
+                End Get
+            End Property
+
+            Public ReadOnly Property Cancel As CancellationToken Implements IPageSession.Cancel
+                Get
+                    Return _cts.Token
+                End Get
+            End Property
+
+            Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.Notify
+                _owner.DispatchToUi(Sub() _dialog?.ShowLine(text, tone))
+            End Sub
+
+            Public Function RefreshAsync() As Task Implements IPageSession.RefreshAsync
+                If _owner._table IsNot Nothing Then Return _owner._table.RefreshAsync()
+                Return Task.CompletedTask
+            End Function
+
+            Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+                Return KitDialogs.ShowAsync(_dialog, dialog)
+            End Function
+
+            Public Function RunAsync(progress As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
+                Return KitDialogs.ShowAsync(_dialog, progress)
+            End Function
+
+            Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
+            End Sub
+
+            Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
+            End Sub
+
+            Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow
+                _dialog?.CloseWithOutcome(New DialogOutcome("close", AnswerRole.Cancel, False, Nothing, Nothing))
+            End Sub
+
+            Public Function RunInStatusAsync(caption As String, work As Func(Of IProgressSink, CancellationToken, Task)) As Task Implements IPageSession.RunInStatusAsync
+                Return Task.CompletedTask
+            End Function
+
+            Public Sub SetTitleDetail(detail As String) Implements IPageSession.SetTitleDetail
+            End Sub
+        End Class
 
     End Class
 

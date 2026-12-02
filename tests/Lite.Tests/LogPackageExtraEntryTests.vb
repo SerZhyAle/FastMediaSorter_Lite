@@ -215,9 +215,11 @@ Public Class LogPackageExtraEntryTests
             Dim log As String = ReadEntry(result.Path, "current.log")
             Assert.Contains("real viewer line", log)
             Assert.DoesNotContain("PLANTED-OVER-THE-LOG", log)
-            Assert.Equal(1, EntryNames(result.Path).Count(Function(n) String.Equals(n, "dup.json", StringComparison.OrdinalIgnoreCase)))
+            ' A List's own Count property blocks the parameterless/predicate Count extension, so the count
+            ' goes through Where (FMSWIN-0432).
+            Assert.Equal(1, EntryNames(result.Path).Where(Function(n) String.Equals(n, "dup.json", StringComparison.OrdinalIgnoreCase)).Count())
             Assert.Contains("""n"": 1", ReadEntry(result.Path, "Dup.json"))
-            Assert.Equal(1, result.Entries.Count(Function(n) String.Equals(n, "dup.json", StringComparison.OrdinalIgnoreCase)))
+            Assert.Equal(1, result.Entries.Where(Function(n) String.Equals(n, "dup.json", StringComparison.OrdinalIgnoreCase)).Count())
         End Using
     End Sub
 

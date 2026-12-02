@@ -1,3 +1,4 @@
+#If NETFRAMEWORK Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -277,3 +278,4 @@ Public NotInheritable Class File_Details_Form
         If e.KeyCode = Keys.Escape Then Close()
     End Sub
 End Class
+#End If

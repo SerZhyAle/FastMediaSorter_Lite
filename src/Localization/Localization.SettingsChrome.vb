@@ -71,6 +71,9 @@ Partial Public NotInheritable Class Localization
         Add("Показывать таблицу получателей поверх медиафайла", "Show recipients table over the media file", "Показувати таблицю отримувачів поверх медіафайлу", "Zieltabelle über der Mediendatei anzeigen", "Mostra la tabella delle destinazioni sopra il file", "Mostrar la tabla de destinos sobre el archivo", "Afficher la table des destinations sur le média", "Mostrar a tabela de destinos sobre o arquivo", "إظهار جدول الوجهات فوق ملف الوسائط", "मीडिया फ़ाइल पर गंतव्य तालिका दिखाएँ", "মিডিয়া ফাইলের উপরে গন্তব্য টেবিল দেখান", "میڈیا فائل پر منزل ٹیبل دکھائیں", "在媒体文件上显示目标表格")
 
         Add("Укажите каталог переноса/копирования для клавиши {0}", "Select dest folder for key {0}", "Вкажіть теку перенесення/копіювання для клавіші {0}", "Ziel- bzw. Kopierordner für Taste {0} wählen", "Scegli la cartella di destinazione per il tasto {0}", "Elija la carpeta de destino para la tecla {0}", "Choisissez le dossier de destination pour la touche {0}", "Escolha a pasta de destino para a tecla {0}", "اختر مجلد الوجهة للمفتاح {0}", "कुंजी {0} के लिए गंतव्य फ़ोल्डर चुनें", "{0} কী-এর জন্য গন্তব্য ফোল্ডার নির্বাচন করুন", "کلید {0} کے لیے منزل فولڈر منتخب کریں", "为按键 {0} 选择目标文件夹")
+        ' FMSWIN-0477: collapsed-group Boolean summary words (N109, N110).
+        Add("вкл.", "on", "увімк.", "ein", "attivo", "sí", "oui", "ativado", "مفعّل", "चालू", "চালু", "آن", "开")
+        Add("выкл.", "off", "вимк.", "aus", "disattivo", "no", "non", "desativado", "متوقف", "बंद", "বন্ধ", "آف", "关")
     End Sub
 
 End Class

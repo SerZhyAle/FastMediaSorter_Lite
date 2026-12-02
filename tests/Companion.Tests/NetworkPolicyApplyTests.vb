@@ -217,4 +217,70 @@ Public Class NetworkPolicyApplyTests
         End Using
     End Sub
 
+    <Fact>
+    Public Sub ResultOf_MapsAppliedToAppliedAndEveryOtherResultToRefused()
+        Using hive As New ScratchHive()
+            Assert.Same(Fms.UiKit.Model.DraftResult.Applied,
+                        NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.Applied, Stopped())))
+            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+                           NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.Declined, Stopped())))
+            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+                           NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.SaveFailed, Stopped())))
+            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+                           NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.PushRefused, Stopped())))
+            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+                           NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.NotServed, Stopped())))
+        End Using
+    End Sub
+
+    Private Shared Sub SetDraftPending(d As Fms.UiKit.Model.DraftValues, rowId As String, value As Object)
+        GetType(Fms.UiKit.Model.DraftValues).
+            GetMethod("SetPending", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
+            Invoke(d, New Object() {rowId, value})
+    End Sub
+
+    Private Shared Sub RevertDraft(d As Fms.UiKit.Model.DraftValues)
+        GetType(Fms.UiKit.Model.DraftValues).
+            GetMethod("Revert", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
+            Invoke(d, Nothing)
+    End Sub
+
+    <Fact>
+    Public Sub PendingLine_MatchesTheChangedRowsAndBaseline()
+        Dim running As New WorkerStatus With {.Running = True, .ListenPort = 2222}
+        Dim folders As New FolderPageSource With {.Status = running, .StatusRead = True}
+        Dim ctx As New ManagerPageContext With {
+            .Folders = folders,
+            .NetworkBaseline = New NetworkPolicyBaseline(2222, 2222, 10, False),
+            .NetworkServiceHost = False
+        }
+        Dim d As New Fms.UiKit.Model.DraftValues()
+
+        Assert.Equal("", NetworkPage.PendingLine(ctx, d))
+
+        ' Port change with a port in force: S4 + S30
+        SetDraftPending(d, "numPort", 2300)
+        Dim portPending As String = NetworkPage.PendingLine(ctx, d)
+        Assert.Contains("2300", portPending)
+        Assert.Contains(".fmscfg", portPending)
+
+        ' Service host adds S31
+        ctx.NetworkServiceHost = True
+        Assert.Contains(Localization.T("Раздачу ведёт служба Windows: при перезапуске Windows может запросить подтверждение администратора."),
+                        NetworkPage.PendingLine(ctx, d))
+        ctx.NetworkServiceHost = False
+
+        ' LAN-only turned on with a live server: S5 + S35
+        RevertDraft(d)
+        SetDraftPending(d, "chkLanOnly", True)
+        Dim lanPending As String = NetworkPage.PendingLine(ctx, d)
+        Assert.Contains(Localization.T("Изменения сети ещё не применены - нажмите «Применить»."), lanPending)
+        Assert.Contains("UPnP/NAT-PMP", lanPending)
+
+        ' Connection cap change only: S5
+        RevertDraft(d)
+        SetDraftPending(d, "numMaxConns", 16)
+        Assert.Equal(Localization.T("Изменения сети ещё не применены - нажмите «Применить»."), NetworkPage.PendingLine(ctx, d))
+    End Sub
+
 End Class

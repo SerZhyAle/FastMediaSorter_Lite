@@ -123,26 +123,16 @@ Friend MustInherit Class KitHost
 
     Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
 
+    Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
+
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
-        If String.IsNullOrWhiteSpace(surfaceId) Then Return False
-        Dim inv = ContextHelp.Inventory
-        If inv Is Nothing OrElse inv.surfaces Is Nothing Then Return False
-        Dim surface = inv.surfaces.FirstOrDefault(Function(s) String.Equals(s.id, surfaceId, StringComparison.Ordinal))
-        If surface Is Nothing Then Return False
-        If String.IsNullOrEmpty(anchor) Then Return True
-        If surface.elements IsNot Nothing AndAlso
-           surface.elements.Any(Function(el) el IsNot Nothing AndAlso String.Equals(el.anchor, anchor, StringComparison.Ordinal)) Then
-            Return True
-        End If
-        If surface.pages IsNot Nothing AndAlso
-           surface.pages.Any(Function(pg) pg IsNot Nothing AndAlso String.Equals(pg.anchor, anchor, StringComparison.Ordinal)) Then
-            Return True
-        End If
-        Return False
+        Return ContextHelp.HasTarget(ContextHelp.Inventory, surfaceId, anchor)
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp
         If String.IsNullOrWhiteSpace(surfaceId) Then Return
+        ' Device-check probe: delete when FMSWIN-0465 leaves BlockNeedUserTest.
+        AppFileLogger.WriteLine($"FMSWIN-0465 help: surface={surfaceId} anchor={anchor} page={ContextHelp.Resolve(surfaceId, LanguageCode, anchor)}")
         ContextHelp.Open(surfaceId, LanguageCode, anchor)
     End Sub
 
@@ -212,14 +202,28 @@ Friend MustInherit Class KitHost
         WriteStoredText(contextKey, outCtx.ToJson())
     End Sub
 
+    ''' <summary>The two panes of window «Файлы» keep one column set (spec 04, slice 23-Q): every state id
+    ''' <c>files.pane.*</c> is the one list of the record <c>files_Lists</c>. True when it mapped.</summary>
+    Private Shared Function MapFilePaneState(ByRef contextKey As String, ByRef listId As String) As Boolean
+        If Not contextKey.StartsWith("files.pane.", StringComparison.Ordinal) Then Return False
+        contextKey = "files"
+        listId = "files.pane.list"
+        Return True
+    End Function
+
     Public Function LoadListState(contextKey As String, listId As String) As ListState Implements IKitHost.LoadListState
         If String.IsNullOrWhiteSpace(contextKey) OrElse String.IsNullOrWhiteSpace(listId) Then Return Nothing
+        Dim isFilePane As Boolean = MapFilePaneState(contextKey, listId)
         Dim raw As String = ReadStoredText(contextKey & "_Lists")
         If String.IsNullOrWhiteSpace(raw) Then Return Nothing
         Try
             Dim map = JsonSerializer.Deserialize(Of Dictionary(Of String, ListState))(raw)
             Dim found As ListState = Nothing
-            If map IsNot Nothing AndAlso map.TryGetValue(listId, found) Then Return found
+            If map IsNot Nothing AndAlso map.TryGetValue(listId, found) Then
+                ' Each pane has its own view mode, held in the program's preferences.
+                If isFilePane AndAlso found IsNot Nothing Then found.Presentation = Nothing
+                Return found
+            End If
         Catch
         End Try
         Return Nothing
@@ -227,6 +231,16 @@ Friend MustInherit Class KitHost
 
     Public Sub SaveListState(contextKey As String, listId As String, state As ListState) Implements IKitHost.SaveListState
         If String.IsNullOrWhiteSpace(contextKey) OrElse String.IsNullOrWhiteSpace(listId) OrElse state Is Nothing Then Return
+        If MapFilePaneState(contextKey, listId) Then
+            ' The panes' columns are computed, so no width is stored; the caller keeps its own object untouched.
+            state = New ListState With {
+                .Visible = state.Visible,
+                .Order = state.Order,
+                .SortColumn = state.SortColumn,
+                .SortDescending = state.SortDescending,
+                .Facets = state.Facets
+            }
+        End If
         Dim key As String = contextKey & "_Lists"
         Dim map As Dictionary(Of String, ListState) = Nothing
         Dim raw As String = ReadStoredText(key)
@@ -248,6 +262,12 @@ Friend MustInherit Class KitHost
     Public Overridable Function LoadPlacement(placementKey As String) As KitPlacement Implements IKitHost.LoadPlacement
         Dim empty As New KitPlacement With {.IsEmpty = True}
         If String.IsNullOrWhiteSpace(placementKey) Then Return empty
+        If String.Equals(placementKey, "Editor", StringComparison.Ordinal) Then
+            Return LoadEditorPlacement(empty)
+        End If
+        If String.Equals(placementKey, "PicturePanel", StringComparison.Ordinal) Then
+            Return LoadPicturePanelPlacement(empty)
+        End If
         Dim raw As String = ReadStoredText(placementKey)
         If String.IsNullOrWhiteSpace(raw) Then Return empty
         Dim parts As String() = raw.Split(","c)
@@ -273,11 +293,105 @@ Friend MustInherit Class KitHost
 
     Public Overridable Sub SavePlacement(placementKey As String, placement As KitPlacement) Implements IKitHost.SavePlacement
         If String.IsNullOrWhiteSpace(placementKey) OrElse placement Is Nothing OrElse placement.IsEmpty Then Return
+        If String.Equals(placementKey, "Editor", StringComparison.Ordinal) Then
+            SaveEditorPlacement(placement)
+            Return
+        End If
+        If String.Equals(placementKey, "PicturePanel", StringComparison.Ordinal) Then
+            SavePicturePanelPlacement(placement)
+            Return
+        End If
         Dim stateText As String = If(placement.Maximized, WindowPlacement.StateMaximized, WindowPlacement.StateNormal)
         Dim text As String = String.Format(CultureInfo.InvariantCulture, "{0},{1},{2},{3},0,{4}",
                                            placement.Left, placement.Top, placement.Width, placement.Height, stateText)
         WriteStoredText(placementKey, text)
     End Sub
+
+    Private Function LoadEditorPlacement(empty As KitPlacement) As KitPlacement
+        Dim widthVal, heightVal, leftVal, topVal As Integer
+        If Not Integer.TryParse(ReadStoredText("EditorWidth"), NumberStyles.Integer, CultureInfo.InvariantCulture, widthVal) OrElse
+           Not Integer.TryParse(ReadStoredText("EditorHeight"), NumberStyles.Integer, CultureInfo.InvariantCulture, heightVal) OrElse
+           widthVal <= 0 OrElse heightVal <= 0 Then
+            Return empty
+        End If
+        If Not Integer.TryParse(ReadStoredText("EditorLeft"), NumberStyles.Integer, CultureInfo.InvariantCulture, leftVal) OrElse
+           Not Integer.TryParse(ReadStoredText("EditorTop"), NumberStyles.Integer, CultureInfo.InvariantCulture, topVal) Then
+            Return empty
+        End If
+
+        Dim savedDpi As Integer = WindowPlacement.ParseDpi(ReadStoredText("EditorDpi"))
+        Dim targetDpi As Integer = EffectivePlacementDpi()
+        Dim scaled As Size = WindowPlacement.SizeForDpi(widthVal, heightVal, savedDpi, targetDpi)
+        Dim rect As New Rectangle(leftVal, topVal, scaled.Width, scaled.Height)
+        If Not SystemInformation.VirtualScreen.IntersectsWith(rect) Then Return empty
+
+        Dim placed As Rectangle = WindowPlacement.Place(rect, WindowPlacement.CurrentWorkAreas())
+        Return New KitPlacement With {
+            .IsEmpty = False,
+            .Left = placed.Left,
+            .Top = placed.Top,
+            .Width = placed.Width,
+            .Height = placed.Height,
+            .Maximized = False
+        }
+    End Function
+
+    Private Sub SaveEditorPlacement(placement As KitPlacement)
+        WriteStoredText("EditorLeft", placement.Left.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("EditorTop", placement.Top.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("EditorWidth", placement.Width.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("EditorHeight", placement.Height.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("EditorDpi", EffectivePlacementDpi().ToString(CultureInfo.InvariantCulture))
+    End Sub
+
+    Private Function LoadPicturePanelPlacement(empty As KitPlacement) As KitPlacement
+        Dim widthVal, heightVal, leftVal, topVal As Integer
+        If Not Integer.TryParse(ReadStoredText("PicturePanelWidth"), NumberStyles.Integer, CultureInfo.InvariantCulture, widthVal) OrElse
+           Not Integer.TryParse(ReadStoredText("PicturePanelHeight"), NumberStyles.Integer, CultureInfo.InvariantCulture, heightVal) OrElse
+           widthVal < 320 OrElse heightVal < 200 Then
+            Return empty
+        End If
+        If Not Integer.TryParse(ReadStoredText("PicturePanelLeft"), NumberStyles.Integer, CultureInfo.InvariantCulture, leftVal) OrElse
+           Not Integer.TryParse(ReadStoredText("PicturePanelTop"), NumberStyles.Integer, CultureInfo.InvariantCulture, topVal) Then
+            Return empty
+        End If
+
+        Dim savedDpi As Integer = WindowPlacement.ParseDpi(ReadStoredText("PicturePanelDpi"))
+        Dim targetDpi As Integer = EffectivePlacementDpi()
+        Dim scaled As Size = WindowPlacement.SizeForDpi(widthVal, heightVal, savedDpi, targetDpi)
+        Dim rect As New Rectangle(leftVal, topVal, scaled.Width, scaled.Height)
+        If Not SystemInformation.VirtualScreen.IntersectsWith(rect) Then Return empty
+
+        Dim placed As Rectangle = WindowPlacement.Place(rect, WindowPlacement.CurrentWorkAreas())
+        Return New KitPlacement With {
+            .IsEmpty = False,
+            .Left = placed.Left,
+            .Top = placed.Top,
+            .Width = placed.Width,
+            .Height = placed.Height,
+            .Maximized = False
+        }
+    End Function
+
+    Private Sub SavePicturePanelPlacement(placement As KitPlacement)
+        WriteStoredText("PicturePanelLeft", placement.Left.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("PicturePanelTop", placement.Top.ToString(CultureInfo.InvariantCulture))
+        If placement.Width >= 320 Then WriteStoredText("PicturePanelWidth", placement.Width.ToString(CultureInfo.InvariantCulture))
+        If placement.Height >= 200 Then WriteStoredText("PicturePanelHeight", placement.Height.ToString(CultureInfo.InvariantCulture))
+        WriteStoredText("PicturePanelDpi", EffectivePlacementDpi().ToString(CultureInfo.InvariantCulture))
+    End Sub
+
+    Private Function EffectivePlacementDpi() As Integer
+        Dim baseDpi As Double = 96.0
+        Try
+            Using g As Graphics = Graphics.FromHwnd(IntPtr.Zero)
+                If g.DpiX > 0.0F Then baseDpi = CDbl(g.DpiX)
+            End Using
+        Catch
+        End Try
+        Dim factor As Double = Math.Max(0.5, InterfaceFactor() * CDbl(UiSizing.CurrentTextFactor()))
+        Return Math.Max(72, CInt(Math.Round(baseDpi * factor)))
+    End Function
 
     Public Function SearchMatches(query As String, caption As String, hint As String,
                                   options As IEnumerable(Of String)) As Boolean Implements IKitHost.SearchMatches
@@ -317,6 +431,11 @@ Friend MustInherit Class KitHost
 
     Protected Sub OnScaleChanged()
         RaiseEvent ScaleChanged(Me, EventArgs.Empty)
+    End Sub
+
+    ''' <summary>The program calls it after it changed an installed part or a feature gate.</summary>
+    Public Sub ReportPartsChanged()
+        RaiseEvent PartsChanged(Me, EventArgs.Empty)
     End Sub
 
     Private Sub OnThemeServiceChanged(sender As Object, e As EventArgs)

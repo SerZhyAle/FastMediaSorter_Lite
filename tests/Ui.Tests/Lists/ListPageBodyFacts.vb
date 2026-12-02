@@ -108,4 +108,77 @@ Public NotInheritable Class ListPageBodyFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Subscribe_notice_reloads_list_in_place_and_disposes_on_close()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim notice As Action = Nothing
+                Dim disposed As Integer = 0
+                ' A private copy of the fixture data: the list reads it on every Load, so the fact
+                ' mutates it and the change notice must bring the new row in without a manual refresh.
+                Dim data As New List(Of FixtureOperation)(ListPageFixtures.Data)
+                Dim content As New ListPage With {
+                    .List = ListFixtures.Operations(data, New List(Of String)()),
+                    .Subscribe = Function(changed)
+                                     notice = changed
+                                     Return New TestSubscription(Sub() disposed += 1)
+                                 End Function}
+                Dim page As New PageNode("ops-subscribe", "Operations", "nav.list") With {.Content = Function() content}
+                Dim body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
+                    Assert.NotNull(notice)
+                    Dim before As Integer = body.List.Core.MatchedCount
+                    data.Add(New FixtureOperation With {
+                        .Id = "op99999", .Name = "Поздняя операция", .Action = "Копировать",
+                        .Source = "D:\Фото\Новая", .LastResult = "Готово", .Enabled = True})
+                    notice()
+                    Dim deadline As DateTime = DateTime.UtcNow.AddSeconds(5)
+                    Do While body.List.Core.MatchedCount = before AndAlso DateTime.UtcNow < deadline
+                        ListTestHost.Pump(win.Dispatcher)
+                    Loop
+                    Assert.Equal(before + 1, body.List.Core.MatchedCount)
+                Finally
+                    body.Close()
+                    win.Close()
+                End Try
+                Assert.Equal(1, disposed)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Page_without_subscription_keeps_working()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim content = ListPageFixtures.OperationsPage()
+                Dim page As New PageNode("ops-plain", "Operations", "nav.list") With {.Content = Function() content}
+                Dim body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
+                    Assert.True(body.List.Core.MatchedCount > 0)
+                Finally
+                    body.Close()
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    Private NotInheritable Class TestSubscription
+        Implements IDisposable
+
+        Private ReadOnly _onDispose As Action
+
+        Friend Sub New(onDispose As Action)
+            _onDispose = onDispose
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _onDispose()
+        End Sub
+    End Class
+
 End Class

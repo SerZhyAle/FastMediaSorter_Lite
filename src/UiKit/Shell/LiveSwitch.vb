@@ -5,7 +5,7 @@ Imports Fms.UiKit.Theme
 
 Namespace Shell
 
-    ''' <summary>Carries the three host events to the application's dictionaries and to every open window.</summary>
+    ''' <summary>Carries the four host events to the application's dictionaries and to every open window.</summary>
     Friend NotInheritable Class LiveSwitch
 
         Friend Const MetricIndex As Integer = 0
@@ -28,6 +28,7 @@ Namespace Shell
             AddHandler _host.ThemeChanged, AddressOf HandleHostThemeChanged
             AddHandler _host.ScaleChanged, AddressOf HandleHostScaleChanged
             AddHandler _host.LanguageChanged, AddressOf HandleHostLanguageChanged
+            AddHandler _host.PartsChanged, AddressOf HandleHostPartsChanged
         End Sub
 
         Friend Sub Detach()
@@ -36,6 +37,7 @@ Namespace Shell
             RemoveHandler _host.ThemeChanged, AddressOf HandleHostThemeChanged
             RemoveHandler _host.ScaleChanged, AddressOf HandleHostScaleChanged
             RemoveHandler _host.LanguageChanged, AddressOf HandleHostLanguageChanged
+            RemoveHandler _host.PartsChanged, AddressOf HandleHostPartsChanged
         End Sub
 
         Friend Sub OnThemeChanged()
@@ -73,6 +75,15 @@ Namespace Shell
                 End Sub)
         End Sub
 
+        Friend Sub OnPartsChanged()
+            RunOnUi(
+                Sub()
+                    For Each w As KitWindow In KitApp.OpenWindows
+                        w.ApplyParts()
+                    Next
+                End Sub)
+        End Sub
+
         Private Sub HandleHostThemeChanged(sender As Object, e As EventArgs)
             OnThemeChanged()
         End Sub
@@ -83,6 +94,10 @@ Namespace Shell
 
         Private Sub HandleHostLanguageChanged(sender As Object, e As EventArgs)
             OnLanguageChanged()
+        End Sub
+
+        Private Sub HandleHostPartsChanged(sender As Object, e As EventArgs)
+            OnPartsChanged()
         End Sub
 
         Private Shared Sub RunOnUi(action As Action)

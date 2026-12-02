@@ -57,6 +57,7 @@ Friend NotInheritable Class ManagerSnapshotService
         If fixedSnapshot IsNot Nothing Then _current = fixedSnapshot
         If Not isTestDouble Then
             _timer = New System.Threading.Timer(AddressOf OnTimerTick, Nothing, Timeout.Infinite, Timeout.Infinite)
+            AddHandler LiveBroadcastHost.StateChanged, AddressOf OnLiveStateChanged
         End If
     End Sub
 
@@ -466,6 +467,11 @@ Friend NotInheritable Class ManagerSnapshotService
         Dim t As Task = RefreshLocalAsync(CancellationToken.None)
     End Sub
 
+    Private Sub OnLiveStateChanged()
+        If _isTestDouble OrElse _disposed Then Return
+        Dim t As Task = RefreshLocalAsync(CancellationToken.None)
+    End Sub
+
     Private Sub RaiseChanged()
         Dim snapshot As Action()
         SyncLock _gate
@@ -498,6 +504,9 @@ Friend NotInheritable Class ManagerSnapshotService
             If _disposed Then Return
             _disposed = True
         End SyncLock
+        If Not _isTestDouble Then
+            RemoveHandler LiveBroadcastHost.StateChanged, AddressOf OnLiveStateChanged
+        End If
         If _timer IsNot Nothing Then _timer.Dispose()
     End Sub
 

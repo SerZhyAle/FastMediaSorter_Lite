@@ -9,11 +9,13 @@ Imports System.Globalization
 
 ''' <summary>Fixtures of the REMOTE-CONTROL decision core tests (FMSWIN-0373 P3): a clock, a catalogue, a ticked controller and a
 ''' request builder, so each fact reads as the case of the contract it names.</summary>
+''' <remarks>A Module member is visible by its bare name everywhere in the project, so every member here must carry a
+''' name no undeclared loop variable could take (FMSWIN-0432: `Entry` shadowed `For Each entry` across the suite).</remarks>
 Friend Module RemoteControlTestKit
 
     Friend ReadOnly Now0 As New DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero)
 
-    Friend Const Entry As String = "entry-1"
+    Friend Const KitEntryId As String = "entry-1"
     Friend Const ControllerId As String = "dev-ctl-1"
     Friend Const ControllerKey As String = "key-1"
     Friend Const ControllerName As String = "Phone of the person"
@@ -29,7 +31,7 @@ Friend Module RemoteControlTestKit
 
     ''' <summary>The switch on and one controller ticked: safe with consent always, nothing else (rules 8 to 10).</summary>
     Friend Function Ticked() As RemoteControlSettings
-        Return RemoteControlSettings.Off.WithListening(True).TickController(Entry, ControllerId, ControllerKey, ControllerName)
+        Return RemoteControlSettings.Off.WithListening(True).TickController(KitEntryId, ControllerId, ControllerKey, ControllerName)
     End Function
 
     Friend Function Instant(moment As DateTimeOffset) As String
@@ -43,7 +45,7 @@ Friend Module RemoteControlTestKit
     End Function
 
     Friend Function Inbound(json As String, Optional requestId As String = "req-1", Optional controllerId As String = ControllerId, Optional keyId As String = ControllerKey) As RemoteControlInbound
-        Return New RemoteControlInbound(Entry, New RemoteControlControllerRef(controllerId, keyId), requestId, RemoteControlRequestParser.Parse(json))
+        Return New RemoteControlInbound(KitEntryId, New RemoteControlControllerRef(controllerId, keyId), requestId, RemoteControlRequestParser.Parse(json))
     End Function
 
     Friend Function Judge(settings As RemoteControlSettings, inbound As RemoteControlInbound, Optional now As DateTimeOffset? = Nothing, Optional ring As IRemoteControlRingReader = Nothing, Optional consentGiven As Boolean = False) As RemoteControlDecision

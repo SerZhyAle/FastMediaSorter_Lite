@@ -17,7 +17,7 @@ Namespace AppCommands
     Friend Module ShareManagerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorterCompanion.exe"
-        Friend Const CliVersion As String = "1.4"
+        Friend Const CliVersion As String = "1.5"
         ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
         ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
         Friend Const RemoteSince As String = "1.4"
@@ -154,20 +154,29 @@ Namespace AppCommands
             m.Commands.Add(status)
 
             Dim show As New CommandSpec With {
-                .Name = "show", .Summary = "Bring the Share Manager window forward, starting the program when it is not running.",
-                .Synopsis = "show", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0",
+                .Name = "show", .Summary = "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.",
+                .Synopsis = "show [--page <page>]", .ColdStart = "start", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
+            show.Args.Add(New CommandArg With {.Name = "page", .Kind = "enum", .Required = False,
+                .Values = {"overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
+                           "exchange-clipboard", "external-control", "drive", "live", "broadcasts", "startup", "network",
+                           "hosting", "help", "scheduled", "scheduled-history", "exchange", "exchange-network",
+                           "exchange-accounts", "exchange-devices", "exchange-invitations", "exchange-remote-admin",
+                           "remote-exchange", "jump-scheduled", "jump-exchange", "jump-main"},
+                .Description = "the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to"})
             show.Aliases.Add("--show")
             show.Aliases.Add("/show")
             show.AddAlias("::fms-show-window::", New CommandAliasInfo With {.Answers = False})
-            show.ExitCodes.Add(Ex(0, "the window is forward"))
+            show.ExitCodes.Add(Ex(0, "the window is forward, on the page asked for"))
             show.ExitCodes.Add(Ex(2, "the running copy is older and must be restarted"))
-            show.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program"))
+            show.ExitCodes.Add(Ex(10, "--page names no page of this program"))
+            show.ExitCodes.Add(Ex(11, "busy: a question or a dialog is open in the running program, or the page asked for is not available here (reason target-missing)"))
             show.Examples.Add(Sample("cmd", "start /wait " & ExeName & " show", "exit 0 and the window in front"))
+            show.Examples.Add(Sample("cmd", "start /wait " & ExeName & " show --page scheduled", "exit 0 and the scheduled operations window in front"))
             m.Commands.Add(show)
 
             Dim quit As New CommandSpec With {
-                .Name = "quit", .Summary = "Close the running Share Manager, as the tray menu Exit does.",
+                .Name = "quit", .Summary = "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.",
                 .Synopsis = "quit", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
             quit.ExitCodes.Add(Ex(0, "closed, or was not running"))
@@ -237,7 +246,7 @@ Namespace AppCommands
             m.Commands.Add(scheduleOpen)
 
             Dim broadcastOpen As New CommandSpec With {
-                .Name = "broadcast open", .Summary = "Open the live broadcast window with a path preselected.",
+                .Name = "broadcast open", .Summary = "Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected.",
                 .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
                 .Remote = CommandRemote.Grant(RemoteSince)}
             broadcastOpen.AddAlias("::fms-broadcast::<path>", New CommandAliasInfo With {.Answers = False})

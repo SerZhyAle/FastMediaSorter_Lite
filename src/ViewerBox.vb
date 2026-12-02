@@ -59,23 +59,39 @@ Friend NotInheritable Class ViewerBox
     End Function
 
 #If Not NETFRAMEWORK Then
-    ''' <summary>A question of the three question sets, asked through the product-owned window and answered as the
-    ''' DialogResult the caller already tests for. A caller on another thread than its owner's gets the window made on
-    ''' the owner's thread (a window has one thread), and waits for the answer there - the same wait the system box
-    ''' imposed.</summary>
+    ''' <summary>A routed set (question sets plus OK and RetryCancel), asked through the product-owned window and
+    ''' answered as the DialogResult the caller already tests for. A caller on another thread than its owner's gets
+    ''' the window made on the owner's thread and waits for the answer there.</summary>
     Private Shared Function Ask(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
-        Dim spec As AskSpec = ViewerBoxMapping.SpecFor(text, caption, buttons, icon, defaultButton)
+        Dim spec As AskSpec = ViewerBoxAnswerSets.StockSpecFor(text, caption, buttons, icon, defaultButton)
         If spec Is Nothing Then Return ShowSystem(owner, text, caption, buttons, icon, defaultButton)
+        Return AskWithSpec(owner, spec, buttons)
+    End Function
+
+    Private Shared Function AskWithSpec(owner As IWin32Window, spec As AskSpec, buttons As MessageBoxButtons) As DialogResult
         Dim parent As IWin32Window = ViewerBoxMapping.UsableOwner(owner)
         Dim thread As Control = TryCast(parent, Control)
         If thread IsNot Nothing AndAlso thread.IsHandleCreated AndAlso thread.InvokeRequired Then
             Return CType(thread.Invoke(New Func(Of DialogResult)(
-                             Function() ViewerBoxMapping.AnswerOf(buttons, AskDialogs.Choose(parent, spec)))), DialogResult)
+                             Function() ViewerBoxAnswerSets.AnswerOf(buttons, AskDialogs.Choose(parent, spec)))), DialogResult)
         End If
-        Return ViewerBoxMapping.AnswerOf(buttons, AskDialogs.Choose(parent, spec))
+        Return ViewerBoxAnswerSets.AnswerOf(buttons, AskDialogs.Choose(parent, spec))
     End Function
 #End If
+
+    ''' <summary>Named answer-set question (slice 22-C): on mainline routes through ViewerBoxAnswerSets.SpecForSet
+    ''' with an explicit migration id; on net48 falls through to the stock Show call.</summary>
+    Friend Shared Function ShowNamed(owner As IWin32Window, setId As String, questionId As String,
+                                     text As String, caption As String, buttons As MessageBoxButtons,
+                                     icon As MessageBoxIcon,
+                                     Optional defaultButton As MessageBoxDefaultButton = MessageBoxDefaultButton.Button1) As DialogResult
+#If Not NETFRAMEWORK Then
+        Dim spec As AskSpec = ViewerBoxAnswerSets.SpecForSet(setId, questionId, text, caption, buttons, icon, defaultButton)
+        Return AskWithSpec(If(owner, DefaultOwner()), spec, buttons)
+#End If
+        Return Show(owner, text, caption, buttons, icon, defaultButton)
+    End Function
 
     ''' <summary>The stock system box with this class's options (right-to-left reading), never the product-owned
     ''' question window: for the sets that are not questions (and for a question the mapping has no spec for). No call
@@ -90,7 +106,7 @@ Friend NotInheritable Class ViewerBox
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(owner, text, caption, buttons, icon, defaultButton)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, icon, defaultButton)
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, icon, defaultButton, Options())
     End Function
@@ -98,53 +114,65 @@ Friend NotInheritable Class ViewerBox
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(owner, text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, icon, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(owner, text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String) As DialogResult
+#If Not NETFRAMEWORK Then
+        Return Ask(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+#End If
         Return MessageBox.Show(owner, text, caption, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(owner As IWin32Window, text As String) As DialogResult
+#If Not NETFRAMEWORK Then
+        Return Ask(owner, text, String.Empty, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+#End If
         Return MessageBox.Show(owner, text, String.Empty, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, defaultButton)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, defaultButton)
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, icon, defaultButton, Options())
     End Function
 
     Friend Shared Function Show(text As String, caption As String, buttons As MessageBoxButtons, icon As MessageBoxIcon) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, icon, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(text As String, caption As String, buttons As MessageBoxButtons) As DialogResult
 #If Not NETFRAMEWORK Then
-        If ViewerBoxMapping.IsQuestion(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(text As String, caption As String) As DialogResult
+#If Not NETFRAMEWORK Then
+        Return Ask(DefaultOwner(), text, caption, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+#End If
         Return MessageBox.Show(DefaultOwner(), text, caption, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 
     Friend Shared Function Show(text As String) As DialogResult
+#If Not NETFRAMEWORK Then
+        Return Ask(DefaultOwner(), text, String.Empty, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+#End If
         Return MessageBox.Show(DefaultOwner(), text, String.Empty, MessageBoxButtons.OK, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
 

@@ -23,6 +23,7 @@ Namespace Dialogs
         Private ReadOnly _answers As DialogAnswer()
         Private _dialog As KitDialog
         Private _checkCts As CancellationTokenSource
+        Private _emptyNoticeShown As Boolean
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -40,10 +41,10 @@ Namespace Dialogs
 
             If Not String.IsNullOrEmpty(spec.Subject) Then
                 Dim subjTb As New TextBlock With {
-                    .Text = spec.Subject,
                     .TextWrapping = TextWrapping.Wrap,
                     .Margin = New Thickness(0, 0, 0, m.Gap)
                 }
+                KitBidi.SetText(subjTb, spec.Subject)
                 subjTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
                 _root.Children.Add(subjTb)
             End If
@@ -64,14 +65,15 @@ Namespace Dialogs
             _passwordBox.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.SecretBox")
             AutomationProperties.SetAutomationId(_passwordBox, "secret-input")
             AutomationProperties.SetName(_passwordBox, If(spec.FieldCaption, spec.Title))
+            AddHandler _passwordBox.PasswordChanged, AddressOf OnPasswordChanged
             _root.Children.Add(_passwordBox)
 
             If Not String.IsNullOrEmpty(spec.Hint) Then
                 Dim hintTb As New TextBlock With {
-                    .Text = spec.Hint,
                     .TextWrapping = TextWrapping.Wrap,
                     .Margin = New Thickness(0, m.GroupGap, 0, 0)
                 }
+                KitBidi.SetText(hintTb, spec.Hint)
                 hintTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 _root.Children.Add(hintTb)
             End If
@@ -102,6 +104,9 @@ Namespace Dialogs
             }
             _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
             _root.Children.Add(_errorText)
+            If Not String.IsNullOrEmpty(spec.InitialMessage) Then
+                ShowError(spec.InitialMessage)
+            End If
 
             If spec.Remember IsNot Nothing Then
                 _rememberCheck = New CheckBox With {
@@ -110,6 +115,7 @@ Namespace Dialogs
                     .Margin = New Thickness(0, m.Gap, 0, 0),
                     .HorizontalAlignment = HorizontalAlignment.Left
                 }
+                _rememberCheck.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CheckBox")
                 _root.Children.Add(_rememberCheck)
             End If
         End Sub
@@ -128,7 +134,7 @@ Namespace Dialogs
 
         Friend ReadOnly Property ErrorMessage As String
             Get
-                Return If(_errorText.Text, "")
+                Return KitBidi.ShownText(_errorText)
             End Get
         End Property
 
@@ -170,6 +176,15 @@ Namespace Dialogs
 
             Dim secret As String = If(_passwordBox.Password, "")
             Dim strings = _host?.Strings
+            If secret.Length = 0 AndAlso Not String.IsNullOrEmpty(_spec.EmptyNotice) Then
+                If Not _emptyNoticeShown Then
+                    _emptyNoticeShown = True
+                    ShowError(_spec.EmptyNotice)
+                    RefocusSecret()
+                    Return Nothing
+                End If
+                _emptyNoticeShown = False
+            End If
             If _spec.MinLength > 0 AndAlso secret.Length < _spec.MinLength Then
                 ShowError(If(strings IsNot Nothing, strings.SecretTooShort(_spec.MinLength), "Too short."))
                 RefocusSecret()
@@ -190,15 +205,17 @@ Namespace Dialogs
 
             CancelPendingCheck()
             _checkCts = New CancellationTokenSource()
+            Dim checkToken = _checkCts.Token
             Dim problem As String = Nothing
             Try
                 If _spec.Check IsNot Nothing Then
-                    problem = Await _spec.Check.Invoke(secret, _checkCts.Token)
+                    problem = Await _spec.Check.Invoke(secret, checkToken)
                 End If
             Catch ex As OperationCanceledException
-                _dialog?.ShowLine("", Tone.Neutral)
+                If Not checkToken.IsCancellationRequested Then _dialog?.ShowLine("", Tone.Neutral)
                 Return Nothing
             End Try
+            If checkToken.IsCancellationRequested Then Return Nothing
 
             _dialog?.ShowLine("", Tone.Neutral)
             If Not String.IsNullOrEmpty(problem) Then
@@ -221,8 +238,15 @@ Namespace Dialogs
             _confirmBox?.Clear()
         End Sub
 
+        Private Sub OnPasswordChanged(sender As Object, e As RoutedEventArgs)
+            If _emptyNoticeShown Then
+                _emptyNoticeShown = False
+                ShowError("")
+            End If
+        End Sub
+
         Private Sub ShowError(message As String)
-            _errorText.Text = If(message, "")
+            KitBidi.SetText(_errorText, If(message, ""))
             _errorText.Visibility = If(String.IsNullOrEmpty(message), Visibility.Collapsed, Visibility.Visible)
         End Sub
 

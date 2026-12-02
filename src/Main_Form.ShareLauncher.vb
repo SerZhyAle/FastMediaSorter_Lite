@@ -237,6 +237,13 @@ Partial Public Class Main_Form
             Return
         End If
 
+        Dim companion As InstallComponentSelection = CompanionInstallSelection()
+        If companion Is Nothing OrElse Not companion.Scheduling Then
+            AppFileLogger.WriteLine("ScheduleLauncher: scheduling is not installed")
+            OfferShareComponentDownload()
+            Return
+        End If
+
         Dim running As Boolean? = ProbeCompanionMutex()
         Dim receiver As Version = If(running = True, RunningCompanionVersion(), FileVersionOfExe(exePath))
         Dim understands As Boolean = ShareActivationPolicy.IsScheduleCapable(receiver)
@@ -347,14 +354,14 @@ Partial Public Class Main_Form
         Dim text As String = Localization.T("Share Manager уже запущен, но не ответил на запрос. Подождите немного и повторите; второй экземпляр не запускается.")
         Dim owner As IWin32Window = ShareDialogOwner()
         If Not Object.ReferenceEquals(owner, Me) Then
-            ViewerBox.Show(owner, text, Localization.T("Общий доступ"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            ViewerBox.ShowNamed(owner, "AS-OK", "q.share-text", text, Localization.T("Общий доступ"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Else
             Notify(text, NotifyLevel.Warning)
         End If
     End Sub
 
     Private Sub AdviseManualAdd(folder As String)
-        ViewerBox.Show(ShareDialogOwner(),
+        ViewerBox.ShowNamed(ShareDialogOwner(), "AS-OK", "q.share-old",
             Localization.TF("Share Manager старой версии не умеет безопасно принимать папку отсюда. Обновите его или добавьте папку в нём вручную:" & vbCrLf & "{0}", folder),
             Localization.T("Общий доступ"), MessageBoxButtons.OK, MessageBoxIcon.Information)
     End Sub
@@ -442,7 +449,7 @@ Partial Public Class Main_Form
             If started IsNot Nothing Then started.Dispose()
         Catch ex As Exception
             AppFileLogger.LogException("ShareLauncher cold-start", ex)
-            ViewerBox.Show(ShareDialogOwner(),
+            ViewerBox.ShowNamed(ShareDialogOwner(), "AS-OK", "q.share-start-failed",
                 Localization.TF("Не удалось запустить {1}." & vbCrLf & "{0}", FailureText.Describe(ex), ProductNames.ShareManager),
                 Localization.T("Общий доступ"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -461,13 +468,7 @@ Partial Public Class Main_Form
     ''' place - same AppId, same directory, settings and associations untouched.
     ''' </summary>
     Private Sub OfferShareComponentDownload()
-        Dim answer As DialogResult = ViewerBox.Show(ShareDialogOwner(),
-            Localization.TF("Компонент общего доступа не установлен ({0})." & vbCrLf & vbCrLf &
-                            "Он входит в полный установщик: запустите его поверх текущей версии - настройки сохранятся." & vbCrLf & vbCrLf &
-                            "Открыть страницу загрузки?", ProductNames.ShareManager),
-            Localization.T("Общий доступ"),
-            MessageBoxButtons.YesNo, MessageBoxIcon.Information)
-        If answer <> DialogResult.Yes Then Return
+        If AskDialogs.Choose(ShareDialogOwner(), AskSpecs.ShareComponentMissing(ProductNames.ShareManager)) <> AskSpecs.ShareComponentMissingDownload Then Return
 
         Try
             AppFileLogger.WriteLine("ShareLauncher: opening the download page for the missing Share component")
@@ -476,7 +477,7 @@ Partial Public Class Main_Form
             If started IsNot Nothing Then started.Dispose()
         Catch ex As Exception
             AppFileLogger.LogException("ShareLauncher download page", ex)
-            ViewerBox.Show(ShareDialogOwner(),
+            ViewerBox.ShowNamed(ShareDialogOwner(), "AS-OK", "q.share-download-failed",
                 Localization.TF("Не удалось открыть страницу загрузки." & vbCrLf & "{0}", FailureText.Describe(ex)),
                 Localization.T("Общий доступ"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning)

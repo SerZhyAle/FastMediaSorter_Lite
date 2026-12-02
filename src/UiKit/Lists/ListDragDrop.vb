@@ -139,7 +139,7 @@ Namespace Lists
 
             _draggedKeys = New HashSet(Of String)(rows.Select(Function(row) row.Key), StringComparer.Ordinal)
             Try
-                Return DoDragDropHook.Invoke(_listBox, data, DragDropEffects.Copy Or DragDropEffects.Move)
+                Return DoDragDropHook.Invoke(_listBox, data, _list.Spec.DragEffects)
             Catch ex As Exception
                 System.Diagnostics.Trace.TraceError("List {0}, drag: {1}: {2}", _list.Spec.Id, ex.GetType().Name, ex.Message)
                 Return DragDropEffects.None

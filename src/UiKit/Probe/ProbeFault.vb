@@ -20,6 +20,7 @@ Namespace Probe
         F10 = 10
         F11 = 11
         F12 = 12
+        F13 = 13
     End Enum
 
     Public NotInheritable Class ProbeFault

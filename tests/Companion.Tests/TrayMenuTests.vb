@@ -26,14 +26,14 @@ Public Class TrayMenuTests
     End Sub
 
     <Theory>
-    <InlineData(False, TrayState.Idle, "share-tray-light.ico")>
-    <InlineData(True, TrayState.Idle, "share-tray-dark.ico")>
-    <InlineData(False, TrayState.Sharing, "share-tray-sharing-light.ico")>
-    <InlineData(True, TrayState.Sharing, "share-tray-sharing-dark.ico")>
-    <InlineData(False, TrayState.OnAir, "share-tray-onair-light.ico")>
-    <InlineData(True, TrayState.OnAir, "share-tray-onair-dark.ico")>
-    Public Sub TrayIconResource_maps_every_ink_and_state(lightTaskbar As Boolean, state As TrayState, expected As String)
-        Assert.Equal(expected, ShareIcons.TrayIconResource(lightTaskbar, state))
+    <InlineData(False, CInt(TrayState.Idle), "share-tray-light.ico")>
+    <InlineData(True, CInt(TrayState.Idle), "share-tray-dark.ico")>
+    <InlineData(False, CInt(TrayState.Sharing), "share-tray-sharing-light.ico")>
+    <InlineData(True, CInt(TrayState.Sharing), "share-tray-sharing-dark.ico")>
+    <InlineData(False, CInt(TrayState.OnAir), "share-tray-onair-light.ico")>
+    <InlineData(True, CInt(TrayState.OnAir), "share-tray-onair-dark.ico")>
+    Public Sub TrayIconResource_maps_every_ink_and_state(lightTaskbar As Boolean, state As Integer, expected As String)
+        Assert.Equal(expected, ShareIcons.TrayIconResource(lightTaskbar, CType(state, TrayState)))
     End Sub
 
     <Fact>
@@ -115,7 +115,7 @@ Public Class TrayMenuTests
             DateTime.Now, Nothing, Array.Empty(Of DiagnosticLine)(), parts,
             New SharingCounters With {.Running = True, .Reachable = True}, New StepFacts(),
             "", tray, 0, OverviewMark.Working, False, 1, onAir, If(onAir, "Screen 1", ""),
-            New ScheduledHeadFact(), broadcasts, exchangeInstalled, ExchangeRunKind.RunningForeground,
+            New ScheduledHeadFact(), broadcasts, exchangeInstalled, ExchangeRunKind.ServiceRunning,
             Array.Empty(Of DiagnosticLine)())
     End Function
 

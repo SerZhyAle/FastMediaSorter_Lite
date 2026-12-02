@@ -150,97 +150,6 @@ Public Class SettingsCheckBoxRowTests
 
     ' ---------------------------------------------------------------- section 2 rule 5 and 6
 
-    ''' <summary>The explanation texts of the boolean rows, as the window ships them.</summary>
-    Private Shared Function BooleanExplanations() As List(Of String)
-        Dim keys As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each sourceName As String In {"Table_Form.ModernLayout.vb", "Table_Form.ExpandedSettings.vb"}
-            Dim text As String = LocalizationCoverageTests.BlankComments(File.ReadAllText(Path.Combine(SourceDir(), sourceName)))
-            For Each m As Match In Regex.Matches(text, "AddSettingRow\(\w+, ""([a-z_0-9]+)"", [^,\r\n]+, 34\b")
-                keys.Add(m.Groups(1).Value)
-            Next
-        Next
-        Dim layout As String = LocalizationCoverageTests.BlankComments(File.ReadAllText(Path.Combine(SourceDir(), "Table_Form.ModernLayout.vb")))
-        Dim start As Integer = layout.IndexOf("Function ModernSettingDescription", StringComparison.Ordinal)
-        Assert.True(start > 0, "ModernSettingDescription not found")
-        Dim finish As Integer = layout.IndexOf("End Function", start, StringComparison.Ordinal)
-        Dim span As String = layout.Substring(start, finish - start)
-        Dim result As New List(Of String)()
-        For Each m As Match In Regex.Matches(span, "Case ((?:""[a-z_0-9]+""(?:, )?)+) : Return Localization\.T\(""([^""]+)""\)")
-            Dim caseKeys As IEnumerable(Of String) = Regex.Matches(m.Groups(1).Value, """([a-z_0-9]+)""").Cast(Of Match)().Select(Function(k) k.Groups(1).Value)
-            If caseKeys.Any(Function(k) keys.Contains(k)) Then result.Add(m.Groups(2).Value)
-        Next
-        Return result
-    End Function
-
-    <Fact>
-    Public Sub The_scan_finds_the_explanations_of_the_boolean_rows()
-        Dim texts As List(Of String) = BooleanExplanations()
-        Assert.True(texts.Count >= 10, "Only " & texts.Count & " boolean explanations found - the scan lost the call sites.")
-        Assert.True(texts.Max(Function(t) t.Length) > 80, "No long explanation among the boolean rows.")
-    End Sub
-
-    ''' <summary>The longest Russian explanations, then each of the 13 languages of them.</summary>
-    Private Shared Function LongExplanationsInEveryLanguage() As List(Of String)
-        Dim longest As List(Of String) = BooleanExplanations().OrderByDescending(Function(t) t.Length).Take(6).ToList()
-        Dim result As New List(Of String)()
-        For Each ru As String In longest
-            For index As Integer = 0 To Localization.Codes.Length - 1
-                result.Add(Translate(ru, index))
-            Next
-        Next
-        ' And a text far past anything shipped: rows grow without limit (section 2 rule 5).
-        result.Add(String.Join(" ", Enumerable.Repeat(longest(0), 4)))
-        Return result
-    End Function
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsCheckBox")>
-    Public Sub A_long_explanation_grows_the_row_and_is_never_clipped_at_100_and_150_percent()
-        Dim texts As List(Of String) = LongExplanationsInEveryLanguage()
-        OnSta(
-            Sub()
-                Dim failures As New List(Of String)()
-                For Each scale As Single In {1.0F, 1.5F}
-                    Dim hostWidth As Integer = SettingsCheckBox.Px(520, scale)
-                    For Each text As String In texts
-                        Dim row As RowParts = BuildRow(scale, False, hostWidth, "Caption of the option", text)
-                        Try
-                            ' A leftover ellipsis from the builder is switched off by the arrangement.
-                            Assert.True(row.Description.AutoEllipsis)
-                            SettingsCheckBox.ArrangeRow(row.Host, row.Check, row.Title, row.Description, scale)
-                            ' What the label itself needs, and what GDI says for the same text and width.
-                            Dim need As Integer = Math.Max(
-                                row.Description.GetPreferredSize(New Size(row.Description.Width, 0)).Height,
-                                TextRenderer.MeasureText(row.Description.Text, row.Description.Font,
-                                                         New Size(row.Description.Width, Integer.MaxValue), TextFormatFlags.WordBreak).Height)
-                            Dim problem As String = Nothing
-                            If row.Description.AutoEllipsis Then
-                                problem = "AutoEllipsis stayed on"
-                            ElseIf row.Description.Height < need Then
-                                problem = "label " & row.Description.Height & " px is shorter than its text " & need & " px"
-                            ElseIf row.Description.Bottom > row.Host.Height Then
-                                problem = "label bottom " & row.Description.Bottom & " is outside the row " & row.Host.Height
-                            ElseIf row.Title.Bottom > row.Description.Top Then
-                                problem = "title overlaps the explanation"
-                            ElseIf row.Check.Top < 0 OrElse row.Check.Bottom > row.Host.Height Then
-                                problem = "checkbox leaves the row"
-                            ElseIf row.Description.Left < 0 OrElse row.Description.Right > row.Host.Width Then
-                                problem = "explanation leaves the row horizontally"
-                            ElseIf row.Description.Left < row.Check.Right Then
-                                problem = "explanation overlaps the checkbox target"
-                            End If
-                            If problem IsNot Nothing Then
-                                failures.Add(String.Format(CultureInfo.InvariantCulture, "{0:0.00}x ""{1}"": {2}", scale,
-                                                           If(text.Length > 50, text.Substring(0, 50) & "..", text), problem))
-                            End If
-                        Finally
-                            Release(row)
-                        End Try
-                    Next
-                Next
-                Assert.True(failures.Count = 0, "Rows that clip or overflow (" & failures.Count & "):" & vbLf & String.Join(vbLf, failures.Take(30)))
-            End Sub)
-    End Sub
-
     <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsCheckBox")>
     Public Sub A_longer_text_makes_a_taller_row_and_the_checkbox_stays_on_the_first_heading_line()
         OnSta(
@@ -268,34 +177,6 @@ Public Class SettingsCheckBoxRowTests
         Assert.True(SettingsRowGridRules.ExplanationFontPixels >= 12)
         ' 9 pt at 96 dpi is 12 px: the caption is the ordinary control role, the explanation the next one down.
         Assert.True(SettingsRowGridRules.CaptionFontPoints * 96.0F / 72.0F >= SettingsRowGridRules.ExplanationFontPixels - 0.01F)
-    End Sub
-
-    ''' <summary>What only AddSettingRow and the window's palette walk decide, read from the sources.</summary>
-    <Fact>
-    Public Sub The_window_builds_the_explanation_in_the_12_unit_role_without_an_ellipsis_and_binds_only_the_caption()
-        Dim layout As String = LocalizationCoverageTests.BlankComments(File.ReadAllText(Path.Combine(SourceDir(), "Table_Form.ModernLayout.vb")))
-        Dim discovery As String = LocalizationCoverageTests.BlankComments(File.ReadAllText(Path.Combine(SourceDir(), "Table_Form.SettingsDiscovery.vb")))
-
-        Dim builder As String = Slice(layout, "Private Sub AddSettingRow(", "Private Sub AddModernNumericUnit(")
-        Dim descriptionLine As String = Regex.Match(builder, "Dim description As New Label With \{[^}]*\}", RegexOptions.Singleline).Value
-        Assert.Contains("SettingsPixelFont(""Segoe UI"", SettingsRowGridRules.ExplanationFontPixels)", descriptionLine)
-        Assert.DoesNotContain("AutoEllipsis", descriptionLine)
-        Assert.Contains("SettingsCheckBox.BindCaption(title, check)", builder)
-        ' The explanation is wired to nothing: no handler, no cursor, no tag naming the checkbox.
-        Assert.DoesNotMatch("description\.(Click|MouseClick|MouseDown|MouseUp|DoubleClick|Tag|Cursor)", builder)
-        Assert.DoesNotContain("ToggleModernCheckboxFromText", layout)
-
-        ' The palette walk that runs after every page build must not put the explanation back to 8 pt.
-        Dim tree As String = Slice(layout, "Private Sub StyleModernSettingsControlTree(", "Private Sub LayoutModernSettingsPages(")
-        Assert.Contains("SettingsPixelFont(""Segoe UI"", SettingsRowGridRules.ExplanationFontPixels, owner:=control)", tree)
-
-        ' The sizer never switches an ellipsis back on, for any row.
-        Dim sizer As String = Slice(layout, "Private Sub SizeModernSettingRow(", "Private Function MakeModernControlStrip(")
-        Assert.DoesNotContain("AutoEllipsis = True", sizer)
-        Assert.Contains("SettingsCheckBox.ArrangeRow(", sizer)
-
-        ' The dependency pass gives a disabled option no hand anywhere and the explanation never one.
-        Assert.DoesNotMatch("Description\.Cursor = (row\.Title\.Cursor|Cursors\.Hand)", discovery)
     End Sub
 
     ' ---------------------------------------------------------------- section 2 rule 4

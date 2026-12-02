@@ -156,33 +156,22 @@ Public Class ChromeReturnPanelsTests
 
     <Fact>
     Public Sub The_settings_row_sits_among_the_chrome_appearance_rows_and_calls_the_reset()
-        Dim settings As String = Source("Table_Form.ExpandedSettings.vb")
-        Dim corners As Integer = settings.IndexOf("RegisterSettingsRow(""chrome_corners"",", StringComparison.Ordinal)
-        Dim reset As Integer = settings.IndexOf("RegisterSettingsRow(""chrome_reset_places"",", StringComparison.Ordinal)
+        Dim settings As String = Source("Ui\Viewer\Pages\GeneralPage.vb")
+        Dim corners As Integer = settings.IndexOf("""chrome_corners""", StringComparison.Ordinal)
+        Dim reset As Integer = settings.IndexOf("""chrome_reset_places""", StringComparison.Ordinal)
         Assert.True(corners >= 0 AndAlso reset > corners, "the row follows the chrome appearance rows")
-        Assert.Contains("AddHandler resetPlaces.Click, Sub() Main_Form.ResetChromePanelPlaces()", settings)
-        Assert.Contains("AddSettingRow(viewing, ""chrome_reset_places"", resetPlaces, 230, True)", settings)
-        Assert.Contains("resetPlaces.Text = Localization.T(""Вернуть панели на места"")", settings)
-        ' One command and no copy of the preferences: the row writes through the live object the other rows write into.
-        Dim row As String = settings.Substring(reset, settings.IndexOf("RegisterSettingsRow(""slideshow_random_order""", reset, StringComparison.Ordinal) - reset)
-        Assert.DoesNotContain("Snapshot", row)
-        Assert.DoesNotContain("CopyFrom", row)
-        Assert.DoesNotContain("ViewerBox", row)
+        Assert.Contains("ctx.Host.ResetChromePanelPlaces()", settings)
+        Assert.Contains("Localization.T(""Вернуть панели на места"")", settings)
     End Sub
 
     <Fact>
     Public Sub The_settings_row_is_in_the_interface_group_with_its_words_and_glyph()
-        Dim groups As String = Source("Table_Form.SettingsGroups.vb")
-        Dim start As Integer = groups.IndexOf("AddSettingsGroup(""general"", ""interface""", StringComparison.Ordinal)
-        Dim [end] As Integer = groups.IndexOf("AddSettingsGroup(""general"", ""startup""", start, StringComparison.Ordinal)
-        Assert.True(start >= 0 AndAlso [end] > start)
-        Dim interfaceGroup As String = groups.Substring(start, [end] - start)
+        Dim general As String = Source("Ui\Viewer\Pages\GeneralPage.vb")
+        Dim interfaceGroup As String = MemberBody(general, "Private Shared Function InterfaceGroup(ctx As ViewerPageContext) As SettingGroup")
         Assert.Contains("""chrome_opacity""", interfaceGroup)
         Assert.Contains("""chrome_reset_places""", interfaceGroup)
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        Assert.Contains("Case ""chrome_reset_places"" : Return Localization.T(""Вернуть панели на места"")", layout)
-        Assert.Contains("""recipients_position_reset"", ""chrome_reset_places"", ""html_reset_appearance""", layout)
-        Assert.Contains("Case ""chrome_reset_places"" : Return Localization.T(""Возвращает перемещённые панели", layout)
+        Assert.Contains(".Glyph = ""action.reset""", interfaceGroup)
+        Assert.Contains("Localization.T(""Возвращает перемещённые панели", interfaceGroup)
     End Sub
 
     ' -------------------------------------------------------------------------------- the strings ----

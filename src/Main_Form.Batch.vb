@@ -332,9 +332,9 @@ Partial Public Class Main_Form
                     Dim decision As New DeleteDecision With {
                         .Outcome = If(plan.PermanentDeletionReason = PermanentReason.NotPermanent, DeleteOutcome.Recycle, DeleteOutcome.Permanent),
                         .Reason = plan.PermanentDeletionReason}
-                    If ViewerBox.Show(owner, DeleteText.ConfirmMany(decision, plan.Count),
-                                       Localization.T("Подтверждение удаления"),
-                                       MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
+                    If ViewerBox.ShowNamed(owner, "AS-DELETE", "q.delete-many", DeleteText.ConfirmMany(decision, plan.Count),
+                                           Localization.T("Подтверждение удаления"),
+                                           MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
                 End If
             ElseIf plan.NeedsCollisionAnswer.Count > 0 Then
                 Dim answer As CollisionAnswer? = AskBatchCollision(owner, plan.NeedsCollisionAnswer.Count, plan.Count)
@@ -345,10 +345,7 @@ Partial Public Class Main_Form
                 ' warning only makes sure they know it is being acted on (SETTINGS_EXPANSION 3.1).
                 Dim first_Replaced As BatchOp = plan.Operations.FirstOrDefault(Function(o) o.ReplaceExisting)
                 If first_Replaced IsNot Nothing Then
-                    If ViewerBox.Show(owner,
-                        Localization.TF("В настройках выбрано «заменять»: файл {0} в папке назначения будет перезаписан. Продолжить? Это предупреждение показывается один раз за сеанс.", Path.GetFileName(first_Replaced.Destination)),
-                        Localization.T("Совпадение имён"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                        MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
+                    If AskDialogs.Choose(owner, AskSpecs.ReplacePolicyWarning(Path.GetFileName(first_Replaced.Destination), "q.replace-batch")) <> 0 Then Return False
                     replace_Warned_This_Session = True
                 End If
             End If
@@ -367,10 +364,7 @@ Partial Public Class Main_Form
                                                                            ProviderCostHint.Slow, ProviderCostHint.Fast))
                 End If
                 If RemoteBatchPolicy.NeedsWarning(plan.TotalBytes, sourceCaps, destinationCaps) Then
-                    If ViewerBox.Show(owner,
-                        Localization.TF("Будет передано {0} через медленный или тарифицируемый ресурс. Между разными серверами файл сначала скачивается, затем загружается; проверка также расходует трафик. Продолжить?", FormatFileSize(plan.TotalBytes)),
-                        Localization.T("Ресурсы"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
-                        MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
+                    If AskDialogs.Choose(owner, AskSpecs.SlowTransfer(FormatFileSize(plan.TotalBytes))) <> AskSpecs.SlowTransferGo Then Return False
                 End If
             End If
             If Me.IsDisposed Then Return False

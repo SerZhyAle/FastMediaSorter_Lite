@@ -25,6 +25,11 @@ Namespace Model
         Public Property Glyph As String
         Public Property IsDefault As Boolean
         Public Property Elevated As Boolean
+        ''' <summary>When set, pressing the answer runs this and the frame stays open (K-D1). Never on the Cancel
+        ''' role: Esc and the close box always close (AnswerRules refuses the pair).</summary>
+        Public Property OnPress As Action
+        ''' <summary>False draws the answer disabled; a disabled answer is never the default (K-D2).</summary>
+        Public Property Enabled As Boolean = True
     End Class
 
     Public NotInheritable Class DialogOption
@@ -60,6 +65,12 @@ Namespace Model
         Public Property HelpAnchor As String
         Public Property Width As DialogWidth = DialogWidth.Narrow
         Public Property Answers As DialogAnswer()
+        ''' <summary>False = modeless and owned; one instance per Id: a second show closes the first (K-D7).</summary>
+        Public Property Modal As Boolean = True
+        ''' <summary>Caption of the affirmative default answer of D4, D6 and single-OK D1 (K-D9).</summary>
+        Public Property AcceptCaption As String
+        ''' <summary>A glyph id drawn at the reading start of the title, 32 units (K-D17).</summary>
+        Public Property HeaderMark As String
     End Class
 
     Public NotInheritable Class DialogOutcome

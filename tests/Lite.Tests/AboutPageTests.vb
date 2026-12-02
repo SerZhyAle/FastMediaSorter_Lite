@@ -8,8 +8,8 @@ Imports System.Text.RegularExpressions
 Imports Xunit
 
 ''' <summary>
-''' The About page of the viewer (ticket 243 T-6, SETTINGS-NAVIGATION 2.0 section 3 rules 3 and 4): the twelve required
-''' items each have a row in the builder, building the page contacts nothing (only a click may start a process or open an
+''' The About page of the viewer (ticket 243 T-6, SETTINGS-NAVIGATION 2.0 section 3 rules 3 and 4): the thirteen required
+''' items (the author block among them, ABOUT-PAGE 1.1) each have a row in the builder, building the page contacts nothing (only a click may start a process or open an
 ''' address), and the link table and the opener behind the links answer for every language. The viewer window itself is
 ''' not built here - it needs the whole viewer - so the inventory reads the builder's source, as DialogGlueTests does.
 ''' The Share Manager's half is Companion.Tests/AboutPageTests.vb.
@@ -52,39 +52,35 @@ Public Class AboutPageTests
     ' --- the inventory -----------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub TheTwelveRequiredItemsAreDistinctAndEachNamesAViewerRowAndAManagerControl()
-        Assert.Equal(12, AboutItems.Required.Length)
-        Assert.Equal(12, AboutItems.Required.Distinct().Count())
+    Public Sub TheThirteenRequiredItemsAreDistinctAndEachNamesAViewerRowAndAManagerControl()
+        Assert.Equal(13, AboutItems.Required.Length)
+        Assert.Equal(13, AboutItems.Required.Distinct().Count())
         For Each item As String In AboutItems.Required
             Assert.False(String.IsNullOrEmpty(AboutItems.ViewerRow(item)), "no viewer row for " & item)
             Assert.StartsWith("manager", AboutItems.ManagerControl(item))
         Next
-        ' The Manager names one control per item; the viewer shares a row only where one block carries two items.
-        Assert.Equal(12, AboutItems.Required.Select(Function(item) AboutItems.ManagerControl(item)).Distinct().Count())
-        Dim sharedRows As String() = AboutItems.Required.GroupBy(Function(item) AboutItems.ViewerRow(item)).Where(Function(g) g.Count() > 1).Select(Function(g) g.Key).ToArray()
-        Assert.Equal({"about_intro"}, sharedRows)
+        ' Both programs name one distinct id per required item.
+        Assert.Equal(13, AboutItems.Required.Select(Function(item) AboutItems.ManagerControl(item)).Distinct().Count())
+        Assert.Equal(13, AboutItems.Required.Select(Function(item) AboutItems.ViewerRow(item)).Distinct().Count())
         Assert.Equal("", AboutItems.ViewerRow("no-such-item"))
         Assert.Equal("", AboutItems.ManagerControl("no-such-item"))
     End Sub
 
     <Fact>
     Public Sub TheViewerAboutBuilderCarriesARowForEveryRequiredItem()
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        Dim builder As String = MethodBody(layout, "Private Sub BuildModernAboutPage()")
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
         For Each item As String In AboutItems.Required
             Dim row As String = AboutItems.ViewerRow(item)
-            Assert.Contains("""" & row & """", builder)
-            ' The row is not left to show its own key: the title and the description switches both know it.
-            Assert.True(Regex.Matches(layout, "Case\s[^\r\n]*""" & Regex.Escape(row) & """").Count >= 2, "no title and description for the row " & row)
+            Assert.Contains("""" & row & """", about)
         Next
     End Sub
 
     <Fact>
     Public Sub TheViewerRowsOfTheLinkTableAreAllOnThePage()
-        Dim builder As String = MethodBody(Source("Table_Form.ModernLayout.vb"), "Private Sub BuildModernAboutPage()")
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
         For Each row As String In {"project_help", "project_site", "project_github", "project_releases", "project_privacy", "project_license",
                                    "project_notices", "project_trust", "project_email", "doc_html_site", "related_android", "related_portal"}
-            Assert.Contains("""" & row & """", builder)
+            Assert.Contains("""" & row & """", about)
         Next
     End Sub
 
@@ -92,20 +88,21 @@ Public Class AboutPageTests
 
     <Fact>
     Public Sub NoAboutOrResourcesBuilderStartsAProcessOrTouchesTheNetwork()
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        For Each declaration As String In {"Private Sub BuildModernAboutPage()", "Private Sub BuildModernResourcesPage()",
-                                            "Private Sub BuildModernSftpPage()", "Private Sub AddInformationBlock(",
-                                            "Private Sub AddProjectLinkRow(", "Private Shared Function ModernLinkAddress("}
-            Dim body As String = MethodBody(layout, declaration)
-            Assert.False(Regex.IsMatch(body, NetworkTokens), declaration & " reaches for a process or the network")
+        For Each pageFile As String In {"Ui\Viewer\Pages\AboutPage.vb", "Ui\Viewer\Pages\ResourcesPage.vb"}
+            Dim body As String = CodeOnly(Source(pageFile))
+            Assert.False(Regex.IsMatch(body, NetworkTokens), pageFile & " reaches for a process or the network")
         Next
     End Sub
 
     <Fact>
     Public Sub OnlyTheClickHandlerOpensAnAddressAndItGoesThroughAboutResources()
-        Dim handler As String = MethodBody(Source("Table_Form.ModernLayout.vb"), "Private Sub ModernProjectLinkClicked(")
-        Assert.Contains("AboutResources.Open(", handler)
-        Assert.DoesNotContain("Process.Start", handler)
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
+        Assert.Contains("AddressOf AboutLinks.Open", about)
+        Assert.DoesNotContain("Process.Start", about)
+        ' The handler goes through AboutLinks (shared with the kit pages), which hands the address to AboutResources.
+        Dim rows As String = Source("Support\AboutLinks.vb")
+        Assert.Contains("AboutResources.Open(", MethodBody(rows, "Friend Shared Function Open("))
+        Assert.False(Regex.IsMatch(CodeOnly(rows), NetworkTokens), "AboutLinks must not start a process or touch the network itself")
         ' ProductLinks is pure string building; AboutResources is the one class that starts anything.
         Dim links As String = CodeOnly(Source("Support\SitePages.vb"))
         Assert.False(Regex.IsMatch(links, NetworkTokens), "SitePages.vb (ProductLinks) must not start a process or touch the network")
@@ -139,6 +136,13 @@ Public Class AboutPageTests
             Assert.Contains(key, ProductLinks.AboutKeys)
         Next
         Assert.Equal(3, ProductLinks.RelatedKeys.Length)
+    End Sub
+
+    <Fact>
+    Public Sub TheAuthorLinkIsThePersonalPageInEveryLanguage()
+        For Each code As String In Localization.Codes
+            Assert.Equal(AboutAuthor.SiteUrl, ProductLinks.Url(ProductLinks.Author, code))
+        Next
     End Sub
 
     <Fact>

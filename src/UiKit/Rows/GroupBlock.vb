@@ -359,6 +359,7 @@ Namespace Rows
         Private _headerCommandsHost As ContentControl
         Private _commandsHost As ContentControl
         Private _groupStrip As Controls.KitStateStrip
+        Private _marker As UIElement
         Private _model As GroupModel
 
         Shared Sub New()
@@ -407,6 +408,7 @@ Namespace Rows
             _headerCommandsHost = TryCast(GetTemplateChild("PART_HeaderCommands"), ContentControl)
             _commandsHost = TryCast(GetTemplateChild("PART_Commands"), ContentControl)
             _groupStrip = TryCast(GetTemplateChild("PART_GroupStrip"), Controls.KitStateStrip)
+            _marker = TryCast(GetTemplateChild("PART_Marker"), UIElement)
             SyncCommandHosts()
             UpdateMarkerAngle()
         End Sub
@@ -489,6 +491,9 @@ Namespace Rows
                 angle = -90.0
             End If
             SetValue(MarkerAnglePropertyKey, angle)
+            ' Turned here, not by a template binding on a RotateTransform: a Freezable in a template has no
+            ' governing element when the template first loads, and WPF reports a binding error.
+            If _marker IsNot Nothing Then _marker.RenderTransform = New System.Windows.Media.RotateTransform(angle)
         End Sub
 
     End Class

@@ -48,7 +48,10 @@ Namespace Glyphs
 
         Private Function LoadGeometry(glyphId As String) As Geometry
             Try
-                Using stream As Stream = _host.OpenAsset("glyphs/" & glyphId & ".svg")
+                Dim assetPath As String = If(String.Equals(glyphId, "exchange-mark", StringComparison.Ordinal),
+                                             "exchange-mark/svg/exchange-mark-mono.svg",
+                                             "glyphs/" & glyphId & ".svg")
+                Using stream As Stream = _host.OpenAsset(assetPath)
                     If stream Is Nothing Then Return Nothing
                     Using reader As New StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks:=True)
                         Return ParseSvg(reader.ReadToEnd())

@@ -160,7 +160,7 @@ Friend NotInheritable Class CommandRig
         Channel = New MemoryCommandChannel(TargetId, TargetKey)
         Channel.Trust(ControllerId, ControllerKey.Kem)
         CommandSwitch = New ExchangeMemoryCommandSwitch(switchOn)
-        If tick Then Store.Save(RemoteControlSettings.Off.TickController(RemoteControlTestKit.Entry, ControllerId, ControllerKey.Kem, RemoteControlTestKit.ControllerName))
+        If tick Then Store.Save(RemoteControlSettings.Off.TickController(RemoteControlTestKit.KitEntryId, ControllerId, ControllerKey.Kem, RemoteControlTestKit.ControllerName))
         Rebuild()
     End Sub
 
@@ -171,7 +171,7 @@ Friend NotInheritable Class CommandRig
         Ports = New ExchangeCommandPorts() With {
             .Store = Store, .Ring = Ring, .PersonLog = PersonLog, .Catalogue = RemoteControlTestKit.Catalogue(), .Switch = CommandSwitch,
             .Runner = Runner, .Prompt = Prompt, .Clock = Function() Now, .Log = Sub(line) ExchangeLog.Add(line), .ConsentWindow = ConsentWindow}
-        Target = New ExchangeCommandTarget(RemoteControlTestKit.Entry, Ports)
+        Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, Ports)
     End Sub
 
     Public Sub Restart()
@@ -227,7 +227,7 @@ Friend NotInheritable Class CommandRig
 
     ''' <summary>Grants the class to the ticked controller with the consent given.</summary>
     Public Sub Grant(risk As RemoteControlRisk, consent As RemoteControlConsent)
-        Assert.True(Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.Entry, s.Controller(RemoteControlTestKit.Entry, ControllerId).WithClass(risk, consent))))
+        Assert.True(Target.UpdateSettings(Function(s) s.WithController(RemoteControlTestKit.KitEntryId, s.Controller(RemoteControlTestKit.KitEntryId, ControllerId).WithClass(risk, consent))))
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
@@ -446,7 +446,7 @@ Public Class ExchangeCommandTargetTests
         Try
             Using rig As New CommandRig(tick:=False)
                 Dim files As New ExchangeCommandSettingsStore(folder)
-                files.Save(RemoteControlSettings.Off.TickController(RemoteControlTestKit.Entry, CommandRig.ControllerId, rig.ControllerKey.Kem, RemoteControlTestKit.ControllerName))
+                files.Save(RemoteControlSettings.Off.TickController(RemoteControlTestKit.KitEntryId, CommandRig.ControllerId, rig.ControllerKey.Kem, RemoteControlTestKit.ControllerName))
                 rig.Store = files
                 rig.RingStorage = New ExchangeCommandRingFile(folder)
                 rig.PersonLog = New ExchangeCommandLogFile(folder)
@@ -577,7 +577,7 @@ Public Class ExchangeCommandTargetTests
     <Fact>
     Public Sub R10a_ADirectoryChange_DropsAControllerThatIsGone_ChangedItsKey_OrLostE2e_WithItsGrants()
         Using rig As New CommandRig()
-            Dim entry As String = RemoteControlTestKit.Entry
+            Dim entry As String = RemoteControlTestKit.KitEntryId
             Assert.True(rig.Target.UpdateSettings(Function(s) s.TickController(entry, "dev-gone", "kem-gone", "Gone").TickController(entry, "dev-rekeyed", "kem-old", "Rekeyed") _
                                                   .TickController(entry, "dev-noe2e", "kem-e2e", "No e2e").TickController(entry, "dev-kept", "kem-kept", "Kept")))
 
@@ -614,7 +614,7 @@ Public Class ExchangeCommandTargetTests
         Using rig As New CommandRig()
             rig.Channel.Devices = New List(Of RemoteControlDirectoryDevice) From {New RemoteControlDirectoryDevice("dev-other", "kem-other", True)}
             Assert.True(rig.Target.OnDirectoryChanged(rig.Channel))
-            Assert.Null(rig.Target.Snapshot().Controller(RemoteControlTestKit.Entry, CommandRig.ControllerId))
+            Assert.Null(rig.Target.Snapshot().Controller(RemoteControlTestKit.KitEntryId, CommandRig.ControllerId))
 
             ' the entry still trusts the key (the device may still be listed): the box opens and is not-permitted
             Await rig.SendAsync(rig.Frame(Json("status"), "req-after-1"))
@@ -756,12 +756,12 @@ Public Class ExchangeCommandTargetTests
             store.Save(RemoteControlTestKit.Ticked())        ' the listening member of what is handed in is on
             Dim text As String = File.ReadAllText(store.FilePath)
             Assert.Contains("""listening"":false", text)
-            Assert.Equal(1, store.Load().Controllers(RemoteControlTestKit.Entry).Count)
+            Assert.Equal(1, store.Load().Controllers(RemoteControlTestKit.KitEntryId).Count)
 
             ' a copied or hand-edited file that says "on" opens nothing
             File.WriteAllText(store.FilePath, text.Replace("""listening"":false", """listening"":true"))
             Assert.False(store.Load().ListeningOn)
-            Assert.Equal(1, store.Load().Controllers(RemoteControlTestKit.Entry).Count)
+            Assert.Equal(1, store.Load().Controllers(RemoteControlTestKit.KitEntryId).Count)
 
             File.WriteAllText(store.FilePath, "this is not json")
             Assert.Equal(0, store.Load().EntryIds.Count)

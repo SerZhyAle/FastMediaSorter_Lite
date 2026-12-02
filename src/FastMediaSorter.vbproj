@@ -177,9 +177,7 @@
     <Compile Include="Archives\ArchiveExtractionPlan.vb" />
     <Compile Include="Archives\ArchiveExtractionReader.vb" />
     <Compile Include="FileManager\ManagerArchiveCommands.vb" />
-    <Compile Include="FileManager\ManagerArchiveForm.vb" />
     <Compile Include="Main_Form.ManagerArchives.vb" />
-    <Compile Include="Image_Panel_Form.ManagerArchives.vb" />
     <Compile Include="Localization\Localization.ManagerArchives.vb" />
     <Compile Include="Theming\IThemeAware.vb" />
     <Compile Include="Theming\RecipientPalette.vb" />
@@ -216,13 +214,14 @@
     <Compile Include="FileManager\ManagerNavigation.vb" />
     <Compile Include="FileManager\ManagerAddress.vb" />
     <Compile Include="FileManager\ManagerBrowser.vb" />
-    <Compile Include="FileManager\ManagerDestinationForm.vb" />
-    <Compile Include="Image_Panel_Form.ManagerCommands.vb"><DependentUpon>Image_Panel_Form.vb</DependentUpon></Compile>
+    <Compile Include="FilePanelViewerHost.vb" />
     <Compile Include="FileManager\ManagerCommandRequest.vb" />
     <Compile Include="FileManager\ManagerCommands.vb" />
     <Compile Include="FileManager\ManagerCommandPlanner.vb" />
     <Compile Include="FileManager\ManagerPolicyProjection.vb" />
     <Compile Include="FileManager\ManagerDestinationPlaces.vb" />
+    <Compile Include="FileManager\ManagerCommandLauncher.vb" />
+    <Compile Include="FileManager\ManagerViewState.vb" />
     <Compile Include="FileManager\ManagerArchiveRules.vb" />
     <Compile Include="FileManager\ManagerListingText.vb" />
     <Compile Include="FileManager\ManagerTreePlan.vb" />
@@ -231,7 +230,6 @@
     <Compile Include="FileManager\ManagerExchangePlaces.vb" />
     <Compile Include="FileManager\ManagerExchangeAccess.vb" />
     <Compile Include="FileManager\ManagerTransferPreflight.vb" />
-    <Compile Include="Image_Panel_Form.FileManager.Exchange.vb"><DependentUpon>Image_Panel_Form.vb</DependentUpon></Compile>
     <Compile Include="Localization\Localization.ManagerExchange.vb" />
     <Compile Include="FileManager\ManagerActivationResult.vb" />
     <Compile Include="FileManager\ManagerShellOpen.vb" />
@@ -257,9 +255,6 @@
     <Compile Include="Resources\QrCodeGenerator.vb" />
     <Compile Include="Resources\CameraPresence.vb" />
     <Compile Include="Resources\PhoneConnectionIntake.vb" />
-    <Compile Include="Resources\Resource_Phone_Code_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Main_Form.Resource.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -280,9 +275,6 @@
     <Compile Include="SecureMessages.vb" />
     <Compile Include="SecurePolicy.vb" />
     <Compile Include="VlcArtCache.vb" />
-    <Compile Include="Secure_Password_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Main_Form.Secure.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -293,7 +285,6 @@
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="NotifyToast.vb" />
     <!-- Live broadcast consumer (023_SPECIFICATION_FMS_LIVE_BROADCAST_CONSUMER.md). Every
          file is whole-file "#If Not NETFRAMEWORK" - the feature is .NET 10 mainline only.
          Listed so the project file inventories stay identical. -->
@@ -305,6 +296,7 @@
     <Compile Include="LiveBroadcast\LiveHttpPlaybackSession.vb" />
     <Compile Include="LiveBroadcast\ProgressReadStream.vb" />
     <Compile Include="LiveBroadcast\LiveReconnectPolicy.vb" />
+    <Compile Include="LiveBroadcast\LivePendingProbe.vb" />
     <Compile Include="LiveBroadcast\LivePlaybackOptions.vb" />
     <Compile Include="LiveBroadcast\AdtsFrameCounter.vb" />
     <Compile Include="LiveBroadcast\LiveDriftGuard.vb" />
@@ -312,9 +304,6 @@
     <Compile Include="LiveBroadcast\LiveVlcMedia.vb" />
     <Compile Include="LiveBroadcast\LiveBroadcastIngress.vb" />
     <Compile Include="LiveBroadcast\LiveBroadcastMessages.vb" />
-    <Compile Include="LiveBroadcast_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Main_Form.LiveBroadcast.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -329,22 +318,6 @@
     <!-- The mainline F3 panel (005). Whole-file "#If Not NETFRAMEWORK": the x86 build keeps
          the original panel inside Image_Panel_Form.vb, fenced by #If NETFRAMEWORK, and these
          compile to nothing here - listed so the two projects' file sets stay identical. -->
-    <Compile Include="Image_Panel_Form.Modern.vb">
-      <DependentUpon>Image_Panel_Form.vb</DependentUpon>
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Image_Panel_Form.Grid.vb">
-      <DependentUpon>Image_Panel_Form.vb</DependentUpon>
-    </Compile>
-    <Compile Include="Image_Panel_Form.Details.vb">
-      <DependentUpon>Image_Panel_Form.vb</DependentUpon>
-    </Compile>
-    <Compile Include="Image_Panel_Form.FileManager.vb">
-      <DependentUpon>Image_Panel_Form.vb</DependentUpon>
-    </Compile>
-    <Compile Include="Batch_Report_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="PanelThumbnailLoader.vb" />
     <Compile Include="Main_Form.vb">
       <SubType>Form</SubType>
@@ -400,6 +373,7 @@
     <Compile Include="PanelRows.vb" />
     <Compile Include="PanelText.vb" />
     <Compile Include="PanelKeys.vb" />
+    <Compile Include="PanelListModel.vb" />
     <!-- The panel's thumbnails (005 PG-3): the shell's own, then ours, then a decode. Whole-file
          "#If Not NETFRAMEWORK" - the x86 panel decodes every card itself, as it always did. -->
     <Compile Include="ThumbnailCache.vb" />
@@ -609,13 +583,7 @@
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Hotkeys_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="File_Details_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="ExpandedSettingsDialogs.vb">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="Main_Form.OpenUrl.vb">
@@ -709,12 +677,8 @@
     <Compile Include="EditorGeometry.vb" />
     <Compile Include="EditorImageOps.vb" />
     <Compile Include="EditorUndoStack.vb" />
-    <Compile Include="Image_Editor_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Image_Editor_Form.Tools.vb">
-      <DependentUpon>Image_Editor_Form.vb</DependentUpon>
-    </Compile>
+    <Compile Include="EditorSaveRules.vb" />
+    <Compile Include="EditorDocument.vb" />
     <Compile Include="Main_Form.ImageEditor.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -733,9 +697,6 @@
     <Compile Include="Video\AnimationVideoStore.vb" />
     <!-- Spec 242 T-6b: the route core (encode -> seal -> play, one job at a time). Whole-file modern. -->
     <Compile Include="Video\AnimationVideoRoute.vb" />
-    <Compile Include="Video\Video_Convert_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Main_Form.ToVideo.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -794,9 +755,6 @@
     <Compile Include="Documents\TextPositionMemory.vb" />
     <Compile Include="Documents\TextExcerpt.vb" />
     <Compile Include="Documents\TextFileSearch.vb" />
-    <Compile Include="Text_Encoding_Form.vb">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="Documents\TextFilePager.vb" />
     <Compile Include="Documents\TextReaderLayout.vb" />
     <Compile Include="Documents\TextDocumentBuffer.vb" />
@@ -894,6 +852,8 @@
       <DependentUpon>Table_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <!-- Ticket FMSWIN-0450: the About window of this build, opened by a button of its settings window. -->
+    <Compile Include="About_Window_x86.vb" />
     <Compile Include="Support\LogPackage.vb" />
     <Compile Include="Support\ServerLogSources.vb" />
     <!-- Ticket 182 L-4: the report's [hosting] block and its live probes. Whole-file
@@ -901,6 +861,7 @@
     <Compile Include="Support\HostingReport.vb" />
     <Compile Include="Support\HostingProbesLive.vb" />
     <Compile Include="Support\MailSender.vb" />
+    <Compile Include="Support\LoadSampler.vb" />
     <!-- Site page URLs by language (ticket 037). No seam: the x86 viewer's settings
          window never links them, and a constant it does not read costs nothing. -->
     <Compile Include="Support\SitePages.vb" />
@@ -1070,7 +1031,6 @@
     <!-- Spec 184: the welcome wizard. Whole files are #If Not NETFRAMEWORK, so they compile to nothing here;
          listed anyway like the other modern-only files above. -->
     <Compile Include="Welcome\WelcomeRules.vb" />
-    <Compile Include="Welcome\Welcome_Form.vb" />
     <Compile Include="Main_Form.Welcome.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
     </Compile>

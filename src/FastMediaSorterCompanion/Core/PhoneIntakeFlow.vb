@@ -145,6 +145,18 @@ Friend NotInheritable Class IntakeOutcome
             Return Kind = IntakeOutcomeKind.Delivered
         End Get
     End Property
+
+    ''' <summary>Tone name for kit pages: "Success", "Warning", "Danger" or "Neutral".</summary>
+    Friend ReadOnly Property Tone As String
+        Get
+            Select Case Kind
+                Case IntakeOutcomeKind.Delivered : Return "Success"
+                Case IntakeOutcomeKind.CodeOnClipboard : Return "Warning"
+                Case IntakeOutcomeKind.ClipboardBusy : Return "Danger"
+                Case Else : Return "Neutral"
+            End Select
+        End Get
+    End Property
 End Class
 
 ''' <summary>
@@ -160,6 +172,87 @@ Friend NotInheritable Class PhoneIntakeFlow
     Private ReadOnly _relayCode As Func(Of String, Task(Of PhoneCodeRelay.RelayOutcome))
     Private ReadOnly _relayFile As Func(Of String, Task(Of PhoneCodeRelay.RelayOutcome))
     Private ReadOnly _clipboard As Func(Of String, Boolean)
+    Private _pending As IntakeRead
+    Private _isBusy As Boolean
+    Private _stateText As String = ""
+    Private _stateTone As String = "Neutral"
+
+    ''' <summary>Cached by the page refresh from <see cref="CameraCaptureSource.EnumerateCameras"/>; never probes on read.</summary>
+    Friend Property CameraAvailable As Boolean
+
+    ''' <summary>True while a valid code or file is staged in memory waiting for the Send command.</summary>
+    Friend ReadOnly Property HasPending As Boolean
+        Get
+            Return _pending IsNot Nothing AndAlso _pending.Succeeded
+        End Get
+    End Property
+
+    Friend ReadOnly Property IsBusy As Boolean
+        Get
+            Return _isBusy
+        End Get
+    End Property
+
+    Friend ReadOnly Property StateText As String
+        Get
+            Return If(String.IsNullOrEmpty(_stateText), PhoneIntakeText.Idle(), _stateText)
+        End Get
+    End Property
+
+    Friend ReadOnly Property StateTone As String
+        Get
+            Return _stateTone
+        End Get
+    End Property
+
+    ''' <summary>Stages a read in memory (or records its failure on the state row). Clears any previous pending code.</summary>
+    Friend Sub SetPending(read As IntakeRead)
+        _pending?.Clear()
+        If read IsNot Nothing AndAlso read.Succeeded Then
+            _pending = read
+            _stateText = PhoneIntakeText.Idle()
+            _stateTone = "Neutral"
+        Else
+            _pending = Nothing
+            If read Is Nothing OrElse read.IsIdle Then
+                _stateText = PhoneIntakeText.Idle()
+                _stateTone = "Neutral"
+            Else
+                _stateText = read.Failure
+                _stateTone = "Danger"
+            End If
+        End If
+    End Sub
+
+    Friend Sub ClearPending()
+        _pending?.Clear()
+        _pending = Nothing
+        _stateText = ""
+        _stateTone = "Neutral"
+    End Sub
+
+    ''' <summary>Sends the staged read to the viewer, updates the state row and clears the in-memory code.</summary>
+    Friend Async Function SendPendingAsync() As Task(Of IntakeOutcome)
+        If _isBusy Then Return New IntakeOutcome(IntakeOutcomeKind.NotSent, StateText)
+        Dim read As IntakeRead = _pending
+        _pending = Nothing
+        If read Is Nothing OrElse Not read.Succeeded Then
+            _stateText = PhoneIntakeText.Idle()
+            _stateTone = "Neutral"
+            Return New IntakeOutcome(IntakeOutcomeKind.NotSent, _stateText)
+        End If
+        _isBusy = True
+        _stateText = PhoneIntakeText.Busy()
+        _stateTone = "Neutral"
+        Try
+            Dim outcome As IntakeOutcome = Await SendAsync(read)
+            _stateText = outcome.Text
+            _stateTone = outcome.Tone
+            Return outcome
+        Finally
+            _isBusy = False
+        End Try
+    End Function
 
     ''' <param name="viewerExePath">The viewer probe the tray's own item uses.</param>
     Friend Sub New(viewerExePath As Func(Of String))

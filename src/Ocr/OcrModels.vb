@@ -66,7 +66,12 @@ Public Module OcrPipeline
     ''' 12 - 2026-11-15, ticket L0330, `OCR-PIPELINE` 1.10 A: the tall-word cut fires only on a
     '''     token with no letter and no digit, so a display word or a heavy ascender is no longer
     '''     split off its line - which lines exist, and so which plates a page holds, change.
-    Public Const OcrPipelineVersion As Integer = 12
+    ''' 13 - 2026-11-28, ticket FMSWIN-0422, `OCR-PIPELINE` 1.5 A: a bare `|` token in a cluster
+    '''     that passed the translatability gate is rewritten to `I` (sparing pipes welded to
+    '''     letters, pipes taller than 1.6 median ink heights, and pipes in a table grid of at
+    '''     least two repeating columns on at least half the pipe-carrying lines), so the source
+    '''     text sent to the translator and cached on disk changes.
+    Public Const OcrPipelineVersion As Integer = 13
 End Module
 
 Public Class OcrWord

@@ -4,7 +4,6 @@ Option Compare Binary
 Option Infer On
 
 Imports System.IO
-Imports System.Text.Json
 Imports System.Text.RegularExpressions
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
@@ -15,7 +14,6 @@ Imports Xunit
 Public Class ModelChecksA
 
     Private Shared ReadOnly SentenceSplitRx As New Regex("(?<=[.!?])\s+", RegexOptions.Compiled)
-    Private Shared _helpMap As Dictionary(Of String, HashSet(Of String))
 
     <Theory> <MemberData(NameOf(ModelRun.Cases), MemberType:=GetType(ModelRun))>
     <Trait("Kind", "UiModel")>
@@ -478,27 +476,28 @@ Public Class ModelChecksA
     <Trait("Kind", "UiModel")>
     Public Sub M10_Help(program As String, setId As String)
         Dim lines As New List(Of String)()
-        Dim surfaces = LoadHelpMap()
+        Dim map = FixtureHost.RepositoryHelpMap()
         Using SceneLanguage.Apply("ru")
             Dim parts = ModelRun.Parts(setId)
             For Each window In ModelRun.Catalog(program).Windows
                 If window Is Nothing Then Continue For
                 If String.Equals(window.Id, "spike-text", StringComparison.Ordinal) Then Continue For
-                Dim pagesSet As HashSet(Of String) = Nothing
-                If String.IsNullOrWhiteSpace(window.HelpSurface) OrElse Not surfaces.TryGetValue(window.HelpSurface, pagesSet) Then
+                If Not Global.fmsl.ContextHelp.HasTarget(map, window.HelpSurface) Then
                     lines.Add(ModelRun.Line("M10", window.Id, "-", setId, window.Id,
                                             $"HelpSurface '{If(window.HelpSurface, "")}' is not in help-map.json"))
                     Continue For
                 End If
                 Dim tree = ModelRun.SafeTree(window)
-                If tree Is Nothing OrElse pagesSet.Count = 0 Then Continue For
-                For Each entry In ModelWalk.Entries(tree, parts)
-                    Dim page = TryCast(entry, PageNode)
-                    If page Is Nothing Then Continue For
-                    Dim helpId As String = If(String.IsNullOrEmpty(page.HelpId), page.Id, page.HelpId)
-                    If Not pagesSet.Contains(helpId) AndAlso Not pagesSet.Contains(window.HelpSurface & "." & page.Id) Then
-                        lines.Add(ModelRun.Line("M10", window.Id, page.Id, setId, helpId,
-                                                $"page has no help row under surface '{window.HelpSurface}' in help-map.json"))
+                If tree Is Nothing Then Continue For
+                Dim pages = ModelWalk.Entries(tree, parts).OfType(Of PageNode)().ToList()
+                ' The only page of a window may be explained by the window's own topic.
+                If pages.Count < 2 Then Continue For
+                For Each page In pages
+                    Dim key As String = If(String.IsNullOrEmpty(page.HelpId), page.Id, page.HelpId)
+                    If Not Global.fmsl.ContextHelp.HasTarget(map, window.HelpSurface & "." & key) AndAlso
+                       Not Global.fmsl.ContextHelp.HasTarget(map, page.HelpId) Then
+                        lines.Add(ModelRun.Line("M10", window.Id, page.Id, setId, key,
+                                                $"page has no help row of its own under surface '{window.HelpSurface}' in help-map.json"))
                     End If
                 Next
             Next
@@ -858,38 +857,6 @@ Public Class ModelChecksA
                String.Equals(t, "Українська", StringComparison.Ordinal) OrElse
                String.Equals(t, "Беларуская", StringComparison.Ordinal) OrElse
                String.Equals(t, "Български", StringComparison.Ordinal)
-    End Function
-
-    Private Shared Function LoadHelpMap() As Dictionary(Of String, HashSet(Of String))
-        If _helpMap IsNot Nothing Then Return _helpMap
-        Dim map As New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal)
-        Dim path As String = RepoRoot.Combine("help-map.json")
-        If File.Exists(path) Then
-            Using doc = JsonDocument.Parse(File.ReadAllText(path))
-                Dim surfacesEl As JsonElement
-                If doc.RootElement.TryGetProperty("surfaces", surfacesEl) AndAlso surfacesEl.ValueKind = JsonValueKind.Array Then
-                    For Each sEl As JsonElement In surfacesEl.EnumerateArray()
-                        Dim idEl As JsonElement
-                        If Not sEl.TryGetProperty("id", idEl) OrElse idEl.ValueKind <> JsonValueKind.String Then Continue For
-                        Dim sid As String = idEl.GetString()
-                        If String.IsNullOrEmpty(sid) Then Continue For
-                        Dim pageIds As New HashSet(Of String)(StringComparer.Ordinal)
-                        Dim pagesEl As JsonElement
-                        If sEl.TryGetProperty("pages", pagesEl) AndAlso pagesEl.ValueKind = JsonValueKind.Array Then
-                            For Each pEl As JsonElement In pagesEl.EnumerateArray()
-                                Dim pidEl As JsonElement
-                                If pEl.TryGetProperty("id", pidEl) AndAlso pidEl.ValueKind = JsonValueKind.String Then
-                                    pageIds.Add(pidEl.GetString())
-                                End If
-                            Next
-                        End If
-                        map(sid) = pageIds
-                    Next
-                End If
-            End Using
-        End If
-        _helpMap = map
-        Return map
     End Function
 
 End Class

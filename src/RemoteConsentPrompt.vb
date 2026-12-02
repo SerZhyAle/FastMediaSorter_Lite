@@ -53,15 +53,15 @@ Friend NotInheritable Class RemoteConsentPrompt
             Dim words As ExternalControlPendingRequest = ComposeWords(request, _program)
             id = _pending.Add(words.Title, words.Detail, words.Kind, Sub(allow) answer.TrySetResult(allow))
             Dim openId As String = id
-            Dim window As RemoteConsentWindow = Nothing     ' read and written on the UI thread only (both posts below run there, in order)
+            Dim notice As IDisposable = Nothing
             Using registration As CancellationTokenRegistration = ct.Register(Sub() answer.TrySetResult(False))
                 _post.Invoke(
                     Sub()
                         If answer.Task.IsCompleted Then Return
                         Try
-                            Dim main As Form = If(_mainWindow Is Nothing, Nothing, _mainWindow.Invoke())
-                            window = RemoteConsentWindow.Open(words, askedAt, RemoteControlLimits.ConsentWindowSeconds,
-                                                              Sub(allowed) _pending.Answer(openId, allowed), main)
+                            notice = Fms.UiKit.Dialogs.KitNotices.Show(
+                                RemoteConsentNotice.Notice(words, askedAt, RemoteControlLimits.ConsentWindowSeconds,
+                                                           Sub(allowed) _pending.Answer(openId, allowed)))
                         Catch ex As Exception
                             ' The request stays in T2 and the host's time limit still ends it: a window that cannot be built is no answer.
                             AppFileLogger.WriteLine("Remote command: the confirmation window could not be shown - " & ex.GetType().Name)
@@ -72,7 +72,7 @@ Friend NotInheritable Class RemoteConsentPrompt
                 Finally
                     _pending.Remove(openId)
                     _post.Invoke(Sub()
-                                     If window IsNot Nothing Then window.Withdraw()
+                                     If notice IsNot Nothing Then notice.Dispose()
                                  End Sub)
                 End Try
             End Using
@@ -120,8 +120,8 @@ Friend NotInheritable Class RemoteConsentPrompt
             Case "quit" : Return Localization.T("закрыть программу")
             Case "broadcast open" : Return Localization.T("открыть окно трансляций")
 #If REMOTE_CONFORMANCE_BUILD Then
-            Case "conformance read" : Return Localization.T("проверка разрешения на чтение")
-            Case "conformance confirm" : Return Localization.T("проверка подтверждения")
+            Case AppCommands.RemoteConformanceVerbs.ReadVerb : Return Localization.T("проверка разрешения на чтение")
+            Case AppCommands.RemoteConformanceVerbs.ConfirmVerb : Return Localization.T("проверка подтверждения")
 #End If
             Case Else : Return Clean(verb, 64)
         End Select

@@ -406,5 +406,23 @@ Public Class UiSizingTests
         Assert.Equal(UiSizing.TouchTarget, UiScale.Px(ChromeMetrics.MinTarget, UiScale.TouchPreset))
     End Sub
 
+    <Theory>
+    <InlineData(Integer.MinValue, 30, 0.3F)>
+    <InlineData(0, 30, 0.3F)>
+    <InlineData(29, 30, 0.3F)>
+    <InlineData(30, 30, 0.3F)>
+    <InlineData(100, 100, 1.0F)>
+    <InlineData(150, 150, 1.5F)>
+    <InlineData(300, 300, 3.0F)>
+    <InlineData(301, 300, 3.0F)>
+    <InlineData(Integer.MaxValue, 300, 3.0F)>
+    Public Sub PanelScaleMultiplier_clamps_to_30_300_and_is_identity_at_100(raw As Integer, expectedPercent As Integer, expectedMultiplier As Single)
+        Assert.Equal(30, UiScale.MinPanelScalePercent)
+        Assert.Equal(300, UiScale.MaxPanelScalePercent)
+        Assert.Equal(100, UiScale.DefaultPanelScalePercent)
+        Assert.Equal(expectedPercent, UiScale.NormalizePanelScalePercent(raw))
+        Assert.Equal(expectedMultiplier, UiScale.PanelScaleMultiplier(raw), 4)
+    End Sub
+
 End Class
 #End If

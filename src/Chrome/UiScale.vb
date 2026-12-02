@@ -88,6 +88,23 @@ Friend NotInheritable Class UiScale
         Return stepped
     End Function
 
+    Public Const MinPanelScalePercent As Integer = 30
+    Public Const MaxPanelScalePercent As Integer = 300
+    Public Const DefaultPanelScalePercent As Integer = 100
+
+    ''' <summary>Clamps the floating-panel scale percentage to 30..300 % (FMSWIN-0431).</summary>
+    Public Shared Function NormalizePanelScalePercent(percent As Integer) As Integer
+        If percent < MinPanelScalePercent Then Return MinPanelScalePercent
+        If percent > MaxPanelScalePercent Then Return MaxPanelScalePercent
+        Return percent
+    End Function
+
+    ''' <summary>The continuous panel-scale multiplier (0.3..3.0; 1.0 at 100 %) applied on top of the monitor/interface
+    ''' scale and the preset choice (FMSWIN-0431).</summary>
+    Public Shared Function PanelScaleMultiplier(percent As Integer) As Single
+        Return NormalizePanelScalePercent(percent) / 100.0F
+    End Function
+
     ''' <summary>A logical size in device pixels. Monotonic in <paramref name="logical"/>, equal
     ''' inputs give equal outputs, and a positive size is never rounded down to nothing.
     ''' Zero and negative sizes are 0 - they are not sizes.</summary>

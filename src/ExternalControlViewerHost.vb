@@ -35,20 +35,7 @@ Friend NotInheritable Class ExternalControlViewerHost
 
     Private Shared ReadOnly Catalogue As New Lazy(Of RemoteControlVerbCatalogue)(Function() RemoteVerbCatalogue.Build(ViewerCommandTable.Build()))
 
-    ''' <summary>Opens the window, or brings the open one forward. <paramref name="origin"/> is the window the person came from (the Settings
-    ''' window). The new window is owned by the viewer's main window (the owner of that Settings window), never by the Settings window
-    ''' itself, so closing Settings does not close it. <paramref name="atT3"/> scrolls the list of devices into view. It always opens
-    ''' (WINDOW.md section 2: the button is never disabled): while the viewer holds no remote-control host - the switch is off, or the
-    ''' host is still starting after the person turned it on - the window lists no entry and says what is missing; the host is looked up
-    ''' at every read, so the window picks it up when it appears.</summary>
-    Friend Shared Sub Open(origin As IWin32Window, Optional atT3 As Boolean = False)
-        Dim originForm As Form = TryCast(origin, Form)
-        Dim windowOwner As IWin32Window = origin
-        If originForm IsNot Nothing AndAlso originForm.Owner IsNot Nothing Then windowOwner = originForm.Owner
-        ExternalControlForm.ShowOrActivate(windowOwner, CreatePorts(originForm), atT3)
-    End Sub
-
-    Private Shared Function CreatePorts(ownerForm As Form) As ExternalControlPorts
+    Friend Shared Function CreatePorts(ownerForm As Form) As ExternalControlPorts
         Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
         Return New ExternalControlPorts With {
             .Switch = ExchangeCommandSwitches.Viewer,

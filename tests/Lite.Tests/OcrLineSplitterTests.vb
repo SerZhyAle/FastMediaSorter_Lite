@@ -507,11 +507,12 @@ Public Class OcrLineSplitterTests
         Assert.Equal({"| SAW IT", "MOVE AGAIN", "NO YOU DID NOT", "GO BACK TO BED"},
                      lines.Select(Function(l) l.Text).ToArray())
 
-        ' ..and the clustering, told to keep that order, gives one block per balloon.
+        ' ..and the clustering, told to keep that order, gives one block per balloon
+        ' (with the lone "|" misread repaired to "I" after the translatability gate, OCR-PIPELINE 1.5 A).
         Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(
             lines, New Size(1600, 1000), Nothing, preserveOrder:=True)
         Assert.Equal(2, blocks.Count)
-        Assert.Equal("| SAW IT MOVE AGAIN", blocks(0).SourceText)
+        Assert.Equal("I SAW IT MOVE AGAIN", blocks(0).SourceText)
         Assert.Equal("NO YOU DID NOT GO BACK TO BED", blocks(1).SourceText)
     End Sub
 

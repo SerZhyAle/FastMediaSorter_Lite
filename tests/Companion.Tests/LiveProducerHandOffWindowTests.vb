@@ -81,53 +81,6 @@ Public Class LiveProducerHandOffWindowTests
         Assert.False(LiveBroadcastController.IsValidLinkPassword("a" & ChrW(&HD800)))
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Live_Broadcast_Form")>
-    Public Sub The_form_generates_a_password_and_requires_an_explicit_no_password_choice()
-        ExchangeTestSupport.OnUi(
-            Sub()
-                Using form As New Live_Broadcast_Form()
-                    Dim password = F(Of TextBox)(form, "_txtPassword")
-                    Dim none = F(Of CheckBox)(form, "_chkNoPassword")
-                    Assert.True(LiveBroadcastController.IsValidLinkPassword(password.Text))
-                    Assert.False(none.Checked)
-                    Assert.True(password.Enabled)
-
-                    none.Checked = True
-                    Assert.False(password.Enabled)
-                    none.Checked = False
-                    Assert.True(password.Enabled)
-
-                    password.Clear()
-                    GetType(Live_Broadcast_Form).GetMethod("OnStart", BindingFlags.Instance Or BindingFlags.NonPublic).
-                        Invoke(form, New Object() {form, EventArgs.Empty})
-                    Assert.Equal(Live_Broadcast_Form.RefusalSentence(LiveStartResult.Failed(LiveStartRefusal.InvalidLinkPassword), 0),
-                                 F(Of Label)(form, "_lblState").Text)
-                End Using
-            End Sub)
-    End Sub
-
-    Private Shared Function F(Of T)(target As Object, name As String) As T
-        Dim info As FieldInfo = target.GetType().GetField(name, BindingFlags.Instance Or BindingFlags.NonPublic)
-        Assert.True(info IsNot Nothing, name & " not found on " & target.GetType().Name)
-        Return DirectCast(info.GetValue(target), T)
-    End Function
-
-    <Fact>
-    Public Sub The_password_box_carries_the_hint_and_an_idle_hand_out_action_only_says_why()
-        ExchangeTestSupport.OnUi(Sub()
-                                     Using form As New Live_Broadcast_Form()
-                                         Assert.Equal(Localization.T(HintKey), F(Of Label)(form, "_lblPasswordHint").Text)
-                                         ' nothing is on air, so there is no hand-out: every action stops at the one line (no dialog, no clipboard)
-                                         For Each handler As String In {"OnCopyLink", "OnCopyCode", "OnSaveFile", "OnShowQr"}
-                                             F(Of Label)(form, "_lblState").Text = ""
-                                             GetType(Live_Broadcast_Form).GetMethod(handler, BindingFlags.Instance Or BindingFlags.NonPublic).
-                                                 Invoke(form, New Object() {form, EventArgs.Empty})
-                                             Assert.Equal(Live_Broadcast_Form.HandOffRefusal(Nothing), F(Of Label)(form, "_lblState").Text)
-                                         Next
-                                     End Using
-                                 End Sub)
-    End Sub
-
     ' ---------------------------------------------------------------- the source
 
     <Fact>
@@ -147,12 +100,12 @@ Public Class LiveProducerHandOffWindowTests
     <Fact>
     Public Sub Only_the_cast_to_the_accounts_own_devices_may_read_the_record_descriptor()
         ' Casting goes to another device of the SAME account through the exchange, like the directory record; it is not a hand-off.
-        ' The cast is LiveCastFlow's (16-A1b); the session and the window must not read the record descriptor at all.
+        ' The cast is LiveCastFlow's (16-A1b); the session and the page must not read the record descriptor at all.
         Dim cast As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\LiveCastFlow.vb"))
         Dim offenders As New List(Of String)()
         offenders.AddRange(cast.Split({vbLf}, StringSplitOptions.None).
             Where(Function(line) line.Contains("RecordDescriptorJson") AndAlso Not line.Contains("GetCastCandidates")))
-        For Each other As String In {"Core\LiveBroadcastSession.vb", "Forms\Live_Broadcast_Form.vb"}
+        For Each other As String In {"Core\LiveBroadcastSession.vb", "Ui\Pages\LivePage.vb"}
             Dim text As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(other))
             offenders.AddRange(text.Split({vbLf}, StringSplitOptions.None).Where(Function(line) line.Contains("RecordDescriptorJson")))
         Next

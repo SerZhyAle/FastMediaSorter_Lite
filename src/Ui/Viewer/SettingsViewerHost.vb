@@ -82,261 +82,119 @@ Friend Interface ISettingsViewerHost
     Sub ClearOcrDiskCache()
     ''' <summary>20-F2: drops the in-memory recognition results only (<c>Main_Form.ClearOcrResultCache(memoryOnly:=True)</c>).</summary>
     Sub ClearOcrMemoryCache()
+    ''' <summary>20-C2: applies recipients overlay visibility and appearance (<c>Main_Form.ApplyRecipientsOverlay</c>).</summary>
+    Sub ApplyRecipientsOverlay()
+    ''' <summary>20-C2: resets the recipients overlay to its chosen corner (<c>Main_Form.ResetRecipientsOverlayPosition</c>).</summary>
+    Sub ResetRecipientsOverlayPosition()
+    ''' <summary>20-C2: moves the current file to <paramref name="slot"/> or deletes on slot 0 (<c>Main_Form.DoKey</c>).</summary>
+    Sub DoKey(slot As Integer)
+    ''' <summary>20-C2: copies the current file to <paramref name="slot"/> (<c>Main_Form.DoKeyAsCopy</c>).</summary>
+    Sub DoKeyAsCopy(slot As Integer)
+    ''' <summary>20-C2: live key label of destination slot 1..10 (<c>Main_Form.SlotKeyLabel</c>).</summary>
+    Function SlotKeyLabel(slot As Integer) As String
+    ''' <summary>20-C2: live key label of the delete row (<c>Main_Form.DeleteKeyLabel</c>).</summary>
+    Function DeleteKeyLabel() As String
+    ''' <summary>20-C2: cached slot health verdict without probing (<c>Main_Form.CachedSlotVerdict</c>).</summary>
+    Function CachedSlotVerdict(destination As String) As SlotVerdict
+    ''' <summary>20-C2: triggers a background probe of <paramref name="destination"/> (<c>Main_Form.RefreshSlotHealth</c>).</summary>
+    Sub RefreshSlotHealth(destination As String, onDone As Action)
+    ''' <summary>20-C2: localized health note for a slot verdict (<c>Main_Form.SlotHealthNote</c>).</summary>
+    Function SlotHealthNote(verdict As SlotVerdict) As String
+    ''' <summary>20-C2: system folder dialog for recipient <paramref name="slot"/>, owned by <paramref name="owner"/>; Nothing on cancel.</summary>
+    Function PickSlotFolder(owner As IntPtr, slot As Integer, start As String) As String
+    ''' <summary>20-C2: registered resources and local shares for slot destination picking (<c>WorkerShares.Catalog</c>).</summary>
+    Function ResourceCatalog() As IReadOnlyList(Of ResourceDescriptor)
+    ''' <summary>FMSWIN-0476: system folder dialog for saved video frames, owned by <paramref name="owner"/>; Nothing on cancel.</summary>
+    Function PickVideoFramesFolder(owner As IntPtr, start As String) As String
+    ''' <summary>21-D1: reloads the active custom hotkey map (<c>Main_Form.ReloadCustomHotkeys</c>).</summary>
+    Sub ReloadCustomHotkeys()
+    ''' <summary>21-E: supported extension groups by kind (<c>Main_Form.SupportedExtensionGroups</c>).</summary>
+    Function SupportedExtensionGroups() As List(Of KeyValuePair(Of String, String()))
+    ''' <summary>21-E: whether the viewer runs as an MSIX-packaged app (<c>Main_Form.IsPackagedApp</c>).</summary>
+    Function IsPackagedApp() As Boolean
+    ''' <summary>21-E: registers image associations or opens Windows Settings (<c>Main_Form.AssociateAllImageFormatsWithThisApp</c>).</summary>
+    Sub AssociateAllImageFormats()
+    ''' <summary>21-E: registers video/audio associations or opens Windows Settings (<c>Main_Form.AssociateAllVideoFormatsWithThisApp</c>).</summary>
+    Sub AssociateAllVideoFormats()
+    ''' <summary>21-E: whether .fmsbcast is registered in Open with (<c>Main_Form.IsLiveBroadcastOpenWithRegistered</c>).</summary>
+    Function IsLiveBroadcastOpenWithRegistered() As Boolean
+    ''' <summary>21-E: registers or unregisters .fmsbcast in Open with; False on registry failure.</summary>
+    Function SetLiveBroadcastOpenWith(register As Boolean) As Boolean
+    ''' <summary>21-F: copy of the recent files list in stored order (<c>Main_Form.RecentFilesSnapshot</c>).</summary>
+    Function RecentFilesSnapshot() As List(Of String)
+    ''' <summary>21-F: copy of the recent folders list in stored order (<c>Main_Form.RecentFoldersSnapshot</c>).</summary>
+    Function RecentFoldersSnapshot() As List(Of String)
+    ''' <summary>21-F: persists the edited recent lists (<c>Main_Form.ReplaceRecentHistory</c>).</summary>
+    Sub ReplaceRecentHistory(files As List(Of String), folders As List(Of String))
+    ''' <summary>21-F: opens a recent file or folder in the viewer (<c>Main_Form.OpenHistoryEntry</c>).</summary>
+    Sub OpenHistoryEntry(entry As String)
+    ''' <summary>21-C2: whether the EPUB reader host is available on this runtime (<c>Main_Form.EpubReaderHostAvailable</c>).</summary>
+    Function EpubReaderHostAvailable() As Boolean
+    ''' <summary>21-C3: deletes completed doc-html-translate result folders (<c>Main_Form.ClearDocumentResultsAsync</c>).</summary>
+    Function ClearDocumentResultsAsync() As Task(Of (Removed As Integer, Kept As Integer))
+
+    ''' <summary>21-G1: whether the Share Manager executable is installed beside the viewer (<c>Main_Form.ShareComponentInstalled</c>).</summary>
+    Function ShareComponentInstalled() As Boolean
+    ''' <summary>21-G1: whether the folder-sharing component is installed (<c>InstallComponentSelection.Current.Sharing</c>).</summary>
+    Function SharingComponentInstalled() As Boolean
+    ''' <summary>21-G1: whether the scheduled-operations component is installed (<c>InstallComponentSelection.Current.Scheduling</c>).</summary>
+    Function SchedulingComponentInstalled() As Boolean
+    ''' <summary>21-G1: count of local shares published by this PC (<c>WorkerShares.Catalog().Count</c>).</summary>
+    Function LocalShareCount() As Integer
+    ''' <summary>21-G1: whether a local camera is available for QR scanning (<c>CameraPresence.IsCameraPresent</c>).</summary>
+    Function CameraPresent() As Boolean
+    ''' <summary>21-G1: opens the Share Manager main window (<c>Main_Form.OpenShareManagerWindow</c>).</summary>
+    Sub OpenShareManagerWindow()
+    ''' <summary>21-G1: opens a saved resource in the viewer (<c>Main_Form.ConnectAndEnterResource</c>).</summary>
+    Sub ConnectAndEnterResource(descriptor As ResourceDescriptor)
+    ''' <summary>21-G1 / 21-H: tells the viewer that resources changed or were removed (<c>Main_Form.ApplyResourceChanges</c>).</summary>
+    Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String))
+    ''' <summary>21-G1: launches Share Manager camera QR scan (<c>Main_Form.ActivateShareEntryPoint</c>).</summary>
+    Sub ActivateShareScanCamera()
+    ''' <summary>21-G1: creates the resource list source (live in the viewer, in-memory in fixtures/tests).</summary>
+    Function CreateResourceListSource() As ResourceListSource
+    ''' <summary>21-G1: shows the resource export dialog owned by <paramref name="owner"/>.</summary>
+    Sub ShowResourceExport(owner As IntPtr, descriptor As ResourceDescriptor, secrets As IResourceSecretStore)
+    ''' <summary>21-G1: opens the system file picker for .fmscfg / QR image import; Nothing on cancel.</summary>
+    Function PickResourceImportFile(owner As IntPtr) As String
+    ''' <summary>21-G1: shows the phone-code intake dialog; Nothing when cancelled or no code received.</summary>
+    Function ShowResourcePhoneCode(owner As IntPtr) As String
+    ''' <summary>21-G1 / 20-E1: runs and displays the connection diagnosis flow.</summary>
+    Function RunConnectionDiagnosisAsync(owner As IntPtr, context As ConnectionDiagnosisContext) As Task
+
+    ''' <summary>20-E1: whether the exchange client feature gate is open (<c>ExchangeFeatures.IsEnabled</c>).</summary>
+    Function IsExchangeEnabled() As Boolean
+    ''' <summary>20-E1: creates the backend for the `devices` page (live in the viewer, in-memory in fixtures/tests).</summary>
+    Function CreateDevicesBackend() As IDevicesPageBackend
+    ''' <summary>20-E2: creates the ports for the `external-control` page (live in the viewer, in-memory in fixtures/tests).</summary>
+    Function CreateExternalControlPorts() As ExternalControlPorts
 
 End Interface
 
-''' <summary>The viewer's own host: every member is one call on the viewer's default instance.</summary>
-Friend NotInheritable Class MainFormSettingsHost
-    Implements ISettingsViewerHost
-
-    Private NotInheritable Class OwnerHandle
-        Implements IWin32Window
-
-        Private ReadOnly _handle As IntPtr
-
-        Friend Sub New(handle As IntPtr)
-            _handle = handle
-        End Sub
-
-        Public ReadOnly Property Handle As IntPtr Implements IWin32Window.Handle
-            Get
-                Return _handle
-            End Get
-        End Property
-    End Class
-
-    Private Shared Function OwnerOf(handle As IntPtr) As IWin32Window
-        Return If(handle = IntPtr.Zero, Nothing, New OwnerHandle(handle))
-    End Function
-
-    Public Sub SetUiLanguage(code As String) Implements ISettingsViewerHost.SetUiLanguage
-        Main_Form.SetUiLanguage(code)
-    End Sub
-
-    Public Function ResetChromePanelPlaces() As Boolean Implements ISettingsViewerHost.ResetChromePanelPlaces
-        Return Main_Form.ResetChromePanelPlaces()
-    End Function
-
-    Public Sub ShowWelcome() Implements ISettingsViewerHost.ShowWelcome
-        Main_Form.ShowWelcome()
-    End Sub
-
-    Public Sub RequestResetClose() Implements ISettingsViewerHost.RequestResetClose
-        Main_Form.RequestResetClose()
-        Main_Form.HandleResetCloseIfRequested()
-    End Sub
-
-    Public Function PickSettingsExportPath(owner As IntPtr) As String Implements ISettingsViewerHost.PickSettingsExportPath
-        Using dialog As New SaveFileDialog With {
-            .Filter = Localization.TF("{0} - настройки|*.fms-settings.json", ProductNames.Compact),
-            .DefaultExt = "fms-settings.json",
-            .AddExtension = True}
-            Return If(dialog.ShowDialog(OwnerOf(owner)) = DialogResult.OK, dialog.FileName, Nothing)
-        End Using
-    End Function
-
-    Public Function PickSettingsImportPath(owner As IntPtr) As String Implements ISettingsViewerHost.PickSettingsImportPath
-        Using dialog As New OpenFileDialog With {
-            .Filter = Localization.TF("{0} - настройки|*.fms-settings.json", ProductNames.Compact)}
-            Return If(dialog.ShowDialog(OwnerOf(owner)) = DialogResult.OK, dialog.FileName, Nothing)
-        End Using
-    End Function
-
-    Public Function ApplyPreferences() As Boolean Implements ISettingsViewerHost.ApplyPreferences
-        Return Main_Form.ApplyModernPreferencesFromSettings()
-    End Function
-
-    Public Function ReplacePreferences(incoming As ModernViewerPreferences) As Boolean Implements ISettingsViewerHost.ReplacePreferences
-        Dim persisted As Boolean = Main_Form.ReplaceModernPreferences(incoming)
-        Main_Form.ReloadCustomHotkeys()
-        Return persisted
-    End Function
-
-    Public Sub SaveSettingsNow() Implements ISettingsViewerHost.SaveSettingsNow
-        Main_Form.SaveSettingsNow()
-    End Sub
-
-    Public Sub RepaintMedia() Implements ISettingsViewerHost.RepaintMedia
-        Main_Form.RepaintMedia()
-    End Sub
-
-    Public Sub PurgeAnimationVideoStore() Implements ISettingsViewerHost.PurgeAnimationVideoStore
-        Main_Form.PurgeAnimationVideoStore()
-    End Sub
-
-    Public Sub RefreshPerspective() Implements ISettingsViewerHost.RefreshPerspective
-        Main_Form.RefreshPerspective()
-    End Sub
-
-    Public Function InfoFlag(id As String) As Boolean Implements ISettingsViewerHost.InfoFlag
-        Select Case id
-            Case "show_picture_size" : Return Main_Form.Is_to_show_picture_sizes
-            Case "show_file_size" : Return Main_Form.Is_to_show_file_sizes
-            Case "show_file_date" : Return Main_Form.Is_to_show_file_datetime
-            Case Else : Throw New ArgumentException("Unknown info flag: " & id, NameOf(id))
-        End Select
-    End Function
-
-    Public Sub SetInfoFlag(id As String, value As Boolean) Implements ISettingsViewerHost.SetInfoFlag
-        Select Case id
-            Case "show_picture_size" : Main_Form.Is_to_show_picture_sizes = value
-            Case "show_file_size" : Main_Form.Is_to_show_file_sizes = value
-            Case "show_file_date" : Main_Form.Is_to_show_file_datetime = value
-            Case Else : Throw New ArgumentException("Unknown info flag: " & id, NameOf(id))
-        End Select
-    End Sub
-
-    Public Sub ApplyMediaKindNavigation() Implements ISettingsViewerHost.ApplyMediaKindNavigation
-        Main_Form.ApplyMediaKindNavigationPreferenceChange()
-    End Sub
-
-    Public Function VideoVolumePercent() As Integer Implements ISettingsViewerHost.VideoVolumePercent
-        Return Main_Form.CurrentVideoVolumePercent
-    End Function
-
-    Public Function VideoMuted() As Boolean Implements ISettingsViewerHost.VideoMuted
-        Return Main_Form.CurrentVideoMuted
-    End Function
-
-    Public Sub SetVideoAudio(percent As Integer, muted As Boolean) Implements ISettingsViewerHost.SetVideoAudio
-        Main_Form.SetVideoAudioState(percent / 100.0, muted)
-    End Sub
-
-    Public Function SecureOpenWithRegistered() As Boolean Implements ISettingsViewerHost.SecureOpenWithRegistered
-        Return Main_Form.IsSecureContainerOpenWithRegistered()
-    End Function
-
-    Public Function SetSecureOpenWith(register As Boolean) As Boolean Implements ISettingsViewerHost.SetSecureOpenWith
-        Return If(register, Main_Form.RegisterSecureContainerOpenWith(), Main_Form.UnregisterSecureContainerOpenWith())
-    End Function
-
-    ''' <summary>A brand, the same word in every language - a constant, not a literal (as Table_Form.Ocr.vb :698).</summary>
-    Private Const OllamaProductName As String = "Ollama"
-
-    Public Function EnsureOcrSettings() As OcrTranslateSettings Implements ISettingsViewerHost.EnsureOcrSettings
-        Return Main_Form.EnsureOcrSettings()
-    End Function
-
-    Public Sub OnOcrSettingsEdited(rebuildEngine As Boolean, maybeAutoRun As Boolean) Implements ISettingsViewerHost.OnOcrSettingsEdited
-        Main_Form.OnOcrSettingsEditedFromSettingsWindow(rebuildEngine, maybeAutoRun)
-    End Sub
-
-    Public Sub ClearOcrResultCache() Implements ISettingsViewerHost.ClearOcrResultCache
-        Main_Form.ClearOcrResultCache()
-    End Sub
-
-    Public Sub SetOcrOverlayVisibility(visible As Boolean) Implements ISettingsViewerHost.SetOcrOverlayVisibility
-        Main_Form.SetOcrOverlayVisibility(visible)
-    End Sub
-
-    Public Sub MarkSettingsDirty() Implements ISettingsViewerHost.MarkSettingsDirty
-        Main_Form.MarkSettingsDirty()
-    End Sub
-
-    Public Function MissingOcrPacks(tessLangs As String, preferBest As Boolean) As IReadOnlyList(Of String) Implements ISettingsViewerHost.MissingOcrPacks
-        Return TesseractOcrEngine.MissingLanguageCodes(TesseractOcrEngine.DownloadLanguageCodes(tessLangs), preferBest)
-    End Function
-
-    Public Async Function DownloadOcrPackAsync(owner As IntPtr, tessLangs As String, preferBest As Boolean) As Task(Of Boolean) Implements ISettingsViewerHost.DownloadOcrPackAsync
-        Dim window As New OwnerWindow(owner)
-        If Not Await OptionalRuntimeManager.EnsureOcrRuntimeInteractiveAsync(window) Then Return False
-
-        ' The button is the request; the dialog is progress and Cancel. A pack already on disk is not downloaded again.
-        Dim missing As List(Of String) = TesseractOcrEngine.MissingLanguageCodes(TesseractOcrEngine.DownloadLanguageCodes(tessLangs), preferBest)
-        If missing.Count = 0 Then Return True
-        Return Await OptionalRuntimeManager.DownloadWithDialogAsync(
-            window, Localization.T("Языковые пакеты OCR"),
-            Function(p, t) TesseractOcrEngine.DownloadLanguagesAsync(missing, preferBest, p, t))
-    End Function
-
-    Public Async Function InstallOllamaAsync(owner As IntPtr) As Task(Of CommandResult) Implements ISettingsViewerHost.InstallOllamaAsync
-        Dim precheck As CommandResult = OllamaSetup.InstallPrecheck()
-        If precheck IsNot Nothing Then Return precheck
-
-        Dim window As New OwnerWindow(owner)
-        Dim confirm As String = Localization.T("Скачать и установить Ollama? Это несколько сотен МБ, загрузка может занять время.")
-        If ViewerBox.Show(window, confirm, Localization.T("Настройки"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return Nothing
-
-        ' Behind the download dialog: progress, a Cancel that removes the partial installer.
-        Dim run As DownloadRun(Of String) = Await Download_Progress_Form.RunAsync(Of String)(
-            window, OllamaProductName, Localization.TF("Загрузка: {0}", OllamaProductName),
-            Function(p, t) OllamaManager.DownloadInstallerAsync(New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t))
-        If run.Cancelled Then
-            DownloadMessages.ShowCancelled(window, OllamaProductName)
-            Return Nothing
-        End If
-        If run.Failure IsNot Nothing Then AppFileLogger.LogException("OCR settings: Ollama installer download", run.Failure)
-        Return OllamaSetup.InstallerVerdict(If(run.Value, String.Empty))
-    End Function
-
-    Public Async Function PullOllamaModelAsync(owner As IntPtr, endpoint As String, model As String) As Task(Of CommandResult) Implements ISettingsViewerHost.PullOllamaModelAsync
-        Dim modelName As String = If(model, String.Empty).Trim()
-        Dim address As String = If(endpoint, String.Empty).Trim()
-        Dim window As New OwnerWindow(owner)
-
-        ' A model is gigabytes: asked first, then pulled behind the download dialog with its own Cancel. Ollama reports the
-        ' size only once the pull has started, so the question states the range honestly.
-        If ViewerBox.Show(window, Localization.TF("Скачать модель «{0}» через Ollama? Модели занимают от сотен МБ до десятков ГБ; загрузку можно отменить.", modelName),
-                          Localization.T("Настройки"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then Return Nothing
-        Dim run As DownloadRun(Of Boolean) = Await Download_Progress_Form.RunAsync(Of Boolean)(
-            window, OllamaProductName, Localization.TF("Загрузка: {0}", modelName),
-            Function(p, t) New OllamaTranslator(address, modelName).PullModelAsync(
-                modelName, New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t))
-        If run.Cancelled Then
-            DownloadMessages.ShowCancelled(window, modelName)
-            Return Nothing
-        End If
-        If run.Failure IsNot Nothing Then AppFileLogger.LogException("OCR settings: Ollama model pull", run.Failure)
-        Return OllamaSetup.PullAnswer(run.Succeeded AndAlso run.Value, modelName)
-    End Function
-
-    Public Function LogPackagePortsFor(owner As IntPtr) As LogPackagePorts Implements ISettingsViewerHost.LogPackagePortsFor
-        Return New LogPackagePorts With {
-            .OwnerHandle = owner,
-            .Version = Application.ProductVersion,
-            .ViewerIsTopMost = AddressOf MainWindowIsTopMost,
-            .SuspendTopMost = Function() Main_Form.SuspendAlwaysOnTop(),
-            .ResumeTopMost = Sub(wasPinned As Boolean)
-                                 If Main_Form IsNot Nothing AndAlso Not Main_Form.IsDisposed Then Main_Form.ResumeAlwaysOnTop(wasPinned)
-                             End Sub,
-            .CopyFile = Sub(path As String)
-                            Try
-                                Clipboard.SetFileDropList(New System.Collections.Specialized.StringCollection() From {path})
-                            Catch ex As Exception
-                                AppFileLogger.LogException("Settings send-logs clipboard", ex)
-                            End Try
-                        End Sub}
-    End Function
-
-    ''' <summary>Reads the pinned-viewer state defensively: the viewer may be closing while the archive build completes.</summary>
-    Private Shared Function MainWindowIsTopMost() As Boolean
-        Try
-            Return Main_Form IsNot Nothing AndAlso Not Main_Form.IsDisposed AndAlso Main_Form.TopMost
-        Catch ex As Exception
-            AppFileLogger.LogException("Settings send-logs topmost", ex)
-            Return False
-        End Try
-    End Function
-
-    ''' <summary>The viewer window, taken on the thread that built this host (the UI thread). The two clears below run inside
-    ''' Task.Run, where the VB default instance <c>Main_Form</c> would be a new, different form of that thread.</summary>
-    Private ReadOnly _viewer As Main_Form = Main_Form
-
-    ''' <summary>Runs off the UI thread (the clear of the page `storage` runs in Task.Run); the disk delete needs no window.</summary>
-    Public Sub ClearOcrDiskCache() Implements ISettingsViewerHost.ClearOcrDiskCache
-        If _viewer IsNot Nothing Then _viewer.ClearOcrResultCacheOnDisk()
-    End Sub
-
-    ''' <summary>The in-memory results belong to the viewer window: marshalled to its thread (structure 13.3, "on the UI thread").</summary>
-    Public Sub ClearOcrMemoryCache() Implements ISettingsViewerHost.ClearOcrMemoryCache
-        Dim viewer As Main_Form = _viewer
-        If viewer Is Nothing OrElse viewer.IsDisposed Then Return
-        If viewer.InvokeRequired Then
-            viewer.Invoke(Sub() viewer.ClearOcrResultCache(memoryOnly:=True))
-        Else
-            viewer.ClearOcrResultCache(memoryOnly:=True)
-        End If
-    End Sub
-
-End Class
+''' <summary>Backend for the `devices` Settings page (20-E1, structure/v-settings-a.md section 9).
+''' Live implementation runs in src/Resources/ExchangeDevicesPageBackend.vb; tests/fixtures supply an in-memory one.</summary>
+Friend Interface IDevicesPageBackend
+    Function LoadRows() As IReadOnlyList(Of DeviceListRow)
+    Function GroupOrder() As String()
+    Function GroupCaption(groupKey As String) As String
+    Function EntryOf(entryId As String) As ExchangeEntry
+    Function AgentStateOf(entryId As String) As ExchangeAgentState
+    Function MovedAddressOf(entryId As String) As String
+    Function NeedsPinEnrollment(entryId As String) As Boolean
+    Function OffersSettings(entryId As String) As Boolean
+    Function SoleEntryId() As String
+    Function Subscribe(onChanged As Action) As IDisposable
+    Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Fms.UiKit.Model.IPageSession) As Task
+    Function AddAccountAsync(session As Fms.UiKit.Model.IPageSession) As Task
+    Function SignInAgainAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function AttachAllAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function DiagnoseAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function UpdateAddressAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Sub HandOn(entryId As String, session As Fms.UiKit.Model.IPageSession)
+    Function ChangePasswordAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function SaveStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function ReadStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function SignOutAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
+    Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Fms.UiKit.Model.IPageSession) As Task
+End Interface
 #End If

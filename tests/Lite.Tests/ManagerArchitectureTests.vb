@@ -66,7 +66,9 @@ Public Class ManagerArchitectureTests
     <Fact>
     Public Sub Architecture_ManagerForms_DoNotCallDirectFileMutations()
         Dim repoRoot As String = FindRepoRoot()
-        Dim managerFormFiles As String() = Directory.GetFiles(IO.Path.Combine(repoRoot, "src"), "Image_Panel_Form.FileManager*.vb", SearchOption.TopDirectoryOnly)
+        Dim managerFormFiles As String() = Directory.GetFiles(IO.Path.Combine(repoRoot, "src"), "Image_Panel_Form.FileManager*.vb", SearchOption.TopDirectoryOnly).
+            Concat(Directory.GetFiles(IO.Path.Combine(repoRoot, "src", "Ui", "Viewer", "Pages"), "FilePanel*.vb", SearchOption.TopDirectoryOnly)).
+            Concat({IO.Path.Combine(repoRoot, "src", "FilePanelViewerHost.vb")}).ToArray()
         Assert.NotEmpty(managerFormFiles)
 
         Dim forbiddenMutations As String() = {
@@ -90,7 +92,9 @@ Public Class ManagerArchitectureTests
     Public Sub Architecture_ManagerForms_DoNotDirectlyInstantiateSshNet()
         Dim repoRoot As String = FindRepoRoot()
         Dim managerFiles As String() = Directory.GetFiles(IO.Path.Combine(repoRoot, "src", "FileManager"), "*.vb", SearchOption.AllDirectories)
-        Dim managerFormFiles As String() = Directory.GetFiles(IO.Path.Combine(repoRoot, "src"), "Image_Panel_Form.FileManager*.vb", SearchOption.TopDirectoryOnly)
+        Dim managerFormFiles As String() = Directory.GetFiles(IO.Path.Combine(repoRoot, "src"), "Image_Panel_Form.FileManager*.vb", SearchOption.TopDirectoryOnly).
+            Concat(Directory.GetFiles(IO.Path.Combine(repoRoot, "src", "Ui", "Viewer", "Pages"), "FilePanel*.vb", SearchOption.TopDirectoryOnly)).
+            Concat({IO.Path.Combine(repoRoot, "src", "FilePanelViewerHost.vb")}).ToArray()
         Dim allManagerFiles = managerFiles.Concat(managerFormFiles).ToArray()
 
         For Each file In allManagerFiles

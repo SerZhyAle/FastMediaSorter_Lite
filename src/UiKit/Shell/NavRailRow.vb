@@ -54,7 +54,7 @@ Namespace Shell
 
         Public ReadOnly Property MarkGlyph As String
             Get
-                If Kind = RailRowKind.Jump Then Return "nav.open-external"
+                ' A Jump row carries its "opens a window" glyph on the left (Glyph), not here.
                 If State = PartState.Broken Then Return "status.error"
                 If State = PartState.Restricted Then Return "status.locked"
                 Return Nothing

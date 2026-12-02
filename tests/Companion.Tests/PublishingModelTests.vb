@@ -160,7 +160,7 @@ Public Class PublishingModelTests
 
     <Fact>
     Public Sub The_outside_access_window_makes_its_password_through_the_generator()
-        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Folder_Outside_Access_Form.vb"))
+        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Ui\Dialogs\LinkDialogs.vb"))
         Assert.Contains("LinkPasswordGenerator.Generate()", code)
         Assert.DoesNotContain("RandomNumberGenerator", code)
     End Sub

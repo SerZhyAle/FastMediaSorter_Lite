@@ -61,8 +61,14 @@ Public Module AppFileLogger
         End Using
     End Sub
 
-    ''' <summary>Past this size the log is rotated to companion.log.old on the next write.</summary>
+    ''' <summary>Past this size the log is rotated to companion.log.old on the next write. The
+    ''' debug-logging build (build.ps1 -DebugLogging) keeps 64 MB, so a days-long load study with a
+    ''' sample a minute and a line per worker exchange keeps its history.</summary>
+#If FMS_DEBUG_LOGGING Then
+    Friend Const Max_Log_Bytes As Long = 64L * 1024L * 1024L
+#Else
     Friend Const Max_Log_Bytes As Long = 2L * 1024L * 1024L
+#End If
 
     ''' <summary>Where companion.log lives, or Nothing when no location is writable.</summary>
     Public ReadOnly Property LogFilePath As String

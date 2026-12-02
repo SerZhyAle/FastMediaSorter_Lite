@@ -136,7 +136,9 @@ Public Class Main_Form
     Public Is_to_show_file_datetime As Boolean = True
 
     Private recent_Media_File_List As New List(Of String)
+#If NETFRAMEWORK Then
     Private Image_Panel_Form As Image_Panel_Form
+#End If
     Private toolTip As ToolTip
     Private zoom_Scale As Single = 1.0F
 
@@ -168,7 +170,9 @@ Public Class Main_Form
     'Private Picture_Box_Height_At_Panel As Integer = 80
     'Private Hardkeys_to_move_mediafile(10) As String
     'Private Choosen_Picture_From_Panel As String = ""
+#If NETFRAMEWORK Then
     Private Table_Form As Table_Form
+#End If
 
     ' Remove this line (line 84):
     ' Private pending_Single_Click_Timer As New System.Windows.Forms.Timer()
@@ -382,31 +386,37 @@ Public Class Main_Form
 
 
 
+#If NETFRAMEWORK Then
     ' Add this handler in Main_Form
     Private Sub Image_Panel_Form_FormClosed(sender As Object, e As FormClosedEventArgs)
-#If Not NETFRAMEWORK Then
-        If Image_Panel_Form IsNot Nothing AndAlso Image_Panel_Form.ManagerChoice IsNot Nothing Then
-            Dim choice As ManagerActivationResult = Image_Panel_Form.ManagerChoice
-            Image_Panel_Form.ManagerChoice = Nothing
-            If choice.IsRemote Then
-                Dim descriptor As ResourceDescriptor = Nothing
-                If choice.Location IsNot Nothing AndAlso choice.Location.Place IsNot Nothing Then
-                    Dim resId As String = choice.Location.Place.ResourceId
-                    descriptor = ResourceRegistry.Load().FirstOrDefault(Function(r) String.Equals(r.Id, resId, StringComparison.OrdinalIgnoreCase))
-                End If
-                If descriptor IsNot Nothing Then
-                    ConnectAndEnterResource(descriptor, choice.FullPath)
-                End If
-            ElseIf Not String.IsNullOrEmpty(choice.LocalPath) Then
-                ProcessArgument(choice.LocalPath)
-            End If
-            Return
-        End If
+        Dim chosen As String = Choosen_Picture_From_Panel
+        Choosen_Picture_From_Panel = "" ' Optionally reset after use
+        ApplyTriageHandOff(chosen)
+    End Sub
 #End If
-        If Not String.IsNullOrEmpty(Choosen_Picture_From_Panel) Then
-            External_message(Choosen_Picture_From_Panel)
-            Choosen_Picture_From_Panel = "" ' Optionally reset after use
+
+#If Not NETFRAMEWORK Then
+    ''' <summary>A ViewerHandoff of the file manager: a local path or a place of a configured resource (slice 23-N).</summary>
+    Private Sub ApplyManagerHandOff(choice As ManagerActivationResult)
+        If choice Is Nothing Then Return
+        If choice.IsRemote Then
+            Dim descriptor As ResourceDescriptor = Nothing
+            If choice.Location IsNot Nothing AndAlso choice.Location.Place IsNot Nothing Then
+                Dim resId As String = choice.Location.Place.ResourceId
+                descriptor = ResourceRegistry.Load().FirstOrDefault(Function(r) String.Equals(r.Id, resId, StringComparison.OrdinalIgnoreCase))
+            End If
+            If descriptor IsNot Nothing Then
+                ConnectAndEnterResource(descriptor, choice.FullPath)
+            End If
+        ElseIf Not String.IsNullOrEmpty(choice.LocalPath) Then
+            ProcessArgument(choice.LocalPath)
         End If
+    End Sub
+#End If
+
+    ''' <summary>The picture chosen in the triage list of the panel (slice 23-N).</summary>
+    Private Sub ApplyTriageHandOff(triagePath As String)
+        If Not String.IsNullOrEmpty(triagePath) Then External_message(triagePath)
     End Sub
 
 
@@ -676,11 +686,8 @@ Public Class Main_Form
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1960: btn_MoveTable")
         SlideShowStop()
 #If Not NETFRAMEWORK Then
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings(Nothing)
-            Return
-        End If
-#End If
+        OpenSettings(Nothing)
+#Else
 
         ' Check if Table_Form is disposed and recreate it if necessary
         EnsureSettingsWindow()
@@ -695,14 +702,11 @@ Public Class Main_Form
         ' so a second click on "Настройки" while the window is open just re-surfaces it.
         If Table_Form.Visible Then
             If Table_Form.WindowState = FormWindowState.Minimized Then Table_Form.WindowState = FormWindowState.Normal
-#If NETFRAMEWORK Then
             Table_Form.Activate()
-#Else
-            Table_Form.ActivateModernSettingsOnOwnerMonitor()
-#End If
         Else
             Table_Form.Show(Me)
         End If
+#End If
     End Sub
 
     ' lbl_Folder.MouseClick used to also run CopyFilePathToClipboard() here, which
@@ -889,24 +893,49 @@ Public Class Main_Form
         ShowImagePanelForm()
     End Sub
 
+#If Not NETFRAMEWORK Then
+    ''' <summary>Whether the file panel window is the active one; Nothing while it is not open. The chrome counts the
+    ''' viewer as active with it. A delegate, so the chrome's tick never loads the window kit by itself.</summary>
+    Private file_Panel_Active As Func(Of Boolean)
+#End If
+
     Private Sub ShowImagePanelForm()
+#If NETFRAMEWORK Then
         If Image_Panel_Form Is Nothing OrElse Image_Panel_Form.IsDisposed Then
             Image_Panel_Form = New Image_Panel_Form()
             AddHandler Image_Panel_Form.FormClosed, AddressOf Image_Panel_Form_FormClosed
         End If
         Image_Panel_Form.PrepareForDisplay()
         PinToViewerBand(Image_Panel_Form)
-#If NETFRAMEWORK Then
         PositionChildOnViewerMonitor(Image_Panel_Form)
-#Else
-        If Not Image_Panel_Form.HasRememberedPlacement Then PositionChildOnViewerMonitor(Image_Panel_Form)
-#End If
         Image_Panel_Form.ShowDialog(Me)
         ' A modally-closed form is NOT disposed, and this one is held in a field - so without
         ' this the last session's thumbnails (hundreds of MB on a big folder at a large card
         ' size) stayed resident behind a closed window for the rest of the viewer's run.
         ' PrepareForDisplay rebuilds everything from scratch, so there is nothing to keep.
         Image_Panel_Form.ReleaseAllCards()
+#Else
+        ' The kit window follows the viewer's "on top" state like every other child window.
+        If SyncKitTopMost Is Nothing Then SyncKitTopMost = AddressOf KitWindows.SyncTopMost
+        ' Probe for the owner's on-screen check; removed when the ticket leaves that status.
+        AppFileLogger.WriteLine("FMSWIN-0484 probe: the file panel opens as the kit window")
+        Dim host As New FilePanelViewerHost(Me)
+        Dim result As FilePanelResult = Nothing
+        Try
+            Dim ctx As ViewerPageContext = ViewerPageContext.ForFiles(host)
+            file_Panel_Active = Function() If(KitWindows.Find(FilePanelWindow.WindowId)?.IsActive, False)
+            result = TryCast(KitWindows.OpenModal(Me, FilePanelWindow.Window(ctx)), FilePanelResult)
+        Finally
+            file_Panel_Active = Nothing
+            host.Detach()
+        End Try
+        If result Is Nothing Then Return
+        If result.ManagerChoice IsNot Nothing Then
+            ApplyManagerHandOff(result.ManagerChoice)
+        Else
+            ApplyTriageHandOff(result.TriagePath)
+        End If
+#End If
     End Sub
 
     Private Sub Main_Form_Deactivate(sender As Object, e As EventArgs) Handles Me.Deactivate

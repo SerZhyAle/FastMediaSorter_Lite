@@ -30,7 +30,18 @@ class Probe
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.SetDefaultFont(new Font("Microsoft Sans Serif", 8.25f)); Application.EnableVisualStyles();
         Directory.CreateDirectory(Output); using (var img = new Bitmap(64, 64)) img.Save(Path.Combine(Output, "sample.png"));
         var records = new List<object>(); int forms = 0, checks = 0; var issues = new List<string>();
-        foreach (var assembly in new[] { typeof(fmsl.Table_Form).Assembly, typeof(FastMediaSorterCompanion.Share_Settings_Form).Assembly })
+        const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        string scratch = "FmsWindowsUiAudit_" + Guid.NewGuid().ToString("N");
+        var viewerAppField = typeof(fmsl.Main_Form).Assembly.GetType("fmsl.Common_Module", true).GetField("App_name", StaticFlags);
+        var priorViewerApp = viewerAppField.GetValue(null);
+        var managerAppProp = typeof(FastMediaSorterCompanion.Program).Assembly.GetType("FastMediaSorterCompanion.CompanionGlobals", true).GetProperty("SettingsAppNameOverride", StaticFlags);
+        var priorManagerApp = managerAppProp.GetValue(null);
+        viewerAppField.SetValue(null, scratch);
+        managerAppProp.SetValue(null, scratch);
+        typeof(fmsl.Main_Form).Assembly.GetType("fmsl.MultiWindowPolicy", true).GetMethod("MarkInstanceRole", StaticFlags).Invoke(null, new object[] { false });
+        try
+        {
+        foreach (var assembly in new[] { typeof(fmsl.Main_Form).Assembly, typeof(FastMediaSorterCompanion.Program).Assembly })
         {
             var service = assembly.GetTypes().Single(t => t.Name == "ThemeService"); var palettes = assembly.GetTypes().Single(t => t.Name == "ThemePalette");
             var field = service.GetField("_palette", BindingFlags.Static | BindingFlags.NonPublic);
@@ -41,7 +52,7 @@ class Probe
                 try
                 {
                     form = (Form)Value(type, ""); if (form == null) throw new Exception("No factory");
-                    if (form is fmsl.Table_Form settings) settings.PrepareForDisplay();
+                    // Table_Form retired from mainline in FMSWIN-0485; kit windows are audited by Test-UiLayout.ps1.
                     form.CreateControl(); form.PerformAutoScale(); form.PerformLayout();
                     var widgets = Tree(form).ToArray(); int cycles = 0;
                     if (form is fmsl.Main_Form)
@@ -76,6 +87,13 @@ class Probe
                 catch (Exception ex) { issues.Add(type.FullName + ": " + (ex.InnerException ?? ex).ToString()); records.Add(new { window = type.FullName, status = "not verified", reason = (ex.InnerException ?? ex).Message }); }
                 finally { form?.Dispose(); field.SetValue(null, orig); }
             }
+        }
+        }
+        finally
+        {
+            viewerAppField.SetValue(null, priorViewerApp);
+            managerAppProp.SetValue(null, priorManagerApp);
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\VB and VBA Program Settings\" + scratch, false); } catch { }
         }
         File.WriteAllText(Path.Combine(Output, "surface-inventory.json"), JsonSerializer.Serialize(new { scope = "All reflected Form types in viewer and Companion; construction, layout and five palette applications. No actions or worker launch. Seven safe dialog types additionally shown off-screen for render evidence at the current DPI. Main viewer/server hosts are constructed only. Physical multi-DPI, high contrast and spoken accessibility remain unverified.", forms, numericChecks = checks, issues, windows = records }, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine($"WindowsUiAudit: {(issues.Count == 0 ? "PASS" : "FAIL")} (construction/theme scope: {forms} windows, {checks} numeric checks; {issues.Count} issues)"); Environment.ExitCode = issues.Count == 0 ? 0 : 1;

@@ -119,4 +119,33 @@ Public NotInheritable Class ExchangeEndpointRules
         Return ExchangeEndpointVerdict.Valid
     End Function
 
+    ''' <summary>"host:port" or "host" -> (host, port); a missing or bad port gives <paramref name="defaultPort"/>. IPv6 in brackets is kept.</summary>
+    Friend Shared Function SplitHostPort(text As String, defaultPort As Integer) As (Host As String, Port As Integer)
+        Dim trimmed As String = If(text, "").Trim()
+        If trimmed.Length = 0 Then Return ("", defaultPort)
+        If trimmed.StartsWith("[", StringComparison.Ordinal) Then
+            Dim close As Integer = trimmed.IndexOf("]"c)
+            If close >= 2 Then
+                Dim hostPart As String = trimmed.Substring(0, close + 1)
+                If close + 2 <= trimmed.Length AndAlso trimmed(close + 1) = ":"c Then
+                    Dim p As Integer
+                    If Integer.TryParse(trimmed.Substring(close + 2), NumberStyles.None, CultureInfo.InvariantCulture, p) AndAlso p >= 1 AndAlso p <= 65535 Then
+                        Return (hostPart, p)
+                    End If
+                End If
+                Return (hostPart, defaultPort)
+            End If
+        End If
+        Dim colon As Integer = trimmed.LastIndexOf(":"c)
+        If colon > 0 AndAlso colon = trimmed.IndexOf(":"c) Then
+            Dim hostPart As String = trimmed.Substring(0, colon)
+            Dim p As Integer
+            If Integer.TryParse(trimmed.Substring(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, p) AndAlso p >= 1 AndAlso p <= 65535 Then
+                Return (hostPart, p)
+            End If
+            Return (hostPart, defaultPort)
+        End If
+        Return (trimmed, defaultPort)
+    End Function
+
 End Class

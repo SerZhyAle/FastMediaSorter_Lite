@@ -42,6 +42,16 @@ Namespace Model
         Public Property LiveCaption As Func(Of String)
         Public Property Confirm As Func(Of CommandContext, QuestionDialog)
         Public Property HelpAnchor As String
+        ''' <summary>The children of a menu parent, read when the menu is built. A parent runs nothing itself.</summary>
+        Public Property Submenu As Func(Of KitCommand())
+        ''' <summary>A menu draws a separator above this command.</summary>
+        Public Property StartsGroup As Boolean
+        ''' <summary>A switch or choice row of a menu: the mark is read when the menu opens.</summary>
+        Public Property Checked As Func(Of Boolean)
+        ''' <summary>A muted second line of a menu row.</summary>
+        Public Property Description As String
+        ''' <summary>The tooltip of a menu row while it can run; a refused row shows its reason instead.</summary>
+        Public Property Hint As String
     End Class
 
     ''' <summary>What a running command may use. No control, no window type.</summary>

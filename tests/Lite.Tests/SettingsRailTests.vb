@@ -448,43 +448,6 @@ Public Class SettingsRailTests
         Assert.True(widths.Values.All(Function(w) w > 0 AndAlso w < 4000 * SettingsRailRules.MaxShareOfClient + 1))
     End Sub
 
-    ' --- the way the window wires the rail (source) --------------------------------------------
-
-    <Fact>
-    Public Sub The_window_builds_its_rail_from_the_rules_and_keeps_it_in_step()
-        Dim text As String = BlankComments(File.ReadAllText(Path.Combine(SourceDir(), "Table_Form.ModernLayout.vb")))
-
-        ' Rows are the list-item control, a row is not its own tab stop, a caption never ends in an ellipsis.
-        Dim block As String = Between(text, "Dim button As New SettingsRailRow With {", "}")
-        Assert.Contains("AutoEllipsis = False", block)
-        Assert.DoesNotContain("TabStop", block)
-        Assert.Contains("SettingsRailRules.RowTargetPx(settingsScale)", block)
-        Assert.Contains("navigation.AddRow(button)", text)
-
-        ' The width is measured, never a fixed Sp(218).
-        Assert.Contains("SettingsRailRules.RailWidth(", text)
-        Assert.DoesNotContain("Sp(218)", text)
-
-        ' Rule 5 sizes come from the rules class.
-        Dim glyphs As String = Between(text, "Private Sub RenderModernNavGlyph(", "End Sub")
-        Assert.Contains("SettingsRailRules.GlyphPx(settingsScale)", glyphs)
-        Assert.Contains("SettingsRailRules.GlyphGapPx(settingsScale)", glyphs)
-
-        ' Rule 1: the side is explicit, re-evaluated on a language or direction change, and RightToLeftLayout is never set.
-        Dim arrange As String = Between(text, "Private Sub ArrangeModernRail()", "End Sub")
-        Assert.Contains("SettingsRailList.ApplyDirection(modernSettingsSidebar, RightToLeft = RightToLeft.Yes)", arrange)
-        Assert.Matches("AddHandler RightToLeftChanged, Sub\(\) ArrangeModernRail\(\)", text)
-        Dim localize As String = Between(text, "Private Sub LocalizeModernSettingsLayout()", "LinkLabel1.Text")
-        Assert.Contains("ArrangeModernRail()", localize)
-        Assert.DoesNotContain("RightToLeftLayout", text)
-
-        ' Rule 7: the shown page is the selected row, and the list has a name.
-        Dim header As String = Between(text, "Private Sub RefreshModernSettingsHeader()", "For buttonIndex")
-        Assert.Contains("modernSettingsRail.SelectedIndex = index", header)
-        Assert.Contains("modernSettingsRail.AccessibleName", localize)
-        Assert.Contains("AccessibleName = navLabels(index)", localize)
-    End Sub
-
     ' --- helpers -------------------------------------------------------------------------------
 
     Private NotInheritable Class NavCaption

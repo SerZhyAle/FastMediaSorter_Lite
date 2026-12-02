@@ -1,0 +1,44 @@
+﻿<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Overview - Fast Media Sorter</title>
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="stylesheet" href="../help.css">
+</head>
+<body>
+<main>
+  
+  <h1 id="title"><img class="product-head" src="../product-icon.svg" width="32" height="32" alt="Fast Media Sorter &amp; Sharing for Windows"> Overview</h1>
+  <section id="purpose">
+    <h2>What this is for</h2>
+    <p>The overview is the first page of the Share Manager. It shows the state of every installed component, what needs attention, the result of each check, the sharing counters and the first steps. Opening it starts nothing and makes no network call.</p>
+  </section>
+  <figure id="capture" class="no-shot"><figcaption>There is no screenshot of this window: opening it starts a device, a network listener or the whole viewer, so it is not captured.</figcaption></figure>
+  <section id="order">
+    <h2>In this order</h2>
+    <p>The groups stand in a fixed order: State, Needs attention (only while a check fails), First steps (until all required steps are done or the group is hidden), Checks, Connections. Each line of State has one command that leads to the page where the component is set up or repaired. &#39;Check again&#39; repeats every check, the internet check included.</p>
+  </section>
+  <section id="elements">
+    <h2>The elements</h2>
+<details id="overview-state"><summary>State</summary><p>One line per installed component and one for the program itself. A line in a warning tone has a command that repairs or opens the cause; a command marked with the shield asks for administrator rights.</p></details>
+<details id="overview-attention"><summary>Needs attention</summary><p>Every failing check, worst first. The group is not shown while every check passes.</p></details>
+<details id="overview-first-steps"><summary>First steps</summary><p>The steps that make sharing useful on this PC: turn on the server features, add a folder, connect a phone, and the optional steps. A done step stays in the list with its mark. &#39;Hide&#39; in the group header hides the group; &#39;First steps&#39; on the help page of the Share Manager settings shows it again.</p></details>
+<details id="overview-checks"><summary>Checks</summary><p>The result of each check with the time it was made. The group is folded while everything works; its summary says how many checks ran. &#39;Copy for support&#39; in &#39;More&#39; puts the report for support on the clipboard; it holds no password and no PIN.</p></details>
+<details id="overview-counters"><summary>Connections</summary><p>Connections and files served since the counters were last reset. The counters are kept on this PC only and are sent nowhere. &#39;Reset counters&#39; asks first and cannot be undone.</p></details>
+    <p><a href="share-settings.html">Manager settings</a> · <a href="sftp-settings.html">SFTP sharing settings</a> · <a href="exchange-server-settings.html">Exchange server settings</a></p>
+  </section>
+  <nav id="related">
+    <h2>Related</h2>
+    <a href="index.html">Help</a>
+  </nav>
+  <footer id="footer">
+    Fast Media Sorter &amp; Sharing for Windows · <a href="index.html">Help</a> · <a href="mailto:sza@ukr.net">Support</a>
+  </footer>
+</main>
+</body>
+</html>

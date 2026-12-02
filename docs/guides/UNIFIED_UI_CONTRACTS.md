@@ -2,7 +2,7 @@
 
 > Status: **migration in progress, nothing here is a conformance claim.** Opened 2026-10-20 from local
 > specification 243. The contracts are cited by id and section; their text lives in the shared catalog
-> (see the pointer [UNIFIED-UI](../contracts/UNIFIED-UI.md)). A plan is not conformance: an adoption row
+> (see the local contract pointer `docs/contracts/UNIFIED-UI.md`). A plan is not conformance: an adoption row
 > advances only after measured proof.
 
 ## 1. Baseline actually implemented
@@ -71,7 +71,7 @@ Under `BOOLEAN-OPTION` 2.3 section 9, the square, caption and heading glyph make
 
 Under `BUTTONS` 2.4 section 12, the 72-unit minimum applies to dialog answers and scales in each profile. The modern viewer and Share Manager use the same inside accent ring on kit dialogs with an Enter default in every profile. The focus cue stays separate. In a destructive confirmation, the safe answer carries the ring and the acting answer uses danger ink and frame on a neutral face. Check ring and frame contrast and use system roles under high contrast. At 90%, flat-toolbar captions must be at least 12 units apart and glyph-only glyphs at least 10. The mockup's two 24-unit buttons around 16-unit glyphs with a 2-unit gap yield 9 units at that scale. Where a built toolbar uses that narrow geometry, widen glyph-only targets to at least 26 units at 100% and remeasure at 90%. Keep the 2-unit gutter and verify that hover, pressed and focus treatments stay within each button.
 
-The navigation inventory is in FMSWIN-0393 `STRUCTURE_SM.md` sections 2 to 5. Under `SETTINGS-NAVIGATION` 2.5 items I to K, the Share Manager opens on Overview and keeps theme and language in the first always-present application settings destination. Work pages link to the one editor for each setting. About stays last. The separate Exchange Server window keeps the settings of that part and gives access to the main window through its return action. The remote-only build design uses its header return command. FMSWIN-0393 `ICON_MAP.md` holds the desktop header ink assignments. The release walk checks each page that has a destination glyph against its actual light and dark header background and captures its high-contrast system ink.
+The navigation inventory is in FMSWIN-0393 `STRUCTURE_SM.md` sections 2 to 5. Under `SETTINGS-NAVIGATION` 2.5 items I to K, the Share Manager opens on Overview and keeps theme and language in the first always-present application settings destination. Work pages link to the one editor for each setting. About stays last. The separate Media Exchange Server window keeps the settings of that part and gives access to the main window through its return action. The remote-only build design uses its header return command. FMSWIN-0393 `ICON_MAP.md` holds the desktop header ink assignments. The release walk checks each page that has a destination glyph against its actual light and dark header background and captures its high-contrast system ink.
 
 ## 3. Permanent variants to record (not expiring exceptions)
 

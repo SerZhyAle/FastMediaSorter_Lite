@@ -84,6 +84,25 @@ Public Module LiveBroadcastHost
         }
     End Function
 
+    ''' <summary>Raised when a broadcast starts, stops or its source ends (FMSWIN-0393 16-A1c). The shell's snapshot
+    ''' service subscribes (structure/sm-shell.md 7.5 item 1), so the overview and the tray follow at once and not on
+    ''' the next tick. A listener-count change does not raise it. Raised on the thread LiveOnAirState.Changed arrives on.</summary>
+    Friend Event StateChanged As Action
+
+    ''' <summary>The one stop path of a running broadcast for every caller outside the page: the tray stop item, the
+    ''' overview line, the chip, the exit (structure/sm-shell.md 7.5 item 3). Idle: does nothing.</summary>
+    Friend Sub StopOnAir()
+        Dim state As LiveProducerState = CurrentState()
+        If LiveOnAirState.Current.IsOnAir OrElse (state IsNot Nothing AndAlso state.Running) Then
+            LiveBroadcastSession.Current.Stop()
+        End If
+    End Sub
+
+    ''' <summary>Called once by LiveOnAirState.Attach: forwards its Changed to StateChanged.</summary>
+    Friend Sub ForwardOnAir(change As LiveOnAirChange)
+        If change <> LiveOnAirChange.ListenersChanged Then RaiseEvent StateChanged()
+    End Sub
+
     ''' <summary>Ticket 263 T-6: the exchange server refused the `broadcast-start` of the live broadcast with this id (any thread). The
     ''' window shows one sentence for it. Only the id and the typed reason cross: never the record, the descriptor or a key.</summary>
     Friend Event ExchangeStartRefused As Action(Of String, ExchangeRefusal)

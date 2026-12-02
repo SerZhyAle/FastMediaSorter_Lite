@@ -60,19 +60,16 @@ Friend NotInheritable Class ExchangeFirstRunActions
     End Function
 
     Public Function Account(owner As Form, login As String, typed As Boolean, enroll As Boolean) As ExchangeWizardResult Implements IExchangeFirstRunActions.Account
+        Dim ownerHandle As IntPtr = If(owner IsNot Nothing, owner.Handle, IntPtr.Zero)
         Dim password As String = Nothing
         If typed Then
-            Using dialog As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Enter)
-                If dialog.ShowDialog(owner) <> DialogResult.OK Then Return New ExchangeWizardResult With {.Outcome = ExchangeWizardOutcome.Cancelled}
-                password = dialog.EnteredPassword
-            End Using
+            password = ServerSetupDialogs.Current.AskPassword(ownerHandle)
+            If password Is Nothing Then Return New ExchangeWizardResult With {.Outcome = ExchangeWizardOutcome.Cancelled}
         End If
         Using ports As New ExchangeFirstRunWizardPorts(password)
             password = Nothing
-            Using dialog As New Exchange_Server_Wizard_Form(ports, login, firstRun:=True, enrollThisPc:=enroll)
-                dialog.ShowDialog(owner)
-                Return If(dialog.Result, New ExchangeWizardResult With {.Outcome = ExchangeWizardOutcome.Cancelled})
-            End Using
+            Dim res As ExchangeWizardResult = ServerSetupDialogs.Current.ShowSetup(ownerHandle, ports, login, True, enroll)
+            Return If(res, New ExchangeWizardResult With {.Outcome = ExchangeWizardOutcome.Cancelled})
         End Using
     End Function
 
@@ -93,9 +90,8 @@ Friend NotInheritable Class ExchangeFirstRunActions
                    Function(text As String) As String
                        Return If(report.Status = TaskStatus.RanToCompletion, ExchangeProcess.BrowserSignInUrl(report.Result, text), "")
                    End Function
-        Using dialog As New Exchange_Connection_String_Form(make, link)
-            dialog.ShowDialog(owner)
-        End Using
+        Dim ownerHandle As IntPtr = If(owner IsNot Nothing, owner.Handle, IntPtr.Zero)
+        ServerSetupDialogs.Current.ShowConnectionString(ownerHandle, make, link)
     End Sub
 
     Private Shared Function InspectForSignInLink() As ExchangeProcess.InspectReport

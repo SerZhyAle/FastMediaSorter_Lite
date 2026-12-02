@@ -92,6 +92,36 @@ Namespace Shell
             End Set
         End Property
 
+        ''' <summary>Puts the open mark, the selection and a focus held in the rail back on this page, after a
+        ''' page change that did not happen. Raises no event.</summary>
+        Friend Sub RestoreOpenPage(pageId As String)
+            _coalesceTimer.Stop()
+            _pendingPageRow = Nothing
+            OpenPageId = pageId
+
+            Dim target As NavRailRow = Nothing
+            For Each row As NavRailRow In _rows
+                If row IsNot Nothing AndAlso row.IsOpen Then
+                    target = row
+                    Exit For
+                End If
+            Next
+            If target Is Nothing Then Return
+
+            Dim hadFocus As Boolean = IsKeyboardFocusWithin
+            _suppressSelectionEvent = True
+            Try
+                SelectedItem = target
+            Finally
+                _suppressSelectionEvent = False
+            End Try
+            If Not hadFocus Then Return
+
+            UpdateLayout()
+            Dim container As NavRailItem = TryCast(ItemContainerGenerator.ContainerFromItem(target), NavRailItem)
+            If container IsNot Nothing Then container.Focus()
+        End Sub
+
         Friend Sub SetRows(rows As IReadOnlyList(Of NavRailRow))
             Dim focusedRow As NavRailRow = TryCast(SelectedItem, NavRailRow)
             Dim focusedId As String = If(focusedRow IsNot Nothing, focusedRow.Id, Nothing)

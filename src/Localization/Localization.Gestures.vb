@@ -377,6 +377,41 @@ Partial Public NotInheritable Class Localization
             "Carpeta predeterminada", "Dossier par défaut", "Pasta padrão", "المجلد الافتراضي",
             "डिफ़ॉल्ट फ़ोल्डर", "ডিফল্ট ফোল্ডার", "ڈیفالٹ فولڈر", "默认文件夹")
 
+        ' --- N50-N54: page `gestures` and Q8 (FMSWIN-0476, 21-D2) --------------------------------------------------
+        Add("Жесты мыши над изображением и видео: работают ли они, как рисуются и какое действие выполняет каждый.",
+            "Mouse gestures over pictures and video: whether they work, how they are drawn and which action each one performs.",
+            "Жести миші над зображенням і відео: чи працюють вони, як малюються і яку дію виконує кожен.",
+            "Mausgesten über Bild und Video: ob sie aktiv sind, wie sie gezeichnet werden und welche Aktion jede ausführt.",
+            "Gesti del mouse su immagini e video: se sono attivi, come vengono tracciati e quale azione esegue ciascuno.",
+            "Gestos del ratón sobre imágenes y vídeo: si están activos, cómo se dibujan y qué acción realiza cada uno.",
+            "Gestes de la souris sur les images et vidéos : s'ils sont actifs, comment ils sont tracés et quelle action chacun déclenche.",
+            "Gestos do mouse sobre imagens e vídeo: se estão ativos, como são desenhados e qual ação cada um executa.",
+            "إيماءات الماوس فوق الصور والفيديو: هل تعمل، وكيف تُرسم، وأي إجراء ينفذه كل منها.",
+            "चित्र और वीडियो पर माउस जेस्चर: क्या वे काम करते हैं, कैसे बनते हैं और प्रत्येक कौन-सी क्रिया करता है।",
+            "ছবি ও ভিডিওর উপর মাউস জেসচার: সেগুলো চালু আছে কিনা, কীভাবে আঁকা হয় এবং প্রতিটি কোন কাজ করে।",
+            "تصویر اور ویڈیو پر ماؤس اشارے: آیا وہ فعال ہیں، کیسے بنائے جاتے ہیں اور ہر ایک کون سا عمل کرتا ہے۔",
+            "图片和视频上的鼠标手势：是否启用、如何绘制以及每个手势执行的操作。")
+
+        Add("Распознавание жестов",
+            "Gesture recognition", "Розпізнавання жестів", "Gestenerkennung", "Riconoscimento dei gesti",
+            "Reconocimiento de gestos", "Reconnaissance des gestes", "Reconhecimento de gestos", "التعرف على الإيماءات",
+            "जेस्चर की पहचान", "জেসচার শনাক্তকরণ", "اشاروں کی شناخت", "手势识别")
+
+        Add("Включите жесты мыши.",
+            "Turn on mouse gestures.", "Увімкніть жести миші.", "Schalten Sie Mausgesten ein.", "Attiva i gesti del mouse.",
+            "Active los gestos del ratón.", "Activez les gestes de la souris.", "Ative os gestos do mouse.", "فعّل إيماءات الماوس.",
+            "माउस जेस्चर चालू करें।", "মাউস জেসচার চালু করুন।", "ماؤس اشارے آن کریں۔", "请开启鼠标手势。")
+
+        Add("Действия жестов",
+            "Gesture actions", "Дії жестів", "Gestenaktionen", "Azioni dei gesti",
+            "Acciones de los gestos", "Actions des gestes", "Ações dos gestos", "إجراءات الإيماءات",
+            "जेस्चर की क्रियाएँ", "জেসচারের কাজ", "اشاروں کے اعمال", "手势操作")
+
+        Add("Вернуть действия всех жестов к значениям по умолчанию?",
+            "Restore all gesture actions to their defaults?", "Повернути дії всіх жестів до значень за замовчуванням?", "Alle Gestenaktionen auf die Standardwerte zurücksetzen?", "Ripristinare le azioni di tutti i gesti ai valori predefiniti?",
+            "¿Restaurar las acciones de todos los gestos a sus valores predeterminados?", "Rétablir les actions de tous les gestes par défaut ?", "Restaurar as ações de todos os gestos para o padrão?", "هل تريد استعادة إجراءات جميع الإيماءات إلى القيم الافتراضية؟",
+            "क्या सभी जेस्चर की क्रियाओं को डिफ़ॉल्ट मानों पर वापस लाएँ?", "সব জেসচারের কাজ কি ডিফল্ট মানে ফিরিয়ে আনবেন?", "کیا تمام اشاروں کے اعمال پہلے سے طے شدہ پر بحال کریں؟", "将所有手势操作恢复为默认值？")
+
     End Sub
 
 End Class

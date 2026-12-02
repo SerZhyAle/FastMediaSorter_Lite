@@ -31,6 +31,7 @@ Public NotInheritable Class LiveSwitchFacts
                 .Ink = Brushes.White
             }
         }
+        RenderOptions.SetEdgeMode(container, EdgeMode.Aliased)
         container.Measure(New Size(side, side))
         container.Arrange(New Rect(0, 0, side, side))
         container.UpdateLayout()
@@ -163,6 +164,63 @@ Public NotInheritable Class LiveSwitchFacts
                     Sta.PumpDispatcher()
                     Dim inkBrush = DirectCast(w.HeaderControl.GlyphInk, SolidColorBrush)
                     Assert.Equal(host.Palette().ColorOf("TextPrimary"), inkBrush.Color)
+                Finally
+                    w.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub PartsChange_RebuildsRailAndPage_LeavesAGonePage_And_KeepsADraft()
+        Sta.Run(
+            Sub()
+                KitApp.CloseAll()
+                Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
+                host.FixtureParts.SetParts("viewer")
+                PageHost.RegisterBody(GetType(SettingsPage), Function(p, c, s, h) New StubPageBody(p, c))
+
+                Dim home As New PageNode("home", "Home", "content.folder") With {.Content = Function() New SettingsPage()}
+                Dim folders As New PageNode("folders", "Folders", "content.folder") With {
+                    .Part = "sharing", .Content = Function() New SettingsPage()}
+                Dim makeTree As Func(Of NavTree) =
+                    Function() New NavTree With {.Sections = New NavSection() {
+                        New NavSection("s", "S") With {.Entries = New NavEntry() {home, folders}}}}
+                Dim spec As New WindowSpec("parts-win", Function() "Win", makeTree)
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                Dim w As KitWindow = KitApp.OpenWindow(spec, IntPtr.Zero, "home")
+                w.Left = -32000
+                Try
+                    Assert.DoesNotContain(w.Rail.Rows, Function(r) r.Id = "folders")
+                    Dim homeBefore = w.Pages.CurrentBody
+
+                    ' 1. A part appears: its page is drawn, the open page stays selected and is built again.
+                    host.FixtureParts.AddPart("sharing")
+                    host.RaisePartsChanged()
+                    Sta.PumpDispatcher()
+                    Assert.Contains(w.Rail.Rows, Function(r) r.Id = "folders")
+                    Assert.Equal("home", w.CurrentPageId)
+                    Assert.NotSame(homeBefore, w.Pages.CurrentBody)
+
+                    ' 2. The open page's part goes away: the window moves to a page that exists.
+                    w.Navigate("folders")
+                    Sta.PumpDispatcher()
+                    Assert.Equal("folders", w.CurrentPageId)
+                    host.FixtureParts.RemovePart("sharing")
+                    host.RaisePartsChanged()
+                    Sta.PumpDispatcher()
+                    Assert.DoesNotContain(w.Rail.Rows, Function(r) r.Id = "folders")
+                    Assert.Equal("home", w.CurrentPageId)
+
+                    ' 3. A page with a draft keeps its body until the draft ends.
+                    Dim drafting As StubPageBody = DirectCast(w.Pages.CurrentBody, StubPageBody)
+                    drafting.HasPendingDraft = True
+                    host.RaisePartsChanged()
+                    Sta.PumpDispatcher()
+                    Assert.Same(drafting, w.Pages.CurrentBody)
+                    drafting.HasPendingDraft = False
+                    drafting.RaiseStateChanged()
+                    Sta.PumpDispatcher()
+                    Assert.NotSame(drafting, w.Pages.CurrentBody)
                 Finally
                     w.Close()
                 End Try

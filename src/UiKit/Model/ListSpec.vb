@@ -41,8 +41,21 @@ Namespace Model
         Public Property Sizing As ColumnSizing = ColumnSizing.Computed
         Public Property Presentations As ListPresentation = ListPresentation.Details
         Public Property DefaultPresentation As ListPresentation = ListPresentation.Details
+        ''' <summary>False hides the switcher of the tool row: the page offers the presentations in its own menu.</summary>
+        Public Property PresentationSwitch As Boolean = True
         Public Property MarkMode As Boolean
         Public Property RubberBand As Boolean
+        ''' <summary>The menu of the space below the last row and of the list with no rows.</summary>
+        Public Property EmptyAreaCommands As KitCommand()
+        ''' <summary>With a caption, the column chooser offers the load order next to the column sorts.</summary>
+        Public Property UnsortedCaption As String
+        Public Property Unsorted As Action
+        ''' <summary>Told once, on the UI thread, when the user chooses a column sort in the header: (column id,
+        ''' descending). A sort the program shows with KitList.ShowSort is not told.</summary>
+        Public Property SortChosen As Action(Of String, Boolean)
+        ''' <summary>What a target of a drag from this list may do with the data. A list whose files another program
+        ''' may only copy narrows it to Copy.</summary>
+        Public Property DragEffects As System.Windows.DragDropEffects = System.Windows.DragDropEffects.Copy Or System.Windows.DragDropEffects.Move
         Friend MustOverride Function CreateSource() As Lists.IListSource
     End Class
 
@@ -85,6 +98,10 @@ Namespace Model
         Public Property ExternalSort As Func(Of String, Boolean, IComparer(Of TRow))
         Public Property Image As Func(Of TRow, Integer, CancellationToken, Task(Of System.Windows.Media.ImageSource))
         Public Property TileCaption As Func(Of TRow, String)
+        ''' <summary>The picture edge of a tile, in WPF units at 100% interface scale; Nothing keeps the kit's 96.
+        ''' Read each time the tiles are laid out, so a changed size shows after the presentation is applied again.
+        ''' <see cref="Image"/> is asked for the same edge in device pixels.</summary>
+        Public Property TileEdge As Func(Of Integer)
         Public Property DragOut As Func(Of IReadOnlyList(Of TRow), System.Windows.IDataObject)
         Public Property DropOn As Func(Of TRow, System.Windows.IDataObject, DropOffer)
         Friend Overrides Function CreateSource() As Lists.IListSource

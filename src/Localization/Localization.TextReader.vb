@@ -195,5 +195,70 @@ Partial Public NotInheritable Class Localization
             "دستاویز پینل میں doc-html-translate بٹن شامل کرتا ہے: منتخب متن، ایڈیٹر کا پورا متن یا محفوظ شدہ فائل۔ متن ایک نقل کے طور پر بھیجا جاتا ہے؛ فائل نہ محفوظ ہوتی ہے نہ بدلتی ہے۔ مکمل مطالعہ آن ہونے پر کام کرتا ہے۔",
             "在文档面板上添加 doc-html-translate 按钮：所选文本、编辑器的全部文本或已保存的文件。文本以副本形式传递；文件不会被保存或更改。在完整阅读开启时有效。")
         Add("Какой пункт стоит первым в меню кнопки doc-html-translate.", "Which entry comes first in the menu of the doc-html-translate button.", "Який пункт стоїть першим у меню кнопки doc-html-translate.", "Welcher Eintrag im Menü der Schaltfläche doc-html-translate zuerst steht.", "Quale voce viene per prima nel menu del pulsante doc-html-translate.", "Qué opción aparece primero en el menú del botón doc-html-translate.", "Quelle entrée apparaît en premier dans le menu du bouton doc-html-translate.", "Qual item aparece primeiro no menu do botão doc-html-translate.", "أي عنصر يأتي أولاً في قائمة زر doc-html-translate.", "doc-html-translate बटन के मेनू में पहले कौन-सा विकल्प आता है।", "doc-html-translate বোতামের মেনুতে কোন বিকল্প প্রথমে আসে।", "doc-html-translate بٹن کے مینو میں پہلے کون سا اندراج آتا ہے۔", "doc-html-translate 按钮菜单中排在首位的项。")
+        ' FMSWIN-0477 (21-C2): documents-text kit settings page.
+        Add("Чтение и правка текстовых файлов: шрифты и вид, кодировка и поиск, черновики и резервные копии.",
+            "Reading and editing text files: fonts and look, encoding and search, drafts and backups.",
+            "Читання й редагування текстових файлів: шрифти й вигляд, кодування та пошук, чернетки й резервні копії.",
+            "Lesen und Bearbeiten von Textdateien: Schriften und Darstellung, Codierung und Suche, Entwürfe und Sicherungskopien.",
+            "Lettura e modifica dei file di testo: caratteri e aspetto, codifica e ricerca, bozze e backup.",
+            "Lectura y edición de archivos de texto: fuentes y aspecto, codificación y búsqueda, borradores y copias de seguridad.",
+            "Lecture et modification des fichiers texte : polices et apparence, encodage et recherche, brouillons et sauvegardes.",
+            "Leitura e edição de arquivos de texto: fontes e aparência, codificação e pesquisa, rascunhos e backups.",
+            "قراءة الملفات النصية وتحريرها: الخطوط والمظهر، والترميز والبحث، والمسودات والنسخ الاحتياطية.",
+            "टेक्स्ट फ़ाइलों का पठन और संपादन: फ़ॉन्ट और रूप, एन्कोडिंग और खोज, ड्राफ़्ट और बैकअप।",
+            "টেক্সট ফাইল পড়া ও সম্পাদনা: ফন্ট ও রূপ, এনকোডিং ও অনুসন্ধান, খসড়া ও ব্যাকআপ।",
+            "ٹیکسٹ فائلوں کا مطالعہ اور ترمیم: فونٹ اور ظاہری شکل، انکوڈنگ اور تلاش، مسودے اور بیک اپ۔",
+            "阅读和编辑文本文件：字体与外观、编码与搜索、草稿与备份。")
+        Add("Включите полное чтение текстовых файлов.",
+            "Turn on full text file reading.", "Увімкніть повне читання текстових файлів.", "Schalten Sie das vollständige Lesen von Textdateien ein.",
+            "Attiva la lettura completa dei file di testo.", "Active la lectura completa de archivos de texto.", "Activez la lecture complète des fichiers texte.",
+            "Ative a leitura completa de arquivos de texto.", "فعّل القراءة الكاملة للملفات النصية.", "टेक्स्ट फ़ाइलों का पूर्ण पठन चालू करें।",
+            "টেক্সট ফাইলের পূর্ণ পাঠ চালু করুন।", "ٹیکسٹ فائلوں کا مکمل مطالعہ آن کریں۔", "请开启文本文件完整阅读。")
+        Add("Кодировка и поиск",
+            "Encoding and search", "Кодування і пошук", "Codierung und Suche",
+            "Codifica e ricerca", "Codificación y búsqueda", "Encodage et recherche",
+            "Codificação e pesquisa", "الترميز والبحث", "एन्कोडिंग और खोज",
+            "এনকোডিং ও অনুসন্ধান", "انکوڈنگ اور تلاش", "编码与搜索")
+        Add("Правка и восстановление",
+            "Editing and recovery", "Редагування та відновлення", "Bearbeitung und Wiederherstellung",
+            "Modifica e ripristino", "Edición y recuperación", "Modification et récupération",
+            "Edição e recuperação", "التحرير والاسترداد", "संपादन और पुनर्प्राप्ति",
+            "সম্পাদনা ও পুনরুদ্ধার", "ترمیم اور بحالی", "编辑与恢复")
+        Add("Удалить запомненные позиции и кодировки текстовых файлов?",
+            "Delete the remembered positions and encodings of text files?",
+            "Видалити запам'ятовані позиції та кодування текстових файлів?",
+            "Gespeicherte Positionen und Codierungen von Textdateien löschen?",
+            "Eliminare le posizioni e le codifiche memorizzate dei file di testo?",
+            "¿Eliminar las posiciones y codificaciones recordadas de los archivos de texto?",
+            "Supprimer les positions et encodages mémorisés des fichiers texte ?",
+            "Excluir as posições e codificações lembradas de arquivos de texto?",
+            "هل تريد حذف المواضع والترميزات المحفوظة للملفات النصية؟",
+            "क्या टेक्स्ट फ़ाइलों की याद रखी गई स्थितियाँ और एन्कोडिंग हटाएँ?",
+            "টেক্সট ফাইলের মনে রাখা অবস্থান ও এনকোডিং মুছে ফেলবেন?",
+            "کیا ٹیکسٹ فائلوں کے یاد رکھے گئے مقامات اور انکوڈنگز حذف کریں؟",
+            "删除记住的文本文件位置和编码？")
+        Add("черновики",
+            "drafts", "чернетки", "Entwürfe",
+            "bozze", "borradores", "brouillons",
+            "rascunhos", "مسودات", "ड्राफ़्ट",
+            "খসড়া", "مسودے", "草稿")
+        Add("{0} пт",
+            "{0} pt", "{0} пт", "{0} pt",
+            "{0} pt", "{0} pt", "{0} pt",
+            "{0} pt", "{0} نقطة", "{0} pt",
+            "{0} pt", "{0} پوائنٹ", "{0} 磅")
+        Add("Добавляет на панель документа кнопку doc-html-translate: выделенный фрагмент, весь текст редактора или сохранённый файл. Текст передаётся копией, файл не сохраняется и не меняется.",
+            "Adds a doc-html-translate button to the document panel: the selected text, the editor's whole text or the saved file. The text is passed as a copy; the file is neither saved nor changed.",
+            "Додає на панель документа кнопку doc-html-translate: виділений фрагмент, увесь текст редактора або збережений файл. Текст передається копією, файл не зберігається й не змінюється.",
+            "Fügt der Dokumentleiste die Schaltfläche doc-html-translate hinzu: markierter Text, gesamter Editortext oder gespeicherte Datei. Der Text wird als Kopie übergeben; die Datei wird weder gespeichert noch geändert.",
+            "Aggiunge al pannello del documento il pulsante doc-html-translate: il testo selezionato, l'intero testo dell'editor o il file salvato. Il testo viene passato in copia; il file non viene salvato né modificato.",
+            "Añade al panel del documento el botón doc-html-translate: el texto seleccionado, todo el texto del editor o el archivo guardado. El texto se envía como copia; el archivo no se guarda ni cambia.",
+            "Ajoute au panneau du document un bouton doc-html-translate : le texte sélectionné, tout le texte de l'éditeur ou le fichier enregistré. Le texte est transmis en copie ; le fichier n'est ni enregistré ni modifié.",
+            "Adiciona ao painel do documento um botão doc-html-translate: o texto selecionado, todo o texto do editor ou o arquivo salvo. O texto é passado como cópia; o arquivo não é salvo nem alterado.",
+            "يضيف إلى لوحة المستند زر doc-html-translate: النص المحدد أو نص المحرر كاملاً أو الملف المحفوظ. يُمرَّر النص كنسخة، ولا يُحفظ الملف ولا يتغيّر.",
+            "दस्तावेज़ पैनल में doc-html-translate बटन जोड़ता है: चयनित पाठ, संपादक का पूरा पाठ या सहेजी गई फ़ाइल। पाठ एक प्रति के रूप में भेजा जाता है; फ़ाइल न सहेजी जाती है न बदली जाती है।",
+            "ডকুমেন্ট প্যানেলে doc-html-translate বোতাম যোগ করে: নির্বাচিত লেখা, সম্পাদকের পুরো লেখা বা সংরক্ষিত ফাইল। লেখা একটি অনুলিপি হিসেবে পাঠানো হয়; ফাইল সংরক্ষিত বা পরিবর্তিত হয় না।",
+            "دستاویز پینل میں doc-html-translate بٹن شامل کرتا ہے: منتخب متن، ایڈیٹر کا پورا متن یا محفوظ شدہ فائل۔ متن ایک نقل کے طور پر بھیجا جاتا ہے؛ فائل نہ محفوظ ہوتی ہے نہ بدلتی ہے۔",
+            "在文档面板上添加 doc-html-translate 按钮：所选文本、编辑器的全部文本或已保存的文件。文本以副本形式传递；文件不会被保存或更改。")
     End Sub
 End Class

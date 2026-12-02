@@ -44,14 +44,11 @@ Friend NotInheritable Class ExternalControlLauncher
 
     Private Shared ReadOnly Catalogue As New Lazy(Of RemoteControlVerbCatalogue)(Function() RemoteVerbCatalogue.Build(ShareManagerCommandTable.Build()))
     Private Shared ReadOnly Ports As New Lazy(Of ExternalControlPorts)(AddressOf CreatePorts)
-    Private Shared _origin As Form
 
-    ''' <summary>Opens the window, or brings the open one forward. <paramref name="origin"/> is the window the person came from (the Settings
-    ''' window); it is NOT the owner of the new window. <paramref name="atT3"/> scrolls the list of devices into view.</summary>
-    Friend Shared Sub Open(origin As IWin32Window, Optional atT3 As Boolean = False)
-        _origin = TryCast(origin, Form)
-        ExternalControlForm.ShowOrActivate(Nothing, Ports.Value, atT3)
-    End Sub
+    ''' <summary>FMSWIN-0402 13-I: the ports the kit page <c>external-control</c> reads.</summary>
+    Friend Shared Function PagePorts() As ExternalControlPorts
+        Return Ports.Value
+    End Function
 
     Private Shared Function CreatePorts() As ExternalControlPorts
         Return New ExternalControlPorts With {
@@ -100,14 +97,7 @@ Friend NotInheritable Class ExternalControlLauncher
     ''' <summary>T1's two actions lead to the Manager settings page that holds the exchange account.</summary>
     Private Shared Sub ShowAccountPage()
         Dim route As Action(Of String) = OpenManagerSettingsPage
-        If route IsNot Nothing Then
-            route.Invoke(AccountPage)
-            Return
-        End If
-        Dim settings As Form = _origin
-        If settings Is Nothing OrElse settings.IsDisposed Then Return
-        If settings.WindowState = FormWindowState.Minimized Then settings.WindowState = FormWindowState.Normal
-        settings.Activate()
+        If route IsNot Nothing Then route.Invoke(AccountPage)
     End Sub
 
     ''' <summary>A top-level, non-modal window: themed before its first paint, timed when FMS_UI_TIMING=1, shown WITHOUT an owner (see the header).</summary>

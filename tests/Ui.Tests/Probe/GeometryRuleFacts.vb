@@ -44,4 +44,47 @@ Public NotInheritable Class GeometryRuleFacts
             End Sub)
     End Sub
 
+    <StaTheory>
+    <InlineData("de")>
+    <InlineData("ar")>
+    Public Sub TwoColumnFlowRowsAndTrimmedGroupSummaryHaveNoLayoutFault(language As String)
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply(language)
+                    Dim host = FixtureHost.ForViewer()
+                    Dim flowGroup As New SettingGroup("flow", "Flow") With {
+                        .InitiallyOpen = True,
+                        .Flow = GroupFlow.Auto,
+                        .Rows = New SettingBase() {
+                            New BoolSetting("opt_a", "Option A") With {.Read = Function() True, .Write = Sub(v) Return},
+                            New BoolSetting("opt_b", "Option B") With {.Read = Function() False, .Write = Sub(v) Return},
+                            New BoolSetting("opt_c", "Option C") With {.Read = Function() True, .Write = Sub(v) Return},
+                            New BoolSetting("opt_d", "Option D") With {.Read = Function() False, .Write = Sub(v) Return}}}
+                    Dim collapsed As New SettingGroup("collapsed", "Collapsed") With {
+                        .InitiallyOpen = False,
+                        .Summary = Function() New String("W"c, 80),
+                        .Rows = New SettingBase() {
+                            New BoolSetting("opt_e", "Option E") With {.Read = Function() True, .Write = Sub(v) Return},
+                            New BoolSetting("opt_f", "Option F") With {.Read = Function() False, .Write = Sub(v) Return},
+                            New BoolSetting("opt_g", "Option G") With {.Read = Function() True, .Write = Sub(v) Return}}}
+                    Dim node As New PageNode("p", "Page", "app.settings") With {
+                        .Purpose = "Purpose",
+                        .Content = Function() New SettingsPage With {.Groups = New SettingGroup() {flowGroup, collapsed}}}
+                    Dim spec As New WindowSpec("flow-probe", Function() "Probe",
+                        Function() New NavTree With {.Sections = New NavSection() {New NavSection("s", String.Empty) With {.Entries = New NavEntry() {node}}}}) With {
+                        .Kind = WindowKind.SinglePage, .DefaultWidth = 980, .DefaultHeight = 640, .MinWidth = 780, .MinHeight = 400}
+                    KitApp.EnsureForTest(host, New KitCatalog("fixture", {spec}, Array.Empty(Of DialogScene)()))
+
+                    Dim scene As New ProbeScene With {
+                        .Language = language,
+                        .ScalePercent = 175,
+                        .Size = "default",
+                        .SetId = "viewer-only"
+                    }
+                    Dim faults = LayoutProbe.Check(spec, "p", scene, host)
+                    Assert.True(faults.Count = 0, String.Join(Environment.NewLine, faults.Select(Function(f) f.ToString())))
+                End Using
+            End Sub)
+    End Sub
+
 End Class

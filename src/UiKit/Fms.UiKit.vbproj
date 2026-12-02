@@ -16,5 +16,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ui.Tests" />
+    <InternalsVisibleTo Include="Companion.Tests" />
   </ItemGroup>
 </Project>

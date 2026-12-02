@@ -145,8 +145,10 @@ Namespace Shell
                     tipText = strings.OpensWindowTip(If(targetTitle, ""))
                 End If
             End If
+            ' A Jump row is drawn as a button: the "opens a window" glyph stands left of the text (owner decision,
+            ' 2026-12-02), in the place a tab keeps its own icon; jump.Glyph is not drawn on the rail.
             Dim row As New NavRailRow(RailRowKind.Jump, jump.Id, ShellRules.PlainCaption(jump.Caption)) With {
-                .Glyph = jump.Glyph,
+                .Glyph = "nav.open-external",
                 .Entry = jump,
                 .State = PartState.Ready,
                 .Tip = tipText

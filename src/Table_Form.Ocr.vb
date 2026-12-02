@@ -1,4 +1,5 @@
-﻿Option Strict On
+#If NETFRAMEWORK Then
+Option Strict On
 
 Imports System.Drawing
 Imports System.Threading
@@ -719,7 +720,8 @@ Partial Public Class Table_Form
         ' no wait cursor while Cancel is live (APP-BEHAVIOUR rule 3, ticket 028 Ф-6).
         Dim run As DownloadRun(Of String) = Await Download_Progress_Form.RunAsync(Of String)(
             Me, OllamaProductName, Localization.TF("Загрузка: {0}", OllamaProductName),
-            Function(p, t) OllamaManager.DownloadInstallerAsync(New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t))
+            Function(p, t) OllamaManager.DownloadInstallerAsync(New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t),
+            canRetry:=False)
         If run.Cancelled Then
             DownloadMessages.ShowCancelled(Me, OllamaProductName)
             Return
@@ -814,7 +816,8 @@ Partial Public Class Table_Form
         Dim run As DownloadRun(Of Boolean) = Await Download_Progress_Form.RunAsync(Of Boolean)(
             Me, OllamaProductName, Localization.TF("Загрузка: {0}", modelName),
             Function(p, t) New OllamaTranslator(endpoint, modelName).PullModelAsync(
-                modelName, New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t))
+                modelName, New Progress(Of String)(Sub(s) p.Report(New DownloadReport With {.Detail = s})), t),
+            canRetry:=False)
         If run.Cancelled Then
             DownloadMessages.ShowCancelled(Me, modelName)
             lblOcrStatus.Text = ""
@@ -919,3 +922,4 @@ Partial Public Class Table_Form
     End Function
 
 End Class
+#End If

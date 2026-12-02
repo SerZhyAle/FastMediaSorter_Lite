@@ -64,6 +64,19 @@ Friend NotInheritable Class SecureClipboard
         End Try
     End Function
 
+    ''' <summary>Puts non-secret text (a connection string, a fingerprint, a sign-in link) on the clipboard through the
+    ''' single retrying clipboard door without privacy markers. Keeps kit declarations free of WinForms types.</summary>
+    Friend Shared Function SetPlainText(text As String) As Boolean
+        If String.IsNullOrEmpty(text) Then Return False
+        Try
+            Dim data As New DataObject()
+            data.SetText(text, TextDataFormat.UnicodeText)
+            Return TrySetDataObject(data)
+        Catch
+            Return False
+        End Try
+    End Function
+
     ''' <summary>Writes an already-built DataObject, flushed to the OLE clipboard so it survives this
     ''' process closing, retrying while another process holds the clipboard. The caller adds the
     ''' privacy flags with <see cref="ApplyPrivacyFlags"/> when the content is a secret.</summary>

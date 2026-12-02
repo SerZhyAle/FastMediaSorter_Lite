@@ -1,6 +1,8 @@
-﻿Imports System.Drawing
+﻿Imports System.Collections.Generic
+Imports System.Drawing
 Imports System.Runtime.InteropServices
 Imports System.Text
+Imports System.Threading
 Imports System.Windows.Forms
 Imports AppCommandsLib = FastMediaSorterCompanion.AppCommands
 
@@ -19,44 +21,36 @@ Partial Friend NotInheritable Class TrayContext
     Private ReadOnly _messageWindow As MessageWindow
     Private _trayIcon As Icon
     Private _lightTaskbar As Boolean
-    Private _mainWindow As MainWindow
+    Private _trayState As TrayState = TrayState.Idle
+    Private ReadOnly _uiSync As SynchronizationContext
+    Private _serverDelegatesSet As Boolean
     Private _disposed As Boolean
-    Private _pendingStartupProposals As Boolean
-    Private _pendingStartupAddResource As Boolean
-    Private _pendingStartupAddResourceCamera As Boolean
-    Private _pendingStartupSchedule As Boolean
-    Private _pendingStartupScheduleFolder As String = ""
-    Private _pendingStartupBroadcast As Boolean
-    Private _pendingStartupBroadcastPath As String = ""
+    Private ReadOnly _freshProfile As Boolean
+    Private _pendingStartupLanding As Landing
     ''' <summary>Spec 230: the clipboard functions' one coordinator, shared with the main window - one operation at a time holds
     ''' across the window's buttons, these tray items and a desktop shortcut's wake.</summary>
     Private ReadOnly _clipboard As ClipboardCoordinator = ClipboardCoordinator.Current
-    ''' <summary>The tooltip this icon had when a clipboard operation took it over for its progress; Nothing when it is not taken.</summary>
-    Private _tooltipBeforeClipboard As String
-    Private ReadOnly _statsTimer As Timer   ' keeps the tooltip's usage counters reasonably fresh while serving
-    Private ReadOnly _diskLetterTimer As Timer
+    Private ReadOnly _diskLetterTimer As System.Windows.Forms.Timer
     Private _diskLetterFetchInFlight As Boolean
 
     ''' <param name="windowRequested">The launch itself asked for the window (the viewer's Share
     ''' Manager button, --show). Such a request always wins over the startup option.</param>
     ''' <param name="silentLaunch">The logon autostart (--tray). Suppresses even the
     ''' "I am in the tray" hint, so a boot stays completely quiet.</param>
-    ''' <param name="addResourceRequested">Spec 215: the launch also asked for the guided add-resource flow (the viewer's
-    ''' welcome wizard, on a green server row). It follows the window the same way a folder follows it - after the message
-    ''' loop runs - and yields to the manager's own first-run welcome, whose handover leads to the same flow.</param>
-    ''' <param name="schedulePayload">Ticket 222: the viewer's schedule launcher cold-started this exe with
-    ''' "::fms-schedule::" + a folder; the page opens once the message loop runs, the folder pre-filling an editor.</param>
-    ''' <param name="addResourceCameraRequested">Spec 227: the launch asked to scan a QR code with the PC's camera.</param>
-    ''' <param name="broadcastPayload">Ticket L0316: "::fms-broadcast::" + a path (the viewer's broadcast launcher, or
-    ''' <c>broadcast open --path</c>, cold-started this exe); the broadcasts window opens once the message loop runs.</param>
+    ''' <param name="addResourceRequested">Spec 215: the launch also asked for the guided add-resource flow.</param>
+    ''' <param name="schedulePayload">Ticket 222: "::fms-schedule::" + a folder.</param>
+    ''' <param name="addResourceCameraRequested">Spec 227: camera QR scan.</param>
+    ''' <param name="broadcastPayload">Ticket L0316: "::fms-broadcast::" + a path.</param>
+    ''' <param name="pageId">Spec 10-G2: optional <c>show --page</c> target on cold start.</param>
     Friend Sub New(initialFolder As String, Optional windowRequested As Boolean = False, Optional silentLaunch As Boolean = False,
                    Optional addResourceRequested As Boolean = False, Optional schedulePayload As String = "",
-                   Optional addResourceCameraRequested As Boolean = False, Optional broadcastPayload As String = "")
+                   Optional addResourceCameraRequested As Boolean = False, Optional broadcastPayload As String = "",
+                   Optional pageId As String = "")
         ' Capture before resume or a window can write any manager settings. Silent/folder launches only leave the pending marker.
-        Dim fresh As Boolean = ManagerWelcomeStore.CaptureFreshProfile()
-        Dim welcomeDue As Boolean = FolderWelcomeDue(fresh, silentLaunch, Not String.IsNullOrEmpty(initialFolder))
+        _freshProfile = ManagerWelcomeStore.CaptureFreshProfile()
+        Dim welcomeDue As Boolean = WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), _freshProfile, silentLaunch, Not String.IsNullOrEmpty(initialFolder))
         _lightTaskbar = ShareIcons.IsLightTaskbar()
-        _trayIcon = ShareIcons.CreateTrayIcon(_lightTaskbar)
+        _trayIcon = ShareIcons.CreateTrayIcon(_lightTaskbar, _trayState)
 
         _notifyIcon = New NotifyIcon() With {
             .Icon = _trayIcon,
@@ -64,10 +58,12 @@ Partial Friend NotInheritable Class TrayContext
             .Visible = True
         }
         _notifyIcon.ContextMenuStrip = BuildMenu()
-        AddHandler _notifyIcon.DoubleClick, Sub() ShowMainWindow(Nothing)
+        _uiSync = SynchronizationContext.Current
+        AddHandler _notifyIcon.DoubleClick, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)
         AddHandler UiLanguage.Changed, AddressOf OnLanguageChanged
         AddHandler _clipboard.StateChanged, AddressOf OnClipboardStateChanged
         AddHandler _clipboard.Finished, AddressOf OnClipboardFinished
+        AddHandler ManagerSnapshotService.Instance.Changed, AddressOf OnSnapshotChanged
 
         _messageWindow = New MessageWindow()
         _messageWindow.StageFolder = AddressOf StageFolder
@@ -76,9 +72,7 @@ Partial Friend NotInheritable Class TrayContext
         AddHandler _messageWindow.TaskbarThemeChanged, AddressOf RefreshTaskbarInk
         AddHandler Application.Idle, AddressOf OnFirstIdle
 
-        _statsTimer = New Timer With {.Interval = 30000}
-        AddHandler _statsTimer.Tick, AddressOf OnStatsTimerTick
-        _diskLetterTimer = New Timer With {.Interval = 30000}
+        _diskLetterTimer = New System.Windows.Forms.Timer With {.Interval = 30000}
         AddHandler _diskLetterTimer.Tick, AddressOf OnDiskLetterTimerTick
         _diskLetterTimer.Start()
 
@@ -100,59 +94,68 @@ Partial Friend NotInheritable Class TrayContext
         ' Scheduled file operations (ticket 222): the engine lives in this tray process and nowhere else - it
         ' loads the stored operations and arms them. Not behind the Share opt-in (no port, no firewall).
         ScheduledHost.NotifyErrorHandler = AddressOf OnScheduledNotifyError
-        ' L0297: the standalone scheduling window routes its autostart link here - this class owns the
-        ' Manager settings window, so it is the one that can open its startup page.
-        Scheduled_Manager_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
-        ' L0332: the live broadcast window's link to its standing preferences ("Live broadcast" page of the Manager settings).
-        Live_Broadcast_Form.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
-        ' FMSWIN-0387 P2: the External control window's two T1 actions lead to the Manager settings page of the exchange account.
-        ExternalControlLauncher.OpenManagerSettingsPage = AddressOf ShowSettingsPageFromTray
-        Live_Broadcast_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
-        Scheduled_Manager_Form.OpenOverviewWindow = AddressOf ShowOverviewWindow
+        ' Window-to-window hooks routed through ShareLanding (spec 10-G1).
+        ExternalControlLauncher.OpenManagerSettingsPage = AddressOf LandOnSettings
+        ScheduledPage.OpenShareManager = AddressOf LandOnOverview
+        ServerWindowSpec.OpenShareManager = AddressOf LandOnOverview
+        KitShellSession.OpenServerWindow = Sub(targetPage) ShowExchangeServerKit(targetPage)
+        ShellActions.AfterServerFeaturesEnabled = AddressOf OnServerFeaturesEnabledFromShell
         ScheduledHost.Start()
 
-        ' Who gets a window. An EXPLICIT gesture always does: a folder argument ("share
-        ' this folder", jumps to the package wizard) or windowRequested (the viewer's Share
-        ' Manager button / --show). Everything else - logon autostart, a double-click on
-        ' the exe, a script - is a plain start and obeys the "Открывать окно менеджера
-        ' при запуске" option, which is OFF by default: the program then lives in the
-        ' tray exactly as it does at logon (spec §4.5.1 / §4.3). A plain start that is
-        ' not the silent logon one leaves a short tray hint instead, so a user who
-        ' double-clicked the exe is not left wondering whether anything started.
+        Dim startupFolder As String = ""
         If Not String.IsNullOrEmpty(initialFolder) Then
-            ' A folder handed over on the command line is another process's request too: it is
-            ' staged and put to the user like one that arrives over WM_COPYDATA.
             Dim startupCommand As CompanionCommand = CompanionCommand.Parse(initialFolder)
             If startupCommand.Kind = CompanionCommandKind.ShareFolder Then
                 StageFolder(startupCommand)
-                _pendingStartupProposals = True
-            ElseIf windowRequested OrElse WantsWindowOnStartup() Then
-                ShowMainWindow(Nothing)
+                startupFolder = startupCommand.Folder
             End If
-        ElseIf welcomeDue OrElse windowRequested OrElse WantsWindowOnStartup() Then
-            ShowMainWindow(Nothing, welcomeDue, Not silentLaunch)
-            ' The welcome greets a fresh manager (212); its own handover opens the add flow (214 E-3). Never both.
-            If addResourceRequested AndAlso Not welcomeDue Then _pendingStartupAddResource = True
-            If addResourceCameraRequested AndAlso Not welcomeDue Then _pendingStartupAddResourceCamera = True
-            If Not String.IsNullOrEmpty(schedulePayload) AndAlso Not welcomeDue Then
-                _pendingStartupSchedule = True
-                _pendingStartupScheduleFolder = CompanionCommand.Parse(schedulePayload).TargetPath
-            End If
-            If Not String.IsNullOrEmpty(broadcastPayload) AndAlso Not welcomeDue Then
-                _pendingStartupBroadcast = True
-                _pendingStartupBroadcastPath = CompanionCommand.Parse(broadcastPayload).TargetPath
-            End If
-        ElseIf Not silentLaunch Then
-            ShowTrayHint()
         End If
+        Dim startupPlan As New LaunchPlan With {
+            .SilentTray = silentLaunch,
+            .WindowRequested = windowRequested,
+            .AddResourceRequested = addResourceRequested,
+            .AddResourceCameraRequested = addResourceCameraRequested,
+            .SchedulePayload = If(schedulePayload, ""),
+            .BroadcastPayload = If(broadcastPayload, ""),
+            .Folder = startupFolder,
+            .PageId = If(pageId, "")
+        }
+        Dim startupRequest As LandingRequest = ShareLanding.ColdStartRequest(startupPlan)
+        _pendingStartupLanding = ShareLanding.Resolve(startupRequest, LandingFactsNow(folder:=startupFolder, firstStartDueOverride:=welcomeDue))
+
+        AddHandler LiveOnAirState.Current.Changed, AddressOf OnLiveOnAirChanged
+        LiveOnAirState.Current.Attach()
+        LiveChip.OpenPage = Sub(targetPageId) ShowShareMainKit(targetPageId)
+        LiveChip.EnsureAttached(ManagerPageContext.Current)
+    End Sub
+
+    ''' <summary>The one on-air case the tray reports itself (structure/sm-broadcasts.md 6.4): the source ended while
+    ''' W1 is hidden. Icon, tooltip and rows follow ManagerSnapshotService (10-F) through LiveBroadcastHost.StateChanged.</summary>
+    Private Sub OnLiveOnAirChanged(change As LiveOnAirChange)
+        If change <> LiveOnAirChange.SourceEnded Then Return
+        If _uiSync IsNot Nothing AndAlso SynchronizationContext.Current IsNot _uiSync Then
+            _uiSync.Post(Sub(state) OnLiveOnAirChanged(change), Nothing)
+            Return
+        End If
+        If _disposed Then Return
+        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        Dim w1Shown As Boolean = (w IsNot Nothing AndAlso w.IsVisible)
+        If w1Shown Then Return
+        Dim sentence As String = LiveSessionState.Current.LastRefusal
+        If String.IsNullOrEmpty(sentence) Then Return
+        ShowTrayNotice(If(sentence.Length > 250, sentence.Substring(0, 250), sentence))
     End Sub
 
     Private Sub RefreshTaskbarInk()
         If _disposed Then Return
-        Dim lightTaskbar As Boolean = ShareIcons.IsLightTaskbar()
-        If lightTaskbar = _lightTaskbar Then Return
+        ApplyTrayIcon(ShareIcons.IsLightTaskbar(), _trayState)
+    End Sub
 
-        Dim nextIcon As Icon = ShareIcons.CreateTrayIcon(lightTaskbar)
+    Private Sub ApplyTrayIcon(lightTaskbar As Boolean, state As TrayState)
+        If _disposed Then Return
+        If lightTaskbar = _lightTaskbar AndAlso state = _trayState Then Return
+
+        Dim nextIcon As Icon = ShareIcons.CreateTrayIcon(lightTaskbar, state)
         If nextIcon Is Nothing Then Return
         Dim previousIcon As Icon = _trayIcon
         Try
@@ -163,6 +166,7 @@ Partial Friend NotInheritable Class TrayContext
         End Try
         _trayIcon = nextIcon
         _lightTaskbar = lightTaskbar
+        _trayState = state
         previousIcon?.Dispose()
     End Sub
 
@@ -193,11 +197,16 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    Private Function BuildMenu() As ContextMenuStrip
+    ''' <summary>Pure menu shell with all named rows for unit tests (<c>TrayMenuTests</c>, spec 10-F).</summary>
+    Friend Shared Function CreateMenuShellForTests() As ContextMenuStrip
+        Return CreateMenuShell()
+    End Function
+
+    Private Shared Function CreateMenuShell() As ContextMenuStrip
         Dim menu As New ContextMenuStrip()
 
         ' Primary action (bold) - open the Share Manager window.
-        Dim miOpen As New ToolStripMenuItem(Localization.T("Открыть менеджер общего доступа"))
+        Dim miOpen As New ToolStripMenuItem(Localization.T("Открыть менеджер общего доступа")) With {.Name = "trayOpen"}
         Dim boldFont As New Font(menu.Font, FontStyle.Bold)
         miOpen.Font = boldFont
         AddHandler menu.Disposed,
@@ -207,164 +216,240 @@ Partial Friend NotInheritable Class TrayContext
                 Catch
                 End Try
             End Sub
-        AddHandler miOpen.Click, Sub() ShowOverviewWindow()
         menu.Items.Add(miOpen)
         menu.Items.Add(New ToolStripSeparator())
 
-        ' "Share..": open the package wizard so the user first picks WHAT to share and
-        ' with WHICH settings, then gets the QR - instead of dumping one fixed QR.
-        Dim miShare As New ToolStripMenuItem(Localization.T("Поделиться.."))
-        AddHandler miShare.Click, Sub() TrayShare()
+        ' "Share..": open the share / phone code flow.
+        Dim miShare As New ToolStripMenuItem(Localization.T("Поделиться..")) With {.Name = "trayShare"}
         menu.Items.Add(miShare)
-        AddHandler menu.Opening, Sub() miShare.Visible = WorkerProcess.IsAvailable()
 
-        ' Broadcasts for StreamsPlayer (spec 159): absent - not disabled - unless this build offers the page
-        ' AND the last status the worker gave says it serves the broadcast verbs. Decided on Opening, like the
-        ' exchange item below; nothing is started by showing it.
-        Dim miBroadcasts As New ToolStripMenuItem(Localization.T("Трансляции для StreamsPlayer..")) With {.Visible = False}
-        AddHandler miBroadcasts.Click, Sub() ShowBroadcastsWindow("")
+        ' Broadcasts for StreamsPlayer (spec 159): starts hidden until the snapshot confirms support.
+        Dim miBroadcasts As New ToolStripMenuItem(Localization.T("Трансляции для StreamsPlayer..")) With {.Name = "trayBroadcasts", .Visible = False}
         menu.Items.Add(miBroadcasts)
-        AddHandler menu.Opening, Sub() RefreshBroadcastTrayItem(miBroadcasts)
 
-        ' Live broadcast (ticket 199): the producer of a live broadcast - the microphone, system audio
-        ' or screen - in its own window, a vocabulary deliberately separate from the StreamsPlayer item
-        ' above. Absent, not disabled, while the gate is shut (safety rule 6): LiveBroadcastHost.Offered
-        ' is the gate (the owner's constant or the developer switch), decided on Opening so a switched-on
-        ' machine needs no restart. Nothing is started by showing it; the window alone starts a broadcast.
-        Dim miLive As New ToolStripMenuItem(Localization.T("Живая трансляция..")) With {.Visible = False}
-        AddHandler miLive.Click, Sub() ShowLiveBroadcastWindow()
+        ' Live broadcast (ticket 199): starts hidden behind LiveBroadcastHost.Offered().
+        Dim miLive As New ToolStripMenuItem(Localization.T("Живая трансляция..")) With {.Name = "trayLive", .Visible = False}
         menu.Items.Add(miLive)
-        ' Visibility is the gate; the TEXT is the on-air state (safety rule 2): a broadcast that is
-        ' running names what it captures, so the tray alone says "on air" before the window is opened.
-        AddHandler menu.Opening, Sub()
-                                      miLive.Visible = LiveBroadcastHost.Offered()
-                                      If Not miLive.Available Then Return
-                                      Dim state As LiveProducerState = LiveBroadcastHost.Controller().State
-                                      If state.Running Then
-                                          miLive.Text = Localization.TF("Идёт живая трансляция - {0}.", state.SourceName)
-                                      Else
-                                          miLive.Text = Localization.T("Живая трансляция..")
-                                      End If
-                                  End Sub
+        Dim miLiveStop As New ToolStripMenuItem(Localization.T("Остановить трансляцию")) With {.Name = "trayLiveStop", .Visible = False}
+        menu.Items.Add(miLiveStop)
 
-        BuildClipboardMenuItems(menu)
-        If ScheduledHost.IsOffered() Then
-            menu.Items.Add(New ToolStripSeparator())
-            BuildScheduledMenuItems(menu)
-        End If
+        ' Spec 230: clipboard through the server, hidden without an account.
+        Dim miSend As New ToolStripMenuItem(Localization.T("Отправить буфер на сервер")) With {.Name = "clipboardTraySend", .Visible = False}
+        Dim miGet As New ToolStripMenuItem(Localization.T("Получить буфер с сервера")) With {.Name = "clipboardTrayGet", .Visible = False}
+        Dim miCancel As New ToolStripMenuItem(Localization.T("Отмена")) With {.Name = "clipboardTrayCancel", .Visible = False}
+        menu.Items.Add(miSend)
+        menu.Items.Add(miGet)
+        menu.Items.Add(miCancel)
 
-        Dim exchangeSeparator As New ToolStripSeparator With {.Available = False}
+        ' Scheduled file operations (ticket 222): separator hides with the rows; trayRunAll retired in 10-F.
+        Dim scheduledSeparator As New ToolStripSeparator With {.Name = "trayScheduledSeparator", .Available = False}
+        menu.Items.Add(scheduledSeparator)
+        Dim miScheduled As New ToolStripMenuItem(Localization.T("Файловые операции по расписанию..")) With {.Name = "trayScheduled", .Visible = False}
+        menu.Items.Add(miScheduled)
+        Dim miPause As New ToolStripMenuItem(Localization.T("Приостановить расписание")) With {.Name = "trayPause", .Visible = False}
+        menu.Items.Add(miPause)
+
+        Dim exchangeSeparator As New ToolStripSeparator With {.Name = "trayExchangeSeparator", .Available = False}
         menu.Items.Add(exchangeSeparator)
-        ' The asynchronous state refresh updates the label without starting the local server.
-        Dim miExchange As New ToolStripMenuItem(ExchangeText.TrayItem(ExchangeRunKind.Unreadable)) With {.Visible = False}
-        AddHandler miExchange.Click, Sub() ShowSettingsWindow(SettingsDestination.ExchangeServer, "exchange")
+        Dim miExchange As New ToolStripMenuItem(ExchangeText.TrayItem(ExchangeRunKind.Unreadable)) With {.Name = "trayExchange", .Visible = False}
         menu.Items.Add(miExchange)
-        AddHandler menu.Opening, Sub()
-                                     RefreshExchangeTrayItem(miExchange)
-                                     exchangeSeparator.Available = miExchange.Available
-                                 End Sub
 
         menu.Items.Add(New ToolStripSeparator())
-        Dim settingsItem As New ToolStripMenuItem(Localization.T("Настройки менеджера"))
-        AddHandler settingsItem.Click, Sub() ShowSettingsWindow(SettingsDestination.Manager)
+        Dim settingsItem As New ToolStripMenuItem(Localization.T("Настройки менеджера")) With {.Name = "traySettings"}
         menu.Items.Add(settingsItem)
 
-        ' Online "publish your folders for Android" guide.
-        Dim miDesc As New ToolStripMenuItem(Localization.T("Описание.."))
-        AddHandler miDesc.Click, Sub() NetworkInfo.OpenInBrowser(ShareLinks.Localized(ShareGuide.SiteGuideUrl))
+        Dim miDesc As New ToolStripMenuItem(Localization.T("Описание..")) With {.Name = "trayDescription"}
         menu.Items.Add(miDesc)
-        AddHandler menu.Opening, Sub() miDesc.Visible = WorkerProcess.IsAvailable()
 
-        ' Stop the SFTP server (worker process keeps running).
-        Dim miStop As New ToolStripMenuItem(Localization.T("Выключить общий доступ"))
-        AddHandler miStop.Click, Sub() TrayStop()
+        Dim miStop As New ToolStripMenuItem(Localization.T("Выключить общий доступ")) With {.Name = "trayStopSharing"}
         menu.Items.Add(miStop)
-        AddHandler menu.Opening, Sub() miStop.Visible = WorkerProcess.IsAvailable()
 
         menu.Items.Add(New ToolStripSeparator())
 
-        ' Suite cross-link: open the viewer. Hidden when there is no viewer to
-        ' open - the Server edition installs the Share Manager alone, so next to THAT
-        ' exe there is none. Deciding on Opening rather than here: the menu is built
-        ' once, and a viewer installed later would otherwise stay unreachable until
-        ' the next restart. A menu item that silently does nothing is worse than one
-        ' that is not there.
-        Dim miViewer As New ToolStripMenuItem(Localization.TF("Открыть {0}", ProductNames.ShortLegacy))
-        AddHandler miViewer.Click, Sub() LaunchViewer()
+        Dim miViewer As New ToolStripMenuItem(Localization.TF("Открыть {0}", ProductNames.ShortLegacy)) With {.Name = "trayViewer"}
         menu.Items.Add(miViewer)
-        AddHandler menu.Opening, Sub() miViewer.Visible = ViewerExePath().Length > 0
 
-        ' The language picker and the log commands (open, folder, export for the author) are not
-        ' here on purpose: the tray stays short, and they live in the Manager's settings -
-        ' "Startup" (language), "Help" (open the log, its folder) and "About" (export the logs).
-        Dim miExit As New ToolStripMenuItem(Localization.T("Выход"))
-        AddHandler miExit.Click, Sub() ExitApplication()
+        Dim miExit As New ToolStripMenuItem(Localization.T("Выход")) With {.Name = "trayExit"}
         menu.Items.Add(miExit)
 
         Return menu
     End Function
 
-    ''' <summary>The last status a worker gave this tray, for the broadcasts item only. Nothing means the worker
-    ''' did not answer, and an item the worker has not vouched for is not shown.</summary>
-    Private _broadcastStatus As WorkerStatus
+    Private Function BuildMenu() As ContextMenuStrip
+        Dim menu As ContextMenuStrip = CreateMenuShell()
 
-    ''' <summary>Shows the broadcasts item from the last known status, then re-reads the status in the
-    ''' background. A build that does not offer the page never asks the worker at all.</summary>
-    Private Sub RefreshBroadcastTrayItem(item As ToolStripMenuItem)
-        Try
-            item.Visible = BroadcastPage.ShouldOffer(_broadcastStatus)
-            If Not BroadcastPage.Offered Then Return
-            Dim t As Task = RefreshBroadcastTrayVisibilityAsync(item)
-        Catch ex As Exception
-            AppFileLogger.LogException("Tray: broadcasts item", ex)
-        End Try
-    End Sub
+        AddHandler Row(menu, "trayOpen").Click, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)
+        AddHandler Row(menu, "trayShare").Click, Sub() LandOn(LandingIntent.Share, LandingSource.Tray)
+        AddHandler Row(menu, "trayBroadcasts").Click, Sub() LandOn(LandingIntent.Broadcasts, LandingSource.Tray)
+        AddHandler Row(menu, "trayLive").Click, Sub() LandOn(LandingIntent.Live, LandingSource.Tray)
+        AddHandler Row(menu, "trayLiveStop").Click, Sub()
+                                                        Dim t As Task = ShellActions.Run(ShellAction.StopLive, Nothing)
+                                                    End Sub
+        AddHandler Row(menu, "clipboardTraySend").Click, Sub() BeginClipboard(isSend:=True)
+        AddHandler Row(menu, "clipboardTrayGet").Click, Sub() BeginClipboard(isSend:=False)
+        AddHandler Row(menu, "clipboardTrayCancel").Click, Sub() _clipboard.Cancel()
+        AddHandler Row(menu, "trayScheduled").Click, Sub() LandOn(LandingIntent.Scheduled, LandingSource.Tray)
+        AddHandler Row(menu, "trayPause").Click, Sub() OnTrayPauseClicked()
+        AddHandler Row(menu, "trayExchange").Click, Sub() LandOn(LandingIntent.Exchange, LandingSource.Tray)
+        AddHandler Row(menu, "traySettings").Click, Sub() LandOn(LandingIntent.Settings, LandingSource.Tray)
+        AddHandler Row(menu, "trayDescription").Click, Sub() NetworkInfo.OpenInBrowser(ShareLinks.Localized(ShareGuide.SiteGuideUrl))
+        AddHandler Row(menu, "trayStopSharing").Click, Sub() TrayStop()
+        AddHandler Row(menu, "trayViewer").Click, Sub() LaunchViewer()
+        AddHandler Row(menu, "trayExit").Click, Sub() OnExitClicked()
 
-    Private Async Function RefreshBroadcastTrayVisibilityAsync(item As ToolStripMenuItem) As Task
-        Dim st As WorkerStatus = Await ShareController.GetStatusAsync()
-        If _disposed OrElse item.IsDisposed Then Return
-        _broadcastStatus = st
-        item.Visible = BroadcastPage.ShouldOffer(st)
+        AddHandler menu.Opening, AddressOf OnTrayMenuOpening
+        Return menu
     End Function
 
-    ''' <summary>Shows or hides the exchange item for the component's presence, then refreshes its text from a
-    ''' background read. The read never starts, stops or changes anything.</summary>
-    Private Sub RefreshExchangeTrayItem(item As ToolStripMenuItem)
+    Private Sub OnTrayMenuOpening(sender As Object, e As System.ComponentModel.CancelEventArgs)
+        Dim menu As ContextMenuStrip = TryCast(sender, ContextMenuStrip)
+        If menu Is Nothing OrElse _disposed Then Return
         Try
-            item.Visible = ExchangeProcess.IsAvailable()
-            If Not item.Available Then Return
-            Dim t As Task = RefreshExchangeTrayTextAsync(item)
-        Catch ex As Exception
-            AppFileLogger.LogException("Tray: exchange item", ex)
-        End Try
-    End Sub
+            Dim snapshot As ManagerSnapshot = ManagerSnapshotService.Instance.Current
+            Dim sharingInstalled As Boolean = KitParts().Has("sharing")
+            Dim serverFeaturesOn As Boolean = ServerFeatures.IsEnabled()
+            Dim liveOffered As Boolean = LiveBroadcastHost.Offered()
+            Dim live As LiveProducerState = If(liveOffered, LiveBroadcastHost.Controller().State, Nothing)
+            Dim liveRunning As Boolean = live IsNot Nothing AndAlso live.Running
+            Dim liveSource As String = If(live IsNot Nothing, If(live.SourceName, ""), "")
+            Dim clipboardOffered As Boolean = _clipboard.IsOffered()
+            Dim clipboardRunning As Boolean = _clipboard.IsRunning
+            Dim scheduledOffered As Boolean = ScheduledHost.IsOffered()
+            Dim scheduledCount As Integer = 0
+            Dim scheduledPaused As Boolean = False
+            Dim scheduledHint As String = ""
+            If scheduledOffered Then
+                Dim engine As ScheduledEngine = ScheduledHost.Engine
+                scheduledCount = engine.Snapshot().Count
+                scheduledPaused = engine.Paused
+                Dim failure As ScheduledFailureInfo = engine.LastFailure
+                scheduledHint = If(failure Is Nothing, "", ScheduledText.FailureHint(failure))
+            End If
+            Dim viewerPresent As Boolean = ViewerExePath().Length > 0
 
-    ''' <summary>The last state line the tray logged, so a change is written once and a menu opened ten times
-    ''' on the same state writes nothing.</summary>
-    Private _exchangeTrayLogged As String = ""
+            ApplyTrayMenu(menu, snapshot, sharingInstalled, serverFeaturesOn,
+                          liveOffered, liveRunning, liveSource,
+                          clipboardOffered, clipboardRunning,
+                          scheduledOffered, scheduledCount, scheduledPaused, scheduledHint,
+                          viewerPresent)
 
-    Private Async Function RefreshExchangeTrayTextAsync(item As ToolStripMenuItem) As Task
-        Try
-            Dim read = Await Task.Run(
-                Function()
-                    Dim serviceExists As Boolean = ExchangeService.Exists()
-                    Dim state As ServiceControl.ServiceState = If(serviceExists, ExchangeService.QueryState(), ServiceControl.ServiceState.NotInstalled)
-                    Dim pid As Integer = ExchangeProcess.RunningPid()
-                    Return (Kind:=ExchangeText.TrayKind(pid > 0, serviceExists, state), ServiceExists:=serviceExists, State:=state, Pid:=pid)
-                End Function)
-            If _disposed OrElse item.IsDisposed Then Return
-            item.Text = ExchangeText.TrayItem(read.Kind)
-            Dim line As String = "kind=" & read.Kind.ToString() & "; service exists=" & read.ServiceExists.ToString() &
-                                 ", state=" & read.State.ToString() & "; console pid=" & read.Pid.ToString(Globalization.CultureInfo.InvariantCulture)
-            If line <> _exchangeTrayLogged Then
-                _exchangeTrayLogged = line
-                AppFileLogger.LogStamped("Tray: exchange server item shows " & line)
+            If DateTime.Now - snapshot.TakenAt > TimeSpan.FromSeconds(5) Then
+                Dim ignored As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None)
             End If
         Catch ex As Exception
-            ' Never a silent placeholder: the item keeps the bare name and the log says why.
-            AppFileLogger.LogException("Tray: reading the exchange server state", ex)
+            AppFileLogger.LogException("Tray: menu opening", ex)
         End Try
+    End Sub
+
+    ''' <summary>Pure memory-only application of snapshot and runtime flags to the tray menu (structure/sm-shell.md 7.1-7.2, spec 10-F).</summary>
+    Friend Shared Sub ApplyTrayMenu(menu As ContextMenuStrip,
+                                    snapshot As ManagerSnapshot,
+                                    sharingInstalled As Boolean,
+                                    serverFeaturesOn As Boolean,
+                                    liveOffered As Boolean,
+                                    liveRunning As Boolean,
+                                    liveSource As String,
+                                    clipboardOffered As Boolean,
+                                    clipboardRunning As Boolean,
+                                    scheduledOffered As Boolean,
+                                    scheduledCount As Integer,
+                                    scheduledPaused As Boolean,
+                                    scheduledHint As String,
+                                    viewerPresent As Boolean)
+        If menu Is Nothing Then Return
+        If snapshot Is Nothing Then snapshot = ManagerSnapshot.Empty
+
+        Row(menu, "trayShare").Visible = sharingInstalled
+        Row(menu, "trayBroadcasts").Visible = snapshot.BroadcastsOffered
+
+        Dim miLive As ToolStripItem = Row(menu, "trayLive")
+        miLive.Visible = liveOffered
+        If liveOffered Then
+            miLive.Text = If(liveRunning,
+                             Localization.TF("Идёт живая трансляция - {0}.", If(liveSource, "")),
+                             Localization.T("Живая трансляция.."))
+        End If
+        Row(menu, "trayLiveStop").Visible = liveOffered AndAlso liveRunning
+
+        Dim miSend As ToolStripItem = Row(menu, "clipboardTraySend")
+        Dim miGet As ToolStripItem = Row(menu, "clipboardTrayGet")
+        Dim miCancel As ToolStripItem = Row(menu, "clipboardTrayCancel")
+        miSend.Visible = clipboardOffered
+        miGet.Visible = clipboardOffered
+        If clipboardOffered Then
+            miSend.Text = ClipboardCoordinator.ActionText(isSend:=True)
+            miGet.Text = ClipboardCoordinator.ActionText(isSend:=False)
+        End If
+        miSend.Enabled = Not clipboardRunning
+        miGet.Enabled = Not clipboardRunning
+        miCancel.Visible = clipboardOffered AndAlso clipboardRunning
+
+        Row(menu, "trayScheduledSeparator").Available = scheduledOffered
+        Dim miScheduled As ToolStripItem = Row(menu, "trayScheduled")
+        miScheduled.Visible = scheduledOffered
+        miScheduled.ToolTipText = If(scheduledHint, "")
+        Dim pauseVisible As Boolean = scheduledOffered AndAlso scheduledCount > 0
+        Dim miPause As ToolStripItem = Row(menu, "trayPause")
+        miPause.Visible = pauseVisible
+        If pauseVisible Then
+            miPause.Text = Localization.T(If(scheduledPaused, "Возобновить расписание", "Приостановить расписание"))
+        End If
+
+        Dim exchangeVisible As Boolean = snapshot.ExchangeServerInstalled
+        Row(menu, "trayExchangeSeparator").Available = exchangeVisible
+        Dim miExchange As ToolStripItem = Row(menu, "trayExchange")
+        miExchange.Visible = exchangeVisible
+        If exchangeVisible Then
+            miExchange.Text = ExchangeText.TrayItem(snapshot.ExchangeServerKind)
+        End If
+
+        Row(menu, "trayDescription").Visible = sharingInstalled
+        Dim miStop As ToolStripItem = Row(menu, "trayStopSharing")
+        miStop.Visible = sharingInstalled AndAlso serverFeaturesOn
+        miStop.Enabled = snapshot.Tray = TrayState.Sharing OrElse
+                         (liveRunning AndAlso snapshot.Part("sharing").Mark = OverviewMark.Working)
+        Row(menu, "trayViewer").Visible = viewerPresent
+    End Sub
+
+    Private Shared Function Row(menu As ContextMenuStrip, name As String) As ToolStripItem
+        Return menu.Items(name)
     End Function
+
+    Private Async Sub OnTrayPauseClicked()
+        Try
+            If Not ScheduledHost.IsOffered() Then Return
+            Dim engine As ScheduledEngine = ScheduledHost.Engine
+            Dim wasPaused As Boolean = engine.Paused
+            Await ShellActions.Run(If(wasPaused, ShellAction.ResumeSchedule, ShellAction.PauseSchedule), Nothing)
+            Dim notice As String = Localization.T(If(wasPaused, "Расписание возобновлено.", "Расписание приостановлено."))
+            Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+            If w IsNot Nothing AndAlso w.IsVisible Then
+                ManagerPageContext.LiveSession?.Notify(notice, Fms.UiKit.Model.Tone.Neutral)
+            Else
+                ShowTrayNotice(notice)
+            End If
+        Catch ex As Exception
+            AppFileLogger.LogException("Tray: pause/resume schedule", ex)
+        End Try
+    End Sub
+
+    ''' <summary>«Выход» (structure/sm-shell.md 7.6): asks exit-busy only while a broadcast, an operation or a clipboard exchange runs.</summary>
+    Private Sub OnExitClicked()
+        Try
+            Dim items As IReadOnlyList(Of String) = ShellDialogs.BusyItems(_clipboard.IsRunning)
+            If items.Count > 0 Then
+                KitWindows.EnsureApp()
+                Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+                Dim owner As IntPtr = If(w IsNot Nothing AndAlso w.IsVisible,
+                                         New System.Windows.Interop.WindowInteropHelper(w).Handle, IntPtr.Zero)
+                Dim outcome As Fms.UiKit.Model.DialogOutcome = Fms.UiKit.Dialogs.KitDialogs.Show(owner, ShellDialogs.ExitBusy(items))
+                If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, "exit", StringComparison.Ordinal) Then Return
+            End If
+        Catch ex As Exception
+            AppFileLogger.LogException("Tray: exit-busy question", ex)
+        End Try
+        StopLiveThenExit()
+    End Sub
 
     ''' <summary>
     ''' Open windows refresh captions in place; rebuild the tray menu after a language change.
@@ -390,40 +475,147 @@ Partial Friend NotInheritable Class TrayContext
         Catch
         End Try
         Try
-            RefreshTrayState(_statsTimer.Enabled)
-        Catch
-        End Try
-        Try
-            If _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then Return
-            _mainWindow.RefreshInterfaceLanguage()
-        Catch
-        End Try
-    End Sub
-
-    ''' <summary>Tray "Поделиться..": open the Share Manager window and route straight
-    ''' into the package wizard, where the user chooses which folders + per-folder
-    ''' settings to publish and then gets the QR. The window owns the running-server
-    ''' check and folder list, so the wizard opens only once status is ready.</summary>
-    Private Sub TrayShare()
-        ShowMainWindow(Nothing)
-        Try
-            If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed Then _mainWindow.OpenShareWizardFromTray()
+            ApplyTrayState(ManagerSnapshotService.Instance.Current)
         Catch
         End Try
     End Sub
 
     Private Sub ShowOverviewWindow()
-        ShowMainWindow(Nothing, overviewRequested:=True)
+        LandOnOverview()
     End Sub
 
-    ''' <summary>Set while a stats fetch is out. Without it a worker that stopped answering
-    ''' collected one fire-and-forget request every 30 s - roughly 2900 a day, each holding a
-    ''' thread and a pipe handle - because nothing marked the previous one as unfinished.</summary>
-    Private _statsFetchInFlight As Boolean = False
+    Private Sub LandOnOverview()
+        LandOn(LandingIntent.Overview, LandingSource.Window)
+    End Sub
 
-    Private Sub OnStatsTimerTick(sender As Object, e As EventArgs)
-        If _statsFetchInFlight Then Return
-        Dim t As Task = UpdateTooltipStatsAsync()
+    Private Sub LandOnSettings(page As String)
+        If String.IsNullOrEmpty(page) Then
+            LandOn(LandingIntent.Settings, LandingSource.Window)
+        Else
+            Dim req As New LandingRequest(LandingIntent.Page, LandingSource.Window) With {.PageId = page}
+            ApplyLanding(ShareLanding.Resolve(req, LandingFactsNow()))
+        End If
+    End Sub
+
+    Private Sub LandOn(intent As LandingIntent, source As LandingSource)
+        ApplyLanding(ShareLanding.Resolve(New LandingRequest(intent, source), LandingFactsNow()))
+    End Sub
+
+    Private Sub OnServerFeaturesEnabledFromShell()
+        If _disposed OrElse _proposals.PendingCount = 0 Then Return
+        If _uiSync IsNot Nothing Then
+            _uiSync.Post(Sub() BeginInvokeProposals(), Nothing)
+        Else
+            BeginInvokeProposals()
+        End If
+    End Sub
+
+    ''' <summary>Applies one resolved <see cref="Landing"/> from any entry point (structure/sm-shell.md 8.1, spec 10-G1).</summary>
+    Private Sub ApplyLanding(landing As Landing)
+        If _disposed OrElse landing Is Nothing Then Return
+        If landing.Answer <> LandingAnswer.None Then NoteAbsent(landing)
+        If landing.TrayHint Then ShowTrayHint()
+        Dim dialogShown As Boolean = False
+        Select Case landing.Window
+            Case LandingWindow.None
+                Return
+            Case LandingWindow.W1
+                ShowShareMainKit(landing.NodeId, landing.GroupId)
+            Case LandingWindow.W2
+                ShowScheduledOperations(landing.DialogArg, landing.NodeId)
+            Case LandingWindow.W3
+                ShowExchangeServerKit(landing.NodeId)
+        End Select
+        If landing.WriteLanded Then FirstStepsModel.WriteLanded()
+        If Not dialogShown AndAlso landing.Dialog <> LandingDialog.None AndAlso landing.Window <> LandingWindow.W2 Then
+            Dim target As Landing = landing
+            If _uiSync IsNot Nothing Then
+                _uiSync.Post(Sub() PostLandingDialog(target), Nothing)
+            Else
+                PostLandingDialog(target)
+            End If
+        End If
+    End Sub
+
+    Private Sub NoteAbsent(landing As Landing)
+        Dim text As String = If(Not String.IsNullOrEmpty(landing.Notice),
+                                landing.Notice,
+                                If(landing.Answer = LandingAnswer.NotInstalled,
+                                   Localization.T("Компонент недоступен. Проверьте установку приложения."),
+                                   Localization.T("Эта страница сейчас недоступна.")))
+        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        If w IsNot Nothing AndAlso w.IsVisible AndAlso landing.Window = LandingWindow.W1 Then
+            ManagerPageContext.LiveSession?.Notify(text, Fms.UiKit.Model.Tone.Warning)
+        Else
+            Try
+                _notifyIcon.ShowBalloonTip(8000, ProductNames.ShareManager, text, ToolTipIcon.Info)
+            Catch
+            End Try
+        End If
+    End Sub
+
+    Private Sub PostLandingDialog(landing As Landing)
+        If _disposed OrElse landing Is Nothing Then Return
+        Select Case landing.Dialog
+            Case LandingDialog.FolderProposal
+                BeginInvokeProposals()
+            Case LandingDialog.ResourceAdd, LandingDialog.CameraScan
+                BeginKitAddResource(landing.Dialog = LandingDialog.CameraScan)
+            Case LandingDialog.BroadcastCreate
+                ShowBroadcastsWindow(landing.DialogArg)
+            Case LandingDialog.ScheduledEditor
+                ShowScheduledOperations(landing.DialogArg)
+        End Select
+    End Sub
+
+    Private Function LandingFactsNow(Optional folder As String = "",
+                                     Optional firstStartDueOverride As Boolean? = Nothing) As LandingFacts
+        Dim parts As ManagerInstalledParts = KitParts()
+        parts.Reload()
+        Dim s As ManagerSnapshot = ManagerSnapshotService.Instance.Current
+        Dim firstStartDue As Boolean = If(firstStartDueOverride.HasValue,
+                                          firstStartDueOverride.Value,
+                                          WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), _freshProfile, False, False))
+        Return New LandingFacts With {
+            .Installed = parts.InstalledIds(),
+            .GateOpen = ServerFeatures.IsEnabled(),
+            .SignedIn = s.Part("exchange-account").Mark = OverviewMark.Working,
+            .LiveOffered = LiveBroadcastHost.Offered(),
+            .BroadcastsDrawn = s.BroadcastsOffered,
+            .BroadcastsReason = s.BroadcastsReason,
+            .LocalServer = parts.Has("exchange-server"),
+            .RemoteGate = parts.Has("remote-admin"),
+            .FirstStartDue = firstStartDue,
+            .OpenWindowAtStart = WantsWindowOnStartup(),
+            .LastSettingsPage = ManagerPageContext.ReadLastPageId(),
+            .AlreadyShared = Not String.IsNullOrEmpty(folder) AndAlso IsAlreadyShared(folder)
+        }
+    End Function
+
+    Private Sub OnSnapshotChanged(sender As Object, e As EventArgs)
+        If _disposed Then Return
+        Dim snap As ManagerSnapshot = ManagerSnapshotService.Instance.Current
+        If _uiSync IsNot Nothing Then
+            _uiSync.Post(Sub() ApplyTrayState(snap), Nothing)
+        Else
+            ApplyTrayState(snap)
+        End If
+    End Sub
+
+    ''' <summary>Applies the snapshot to the tray tooltip and icon state (structure/sm-shell.md 7.3-7.4, spec 10-F).</summary>
+    Private Sub ApplyTrayState(snapshot As ManagerSnapshot)
+        If _disposed OrElse _notifyIcon Is Nothing Then Return
+        Dim snap As ManagerSnapshot = If(snapshot, ManagerSnapshot.Empty)
+        _sharingNow = snap.Counters IsNot Nothing AndAlso snap.Counters.Running
+        Try
+            Dim operationWords As String = If(_clipboard.IsRunning, _clipboard.ProgressText, Nothing)
+            _notifyIcon.Text = TrayText.Tooltip(snap, operationWords)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+        End Try
+        Try
+            ApplyTrayIcon(_lightTaskbar, snap.Tray)
+        Catch
+        End Try
     End Sub
 
     Private Async Sub OnDiskLetterTimerTick(sender As Object, e As EventArgs)
@@ -447,45 +639,6 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>Enriches the tray tooltip with a concise usage line while serving
-    ''' (NotifyIcon.Text is capped ~63 chars). Fire-and-forget; never blocks the UI.</summary>
-    Private Async Function UpdateTooltipStatsAsync() As Task
-        _statsFetchInFlight = True
-        Dim st As WorkerStatus
-        Try
-            st = Await ShareController.GetStatusAsync()
-        Finally
-            _statsFetchInFlight = False
-        End Try
-        If _disposed OrElse _notifyIcon Is Nothing Then Return
-        ' If sharing was turned off while this fetch was in flight, RefreshTrayState(False)
-        ' already stopped the poll timer and set the idle tooltip - don't clobber it back.
-        If Not _statsTimer.Enabled Then Return
-        Dim txt As String
-        If st IsNot Nothing AndAlso st.Running Then
-            txt = Localization.T("Общий доступ включён")
-            If st.Stats IsNot Nothing Then
-                txt &= Localization.TF(" · подключений: {0}", st.Stats.TotalConnections)
-                Dim last As String = Share_Status_Form.ShortTime(st.Stats.LastConnectionAt)
-                If last.Length > 0 Then txt &= Localization.TF(" · посл.: {0}", last)
-            End If
-        Else
-            ' The worker is gone (stopped from elsewhere, crashed, or never came up) - or it
-            ' was replaced by one on a newer protocol, which says so once. Stop
-            ' polling it: this tick fires every 30 s for as long as Companion sits in the
-            ' tray - weeks - and each one was a pointless pipe round-trip against something
-            ' that is not there. RefreshTrayState(False) sets the idle tooltip and menu too.
-            If st Is Nothing Then ShowRefusalOnce()
-            RefreshTrayState(False)
-            Return
-        End If
-        If txt.Length > 63 Then txt = txt.Substring(0, 63)
-        Try
-            _notifyIcon.Text = txt
-        Catch
-        End Try
-    End Function
-
     ''' <summary>Tray "Выключить общий доступ": stop the SFTP server, then refresh the tray.</summary>
     Private Async Sub TrayStop()
         Try
@@ -493,68 +646,20 @@ Partial Friend NotInheritable Class TrayContext
         Catch
         End Try
         RefreshTrayState(False)
-        ' An open window kept "running" in its header after this (ticket 054 H-12).
-        Try
-            If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed Then
-                Dim t As Task = _mainWindow.RefreshFromWorkerAsync()
-            End If
-        Catch
-        End Try
-    End Sub
-
-    ''' <summary>Shows (creating/reusing) the main window and brings it to front. A
-    ''' non-empty <paramref name="initialFolder"/> requests the "share this folder"
-    ''' flow - handed to the constructor for a fresh window, routed into the live one
-    ''' when a window is already up.</summary>
-    Private Sub ShowMainWindow(initialFolder As String, Optional requestWelcome As Boolean = False, Optional allowWelcome As Boolean = False,
-                               Optional overviewRequested As Boolean = False)
-        If KitSwitch.UseKit("share-main") Then
-            ShowShareMainKit("overview")
-            Return
-        End If
-        Try
-            Dim reused As Boolean = _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed
-            If Not reused Then
-                _mainWindow = CreateMainWindow(initialFolder)
-            ElseIf overviewRequested OrElse (Not _mainWindow.Visible AndAlso String.IsNullOrEmpty(initialFolder)) Then
-                ' A plain open always lands on the overview; the view shown last is not remembered (FMSWIN-0376).
-                _mainWindow.ShowOverview()
-            End If
-            If overviewRequested AndAlso _mainWindow.Enabled Then _mainWindow.HideOwnedViewsForOverview()
-            If allowWelcome OrElse requestWelcome Then _mainWindow.RequestManagerWelcome(requestWelcome)
-            If Not _mainWindow.Visible Then _mainWindow.Show()
-            If _mainWindow.WindowState = FormWindowState.Minimized Then _mainWindow.WindowState = FormWindowState.Normal
-            _mainWindow.Activate()
-            _mainWindow.BringToFront()
-            ForceToForeground(_mainWindow)
-
-            ' The constructor only sees initialFolder for a NEW window. Reusing one used to
-            ' throw the folder away silently - see MainWindow.ShareFolderFromWakeAsync.
-            If reused AndAlso Not String.IsNullOrEmpty(initialFolder) Then
-                Dim live As MainWindow = _mainWindow
-                Dim folder As String = initialFolder
-                ' Posted so the wake handler returns before the share flow (which awaits the
-                ' worker and can open the wizard) starts.
-                live.BeginInvoke(New Action(Sub()
-                                                If live.IsDisposed Then Return
-                                                Dim t As Task = live.ShareFolderFromWakeAsync(folder)
-                                            End Sub))
-            End If
-        Catch
-        End Try
+        Dim ignored As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None)
     End Sub
 
     Private _kitParts As ManagerInstalledParts
 
     Private Function KitParts() As ManagerInstalledParts
         If _kitParts Is Nothing Then
-            _kitParts = New ManagerInstalledParts(AddressOf ViewerExePath, Function() False)
+            _kitParts = New ManagerInstalledParts(AddressOf ViewerExePath, AddressOf ManagerInstalledParts.FileDoInstalled)
         End If
         Return _kitParts
     End Function
 
-    ''' <summary>Opens or activates share-main on a page (KIT_API 8.2: one opener per window).</summary>
-    Private Sub ShowShareMainKit(pageId As String, Optional rowId As String = Nothing)
+    ''' <summary>Opens or activates share-main on a page (KIT_API 8.2: one opener per window; INDEX C-3 returns KitWindow).</summary>
+    Friend Function ShowShareMainKit(pageId As String, Optional rowId As String = Nothing) As Fms.UiKit.Shell.KitWindow
         Dim parts As ManagerInstalledParts = KitParts()
         parts.Reload()
         ManagerPageContext.SeedContextOnce(
@@ -569,30 +674,61 @@ Partial Friend NotInheritable Class TrayContext
             rowId)
         If window IsNot Nothing Then
             ManagerPageContext.UseShell(parts, window.Session)
+            If ServerAdminContext.Shared.ShowDiagnosis Is Nothing Then
+                ServerAdminContext.Shared.ShowDiagnosis = AddressOf AccountWindows.RunDiagnosisAsync
+            End If
+            ForceToForeground(window)
         End If
-    End Sub
-
-    ''' <summary>Construct a settings owner without showing the main window's worker-start flow.</summary>
-    Private Sub ShowSettingsWindow(destination As SettingsDestination, Optional page As String = "", Optional folder As String = "")
-        If _disposed Then Return
-        If _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then
-            _mainWindow = CreateMainWindow(Nothing)
-        End If
-        _mainWindow.OpenSettings(destination, page, folder)
-    End Sub
-
-    ''' <summary>The one place a main window is made, with the tray's hooks - including the two windows the tray owns
-    ''' that the overview's cards open (FMSWIN-0376).</summary>
-    Private Function CreateMainWindow(initialFolder As String) As MainWindow
-        Dim window As New MainWindow(initialFolder)
-        window.ViewerExePathForPhoneRelay = AddressOf ViewerExePath
-        window.OpenOverviewWindow = AddressOf ShowOverviewWindow
-        window.OpenLiveBroadcastWindow = AddressOf ShowLiveBroadcastWindow
-        window.OpenStreamsBroadcastsWindow = Sub() ShowBroadcastsWindow("")
-        AddHandler window.ServerStateChanged, AddressOf RefreshTrayState
-        AddHandler window.WelcomeDeclined, Sub() ShowTrayHint()
         Return window
     End Function
+
+    ''' <summary>Opens or activates W3 «Сервер обмена» (default on, FMSWIN-0474).</summary>
+    Friend Function ShowExchangeServerKit(Optional pageId As String = Nothing, Optional rowId As String = Nothing) As Fms.UiKit.Shell.KitWindow
+        Dim parts As ManagerInstalledParts = KitParts()
+        parts.Reload()
+        ManagerPageContext.SeedContextOnce(
+            SettingsRoutes.ContextKey(SettingsDestination.ExchangeServer),
+            SettingsRoutes.LegacyContextKey)
+        ManagerPageContext.UseShell(parts, ManagerPageContext.LiveSession)
+        EnsureServerDelegates()
+        Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Open(
+            Nothing,
+            ManagerUiCatalog.ExchangeServer(ManagerPageContext.Current),
+            If(String.IsNullOrEmpty(pageId), Nothing, pageId),
+            If(String.IsNullOrEmpty(rowId), Nothing, rowId))
+        If window IsNot Nothing Then
+            ForceToForeground(window)
+        End If
+        Return window
+    End Function
+
+    Private Sub EnsureServerDelegates()
+        If _serverDelegatesSet Then Return
+        Dim ctx As ServerAdminContext = ServerAdminContext.Shared
+        ctx.ShowDiagnosis = AddressOf AccountWindows.RunDiagnosisAsync
+        ctx.AddResource = Async Function() As Task
+                              Dim w As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
+                              If _disposed OrElse w Is Nothing Then Return
+                              Dim pageCtx As ManagerPageContext = ManagerPageContext.Current
+                              pageCtx.Session = w.Session
+                              Await pageCtx.OpenAddResourceAsync(w.Session)
+                          End Function
+        ctx.ReplayWelcome = Function() As Task
+                                If ExchangeFirstRunModel.GateOpen() AndAlso ExchangeProcess.IsAvailable() Then
+                                    ShareSettings.WriteExchangeWelcomeDismissed()
+                                    Dim main As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+                                    Dim owner As IntPtr = If(main IsNot Nothing AndAlso main.IsVisible, main.Session.OwnerHandle, IntPtr.Zero)
+                                    Dim r As ExchangeWizardResult = ServerSetupDialogs.Current.ShowSetup(owner, Nothing, Nothing, False, True)
+                                    If r IsNot Nothing Then r.Wipe()
+                                End If
+                                Return Task.CompletedTask
+                            End Function
+        ctx.ExternalHostHint = Function() As String
+                                   Dim st As WorkerStatus = ManagerSnapshotService.Instance.LastWorkerStatus
+                                   Return If(st IsNot Nothing AndAlso st.Reachability IsNot Nothing, st.Reachability.ExternalHost, "")
+                               End Function
+        _serverDelegatesSet = True
+    End Sub
 
     <DllImport("user32.dll")>
     Private Shared Function SetForegroundWindow(hWnd As IntPtr) As Boolean
@@ -602,19 +738,18 @@ Partial Friend NotInheritable Class TrayContext
     Private Shared Function GetForegroundWindow() As IntPtr
     End Function
 
-    ''' <summary>Pulls a just-shown window truly in front. Companion is a background
-    ''' (tray) process, so <c>Show</c>/<c>Activate</c> alone often lands the window
-    ''' BEHIND whoever woke us (the viewer). The viewer grants us the foreground right
-    ''' (AllowSetForegroundWindow) right before the wake, so SetForegroundWindow now
-    ''' succeeds; the brief TopMost toggle is a belt-and-suspenders fallback for when
-    ''' that grant window was missed.</summary>
-    Private Shared Sub ForceToForeground(f As Form)
+    Private Shared Sub ForceToForeground(w As System.Windows.Window)
         Try
-            SetForegroundWindow(f.Handle)
-            If GetForegroundWindow() <> f.Handle Then
-                f.TopMost = True
-                f.TopMost = False
-                f.Activate()
+            Dim handle As IntPtr = New System.Windows.Interop.WindowInteropHelper(w).Handle
+            If handle = IntPtr.Zero Then
+                w.Activate()
+                Return
+            End If
+            SetForegroundWindow(handle)
+            If GetForegroundWindow() <> handle Then
+                w.Topmost = True
+                w.Topmost = False
+                w.Activate()
             End If
         Catch
         End Try
@@ -690,28 +825,18 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>Updates the tray tooltip to the current server state. Takes the
-    ''' running flag directly (never re-fetches on the UI thread - a blocking
-    ''' await there can deadlock).</summary>
+    ''' <summary>Updates the tray tooltip to the current server state and refreshes the unified snapshot.</summary>
     Private Sub RefreshTrayState(running As Boolean)
-        _sharingNow = running   ' what the "status" command reports (L0316); the tooltip below is the same fact in words
+        _sharingNow = running
         Try
-            If _notifyIcon Is Nothing Then Return
-            _notifyIcon.Text = If(running,
-                Localization.T("Общий доступ включён"),
-                ProductNames.ShareManager)
-        Catch
-        End Try
-        ' While serving, keep the tooltip's usage counters fresh (immediate + every 30s).
-        Try
-            If running Then
-                Dim t As Task = UpdateTooltipStatsAsync()
-                _statsTimer.Start()
-            Else
-                _statsTimer.Stop()
+            If _notifyIcon IsNot Nothing AndAlso Not _clipboard.IsRunning Then
+                _notifyIcon.Text = If(running,
+                    Localization.T("Общий доступ включён"),
+                    ProductNames.ShareManager)
             End If
         Catch
         End Try
+        Dim ignored As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None)
     End Sub
 
     ''' <summary>Folders other processes asked this one to share. Never shared from here: each
@@ -721,92 +846,26 @@ Partial Friend NotInheritable Class TrayContext
 
     ''' <summary>
     ''' Runs on the UI thread, AFTER the receiver has validated transport and command and
-    ''' acknowledged. A show-window request shows the window; a folder only ever becomes a
-    ''' proposal, answered by the user before AddShareRow/ApplySharedFolders can run.
+    ''' acknowledged. Every window-opening wake routes through <see cref="ShareLanding.Resolve"/>;
+    ''' clipboard intents remain no-window operations.
     ''' </summary>
     Private Sub OnPayloadReceived(command As CompanionCommand)
+        If command Is Nothing Then Return
         Select Case command.Kind
-            Case CompanionCommandKind.ShowWindow
-                ShowMainWindow(Nothing, FolderWelcomeDue(), True, overviewRequested:=True)
-            Case CompanionCommandKind.PlainStart
-                ' The exe was run again with nothing attached - same rule as a first plain
-                ' start, and the running instance is the only one that can show the hint.
-                If FolderWelcomeDue() Then
-                    ShowMainWindow(Nothing, True)
-                ElseIf WantsWindowOnStartup() Then
-                    ShowMainWindow(Nothing, False, True)
-                Else
-                    ShowTrayHint()
-                End If
-            Case CompanionCommandKind.ShareFolder
-                ' Already staged by the receiver (the verdict was part of the acknowledgement).
-                If IsAlreadyShared(command.Folder) Then
-                    ShowMainWindow(Nothing)
-                    _mainWindow.SelectSharedFolder(command.Folder)
-                    Return
-                End If
-                BeginInvokeProposals()
-            Case CompanionCommandKind.Broadcast
-                ShowBroadcastsWindow(command.TargetPath)
-            Case CompanionCommandKind.Schedule
-                ' Ticket 222 (7.4): the viewer's one launcher entry. The folder only PRE-FILLS the editor of a new
-                ' operation; nothing is scheduled until the user saves it.
-                ShowScheduledOperations(command.TargetPath)
-            Case CompanionCommandKind.AddResource
-                ' Spec 215: the window is shown exactly as a show-window wake shows it; when the manager's own welcome
-                ' is due it greets and the add flow waits for its handover (214 E-3) instead of stacking on it.
-                Dim welcomeDue As Boolean = FolderWelcomeDue()
-                ShowMainWindow(Nothing, welcomeDue, True)
-                If Not welcomeDue Then BeginOpenAddResource()
-            Case CompanionCommandKind.AddResourceCamera
-                ' Spec 227: camera QR scan
-                Dim welcomeDue As Boolean = FolderWelcomeDue()
-                ShowMainWindow(Nothing, welcomeDue, True)
-                If Not welcomeDue Then BeginOpenAddResource(camera:=True)
             Case CompanionCommandKind.ClipboardSend
                 ' Spec 230: a desktop shortcut. The action IS the request - no window is raised for it.
                 BeginClipboard(isSend:=True)
+                Return
             Case CompanionCommandKind.ClipboardGet
                 BeginClipboard(isSend:=False)
+                Return
         End Select
+        Dim folder As String = If(command.Kind = CompanionCommandKind.ShareFolder, command.Folder, "")
+        Dim req As LandingRequest = ShareLanding.FromCompanionCommand(command, LandingSource.Marker)
+        ApplyLanding(ShareLanding.Resolve(req, LandingFactsNow(folder:=folder)))
     End Sub
-
-    Private Shared Function FolderWelcomeDue(Optional fresh As Boolean = False, Optional silent As Boolean = False,
-                                             Optional folderLaunch As Boolean = False) As Boolean
-        Return WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), fresh, silent, folderLaunch)
-    End Function
 
     ' --- spec 230: the clipboard through the server --------------------------------------------------------
-
-    ''' <summary>The two items and the cancel, absent (not disabled) with no account - decided on Opening, like the
-    ''' exchange item, so an account added meanwhile needs no restart. Nothing is read by showing them.</summary>
-    Private Sub BuildClipboardMenuItems(menu As ContextMenuStrip)
-        Dim miSend As New ToolStripMenuItem(Localization.T("Отправить буфер на сервер")) With {.Visible = False}
-        Dim miGet As New ToolStripMenuItem(Localization.T("Получить буфер с сервера")) With {.Visible = False}
-        Dim miCancel As New ToolStripMenuItem(Localization.T("Отмена")) With {.Visible = False}
-        miSend.Name = "clipboardTraySend"
-        miGet.Name = "clipboardTrayGet"
-        AddHandler miSend.Click, Sub() BeginClipboard(isSend:=True)
-        AddHandler miGet.Click, Sub() BeginClipboard(isSend:=False)
-        AddHandler miCancel.Click, Sub() _clipboard.Cancel()
-        menu.Items.Add(miSend)
-        menu.Items.Add(miGet)
-        menu.Items.Add(miCancel)
-        AddHandler menu.Opening,
-            Sub()
-                Dim offered As Boolean = _clipboard.IsOffered()
-                Dim running As Boolean = _clipboard.IsRunning
-                miSend.Visible = offered
-                miGet.Visible = offered
-                If offered Then
-                    miSend.Text = ClipboardCoordinator.ActionText(isSend:=True)
-                    miGet.Text = ClipboardCoordinator.ActionText(isSend:=False)
-                End If
-                miSend.Enabled = Not running
-                miGet.Enabled = Not running
-                miCancel.Visible = offered AndAlso running
-            End Sub
-    End Sub
 
     ''' <summary>Starts one send or get. The coordinator never throws and tells a second press that one is under way.</summary>
     Private Sub BeginClipboard(isSend As Boolean)
@@ -814,29 +873,21 @@ Partial Friend NotInheritable Class TrayContext
         Dim t As Task = _clipboard.RunAsync(isSend)
     End Sub
 
-    ''' <summary>While an operation runs its progress words replace the tooltip; the tooltip it had comes back when it ends.</summary>
+    ''' <summary>While an operation runs its progress words replace the tooltip; the composed tooltip returns when it ends.</summary>
     Private Sub OnClipboardStateChanged(sender As Object, e As EventArgs)
         If _disposed Then Return
-        Try
-            If _clipboard.IsRunning Then
-                If _tooltipBeforeClipboard Is Nothing Then _tooltipBeforeClipboard = _notifyIcon.Text
-                Dim words As String = _clipboard.ProgressText
-                ' A notification-area tooltip is 63 characters at most; a longer one throws.
-                _notifyIcon.Text = If(words.Length > 63, words.Substring(0, 63), words)
-            ElseIf _tooltipBeforeClipboard IsNot Nothing Then
-                _notifyIcon.Text = _tooltipBeforeClipboard
-                _tooltipBeforeClipboard = Nothing
-            End If
-        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
-            ' a tooltip that cannot be set is not worth an operation
-        End Try
+        ApplyTrayState(ManagerSnapshotService.Instance.Current)
     End Sub
 
     ''' <summary>The one result line. In the main window when it is on screen (it shows it itself); otherwise one tray
     ''' notification - the shortcut run has no window to put a sentence in.</summary>
     Private Sub OnClipboardFinished(sender As Object, e As ClipboardFinishedEventArgs)
         If _disposed OrElse e.Text.Length = 0 Then Return
-        If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed AndAlso _mainWindow.ShowsClipboardNotice() Then Return
+        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        If w IsNot Nothing AndAlso w.IsVisible Then
+            ManagerPageContext.LiveSession?.Notify(e.Text, If(e.Succeeded, Fms.UiKit.Model.Tone.Neutral, Fms.UiKit.Model.Tone.Warning))
+            Return
+        End If
         Try
             _notifyIcon.ShowBalloonTip(8000, ProductNames.ShareManager, If(e.Text.Length > 250, e.Text.Substring(0, 250), e.Text),
                                        If(e.Succeeded, ToolTipIcon.Info, ToolTipIcon.Warning))
@@ -844,102 +895,55 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>Posts the guided add-resource flow to the window's own UI turn, after the wake handler has returned
-    ''' its acknowledgement. The window decides whether it can open it (a worker that is missing or a busy window
-    ''' leaves the plain window, never an error).</summary>
-    Private Sub BeginOpenAddResource(Optional camera As Boolean = False)
-        If _disposed OrElse _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then Return
-        Dim live As MainWindow = _mainWindow
+    ''' <summary>The add-resource and camera landings in the new main window (ticket FMSWIN-0466).</summary>
+    Private Async Sub BeginKitAddResource(camera As Boolean)
         Try
-            live.BeginInvoke(New Action(Sub()
-                                            If live.IsDisposed Then Return
-                                            Dim t As Task = live.OpenResourceAddFromWakeAsync(camera:=camera)
-                                        End Sub))
+            Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+            If _disposed OrElse window Is Nothing Then Return
+            Dim context As ManagerPageContext = ManagerPageContext.Current
+            context.Session = window.Session
+            If camera Then
+                Await context.ScanPhoneCodeAsync(window.Session, AddressOf CameraScan.Show)
+            Else
+                Await context.OpenAddResourceAsync(window.Session)
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("Companion add-resource wake", ex)
-        End Try
-    End Sub
-
-    ''' <summary>
-    ''' Every way into the broadcasts page (the tray item, a launch forwarded by the viewer) goes through the
-    ''' same predicate as the item itself (spec 159 section 3.2). When it says no, the answer is one line in the
-    ''' Share Manager window, not a page the user cannot use. The status is read fresh: a worker can be
-    ''' replaced under a tray that has been up for weeks.
-    ''' </summary>
-    ''' <summary>The live broadcast window (ticket 199): one instance, shown on top. Opening it starts
-    ''' nothing - safety rule 1 says a broadcast starts only by the user's act inside the window.</summary>
-    Private _liveBroadcastWindow As Live_Broadcast_Form
-
-    Private Sub ShowLiveBroadcastWindow()
-        If _liveBroadcastWindow Is Nothing OrElse _liveBroadcastWindow.IsDisposed Then
-            _liveBroadcastWindow = New Live_Broadcast_Form()
-        End If
-        Try
-            _liveBroadcastWindow.Show()
-            _liveBroadcastWindow.Activate()
-        Catch
         End Try
     End Sub
 
     Private Async Sub ShowBroadcastsWindow(targetPath As String)
         Try
             If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then
-                ShowMainWindow(Nothing)
+                ShowShareMainKit("overview")
                 Return
             End If
             Dim status As WorkerStatus = Nothing
             If BroadcastPage.Offered Then status = Await ShareController.GetStatusAsync()
             If _disposed Then Return
-            _broadcastStatus = status
             If Not BroadcastPage.ShouldOffer(status) Then
                 AppFileLogger.WriteLine("Broadcasts: the page was asked for and is not offered (this build offers it: " &
                                         BroadcastPage.Offered.ToString() & "; the worker reports support: " &
                                         BroadcastController.IsSupported(status).ToString() & ")")
-                ShowMainWindow(Nothing)
-                If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed Then
-                    Dim t As Task = _mainWindow.ShowNoticeAsync(
-                        BroadcastMessages.Text(BroadcastMessages.EntryReason(status, BroadcastPage.Offered)))
-                End If
+                Dim reason As String = BroadcastMessages.Text(BroadcastMessages.EntryReason(status, BroadcastPage.Offered))
+                ShowShareMainKit("overview")?.Session?.Notify(reason, Fms.UiKit.Model.Tone.Warning)
                 Return
             End If
-            Dim result As DialogResult
-            Using dlg As New Share_Broadcasts_Form(targetPath)
-                If _mainWindow IsNot Nothing AndAlso _mainWindow.Visible AndAlso Not _mainWindow.IsDisposed Then
-                    result = dlg.ShowDialog(_mainWindow)
-                Else
-                    result = dlg.ShowDialog()
-                End If
-            End Using
-            If result = Share_Broadcasts_Form.OverviewResult Then ShowOverviewWindow()
+            Dim window As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("broadcasts")
+            If window IsNot Nothing AndAlso Not String.IsNullOrEmpty(targetPath) Then
+                Await BroadcastsPage.CreateOnPathAsync(window.Session, ManagerPageContext.Current, targetPath)
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("ShowBroadcastsWindow", ex)
         End Try
     End Sub
 
-    ''' <summary>The message loop is running: a folder handed over on the command line is put to
-    ''' the user now, not from inside the constructor.</summary>
+    ''' <summary>The message loop is running: apply the resolved cold-start landing now, never inside the constructor.</summary>
     Private Sub OnFirstIdle(sender As Object, e As EventArgs)
         RemoveHandler Application.Idle, AddressOf OnFirstIdle
-        If _pendingStartupProposals Then
-            _pendingStartupProposals = False
-            BeginInvokeProposals()
-        End If
-        If _pendingStartupAddResource Then
-            _pendingStartupAddResource = False
-            BeginOpenAddResource()
-        End If
-        If _pendingStartupAddResourceCamera Then
-            _pendingStartupAddResourceCamera = False
-            BeginOpenAddResource(camera:=True)
-        End If
-        If _pendingStartupSchedule Then
-            _pendingStartupSchedule = False
-            ShowScheduledOperations(_pendingStartupScheduleFolder)
-        End If
-        If _pendingStartupBroadcast Then
-            _pendingStartupBroadcast = False
-            ShowBroadcastsWindow(_pendingStartupBroadcastPath)
-        End If
+        Dim pending As Landing = _pendingStartupLanding
+        _pendingStartupLanding = Nothing
+        If pending IsNot Nothing Then ApplyLanding(pending)
     End Sub
     ''' <summary>The receiver's decision for a validated folder request, taken synchronously so
     ''' that the acknowledgement reflects it: queued/duplicate/already-shared = accepted.</summary>
@@ -952,17 +956,21 @@ Partial Friend NotInheritable Class TrayContext
 
     Private Function IsAlreadyShared(canonicalFolder As String) As Boolean
         Try
-            If _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then Return False
-            Return _mainWindow.HasShareRow(canonicalFolder)
+            Dim served As IReadOnlyList(Of String) = (New RegistryFolderStore()).Served()
+            For Each item As String In served
+                If String.Equals(item, canonicalFolder, StringComparison.OrdinalIgnoreCase) Then Return True
+            Next
+            Return False
         Catch
             Return False
         End Try
     End Function
 
-    ''' <summary>Puts queued proposals to the user one at a time. Posted, so the wake handler has
-    ''' already returned its acknowledgement and the dialog never runs inside WndProc.</summary>
+    ''' <summary>Puts queued proposals to the user one at a time. While sharing is installed and the gate is shut,
+    ''' proposals stay queued until server features are turned on (structure/sm-shell.md 8.2 row 4, Q-14).</summary>
     Friend Sub BeginInvokeProposals()
         If _disposed OrElse _askingUser Then Return
+        If KitParts().Has("sharing") AndAlso Not ServerFeatures.IsEnabled() Then Return
         _askingUser = True
         Dim t As Task = AskUserAboutProposalsAsync()
     End Sub
@@ -976,25 +984,27 @@ Partial Friend NotInheritable Class TrayContext
     End Function
 
     ''' <summary>The walk, its checks and the add are <see cref="FolderProposalFlow"/>'s (ticket FMSWIN-0400 slice
-    ''' 11-B3); today's question, the window that explains an unavailable share and the window that adds stay here.</summary>
+    ''' 11-B3); opens the kit D1 `folder-proposal` dialog (FMSWIN-0471: share-main default on).</summary>
     Private Function PutProposalToUserAsync() As Task
-        Dim flow As New FolderProposalFlow(_proposals, Function() Not _disposed, Sub() ShowMainWindow(Nothing),
+        Dim unavailable As Action = Sub() ShowShareMainKit("folders")
+        Dim flow As New FolderProposalFlow(_proposals, Function() Not _disposed, unavailable,
                                            AddressOf ShareAcceptedProposalAsync)
-        Return flow.NextAsync(Function(folder As String) As Task(Of Boolean)
-                                  Dim answer As DialogResult = ManagerBox.Show(
-                                      Localization.TF("Другая программа просит открыть папку на телефоне:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
-                                                      "Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?", folder),
-                                      ProductNames.ShareManager, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
-                                      MessageBoxDefaultButton.Button2)
-                                  Return Task.FromResult(answer = DialogResult.OK)
-                              End Function)
+        Return flow.NextAsync(AddressOf FolderProposalDialog.Ask)
     End Function
 
     ''' <summary>A yes: the window adds the folder (its row first, then the serve step) and shows it.</summary>
     Private Async Function ShareAcceptedProposalAsync(folder As String) As Task
-        ShowMainWindow(Nothing)
-        If _disposed OrElse _mainWindow Is Nothing OrElse _mainWindow.IsDisposed Then Return
-        Await _mainWindow.ShareFolderFromWakeAsync(folder)
+        Dim w As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
+        If _disposed Then Return
+        Dim ctx As ManagerPageContext = ManagerPageContext.Current
+        If w IsNot Nothing AndAlso w.Session IsNot Nothing Then ctx.Session = w.Session
+        Dim result As FolderCommandResult = Nothing
+        If ctx.Folders.Commands IsNot Nothing Then
+            result = Await ctx.Folders.Commands.AddFromProposalAsync(folder)
+        End If
+        If _disposed Then Return
+        If result IsNot Nothing Then Await ctx.ShowFolderResultAsync(ctx.Session, result)
+        Await ctx.SelectFolderAsync(ctx.Session, folder)
     End Function
     ''' <summary>
     ''' The viewer exe to open from the tray, or "" when this machine has none.
@@ -1018,58 +1028,11 @@ Partial Friend NotInheritable Class TrayContext
 
     ' --- scheduled file operations (ticket 222, 7.3) ---------------------------------------------------
 
-    ''' <summary>Run all now, Pause all / Resume all, and the page. The last failure rides as the item's hint.
-    ''' What is offered is decided on Opening, from the engine - nothing is started by showing the menu.</summary>
-    Private Sub BuildScheduledMenuItems(menu As ContextMenuStrip)
-        Dim miOpen As New ToolStripMenuItem(Localization.T("Файловые операции по расписанию.."))
-        AddHandler miOpen.Click, Sub() ShowScheduledOperations("")
-        menu.Items.Add(miOpen)
-
-        Dim miRunAll As New ToolStripMenuItem(Localization.T("Запустить все операции сейчас")) With {.Visible = False}
-        AddHandler miRunAll.Click, Sub()
-                                       Select Case ScheduledHost.Engine.RunAllNow()
-                                           Case TriggerOutcome.Paused
-                                               ShowTrayNotice(Localization.T("Расписание приостановлено: сначала возобновите его."))
-                                           Case TriggerOutcome.NothingToRun
-                                               ShowTrayNotice(Localization.T("Нет включённых операций."))
-                                       End Select
-                                   End Sub
-        menu.Items.Add(miRunAll)
-
-        Dim miPause As New ToolStripMenuItem(Localization.T("Приостановить расписание")) With {.Visible = False}
-        AddHandler miPause.Click, Sub()
-                                      Dim engine As ScheduledEngine = ScheduledHost.Engine
-                                      engine.Paused = Not engine.Paused
-                                  End Sub
-        menu.Items.Add(miPause)
-
-        AddHandler menu.Opening,
-            Sub()
-                Try
-                    Dim engine As ScheduledEngine = ScheduledHost.Engine
-                    Dim any As Boolean = engine.Snapshot().Count > 0
-                    miRunAll.Visible = any
-                    miPause.Visible = any
-                    miPause.Text = If(engine.Paused, Localization.T("Возобновить расписание"), Localization.T("Приостановить расписание"))
-                    ' The last failure as the hint, so the tray alone says that something did not run.
-                    Dim failure As ScheduledFailureInfo = engine.LastFailure
-                    miOpen.ToolTipText = If(failure Is Nothing, "", ScheduledText.FailureHint(failure))
-                Catch ex As Exception
-                    AppFileLogger.LogException("Tray: scheduled operations items", ex)
-                End Try
-            End Sub
-    End Sub
-
     ''' <summary>Opens the standalone Scheduled operations window (L0297), on top of whoever woke us.</summary>
-    Private Sub ShowScheduledOperations(folder As String)
-        Dim window As Scheduled_Manager_Form = Scheduled_Manager_Form.OpenScheduledManager(folder, Nothing)
-        If window IsNot Nothing AndAlso window.IsHandleCreated Then ForceToForeground(window)
-    End Sub
-
-    ''' <summary>The standalone scheduling window's autostart link: the Manager settings window's
-    ''' startup page (L0297); also the live broadcast window's link to its "Live broadcast" page (L0332).</summary>
-    Private Sub ShowSettingsPageFromTray(page As String)
-        ShowSettingsWindow(SettingsDestination.Manager, page)
+    Private Sub ShowScheduledOperations(folder As String, Optional pageId As String = "scheduled")
+        Dim targetPage As String = If(String.IsNullOrEmpty(pageId), "scheduled", pageId)
+        Dim window As Fms.UiKit.Shell.KitWindow = ScheduledWindow.Open(Nothing, targetPage, folder)
+        If window IsNot Nothing Then ForceToForeground(window)
     End Sub
 
     Private Sub ShowTrayNotice(text As String)
@@ -1091,14 +1054,38 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
+    ''' <summary>The one way out while a broadcast may run (FMSWIN-0393 16-F; structure/sm-broadcasts.md 7.1): the
+    ''' broadcast is stopped explicitly, so viewers get its end and not a cut, then the program leaves. The tray
+    ''' «Выход» asks first (10-F OnExitClicked); the quit verb does not ask (owner question 9).</summary>
+    Friend Sub StopLiveThenExit()
+        Try
+            LiveBroadcastHost.StopOnAir()
+        Catch ex As Exception
+            AppFileLogger.LogException("Live broadcast stop at exit", ex)
+        End Try
+        ExitApplication()
+    End Sub
+
     Private Sub ExitApplication()
         ' Close the window while the message loop still runs, so its FormClosing writes
         ' the geometry; Dispose below repeats the Close as a backstop.
         Try
-            If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed Then _mainWindow.Close()
+            KitWindows.Find("share-main")?.Close()
         Catch
         End Try
-        Share_Settings_Form.CloseRemoteWindowsForExit()
+        Try
+            KitWindows.Find("scheduled-manager")?.Close()
+        Catch
+        End Try
+        Try
+            KitWindows.Find("scheduled-history")?.Close()
+        Catch
+        End Try
+        Try
+            KitWindows.Find(ServerWindowSpec.WindowId)?.Close()
+        Catch
+        End Try
+        RemoteExchangeContext.DisposeSharedForExit()
         ExitThread()
     End Sub
 
@@ -1106,8 +1093,20 @@ Partial Friend NotInheritable Class TrayContext
         If disposing AndAlso Not _disposed Then
             _disposed = True
             UnregisterRemoteCommandHost()
-            Live_Broadcast_Form.OpenOverviewWindow = Nothing
-            Scheduled_Manager_Form.OpenOverviewWindow = Nothing
+            ShellActions.AfterServerFeaturesEnabled = Nothing
+            ScheduledPage.OpenShareManager = Nothing
+            ServerWindowSpec.OpenShareManager = Nothing
+            KitShellSession.OpenServerWindow = Nothing
+            Try
+                RemoveHandler ManagerSnapshotService.Instance.Changed, AddressOf OnSnapshotChanged
+            Catch
+            End Try
+            Try
+                RemoveHandler LiveOnAirState.Current.Changed, AddressOf OnLiveOnAirChanged
+                LiveChip.Detach()
+                LiveOnAirState.Current.Detach()
+            Catch
+            End Try
             Try
                 _diskLetterTimer.Stop()
                 _diskLetterTimer.Dispose()
@@ -1117,11 +1116,6 @@ Partial Friend NotInheritable Class TrayContext
             End Try
             Try
                 RemoveHandler UiLanguage.Changed, AddressOf OnLanguageChanged
-            Catch
-            End Try
-            Try
-                _statsTimer.Stop()
-                _statsTimer.Dispose()
             Catch
             End Try
             ' The scheduler: timers stood down, a run in flight cancelled (a half-copied file never carries its final name).
@@ -1153,13 +1147,7 @@ Partial Friend NotInheritable Class TrayContext
                 AppFileLogger.LogException("Exchange: stopping the server at exit", e)
             End Try
             Try
-                ' Close BEFORE Dispose, as the language switch above does: FormClosing is
-                ' where the window writes its geometry, and a bare Dispose skipped it, so
-                ' Exit from the tray forgot where the window was (spec 028 phase 1).
-                If _mainWindow IsNot Nothing AndAlso Not _mainWindow.IsDisposed Then
-                    _mainWindow.Close()
-                    _mainWindow.Dispose()
-                End If
+                KitWindows.Find("share-main")?.Close()
             Catch
             End Try
             Try

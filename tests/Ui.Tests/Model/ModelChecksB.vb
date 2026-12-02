@@ -17,6 +17,15 @@ Imports Xunit
 <Collection("UiSerial")>
 Public Class ModelChecksB
 
+    ''' <summary>Fit exception 11-1 of ticket FMSWIN-0393 (structure/sm-account.md 11.5, kit gap K-5): the body of the
+    ''' group is one list, so M15 does not count its rows. Each such group is named here as "window/page/group"; a group
+    ''' that is not named is judged.</summary>
+    Private Shared ReadOnly ListBodyGroups As New HashSet(Of String)(StringComparer.Ordinal) From {
+        "settings/recipients/basic",
+        "share-main/exchange-account/devices",
+        "share-main/external-control/ec-verbs",
+        "share-main/external-control/ec-recent"}
+
     <Theory> <MemberData(NameOf(ModelRun.Cases), MemberType:=GetType(ModelRun))>
     <Trait("Kind", "UiModel")>
     Public Sub M14_LambdaIsQuick(program As String, setId As String)
@@ -72,6 +81,7 @@ Public Class ModelChecksB
                     For Each g As SettingGroup In ModelWalk.Groups(sp)
                         If ModelWalk.StateOf(g, parts).State = PartState.Absent Then Continue For
                         If g.DynamicRows IsNot Nothing Then Continue For
+                        If ListBodyGroups.Contains($"{window.Id}/{page.Id}/{g.Id}") Then Continue For
                         Dim visibleRows As Integer = 0
                         If g.Rows IsNot Nothing Then
                             For Each r As SettingBase In g.Rows
@@ -261,9 +271,15 @@ Public Class ModelChecksB
                 Dim answers As DialogAnswer() = If(spec.Answers IsNot Nothing AndAlso spec.Answers.Length > 0,
                                                    spec.Answers,
                                                    AnswerRules.Defaults(spec, host.Strings))
-                For Each problem As String In AnswerRules.Problems(answers)
-                    lines.Add(ModelRun.Line("M21", dlgScene.WindowId, dlgScene.Id, setId, dlgScene.Id, problem))
-                Next
+                ' A job that cannot be cancelled draws no answer while it runs: the kit's own default set for it
+                ' is empty (AnswerRules.Defaults), and the M21 row of KIT_API does not name an empty set.
+                Dim job = TryCast(spec, ProgressDialog)
+                Dim answerlessJob = job IsNot Nothing AndAlso Not job.CanCancel AndAlso answers.Length = 0
+                If Not answerlessJob Then
+                    For Each problem As String In AnswerRules.Problems(answers)
+                        lines.Add(ModelRun.Line("M21", dlgScene.WindowId, dlgScene.Id, setId, dlgScene.Id, problem))
+                    Next
+                End If
                 If Not String.Equals(dlgScene.WindowId, "ask", StringComparison.Ordinal) AndAlso
                    spec.Answers IsNot Nothing AndAlso spec.Answers.Length > 1 Then
                     Dim ordered = AnswerRules.Order(spec.Answers)

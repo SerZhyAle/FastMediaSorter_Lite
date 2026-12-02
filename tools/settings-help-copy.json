@@ -21,6 +21,16 @@
           "text": "While signed in, choose Delete account.. and enter your account password. The server deletes the account and disconnects its devices. This PC clears the sign-in and saved resource PINs. The files and attached resource entries stay on the devices. If you cannot sign in, use the account deletion link for portal instructions or ask the server operator. Server logs follow the operator's retention settings. While an account is connected, Receive tickets from my phone and Ticket inbox folder appear here. Receiving is off by default. Tick the box to turn it on: if no folder is chosen yet, a folder picker opens, and cancelling it leaves the box off. Choose.. changes the folder at any time. Tickets from your phone arrive in that folder through your exchange server; the server keeps them sealed and cannot read them, and this computer checks every file, puts the ticket in the folder and sends the result back to the phone."
         },
         {
+          "id": "exchange-publishing",
+          "title": "Publishing",
+          "text": "Turn on publishing to open this computer's shared folders to your devices through the exchange server. Enable the third-party client port to expose an SFTP address for WinSCP and FileZilla. Outside access lists published folders and their guest links; creating and showing new links stays closed while the outward-access gate is shut, while removing an existing link remains available. Guest access grants a guest account access to a folder or broadcast of this computer and, when the local exchange server is installed, lists guest invitations."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Server clipboard",
+          "text": "Send the current clipboard to the exchange server or Google Drive and retrieve it on another device. Exactly what sits in the clipboard at that moment is sent, including a copied password: the program does not inspect, filter or hide it. The clipboard size on the server is measured only when you press «Refresh». Received files are saved without asking to the chosen folder (or Downloads when empty) and placed on the clipboard; received text and images go straight to the clipboard. While signed in to an exchange account, you can also enable receiving sealed tickets from your phone into an inbox folder."
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -69,6 +79,16 @@
           "id": "exchange-account",
           "title": "Учётная запись обмена",
           "text": "После входа выберите «Удалить учётную запись..» и введите её пароль. Сервер удаляет запись и отключает её устройства. Этот ПК забывает данные входа и сохранённые PIN-коды ресурсов. Файлы и записи подключённых ресурсов остаются на устройствах. Если войти не удаётся, откройте инструкцию по удалению на портале или обратитесь к оператору сервера. Срок хранения журналов сервера задаёт оператор. Пока подключена учётная запись, здесь появляются «Принимать тикеты с телефона» и «Папка входящих тикетов». Приём по умолчанию выключен. Отметьте флажок, чтобы включить его: если папка ещё не выбрана, откроется окно выбора папки, а при отмене флажок останется снятым. Кнопка «Выбрать..» меняет папку в любой момент. Тикеты с телефона приходят в эту папку через ваш сервер обмена; сервер хранит их запечатанными и не может прочитать, а этот компьютер проверяет каждый файл, кладёт тикет в папку и отправляет телефону результат."
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "Публикация",
+          "text": "Включите публикацию, чтобы открыть общие папки этого компьютера вашим устройствам через сервер обмена. Отдельный порт для сторонних клиентов открывает адрес SFTP для WinSCP и FileZilla. Раздел «Доступ извне» показывает опубликованные папки и ссылки на них; создание и показ новых ссылок закрыты, пока закрыт допуск внешнего доступа, а удаление уже созданной ссылки остаётся доступным. Раздел «Гостевой доступ» открывает гостевому аккаунту папку или трансляцию этого компьютера, а при установленном локальном сервере обмена показывает список гостевых приглашений."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Буфер обмена",
+          "text": "Отправляет текущий буфер обмена на сервер обмена или через Google Drive и получает его на другом устройстве. Отправляется ровно то, что лежит в буфере в этот момент, в том числе скопированный пароль: программа ничего не проверяет, не фильтрует и не скрывает. Размер буфера на сервере измеряется только кнопкой «Обновить». Полученный файл сохраняется без вопросов в выбранную папку (или в «Загрузки», если поле пусто) и сразу кладётся в буфер; текст и картинка только кладутся в буфер. При подключённой учётной записи обмена здесь также настраивается приём запечатанных тикетов с телефона в выбранную папку."
         },
         {
           "id": "drive",
@@ -121,6 +141,16 @@
           "text": "Після входу виберіть «Видалити обліковий запис..» і введіть його пароль. Сервер видаляє запис і від’єднує його пристрої. Цей ПК забуває дані входу та збережені PIN-коди ресурсів. Файли та записи підключених ресурсів залишаються на пристроях. Якщо ввійти не вдається, відкрийте інструкцію з видалення на порталі або зверніться до оператора сервера. Строк зберігання журналів сервера встановлює оператор. Поки підключено обліковий запис, тут з’являються «Приймати тікети з телефона» і «Папка вхідних тікетів». Приймання за замовчуванням вимкнене. Позначте прапорець, щоб його ввімкнути: якщо папку ще не вибрано, відкриється вікно вибору папки, а після скасування прапорець залишиться знятим. Кнопка «Вибрати..» змінює папку будь-коли. Тікети з телефона надходять у цю папку через ваш сервер обміну; сервер зберігає їх запечатаними й не може прочитати, а цей комп’ютер перевіряє кожен файл, кладе тікет у папку та надсилає телефону результат."
         },
         {
+          "id": "exchange-publishing",
+          "title": "Публікація",
+          "text": "Увімкніть публікацію, щоб відкрити спільні папки цього комп'ютера вашим пристроям через сервер обміну. Окремий порт для сторонніх клієнтів відкриває адресу SFTP для WinSCP і FileZilla. Розділ «Доступ ззовні» показує опубліковані папки та посилання на них; створення й показ нових посилань закриті, доки закритий дозвіл зовнішнього доступу, а видалення вже створеного посилання лишається доступним. Розділ «Гостьовий доступ» відкриває гостьовому обліковому запису папку або трансляцію цього комп'ютера, а за встановленого локального сервера обміну показує список гостьових запрошень."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Буфер обміну",
+          "text": "Надсилає поточний буфер обміну на сервер обміну або через Google Drive та отримує його на іншому пристрої. Надсилається рівно те, що лежить у буфері в цю мить, зокрема скопійований пароль: програма нічого не перевіряє, не фільтрує й не приховує. Розмір буфера на сервері вимірюється лише кнопкою «Оновити». Отриманий файл зберігається без запитань у вибрану папку (або в «Завантаження», якщо поле порожнє) і одразу кладеться в буфер; текст і зображення лише кладуться в буфер. За підключеного облікового запису обміну тут також налаштовується прийом запечатаних тікетів із телефона у вибрану папку."
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -169,6 +199,16 @@
           "id": "exchange-account",
           "title": "Austauschkonto",
           "text": "Wählen Sie nach der Anmeldung «Konto löschen..» und geben Sie Ihr Kontopasswort ein. Der Server löscht das Konto und trennt dessen Geräte. Dieser PC entfernt die Anmeldung und gespeicherte Ressourcen-PINs. Dateien und Einträge eingebundener Ressourcen bleiben auf den Geräten. Wenn Sie sich nicht anmelden können, öffnen Sie die Anleitung im Portal oder wenden Sie sich an den Serverbetreiber. Der Betreiber bestimmt die Aufbewahrungsdauer der Serverprotokolle. Solange ein Konto verbunden ist, erscheinen hier «Tickets von meinem Telefon empfangen» und «Ordner für eingehende Tickets». Der Empfang ist standardmäßig ausgeschaltet. Setzen Sie das Häkchen, um ihn einzuschalten: Ist noch kein Ordner gewählt, öffnet sich die Ordnerauswahl, und beim Abbrechen bleibt das Häkchen entfernt. Mit «Auswählen..» ändern Sie den Ordner jederzeit. Tickets von Ihrem Telefon landen über Ihren Austauschserver in diesem Ordner; der Server bewahrt sie versiegelt auf und kann sie nicht lesen, und dieser Computer prüft jede Datei, legt das Ticket im Ordner ab und schickt dem Telefon das Ergebnis."
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "Veröffentlichung",
+          "text": "Schalten Sie die Veröffentlichung ein, um die freigegebenen Ordner dieses Computers für Ihre Geräte über den Austauschserver zu öffnen. Ein eigener Port für Drittanbieter-Clients stellt eine SFTP-Adresse für WinSCP und FileZilla bereit. «Zugriff von außen» zeigt veröffentlichte Ordner und ihre Links; das Erstellen und Anzeigen neuer Links bleibt geschlossen, solange die Freigabe für den Außenzugriff geschlossen ist, während bestehende Links weiterhin entfernt werden können. «Gastzugriff» gibt einem Gastkonto einen Ordner oder eine Übertragung dieses Computers frei und zeigt bei installiertem lokalen Austauschserver die Gasteinladungen."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Zwischenablage",
+          "text": "Sendet die aktuelle Zwischenablage an den Austauschserver oder über Google Drive und ruft sie auf einem anderen Gerät ab. Gesendet wird genau das, was in diesem Moment in der Zwischenablage liegt, auch ein kopiertes Passwort: Das Programm prüft, filtert und verbirgt nichts. Die Größe der Zwischenablage auf dem Server wird nur per «Aktualisieren» gemessen. Empfangene Dateien werden ohne Rückfrage im gewählten Ordner (oder in «Downloads», wenn das Feld leer ist) gespeichert und in die Zwischenablage gelegt; Text und Bilder kommen direkt in die Zwischenablage. Bei verbundenem Austauschkonto richten Sie hier auch den Empfang versiegelter Tickets vom Telefon in einen Eingangsordner ein."
         },
         {
           "id": "drive",
@@ -221,6 +261,16 @@
           "text": "Dopo aver effettuato l'accesso, scegli «Elimina account..» e inserisci la password dell'account. Il server elimina l'account e scollega i suoi dispositivi. Questo PC rimuove l'accesso e i PIN delle risorse salvati. I file e le voci delle risorse collegate restano sui dispositivi. Se non riesci ad accedere, apri le istruzioni nel portale o contatta il gestore del server. Il gestore stabilisce il periodo di conservazione dei registri del server. Finché un account è connesso, qui compaiono «Ricevi i ticket dal mio telefono» e «Cartella dei ticket in arrivo». La ricezione è disattivata per impostazione predefinita. Seleziona la casella per attivarla: se non è ancora stata scelta una cartella, si apre la selezione della cartella e, annullandola, la casella resta deselezionata. «Scegli..» cambia la cartella in qualsiasi momento. I ticket dal tuo telefono arrivano in questa cartella tramite il tuo server di scambio; il server li conserva sigillati e non può leggerli, e questo computer controlla ogni file, mette il ticket nella cartella e invia al telefono il risultato."
         },
         {
+          "id": "exchange-publishing",
+          "title": "Pubblicazione",
+          "text": "Attiva la pubblicazione per aprire le cartelle condivise di questo computer ai tuoi dispositivi tramite il server di scambio. La porta dedicata ai client di terze parti espone un indirizzo SFTP per WinSCP e FileZilla. «Accesso dall'esterno» elenca le cartelle pubblicate e i relativi link; la creazione e la visualizzazione di nuovi link restano chiuse mentre l'accesso esterno è bloccato, mentre la rimozione di un link esistente resta disponibile. «Accesso ospite» concede a un account ospite l'accesso a una cartella o a una trasmissione di questo computer e, con il server di scambio locale installato, mostra gli inviti ospite."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Appunti",
+          "text": "Invia gli appunti correnti al server di scambio o tramite Google Drive e li riceve su un altro dispositivo. Viene inviato esattamente ciò che si trova negli appunti in quel momento, compresa una password copiata: il programma non controlla, non filtra e non nasconde nulla. La dimensione degli appunti sul server si misura solo con «Aggiorna». I file ricevuti vengono salvati senza chiedere nella cartella scelta (o in «Download» se il campo è vuoto) e messi negli appunti; testo e immagini vengono messi solo negli appunti. Con un account di scambio collegato puoi anche attivare la ricezione di ticket sigillati dal telefono in una cartella dedicata."
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -269,6 +319,16 @@
           "id": "exchange-account",
           "title": "Cuenta de intercambio",
           "text": "Una vez iniciada la sesión, elige «Eliminar cuenta..» e introduce tu contraseña. El servidor elimina la cuenta y desconecta sus dispositivos. Este PC borra el inicio de sesión y los PIN de recursos guardados. Los archivos y los registros de recursos vinculados permanecen en los dispositivos. Si no puedes iniciar sesión, consulta las instrucciones del portal o pide ayuda al operador del servidor. El operador fija cuánto tiempo se conservan los registros del servidor. Mientras haya una cuenta conectada, aquí aparecen «Recibir tickets de mi teléfono» y «Carpeta de tickets entrantes». La recepción está desactivada de forma predeterminada. Marca la casilla para activarla: si todavía no hay una carpeta elegida, se abre el selector de carpeta y, si lo cancelas, la casilla queda sin marcar. «Elegir..» cambia la carpeta en cualquier momento. Los tickets de tu teléfono llegan a esta carpeta a través de tu servidor de intercambio; el servidor los guarda sellados y no puede leerlos, y este PC comprueba cada archivo, deja el ticket en la carpeta y envía el resultado al teléfono."
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "Publicación",
+          "text": "Activa la publicación para abrir las carpetas compartidas de este equipo a tus dispositivos mediante el servidor de intercambio. El puerto para clientes externos ofrece una dirección SFTP para WinSCP y FileZilla. «Acceso desde fuera» muestra las carpetas publicadas y sus enlaces; crear y mostrar enlaces nuevos permanece cerrado mientras el acceso externo está cerrado, pero eliminar un enlace existente sigue disponible. «Acceso de invitado» concede a una cuenta de invitado acceso a una carpeta o transmisión de este equipo y, con el servidor de intercambio local instalado, muestra las invitaciones de invitado."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Portapapeles",
+          "text": "Envía el portapapeles actual al servidor de intercambio o mediante Google Drive y lo recibe en otro dispositivo. Se envía exactamente lo que hay en el portapapeles en ese momento, incluida una contraseña copiada: el programa no revisa, filtra ni oculta nada. El tamaño del portapapeles en el servidor solo se mide al pulsar «Actualizar». Los archivos recibidos se guardan sin preguntar en la carpeta elegida (o en «Descargas» si está vacía) y se colocan en el portapapeles; el texto y las imágenes solo se colocan en el portapapeles. Con una cuenta de intercambio conectada también puedes activar la recepción de tickets sellados del teléfono en una carpeta de entrada."
         },
         {
           "id": "drive",
@@ -321,6 +381,16 @@
           "text": "Une fois connecté, choisissez « Supprimer le compte.. » et saisissez le mot de passe du compte. Le serveur supprime le compte et déconnecte ses appareils. Ce PC efface la connexion et les codes PIN de ressources enregistrés. Les fichiers et les entrées des ressources associées restent sur les appareils. Si vous ne pouvez pas vous connecter, ouvrez les instructions du portail ou contactez l'exploitant du serveur. L'exploitant fixe la durée de conservation des journaux du serveur. Tant qu'un compte est connecté, « Recevoir les tickets de mon téléphone » et « Dossier des tickets reçus » apparaissent ici. La réception est désactivée par défaut. Cochez la case pour l'activer : si aucun dossier n'est encore choisi, le sélecteur de dossier s'ouvre, et l'annuler laisse la case décochée. « Choisir.. » change le dossier à tout moment. Les tickets de votre téléphone arrivent dans ce dossier par l'intermédiaire de votre serveur d'échange ; le serveur les conserve scellés et ne peut pas les lire, et ce PC vérifie chaque fichier, dépose le ticket dans le dossier et renvoie le résultat au téléphone."
         },
         {
+          "id": "exchange-publishing",
+          "title": "Publication",
+          "text": "Activez la publication pour ouvrir les dossiers partagés de cet ordinateur à vos appareils via le serveur d'échange. Le port dédié aux clients tiers fournit une adresse SFTP pour WinSCP et FileZilla. «Accès extérieur» liste les dossiers publiés et leurs liens ; la création et l'affichage de nouveaux liens restent fermés tant que la porte d'accès extérieur est fermée, tandis que la suppression d'un lien existant reste possible. «Accès invité» donne à un compte invité l'accès à un dossier ou à une diffusion de cet ordinateur et, lorsque le serveur d'échange local est installé, affiche les invitations invité."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Presse-papiers",
+          "text": "Envoie le presse-papiers actuel au serveur d'échange ou via Google Drive et le récupère sur un autre appareil. Le programme envoie exactement ce qui se trouve dans le presse-papiers à cet instant, y compris un mot de passe copié : rien n'est vérifié, filtré ni masqué. La taille du presse-papiers sur le serveur n'est mesurée qu'avec le bouton «Actualiser». Les fichiers reçus sont enregistrés sans demander dans le dossier choisi (ou dans «Téléchargements» si le champ est vide) et placés dans le presse-papiers ; le texte et les images sont placés directement dans le presse-papiers. Avec un compte d'échange connecté, vous pouvez aussi activer la réception de tickets scellés depuis votre téléphone vers un dossier dédié."
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -369,6 +439,16 @@
           "id": "exchange-account",
           "title": "Conta de troca",
           "text": "Depois de entrar, escolha «Excluir conta..» e digite a senha da conta. O servidor exclui a conta e desconecta seus dispositivos. Este PC apaga os dados de acesso e os PINs de recursos salvos. Os arquivos e os registros de recursos vinculados ficam nos dispositivos. Se não conseguir entrar, consulte as instruções do portal ou fale com o operador do servidor. O operador define por quanto tempo os registros do servidor são mantidos. Enquanto uma conta estiver conectada, «Receber tickets do meu telefone» e «Pasta de tickets recebidos» aparecem aqui. O recebimento vem desativado por padrão. Marque a caixa para ativá-lo: se ainda não houver uma pasta escolhida, o seletor de pasta é aberto e, ao cancelá-lo, a caixa continua desmarcada. «Escolher..» altera a pasta a qualquer momento. Os tickets do seu telefone chegam a esta pasta pelo seu servidor de troca; o servidor os guarda selados e não consegue lê-los, e este PC verifica cada arquivo, coloca o ticket na pasta e envia o resultado ao telefone."
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "Publicação",
+          "text": "Ative a publicação para abrir as pastas compartilhadas deste computador para seus dispositivos pelo servidor de troca. A porta para clientes externos oferece um endereço SFTP para WinSCP e FileZilla. «Acesso externo» lista as pastas publicadas e seus links; criar e mostrar novos links permanece bloqueado enquanto a porta de acesso externo está fechada, mas remover um link existente continua disponível. «Acesso de convidado» concede a uma conta de convidado acesso a uma pasta ou transmissão deste computador e, quando o servidor de troca local está instalado, lista os convites de convidado."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "Área de transferência",
+          "text": "Envia a área de transferência atual para o servidor de troca ou pelo Google Drive e a recebe em outro dispositivo. É enviado exatamente o que está na área de transferência nesse momento, incluindo uma senha copiada: o programa não verifica, filtra nem oculta nada. O tamanho da área de transferência no servidor só é medido pelo botão «Atualizar». Arquivos recebidos são salvos sem perguntar na pasta escolhida (ou em «Downloads» se o campo estiver vazio) e colocados na área de transferência; texto e imagem vão direto para a área de transferência. Com uma conta de troca conectada, você também pode ativar o recebimento de tickets selados do telefone em uma pasta escolhida."
         },
         {
           "id": "drive",
@@ -421,6 +501,16 @@
           "text": "بعد تسجيل الدخول، اختر «حذف الحساب..» وأدخل كلمة المرور. يحذف الخادم الحساب ويفصل أجهزته. يمحو هذا الكمبيوتر بيانات تسجيل الدخول ورموز PIN للموارد المحفوظة. تبقى الملفات وسجلات الموارد المرتبطة على الأجهزة. إذا تعذّر تسجيل الدخول، افتح تعليمات الحذف في البوابة أو تواصل مع مشغّل الخادم. يحدّد المشغّل مدة الاحتفاظ بسجلات الخادم. ما دام الحساب متصلًا تظهر هنا «استلام التذاكر من هاتفي» و«مجلد التذاكر الواردة». الاستلام متوقف افتراضيًا. حدّد المربع لتفعيله: إن لم يكن قد اختير مجلد بعد، تُفتح نافذة اختيار المجلد، وعند إلغائها يبقى المربع غير محدد. يغيّر «اختيار..» المجلد في أي وقت. تصل التذاكر من هاتفك إلى هذا المجلد عبر خادم التبادل الخاص بك؛ يحفظها الخادم مختومة ولا يستطيع قراءتها، ويتحقق هذا الكمبيوتر من كل ملف ثم يضع التذكرة في المجلد ويرسل النتيجة إلى الهاتف."
         },
         {
+          "id": "exchange-publishing",
+          "title": "النشر",
+          "text": "شغّل النشر لفتح المجلدات المشتركة لهذا الكمبيوتر لأجهزتك عبر خادم التبادل. يوفّر المنفذ المخصّص للبرامج الخارجية عنوان SFTP لبرنامجي WinSCP وFileZilla. يعرض قسم «الوصول من الخارج» المجلدات المنشورة وروابطها؛ يبقى إنشاء الروابط الجديدة وعرضها مغلقًا ما دام الوصول الخارجي مغلقًا، بينما يظل حذف رابط موجود متاحًا. يمنح قسم «وصول الضيوف» حساب ضيف إمكانية الوصول إلى مجلد أو بث من هذا الكمبيوتر، وعند تثبيت خادم التبادل المحلي يعرض قائمة دعوات الضيوف."
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "الحافظة",
+          "text": "يرسل محتوى الحافظة الحالي إلى خادم التبادل أو عبر Google Drive ويستلمه على جهاز آخر. يُرسل بالضبط ما يوجد في الحافظة في تلك اللحظة، بما في ذلك كلمة مرور منسوخة: لا يفحص البرنامج شيئًا ولا يرشّحه ولا يخفيه. لا يُقاس حجم الحافظة على الخادم إلا بالضغط على «تحديث». تُحفظ الملفات المستلمة دون سؤال في المجلد المختار (أو «التنزيلات» إذا كان الحقل فارغًا) وتُوضع في الحافظة؛ أما النص والصورة فيُوضعان في الحافظة مباشرة. وعند اتصال حساب التبادل يمكن أيضًا تفعيل استقبال التذاكر المختومة من الهاتف في مجلد مخصّص."
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -469,6 +559,16 @@
           "id": "exchange-account",
           "title": "एक्सचेंज खाता",
           "text": "साइन इन करने के बाद «खाता मिटाएँ..» चुनें और खाते का पासवर्ड डालें। सर्वर खाता मिटाता है और उससे जुड़े डिवाइस डिस्कनेक्ट करता है। यह पीसी साइन-इन जानकारी और सहेजे गए संसाधन पिन मिटाता है। फ़ाइलें और जुड़े संसाधनों की प्रविष्टियाँ डिवाइस पर बनी रहती हैं। अगर साइन इन नहीं कर सकते, तो पोर्टल पर खाता मिटाने के निर्देश खोलें या सर्वर ऑपरेटर से संपर्क करें। ऑपरेटर तय करता है कि सर्वर लॉग कितने समय तक रखे जाएँगे। जब तक खाता जुड़ा है, यहाँ «अपने फ़ोन से टिकट प्राप्त करें» और «आने वाले टिकटों का फ़ोल्डर» दिखते हैं। टिकट प्राप्त करना डिफ़ॉल्ट रूप से बंद है। इसे चालू करने के लिए बॉक्स चुनें: अगर अभी कोई फ़ोल्डर नहीं चुना गया है, तो फ़ोल्डर चुनने की विंडो खुलती है, और उसे रद्द करने पर बॉक्स बिना चुना रहता है। «चुनें..» कभी भी फ़ोल्डर बदल देता है। आपके फ़ोन के टिकट आपके एक्सचेंज सर्वर के ज़रिए इसी फ़ोल्डर में आते हैं; सर्वर उन्हें सीलबंद रखता है और पढ़ नहीं सकता, और यह पीसी हर फ़ाइल जाँचता है, टिकट को फ़ोल्डर में रखता है और फ़ोन को नतीजा भेज देता है।"
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "प्रकाशन",
+          "text": "एक्सचेंज सर्वर के ज़रिए इस कंप्यूटर के साझा फ़ोल्डर अपने डिवाइसों के लिए खोलने हेतु प्रकाशन चालू करें। बाहरी क्लाइंट के पोर्ट से WinSCP और FileZilla के लिए SFTP पता मिलता है। «बाहरी पहुँच» में प्रकाशित फ़ोल्डर और उनके लिंक दिखते हैं; बाहरी पहुँच का द्वार बंद रहने तक नए लिंक बनाना और दिखाना बंद रहता है, जबकि मौजूदा लिंक हटाना उपलब्ध रहता है। «अतिथि पहुँच» किसी अतिथि खाते को इस कंप्यूटर के फ़ोल्डर या प्रसारण तक पहुँच देता है और स्थानीय एक्सचेंज सर्वर इंस्टॉल होने पर अतिथि आमंत्रण दिखाता है।"
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "क्लिपबोर्ड",
+          "text": "मौजूदा क्लिपबोर्ड को एक्सचेंज सर्वर या Google Drive के ज़रिए भेजता है और दूसरे डिवाइस पर प्राप्त करता है। उस समय क्लिपबोर्ड में जो कुछ है, वही भेजा जाता है, जिसमें कॉपी किया गया पासवर्ड भी शामिल है: प्रोग्राम कुछ भी जाँचता, छानता या छिपाता नहीं है। सर्वर पर क्लिपबोर्ड का आकार केवल «ताज़ा करें» दबाने पर मापा जाता है। प्राप्त फ़ाइल बिना पूछे चुने गए फ़ोल्डर (या खाली होने पर «डाउनलोड») में सहेजी जाती है और क्लिपबोर्ड में रखी जाती है; टेक्स्ट और चित्र सीधे क्लिपबोर्ड में रखे जाते हैं। एक्सचेंज खाता जुड़े होने पर आप फ़ोन से सीलबंद टिकट पाने का फ़ोल्डर भी चुन सकते हैं।"
         },
         {
           "id": "drive",
@@ -521,6 +621,16 @@
           "text": "সাইন ইন করার পর «অ্যাকাউন্ট মুছুন..» বেছে নিয়ে অ্যাকাউন্টের পাসওয়ার্ড লিখুন। সার্ভার অ্যাকাউন্ট মুছে দেয় ও তার ডিভাইসগুলো বিচ্ছিন্ন করে। এই পিসি সাইন-ইনের তথ্য এবং সংরক্ষিত রিসোর্স PIN মুছে দেয়। ফাইল ও সংযুক্ত রিসোর্সের এন্ট্রি ডিভাইসে থাকে। সাইন ইন করতে না পারলে পোর্টালে মুছে ফেলার নির্দেশনা খুলুন অথবা সার্ভার পরিচালকের সঙ্গে যোগাযোগ করুন। সার্ভার লগ কত দিন রাখা হবে, তা পরিচালক ঠিক করেন। অ্যাকাউন্ট সংযুক্ত থাকলে এখানে «আমার ফোন থেকে টিকিট গ্রহণ করুন» এবং «আগত টিকিটের ফোল্ডার» দেখা যায়। টিকিট গ্রহণ ডিফল্টভাবে বন্ধ থাকে। চালু করতে বাক্সটি নির্বাচন করুন: এখনও কোনো ফোল্ডার বাছা না থাকলে ফোল্ডার বাছাইয়ের উইন্ডো খোলে, আর তা বাতিল করলে বাক্সটি নির্বাচনহীন থাকে। «বেছে নিন..» যেকোনো সময় ফোল্ডার বদলে দেয়। আপনার ফোনের টিকিট আপনার এক্সচেঞ্জ সার্ভারের মাধ্যমে এই ফোল্ডারে আসে; সার্ভার সেগুলো সিল করা অবস্থায় রাখে এবং পড়তে পারে না, আর এই পিসি প্রতিটি ফাইল যাচাই করে, টিকিটটি ফোল্ডারে রাখে এবং ফোনকে ফলাফল পাঠায়।"
         },
         {
+          "id": "exchange-publishing",
+          "title": "প্রকাশনা",
+          "text": "এক্সচেঞ্জ সার্ভারের মাধ্যমে এই কম্পিউটারের শেয়ার করা ফোল্ডার আপনার ডিভাইসগুলোর জন্য খুলতে প্রকাশনা চালু করুন। তৃতীয় পক্ষের ক্লায়েন্টের পোর্ট WinSCP ও FileZilla-এর জন্য একটি SFTP ঠিকানা দেয়। «বাইরে থেকে প্রবেশ» অংশে প্রকাশিত ফোল্ডার ও তাদের লিংক দেখানো হয়; বাইরের প্রবেশাধিকার বন্ধ থাকা অবস্থায় নতুন লিংক তৈরি ও দেখানো বন্ধ থাকে, তবে বিদ্যমান লিংক মুছে ফেলা যায়। «অতিথি প্রবেশাধিকার» কোনো অতিথি অ্যাকাউন্টকে এই কম্পিউটারের ফোল্ডার বা সম্প্রচারে প্রবেশাধিকার দেয় এবং স্থানীয় এক্সচেঞ্জ সার্ভার ইনস্টল থাকলে অতিথি আমন্ত্রণ দেখায়।"
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "ক্লিপবোর্ড",
+          "text": "বর্তমান ক্লিপবোর্ড এক্সচেঞ্জ সার্ভারে বা Google Drive-এর মাধ্যমে পাঠায় এবং অন্য ডিভাইসে গ্রহণ করে। সেই মুহূর্তে ক্লিপবোর্ডে ঠিক যা আছে তাই পাঠানো হয়, কপি করা পাসওয়ার্ডসহ: প্রোগ্রাম কিছু পরীক্ষা, ফিল্টার বা আড়াল করে না। সার্ভারে ক্লিপবোর্ডের আকার কেবল «রিফ্রেশ» চাপলেই মাপা হয়। প্রাপ্ত ফাইল জিজ্ঞাসা ছাড়াই নির্বাচিত ফোল্ডারে (বা খালি থাকলে «ডাউনলোড»-এ) সংরক্ষিত হয়ে ক্লিপবোর্ডে রাখা হয়; লেখা ও ছবি সরাসরি ক্লিপবোর্ডে রাখা হয়। এক্সচেঞ্জ অ্যাকাউন্ট যুক্ত থাকলে ফোন থেকে সিল করা টিকেট গ্রহণের ফোল্ডারও এখানে সেট করা যায়।"
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -571,6 +681,16 @@
           "text": "سائن ان کرنے کے بعد «اکاؤنٹ حذف کریں..» منتخب کریں اور اکاؤنٹ کا پاس ورڈ درج کریں۔ سرور اکاؤنٹ حذف کرتا ہے اور اس کے آلات کا رابطہ ختم کرتا ہے۔ یہ پی سی سائن ان کی معلومات اور محفوظ کردہ وسائل کے PIN مٹا دیتا ہے۔ فائلیں اور منسلک وسائل کے اندراجات آلات پر رہتے ہیں۔ سائن ان نہ ہو سکے تو پورٹل پر حذف کرنے کی ہدایات کھولیں یا سرور کے منتظم سے رابطہ کریں۔ سرور کے لاگ کب تک رکھے جائیں، یہ منتظم طے کرتا ہے۔ جب تک اکاؤنٹ منسلک ہے، یہاں «اپنے فون سے ٹکٹ موصول کریں» اور «آنے والے ٹکٹوں کا فولڈر» نظر آتے ہیں۔ ٹکٹ موصول کرنا ڈیفالٹ طور پر بند ہے۔ اسے چالو کرنے کے لیے خانہ منتخب کریں: اگر ابھی کوئی فولڈر منتخب نہیں ہوا تو فولڈر کے انتخاب کی ونڈو کھلتی ہے، اور منسوخ کرنے پر خانہ منتخب نہیں رہتا۔ «منتخب کریں..» کسی بھی وقت فولڈر بدل دیتا ہے۔ آپ کے فون کے ٹکٹ آپ کے ایکسچینج سرور کے ذریعے اسی فولڈر میں آتے ہیں؛ سرور انہیں مہر بند رکھتا ہے اور پڑھ نہیں سکتا، اور یہ پی سی ہر فائل کی جانچ کرتا ہے، ٹکٹ کو فولڈر میں رکھتا ہے اور فون کو نتیجہ بھیج دیتا ہے۔"
         },
         {
+          "id": "exchange-publishing",
+          "title": "اشاعت",
+          "text": "ایکسچینج سرور کے ذریعے اس کمپیوٹر کے مشترکہ فولڈر اپنے آلات کے لیے کھولنے کے لیے اشاعت چالو کریں۔ بیرونی کلائنٹس کے لیے پورٹ WinSCP اور FileZilla کے لیے SFTP پتہ فراہم کرتی ہے۔ «بیرونی رسائی» میں شائع شدہ فولڈر اور ان کے لنکس نظر آتے ہیں؛ بیرونی رسائی بند رہنے تک نئے لنکس بنانا اور دکھانا بند رہتا ہے، جبکہ موجودہ لنک ہٹانا دستیاب رہتا ہے۔ «مہمان کی رسائی» کسی مہمان اکاؤنٹ کو اس کمپیوٹر کے فولڈر یا نشریات تک رسائی دیتی ہے اور مقامی ایکسچینج سرور انسٹال ہونے پر مہمان دعوت نامے دکھاتی ہے۔"
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "کلپ بورڈ",
+          "text": "موجودہ کلپ بورڈ کو ایکسچینج سرور یا Google Drive کے ذریعے بھیجتا ہے اور دوسرے آلے پر حاصل کرتا ہے۔ اس وقت کلپ بورڈ میں جو کچھ ہے وہی بھیجا جاتا ہے، بشمول کاپی کیا گیا پاس ورڈ: پروگرام کچھ بھی جانچتا، فلٹر کرتا یا چھپاتا نہیں۔ سرور پر کلپ بورڈ کا سائز صرف «تازہ کریں» دبانے پر ماپا جاتا ہے۔ موصولہ فائل پوچھے بغیر منتخب فولڈر (یا خالی ہونے پر «ڈاؤن لوڈز») میں محفوظ ہو کر کلپ بورڈ میں رکھ دی جاتی ہے؛ متن اور تصویر سیدھے کلپ بورڈ میں رکھے جاتے ہیں۔ ایکسچینج اکاؤنٹ منسلک ہونے پر آپ فون سے مہر بند ٹکٹ وصول کرنے کا فولڈر بھی یہاں مقرر کر سکتے ہیں۔"
+        },
+        {
           "id": "drive",
           "title": "Google Drive",
           "steps": [
@@ -619,6 +739,16 @@
           "id": "exchange-account",
           "title": "交换账户",
           "text": "登录后，选择「删除账户..」并输入账户密码。服务器删除账户并断开其设备。这台电脑会清除登录信息和已保存的资源 PIN。设备上的文件和已添加的资源条目会保留。无法登录时，请打开门户中的账户删除说明，或联系服务器运营者。服务器日志的保留期限由运营者设置。账户已连接时，这里会显示「接收手机发来的工单」和「工单收件文件夹」。接收默认关闭。勾选复选框即可开启：如果还没有选择文件夹，会打开文件夹选择窗口，取消后复选框保持未勾选。「选择..」可随时更改文件夹。来自手机的工单会通过您的交换服务器送到这个文件夹；服务器以密封状态保存工单，无法读取，这台电脑会检查每个文件，把工单放进文件夹，并把结果发回手机。"
+        },
+        {
+          "id": "exchange-publishing",
+          "title": "发布",
+          "text": "开启发布后，你的设备可以通过交换服务器打开此计算机的共享文件夹。启用第三方客户端端口可为 WinSCP 和 FileZilla 提供 SFTP 地址。「外部访问」列出已发布的文件夹及其链接；在外部访问入口关闭期间，创建和查看新链接保持关闭，但仍可删除已有链接。「访客访问」为访客账户开放此计算机的文件夹或广播，安装了本地交换服务器时还会列出访客邀请。"
+        },
+        {
+          "id": "exchange-clipboard",
+          "title": "剪贴板",
+          "text": "将当前剪贴板发送到交换服务器或通过 Google Drive 发送，并在另一台设备上接收。发送的是当时剪贴板中的全部内容，包括复制的密码：程序不检查、不过滤也不隐藏。服务器上的剪贴板大小仅在点击「刷新」按钮时测量。接收的文件会无需确认直接保存到所选文件夹（留空则保存到「下载」）并放入剪贴板；文本和图片会直接放入剪贴板。连接交换账户后，还可以在此处启用接收来自手机的密封工单并指定收件文件夹。"
         },
         {
           "id": "drive",
@@ -2426,6 +2556,26 @@
           "title": "Diffusion en direct",
           "text": "Choisissez la source, puis écran ou fenêtre unique, ou caméra et mode. Avant Démarrer, vérifiez titre, mot de passe, audio et accès LAN. Les spectateurs reçoivent l'image et le son choisis, y compris les données privées visibles. Copiez le lien ou enregistrez .fmsbcast une fois en direct. Arrêter termine la session ; fermer la fenêtre capturée termine aussi sa diffusion. En direct, Nouveau mot de passe du lien donne au lien un nouveau mot de passe : l'ancien n'ouvre plus la diffusion, les visionnages en cours continuent et le même lien fonctionne avec le nouveau mot de passe. Le programme génère un mot de passe. Gardez-le, saisissez le vôtre ou choisissez «Sans mot de passe».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "Antenne",
+          "text": "Affiche l'état, le temps à l'antenne, le nombre d'auditeurs, le niveau sonore et la dernière tentative. Une diffusion ne démarre qu'à votre commande et s'arrête avec le bouton d'arrêt. Pendant la diffusion, la pastille flottante avec bouton d'arrêt reste au-dessus des fenêtres (si activée), l'icône et l'infobulle de la zone de notification indiquent l'antenne et le menu propose l'arrêt. Quitter Share Manager pendant une diffusion demande confirmation puis arrête proprement la diffusion."
+        },
+        {
+          "id": "source-group",
+          "title": "Source",
+          "text": "Choix de l'une des quatre sources (microphone, son système, écran, caméra), nom, débit, gain du microphone, écran, fenêtre, caméra, mode et Vidéo seule sans son. Les listes d'appareils et de fenêtres ne sont lues que lorsque vous choisissez la source ou cliquez sur Actualiser la liste. À l'antenne, le groupe se replie et passe en lecture seule."
+        },
+        {
+          "id": "handover",
+          "title": "Transmettre aux spectateurs",
+          "text": "Sept commandes disponibles uniquement à l'antenne : copier le lien, copier le code d'importation, enregistrer un fichier .fmsbcast, afficher le code QR, copier ou renouveler le mot de passe du lien et lire sur un autre appareil de votre compte. Le lien, le code et le fichier contiennent le mot de passe s'il est défini ; le mot de passe n'est jamais affiché en clair."
+        },
+        {
+          "id": "options",
+          "title": "Spectateurs et accès",
+          "text": "Le port réseau local et l'autorisation des spectateurs sur votre réseau s'appliquent ensemble via Appliquer. Ce groupe regroupe aussi le mot de passe masqué du lien (avec Aléatoire), la limite de spectateurs via le serveur d'échange, l'affichage du curseur, la pastille à l'écran et le lien vers le portail."
         }
       ]
     },
@@ -2438,6 +2588,26 @@
           "title": "Trasmissione in diretta",
           "text": "Scegli la sorgente, poi monitor o singola finestra, oppure fotocamera e modalità. Prima di Avvia controlla titolo, password spettatore, audio e accesso LAN. Gli spettatori ricevono immagine e suono scelti, inclusi contenuti privati visibili. Copia un link o salva un file .fmsbcast quando sei in onda. Arresta termina la sessione; chiudere la finestra catturata termina anche la sua diretta. In onda, Nuova password del link dà al link una nuova password: quella vecchia non apre più la diretta, le visioni già in corso continuano e lo stesso link funziona con la nuova password. Il programma genera una password. Mantienila, inseriscine una tua o scegli «Senza password».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "In onda",
+          "text": "Mostra stato, tempo in onda, numero di ascoltatori, livello audio e ultimo tentativo. La trasmissione parte solo al tuo comando e termina con Arresta. Durante la diretta resta visibile l'etichetta flottante con pulsante di arresto (se attiva), l'icona e il suggerimento nell'area di notifica mostrano la diretta e il menu offre la voce di arresto. Uscendo da Share Manager viene chiesta conferma e la trasmissione viene interrotta in modo pulito."
+        },
+        {
+          "id": "source-group",
+          "title": "Sorgente",
+          "text": "Scelta tra le quattro sorgenti (microfono, audio di sistema, schermo, fotocamera), nome, bitrate, guadagno del microfono, schermo, finestra, fotocamera, modalità e Solo video senza audio. Gli elenchi dei dispositivi vengono letti solo quando scegli la sorgente o premi Aggiorna l'elenco. In onda il gruppo si richiude e diventa di sola lettura."
+        },
+        {
+          "id": "handover",
+          "title": "Consegna agli spettatori",
+          "text": "Sette comandi sono disponibili solo in onda: copia link, copia codice di importazione, salva file .fmsbcast, mostra codice QR, copia o cambia la password del link e riproduci su un altro dispositivo dell'account. Link, codice e file includono la password se impostata; la password non viene mai mostrata in chiaro."
+        },
+        {
+          "id": "options",
+          "title": "Spettatori e accesso",
+          "text": "La porta di rete locale e l'opzione per gli spettatori nella rete locale si applicano insieme con Applica. Il gruppo contiene anche la password mascherata del link (con Casuale), il limite spettatori sul server di scambio, la visualizzazione del cursore, l'etichetta sullo schermo e il link al portale."
         }
       ]
     },
@@ -2450,6 +2620,26 @@
           "title": "लाइव प्रसारण",
           "text": "स्रोत चुनें, फिर स्क्रीन कैप्चर के लिए मॉनिटर या एक विंडो, या कैमरा और मोड चुनें। शुरू करने से पहले शीर्षक, दर्शक पासवर्ड, ऑडियो और LAN पहुँच जाँचें। दर्शकों को चुना हुआ चित्र और ध्वनि मिलती है, जिसमें दिखाई देने वाली निजी सामग्री भी शामिल है। प्रसारण शुरू होने पर लिंक कॉपी करें या .fmsbcast सहेजें। रोकें सत्र समाप्त करता है; कैप्चर की गई विंडो बंद करने से भी प्रसारण रुकता है। प्रसारण के दौरान लिंक का नया पासवर्ड लिंक को नया पासवर्ड देता है: पुराना पासवर्ड अब प्रसारण नहीं खोलता, चल रहे दर्शन जारी रहते हैं, और वही लिंक नए पासवर्ड के साथ काम करता है। प्रोग्राम आपके लिए पासवर्ड बनाता है। इसे रखें, अपना पासवर्ड डालें या «बिना पासवर्ड» चुनें।",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "प्रसारण",
+          "text": "स्थिति, प्रसारण समय, श्रोताओं की संख्या, ध्वनि स्तर और अंतिम प्रयास दिखाता है। प्रसारण केवल आपके आदेश से शुरू होता है और रोकने पर समाप्त होता है। प्रसारण के दौरान रोकने के बटन वाला तैरता चिह्न सभी विंडो के ऊपर रहता है (चालू होने पर), ट्रे आइकन और टूलटिप प्रसारण दिखाते हैं तथा ट्रे मेनू में रोकने का विकल्प आता है। प्रसारण चलते समय Share Manager से बाहर निकलने पर पहले पुष्टि पूछी जाती है और प्रसारण सुरक्षित रूप से रोका जाता है।"
+        },
+        {
+          "id": "source-group",
+          "title": "स्रोत",
+          "text": "चार स्रोतों (माइक्रोफ़ोन, सिस्टम ध्वनि, स्क्रीन, कैमरा) में से चुनें, साथ ही नाम, बिटरेट, माइक्रोफ़ोन गेन, स्क्रीन, विंडो, कैमरा, मोड और बिना ध्वनि के केवल वीडियो विकल्प सेट करें। डिवाइस और विंडो सूचियाँ केवल स्रोत चुनने या सूची रीफ़्रेश करने पर पढ़ी जाती हैं। प्रसारण के दौरान यह समूह सिमट जाता है और केवल पढ़ने योग्य रहता है।"
+        },
+        {
+          "id": "handover",
+          "title": "दर्शकों को दें",
+          "text": "सात कमांड केवल प्रसारण के दौरान उपलब्ध होते हैं: प्रसारण लिंक कॉपी करें, इम्पोर्ट कोड कॉपी करें, .fmsbcast फ़ाइल सहेजें, QR कोड दिखाएँ, लिंक पासवर्ड कॉपी या बदलें और अपने खाते के किसी अन्य डिवाइस पर चलाएँ। पासवर्ड सेट होने पर वह लिंक, कोड और फ़ाइल में शामिल होता है; पासवर्ड कभी सादे पाठ में नहीं दिखाया जाता।"
+        },
+        {
+          "id": "options",
+          "title": "दर्शक और पहुँच",
+          "text": "लोकल नेटवर्क पोर्ट और आपके नेटवर्क में दर्शकों की अनुमति एक साथ लागू करें बटन से लागू होती है। इसमें छिपा हुआ लिंक पासवर्ड (यादृच्छिक बटन के साथ), एक्सचेंज सर्वर दर्शक सीमा, कर्सर दिखाना, स्क्रीन पर चिह्न और पोर्टल लिंक भी शामिल हैं।"
         }
       ]
     },
@@ -2462,6 +2652,26 @@
           "title": "Transmissão ao vivo",
           "text": "Escolha a fonte e depois monitor ou janela individual, ou câmera e modo. Antes de Iniciar, confira título, senha, áudio e acesso LAN. Os espectadores recebem a imagem e o som escolhidos, inclusive conteúdo privado visível. Copie o link ou salve .fmsbcast quando estiver ao vivo. Parar encerra a sessão; fechar a janela capturada também encerra sua transmissão. Ao vivo, Nova senha do link dá ao link uma nova senha: a antiga não abre mais a transmissão, as exibições em andamento continuam e o mesmo link funciona com a nova senha. O programa gera uma senha. Mantenha essa senha, digite a sua ou escolha «Sem senha».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "No ar",
+          "text": "Mostra estado, tempo no ar, número de ouvintes, nível de som e última tentativa. A transmissão só começa quando você comanda e termina ao parar. Enquanto está no ar, a marca flutuante com botão de parar fica acima das janelas (se ativada), o ícone e a dica na bandeja indicam a transmissão e o menu da bandeja oferece a opção de parar. Sair do Share Manager durante a transmissão pede confirmação e interrompe a transmissão com segurança."
+        },
+        {
+          "id": "source-group",
+          "title": "Fonte",
+          "text": "Escolha uma das quatro fontes (microfone, áudio do sistema, tela, câmera), nome, taxa de bits, ganho do microfone, tela, janela, câmera, modo e Somente vídeo sem som. As listas de telas, janelas, câmeras e modos são lidas apenas quando você escolhe a fonte ou clica em Atualizar a lista. No ar, o grupo é recolhido e fica somente leitura."
+        },
+        {
+          "id": "handover",
+          "title": "Passar aos espectadores",
+          "text": "Sete comandos ficam disponíveis apenas no ar: copiar link, copiar código para importação, salvar arquivo .fmsbcast, mostrar código QR, copiar ou trocar a senha do link e reproduzir em outro dispositivo da sua conta. O link, o código e o arquivo carregam a senha quando ela está definida; a senha nunca é exibida em texto claro."
+        },
+        {
+          "id": "options",
+          "title": "Espectadores e acesso",
+          "text": "A porta de rede local e a opção de permitir espectadores na sua rede são aplicadas juntas pelo botão Aplicar. Este grupo também traz a senha mascarada do link (com Aleatório), o limite de espectadores pelo servidor de troca, a exibição do cursor, a marca na tela e o link do portal."
         }
       ]
     },
@@ -2474,6 +2684,26 @@
           "title": "البث المباشر",
           "text": "اختر المصدر ثم الشاشة أو نافذة واحدة، أو الكاميرا ووضعها. راجع العنوان وكلمة مرور المشاهد والصوت ووصول الشبكة المحلية قبل بدء البث. يتلقى المشاهدون الصورة والصوت المحددين، بما فيهما المحتوى الخاص الظاهر. انسخ الرابط أو احفظ .fmsbcast بعد بدء البث. ينهي إيقاف الجلسة؛ وإغلاق النافذة الملتقطة ينهي بثها أيضًا. أثناء البث، يمنح زر كلمة مرور جديدة للرابط الرابطَ كلمة مرور جديدة: لم تعد الكلمة القديمة تفتح البث، وتستمر المشاهدات الجارية، ويعمل الرابط نفسه بكلمة المرور الجديدة. ينشئ البرنامج كلمة مرور. احتفظ بها أو أدخل كلمة مرور من اختيارك أو اختر «بلا كلمة مرور».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "البث",
+          "text": "يعرض الحالة ومدة البث وعدد المستمعين ومستوى الصوت وآخر محاولة. لا يبدأ البث إلا بأمرك وينتهي عند الإيقاف. أثناء البث تظهر العلامة العائمة مع زر الإيقاف فوق النوافذ (عند تفعيلها)، وتعكس أيقونة وتلميح علبة النظام حالة البث مع عنصر للإيقاف في القائمة. عند الخروج من Share Manager أثناء البث يطلب البرنامج التأكيد أولًا ثم يوقف البث."
+        },
+        {
+          "id": "source-group",
+          "title": "المصدر",
+          "text": "اختيار أحد المصادر الأربعة (الميكروفون أو صوت النظام أو الشاشة أو الكاميرا) والاسم ومعدل البت وتضخيم الميكروفون والشاشة والنافذة والكاميرا والوضع وخيار الفيديو دون صوت. لا تُقرأ قوائم الأجهزة والنوافذ إلا عند اختيار المصدر أو الضغط على تحديث القائمة. أثناء البث تُطوى المجموعة وتصبح للقراءة فقط."
+        },
+        {
+          "id": "handover",
+          "title": "التسليم للمشاهدين",
+          "text": "سبعة أوامر متاحة أثناء البث فقط: نسخ الرابط ونسخ رمز الاستيراد وحفظ ملف ‎.fmsbcast وعرض رمز QR ونسخ كلمة مرور الرابط أو تغييرها والتشغيل على جهاز آخر في حسابك. يحتوي الرابط والرمز والملف على كلمة المرور عند تعيينها، ولا تُعرض كلمة المرور نصًا ظاهرًا."
+        },
+        {
+          "id": "options",
+          "title": "المشاهدون والوصول",
+          "text": "يُطبَّق منفذ الشبكة المحلية وخيار السماح للمشاهدين في شبكتك معًا عبر زر تطبيق. تضم المجموعة أيضًا كلمة مرور الرابط المخفية (مع زر عشوائي) وحد المشاهدين عبر خادم التبادل وإظهار المؤشر وعلامة البث على الشاشة ورابط البوابة."
         }
       ]
     },
@@ -2486,6 +2716,26 @@
           "title": "براہ راست نشریات",
           "text": "ماخذ منتخب کریں، پھر مانیٹر یا ایک ونڈو، یا کیمرا اور موڈ چنیں۔ شروع کرنے سے پہلے عنوان، ناظر پاس ورڈ، آڈیو اور LAN رسائی جانچیں۔ ناظرین کو منتخب تصویر اور آواز ملتی ہے، بشمول نظر آنے والا ذاتی مواد۔ نشریات شروع ہونے پر لنک کاپی کریں یا .fmsbcast محفوظ کریں۔ روکیں سیشن ختم کرتا ہے؛ کیپچر کی گئی ونڈو بند کرنے سے بھی نشریات ختم ہوتی ہیں۔ نشریات کے دوران لنک کا نیا پاس ورڈ لنک کو نیا پاس ورڈ دیتا ہے: پرانا پاس ورڈ اب نشریات نہیں کھولتا، جاری دیکھنا چلتا رہتا ہے، اور وہی لنک نئے پاس ورڈ کے ساتھ کام کرتا ہے۔ پروگرام ایک پاس ورڈ بناتا ہے۔ اسے رکھیں، اپنا پاس ورڈ درج کریں یا «پاس ورڈ کے بغیر» منتخب کریں۔",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "آن ایئر",
+          "text": "حالت، نشریات کا وقت، سامعین کی تعداد، آواز کی سطح اور آخری کوشش دکھاتا ہے۔ نشریات صرف آپ کے حکم سے شروع ہوتی ہے اور روکنے پر ختم ہوتی ہے۔ نشریات کے دوران روکنے کے بٹن والا تیرتا نشان ونڈوز کے اوپر رہتا ہے (اگر فعال ہو)، ٹرے آئیکن اور ٹول ٹپ نشریات کی حالت دکھاتے ہیں اور ٹرے مینو میں روکنے کا اختیار آتا ہے۔ نشریات جاری رہتے ہوئے Share Manager بند کرنے پر پہلے تصدیق پوچھی جاتی ہے اور نشریات درست طریقے سے روک دی جاتی ہے۔"
+        },
+        {
+          "id": "source-group",
+          "title": "ماخذ",
+          "text": "چار مآخذ (مائیکروفون، سسٹم آواز، اسکرین، کیمرا) میں سے انتخاب، نام، بٹ ریٹ، مائیکروفون گین، اسکرین، ونڈو، کیمرا، موڈ اور آواز کے بغیر صرف ویڈیو کا اختیار۔ آلات اور ونڈوز کی فہرستیں صرف ماخذ منتخب کرنے یا فہرست تازہ کرنے پر پڑھی جاتی ہیں۔ نشریات کے دوران یہ گروپ بند ہو کر صرف پڑھنے کے قابل رہتا ہے۔"
+        },
+        {
+          "id": "handover",
+          "title": "ناظرین کو دیں",
+          "text": "سات کمانڈز صرف نشریات کے دوران دستیاب ہیں: لنک کاپی کریں، امپورٹ کوڈ کاپی کریں، ‎.fmsbcast فائل محفوظ کریں، QR کوڈ دکھائیں، لنک پاس ورڈ کاپی یا تبدیل کریں اور اپنے اکاؤنٹ کے کسی دوسرے آلے پر چلائیں۔ پاس ورڈ مقرر ہونے پر وہ لنک، کوڈ اور فائل میں شامل ہوتا ہے؛ پاس ورڈ کبھی واضح متن میں نہیں دکھایا جاتا۔"
+        },
+        {
+          "id": "options",
+          "title": "ناظرین اور رسائی",
+          "text": "لوکل نیٹ ورک پورٹ اور اپنے نیٹ ورک میں ناظرین کی اجازت لاگو کریں کے بٹن سے ایک ساتھ لاگو ہوتی ہے۔ اس گروپ میں پوشیدہ لنک پاس ورڈ (بے ترتیب بٹن کے ساتھ)، ایکسچینج سرور ناظرین کی حد، کرسر دکھانا، اسکرین پر نشان اور پورٹل لنک بھی شامل ہیں۔"
         }
       ]
     },
@@ -2498,6 +2748,26 @@
           "title": "Live broadcast",
           "text": "Choose the source, then the monitor or individual window for screen capture, or the camera and mode. Check the title, listener password, audio and LAN-viewer setting before pressing Start. The selected picture and sound are shared with listeners, including private content visible in that source. Copy a link or save a .fmsbcast file only when on air. Stop ends the session; closing a captured window also ends its broadcast. On air, New link password gives the link a new password: the old one no longer opens the broadcast, viewing already under way goes on, and the same link works with the new password. A password is generated for you. Keep it, enter your own or choose No password.",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "On air",
+          "text": "Shows state, time on air, listener count, sound level and last refusal. A broadcast starts only by your Start broadcast command and ends with Stop broadcast. While on air, the floating ON AIR mark with a stop button stays above windows (when enabled), the tray icon and tooltip reflect the live state, and the tray menu offers a stop item. Exiting Share Manager while on air asks first and stops the broadcast cleanly."
+        },
+        {
+          "id": "source-group",
+          "title": "Source",
+          "text": "Chooses one of the four sources (microphone, system audio, screen, camera), title, bitrate, microphone gain, monitor, window, camera, mode and Video only without sound. Monitor, window, camera and mode lists are read only when you choose that source or press Refresh the list. While on air, this group collapses and becomes read-only."
+        },
+        {
+          "id": "handover",
+          "title": "Hand over to viewers",
+          "text": "Seven handover commands are available only while on air: copy broadcast link, copy import code, save a .fmsbcast file, show QR code, copy or rotate the link password, and play on another device of your account. Link, code and file carry the password when one is set; the password itself is never shown in plain text."
+        },
+        {
+          "id": "options",
+          "title": "Viewers and access",
+          "text": "The local network port and the Allow viewers on my network switch apply together through Apply. This group also holds the masked link password (with Random), the server viewer limit, Show cursor, the On air mark on screen option and the portal link."
         }
       ]
     },
@@ -2510,6 +2780,26 @@
           "title": "Emisión en directo",
           "text": "Elige la fuente, después monitor o ventana individual, o cámara y modo. Antes de Iniciar revisa título, contraseña, audio y acceso LAN. Los espectadores reciben la imagen y sonido elegidos, incluido contenido privado visible. Copia el enlace o guarda .fmsbcast una vez en directo. Detener finaliza la sesión; cerrar la ventana capturada también termina su emisión. En directo, Nueva contraseña del enlace da al enlace una contraseña nueva: la anterior ya no abre la emisión, las reproducciones en curso continúan y el mismo enlace funciona con la contraseña nueva. El programa genera una contraseña. Consérvala, escribe la tuya o elige «Sin contraseña».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "Emisión",
+          "text": "Muestra el estado, el tiempo al aire, el número de oyentes, el nivel de sonido y el último intento. La transmisión solo empieza cuando usted la inicia y termina al detenerla. Mientras está al aire, la marca flotante con botón de detención permanece sobre las ventanas (si está activada), el icono y el aviso de la bandeja reflejan la emisión y el menú incluye la opción de detener. Al salir de Share Manager se pide confirmación y la transmisión se detiene correctamente."
+        },
+        {
+          "id": "source-group",
+          "title": "Fuente",
+          "text": "Permite elegir una de las cuatro fuentes (micrófono, sonido del sistema, pantalla, cámara), nombre, tasa de bits, ganancia del micrófono, pantalla, ventana, cámara, modo y Solo vídeo sin sonido. Las listas de dispositivos y ventanas solo se leen al elegir la fuente o pulsar Actualizar la lista. Durante la emisión el grupo se pliega y queda de solo lectura."
+        },
+        {
+          "id": "handover",
+          "title": "Entregar a los espectadores",
+          "text": "Siete comandos disponibles solo al aire: copiar enlace, copiar código de importación, guardar archivo .fmsbcast, mostrar código QR, copiar o cambiar la contraseña del enlace y reproducir en otro dispositivo de su cuenta. El enlace, el código y el archivo incluyen la contraseña si se ha definido; la contraseña nunca se muestra en texto claro."
+        },
+        {
+          "id": "options",
+          "title": "Espectadores y acceso",
+          "text": "El puerto de red local y el permiso para espectadores en su red se aplican juntos con Aplicar. Aquí también se configuran la contraseña oculta del enlace (con Aleatorio), el límite de espectadores por el servidor de intercambio, el cursor, la marca en pantalla y el enlace al portal."
         }
       ]
     },
@@ -2522,6 +2812,26 @@
           "title": "লাইভ সম্প্রচার",
           "text": "উৎস বেছে তারপর মনিটর বা একটি উইন্ডো, অথবা ক্যামেরা ও মোড নির্বাচন করুন। শুরু করার আগে শিরোনাম, দর্শকের পাসওয়ার্ড, অডিও ও LAN প্রবেশ যাচাই করুন। দর্শকেরা নির্বাচিত ছবি ও শব্দ পান, দৃশ্যমান ব্যক্তিগত তথ্যসহ। সম্প্রচার চলার সময় লিংক কপি করুন বা .fmsbcast সংরক্ষণ করুন। থামান সেশন শেষ করে; ক্যাপচার করা উইন্ডো বন্ধ হলেও সম্প্রচার শেষ হয়। সম্প্রচার চলার সময় লিঙ্কের নতুন পাসওয়ার্ড লিংকটিকে নতুন পাসওয়ার্ড দেয়: পুরোনো পাসওয়ার্ডে সম্প্রচার আর খোলে না, চলমান দেখা চলতে থাকে, আর একই লিংক নতুন পাসওয়ার্ডে কাজ করে। প্রোগ্রাম একটি পাসওয়ার্ড তৈরি করে। সেটি রাখুন, নিজের পাসওয়ার্ড লিখুন অথবা «পাসওয়ার্ড ছাড়া» বেছে নিন।",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "অন এয়ার",
+          "text": "অবস্থা, অন এয়ার সময়, শ্রোতার সংখ্যা, শব্দের মাত্রা এবং শেষ চেষ্টা দেখায়। সম্প্রচার কেবল আপনার নির্দেশে শুরু হয় এবং থামানো বোতামে শেষ হয়। সম্প্রচার চলার সময় থামানোর বোতামসহ ভাসমান চিহ্নটি উইন্ডোর উপরে থাকে (চালু থাকলে), ট্রে আইকন ও টুলটিপে সম্প্রচারের অবস্থা দেখা যায় এবং ট্রে মেনুতে থামানোর অপশন আসে। সম্প্রচার চলাকালীন Share Manager বন্ধ করতে চাইলে আগে নিশ্চিতকরণ চাওয়া হয় এবং সম্প্রচার সঠিকভাবে থামানো হয়।"
+        },
+        {
+          "id": "source-group",
+          "title": "উৎস",
+          "text": "চারটি উৎসের (মাইক্রোফোন, সিস্টেম শব্দ, স্ক্রিন, ক্যামেরা) একটি বেছে নিন এবং নাম, বিটরেট, মাইক্রোফোন গেইন, স্ক্রিন, উইন্ডো, ক্যামেরা, মোড ও শব্দ ছাড়া শুধু ভিডিও নির্ধারণ করুন। ডিভাইস ও উইন্ডোর তালিকা কেবল উৎস বাছাই করলে বা তালিকা রিফ্রেশ করলে পড়া হয়। সম্প্রচার চলার সময় গ্রুপটি গুটিয়ে যায় এবং শুধু পাঠযোগ্য থাকে।"
+        },
+        {
+          "id": "handover",
+          "title": "দর্শকদের দিন",
+          "text": "সাতটি কমান্ড শুধু সম্প্রচার চলার সময় সক্রিয় থাকে: লিঙ্ক কপি করা, ইমপোর্ট কোড কপি করা, .fmsbcast ফাইল সংরক্ষণ, QR কোড দেখানো, লিঙ্ক পাসওয়ার্ড কপি বা পরিবর্তন এবং আপনার অ্যাকাউন্টের অন্য ডিভাইসে চালানো। পাসওয়ার্ড সেট থাকলে তা লিঙ্ক, কোড ও ফাইলে থাকে; পাসওয়ার্ড কখনো খোলা অবস্থায় দেখানো হয় না।"
+        },
+        {
+          "id": "options",
+          "title": "দর্শক ও প্রবেশাধিকার",
+          "text": "লোকাল নেটওয়ার্ক পোর্ট এবং আপনার নেটওয়ার্কে দর্শকের অনুমতি একসঙ্গে প্রয়োগ বোতামে প্রয়োগ হয়। এই গ্রুপে গোপন লিঙ্ক পাসওয়ার্ড (এলোমেলো বোতামসহ), এক্সচেঞ্জ সার্ভারের দর্শক সীমা, কার্সার দেখানো, স্ক্রিনে চিহ্ন এবং পোর্টাল লিঙ্কও রয়েছে।"
         }
       ]
     },
@@ -2534,6 +2844,26 @@
           "title": "Liveübertragung",
           "text": "Quelle wählen, dann Monitor oder einzelnes Fenster beziehungsweise Kamera und Modus. Vor Start Titel, Zuschauerpasswort, Ton und LAN-Zugang prüfen. Zuschauer erhalten das gewählte Bild und den Ton, einschließlich sichtbarer privater Inhalte. Link kopieren oder .fmsbcast speichern, sobald die Sendung läuft. Stopp beendet die Sitzung; das Schließen eines aufgenommenen Fensters beendet auch dessen Sendung. Während der Sendung gibt Neues Link-Passwort dem Link ein neues Passwort: Das alte öffnet die Sendung nicht mehr, laufende Wiedergaben gehen weiter, und derselbe Link funktioniert mit dem neuen Passwort. Das Programm erzeugt ein Passwort. Behalten Sie es bei, geben Sie ein eigenes ein oder wählen Sie «Ohne Passwort».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "Sendung",
+          "text": "Zeigt Status, Sendezeit, Zuhörerzahl, Tonpegel und letzten Versuch. Eine Übertragung startet nur auf Ihren Befehl und endet mit Übertragung beenden. Während der Sendung bleibt die schwebende Marke mit Stopp-Schaltfläche über allen Fenstern (sofern aktiviert), Tray-Symbol und Hinweis zeigen den Sendestatus und das Tray-Menü bietet einen Stopp-Eintrag. Beim Beenden von Share Manager wird zuerst gefragt und die Übertragung sauber gestoppt."
+        },
+        {
+          "id": "source-group",
+          "title": "Quelle",
+          "text": "Auswahl einer der vier Quellen (Mikrofon, Systemton, Bildschirm, Kamera), Name, Bitrate, Mikrofonverstärkung sowie Bildschirm, Fenster, Kamera, Modus und Nur Video ohne Ton. Geräte- und Fensterlisten werden erst beim Wählen der Quelle oder über Liste aktualisieren gelesen. Während der Sendung klappt die Gruppe zu und ist schreibgeschützt."
+        },
+        {
+          "id": "handover",
+          "title": "An Zuschauer weitergeben",
+          "text": "Sieben Befehle sind nur während der Sendung aktiv: Übertragungslink kopieren, Importcode kopieren, .fmsbcast-Datei speichern, QR-Code anzeigen, Link-Passwort kopieren oder erneuern und auf einem anderen Gerät Ihres Kontos abspielen. Link, Code und Datei enthalten das Passwort, falls gesetzt; das Passwort selbst wird nie im Klartext angezeigt."
+        },
+        {
+          "id": "options",
+          "title": "Zuschauer und Zugriff",
+          "text": "Der lokale Port und die Option für Zuschauer im eigenen Netzwerk werden gemeinsam über Übernehmen gespeichert. Außerdem finden Sie hier das maskierte Link-Passwort (mit Zufällig), das Server-Zuschauerlimit, Cursor-Anzeige, die Bildschirmmarke und den Portal-Link."
         }
       ]
     },
@@ -2546,6 +2876,26 @@
           "title": "直播",
           "text": "选择来源，然后选择屏幕采集使用的显示器或单个窗口，或选择摄像头及模式。开始前检查标题、观众密码、音频和局域网访问设置。观众会收到所选画面和声音，包括其中可见的私人内容。开播后再复制链接或保存 .fmsbcast 文件。停止会结束会话；关闭被采集窗口也会结束该窗口的直播。 直播中点击「新的链接密码」可为链接换一个新密码：旧密码无法再打开直播，正在进行的观看继续，同一链接使用新密码即可打开。 程序会生成一个密码。您可以保留它、输入自己的密码或选择「无密码」。",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "播出",
+          "text": "显示状态、播出时长、听众人数、音量电平和上次尝试结果。广播只能由您手动点击「开始广播」启动，并由「停止广播」结束。播出期间，带停止按钮的悬浮标记会置顶显示（开启时），托盘图标和提示反映播出状态，托盘菜单中也会出现停止项。播出时退出 Share Manager 会先确认并安全停止广播。"
+        },
+        {
+          "id": "source-group",
+          "title": "信号源",
+          "text": "可选择四种信号源（麦克风、系统声音、屏幕、摄像头）以及名称、比特率、麦克风增益、屏幕、窗口、摄像头、模式和「仅视频，无声音」。设备与窗口列表仅在选择信号源或点击「刷新列表」时读取。播出期间该分组会自动折叠并变为只读。"
+        },
+        {
+          "id": "handover",
+          "title": "交给观众",
+          "text": "七项分发命令仅在播出期间可用：复制广播链接、复制导入代码、保存 .fmsbcast 文件、显示二维码、复制或更换链接密码，以及在您账户下的另一台设备上播放。设置了密码时，链接、代码和文件会携带该密码，界面本身从不明文显示密码。"
+        },
+        {
+          "id": "options",
+          "title": "观众与访问",
+          "text": "局域网端口与「允许局域网内观众观看」通过「应用」一起提交。本组还提供掩码链接密码（含「随机」按钮）、经由交换服务器的观众上限、显示光标、屏幕上的「直播中」标记以及门户链接。"
         }
       ]
     },
@@ -2558,6 +2908,26 @@
           "title": "Прямий ефір",
           "text": "Виберіть джерело, потім монітор або окреме вікно для захоплення екрана чи камеру та її режим. До натискання «Почати» перевірте назву, пароль глядача, звук і доступ глядачів із локальної мережі. Глядачі отримують вибрані зображення та звук, зокрема видимі особисті дані. Копіюйте посилання чи зберігайте .fmsbcast після початку ефіру. «Зупинити» завершує сеанс; закриття захоплюваного вікна теж завершує його ефір. Під час ефіру кнопка «Новий пароль посилання» змінює пароль посилання: зі старим паролем трансляцію більше не відкрити, перегляди, що вже тривають, продовжуються, а те саме посилання працює з новим паролем. Пароль створюється автоматично. Залиште його, введіть свій або виберіть «Без пароля».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "Ефір",
+          "text": "Показує стан, час в ефірі, кількість слухачів, рівень звуку й останню спробу. Трансляція починається лише вашою командою «Почати трансляцію» та завершується кнопкою «Зупинити трансляцію». Під час ефіру поверх вікон показується мітка «В ЕФІРІ» з кнопкою зупинки (якщо опцію увімкнено), значок і підказка в треї показують ефір, а в меню трею з'являється пункт зупинки. Під час виходу із Share Manager програма спершу запитує підтвердження й зупиняє трансляцію."
+        },
+        {
+          "id": "source-group",
+          "title": "Джерело",
+          "text": "Вибір одного з чотирьох джерел (мікрофон, системний звук, екран, камера), назви, бітрейту й підсилення мікрофона, а також екрана, вікна, камери, режиму та позначки «Лише відео, без звуку». Списки екранів, вікон, камер і режимів зчитуються лише після вибору джерела або натискання «Оновити список». Під час ефіру група згортається й стає доступною лише для читання."
+        },
+        {
+          "id": "handover",
+          "title": "Передати глядачам",
+          "text": "Сім команд передачі працюють лише під час ефіру: скопіювати посилання, скопіювати код для імпорту, зберегти файл .fmsbcast, показати QR-код, скопіювати або змінити пароль посилання та відтворити на іншому пристрої облікового запису. Посилання, код і файл містять пароль, якщо його задано; сам пароль не показується."
+        },
+        {
+          "id": "options",
+          "title": "Глядачі та доступ",
+          "text": "Порт у локальній мережі та позначка «Дозволити глядачам у моїй мережі» застосовуються разом кнопкою «Застосувати». Тут також задаються замаскований пароль посилання (з кнопкою «Випадковий»), обмеження глядачів через сервер обміну, показ курсора, мітка «В ефірі» на екрані й посилання на портал."
         }
       ]
     },
@@ -2570,6 +2940,26 @@
           "title": "Прямой эфир",
           "text": "Выберите источник, затем монитор или отдельное окно для захвата экрана либо камеру и её режим. До нажатия «Начать» проверьте название, пароль зрителя, звук и доступ зрителей из локальной сети. Зрителям передаётся выбранное изображение и звук, включая видимые в источнике личные данные. Копируйте ссылку или сохраняйте файл .fmsbcast после начала эфира. «Остановить» завершает сеанс; закрытие захватываемого окна тоже завершает его эфир. Во время эфира кнопка «Новый пароль ссылки» меняет пароль ссылки: со старым паролем трансляцию больше не открыть, уже идущие просмотры продолжаются, а та же ссылка работает с новым паролем. Пароль создаётся автоматически. Оставьте его, введите свой или выберите «Без пароля».",
           "id": "source"
+        },
+        {
+          "id": "air",
+          "title": "Эфир",
+          "text": "Показывает состояние, время в эфире, число слушателей, уровень звука и последнюю попытку. Трансляция начинается только по вашей команде «Начать трансляцию» и завершается кнопкой «Остановить трансляцию». Пока идёт эфир, поверх окон показывается метка «В ЭФИРЕ» с кнопкой остановки (если включена опция), значок и подсказка в трее отражают эфир, а в меню трея появляется пункт остановки. При выходе из Share Manager программа сначала спрашивает подтверждение и останавливает трансляцию."
+        },
+        {
+          "id": "source-group",
+          "title": "Источник",
+          "text": "Выбор одного из четырёх источников (микрофон, системный звук, экран, камера), названия, битрейта и усиления микрофона, а также экрана, окна, камеры, режима и отметки «Только видео, без звука». Списки экранов, окон, камер и режимов читаются только при выборе источника или нажатии «Обновить список». Во время эфира группа сворачивается и становится доступной только для чтения."
+        },
+        {
+          "id": "handover",
+          "title": "Передать зрителям",
+          "text": "Семь команд передачи активны только во время эфира: скопировать ссылку, скопировать код для импорта, сохранить файл .fmsbcast, показать QR-код, скопировать или сменить пароль ссылки и воспроизвести трансляцию на другом устройстве учётной записи. Ссылка, код и файл содержат пароль, если он задан; сам пароль в интерфейсе не показывается."
+        },
+        {
+          "id": "options",
+          "title": "Зрители и доступ",
+          "text": "Порт в локальной сети и отметка «Разрешить зрителям в моей сети» применяются вместе кнопкой «Применить». Здесь же задаются маскированный пароль ссылки (с кнопкой «Случайный»), предел зрителей через сервер обмена, показ курсора, метка «В эфире» на экране и ссылка на портал."
         }
       ]
     }
@@ -7612,6 +8002,31 @@
           "id": "server-features-off",
           "title": "When server features are off",
           "text": "Until the server component is enabled the window shows 'Server features are off' and the button 'Enable server features..', which opens the Enable folder sharing window. If the sharing component is missing from the installation, the window says so and asks to reinstall the app."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Exchange account",
+          "text": "The 'Account' page connects this PC to an exchange server, shows the state of the link and lists the account's devices. While signed out, 'Sign in..' opens a window for the server address with the login and password, or a code from another device; a connection string can also be pasted, opened from a file or read with the camera. After signing in, 'Add a device' shows a one-time code for another device, 'Revoke' takes a device out of the account, 'Change the password..' changes the password and 'Sign out on this device' disconnects this PC. A changed server certificate is accepted only after you compare its fingerprint. The page is there where the exchange client is available."
+        },
+        {
+          "id": "startup",
+          "title": "Startup and appearance",
+          "text": "Set startup, theme and language in Manager settings. Use Exchange account to connect this PC to a server elsewhere. The SFTP sharing and Scheduled file operations pages appear when their components are installed. The local server has its own settings window when installed. Open Manager settings from the manager or tray. Choose a page in the menu on the left, expand a group, or use Search settings; rarely needed settings sit in each page's last group, «Advanced». With the local exchange component installed, the «Exchange server on this PC ↗» row opens the server settings. Closing one window keeps the other window, schedules and servers running."
+        },
+        {
+          "id": "network",
+          "title": "Network",
+          "text": "Configure the SFTP listener, connection limit, LAN-only policy and interactive or Windows-service hosting here. These settings affect local folder sharing, not the exchange-server listener or your remote account. Open Manager settings from the manager or tray and choose Network or Hosting under «Folders for the phone (SFTP)» in the «Sharing» part of the menu. If sharing is disabled, enable it explicitly through the existing confirmation and administrator prompt. Opening the window never enables or starts sharing. Type a port and choose Apply; switching windows preserves the draft. While a port draft is pending, closing asks: Yes applies it, No discards it, Cancel keeps editing. A failed apply keeps the draft. Changing a live port requires new connection codes and router forwarding."
+        },
+        {
+          "id": "hosting",
+          "title": "Hosting",
+          "text": "Configure the SFTP listener, connection limit, LAN-only policy and interactive or Windows-service hosting here. These settings affect local folder sharing, not the exchange-server listener or your remote account. Open Manager settings from the manager or tray and choose Network or Hosting under «Folders for the phone (SFTP)» in the «Sharing» part of the menu. If sharing is disabled, enable it explicitly through the existing confirmation and administrator prompt. Opening the window never enables or starts sharing. Type a port and choose Apply; switching windows preserves the draft. While a port draft is pending, closing asks: Yes applies it, No discards it, Cancel keeps editing. A failed apply keeps the draft. Changing a live port requires new connection codes and router forwarding."
+        },
+        {
+          "id": "help",
+          "title": "Help and about",
+          "text": "In Help / About, choose Export logs for analysis. It collects all retained local Media Exchange Server and SFTP hosting logs, installation/helper logs, and Manager/viewer diagnostics, even with the servers stopped. Remote account logs are not downloaded. Secrets are removed; unreadable, omitted or shortened logs make the result partial and are listed in the review. Send to author opens your mail composer with the reviewed ZIP attached; you decide whether to send. If attachment integration fails, add the ZIP manually. Show in File Explorer selects the ZIP: use Copy, open your destination folder, and Paste. The path in the review can also be selected and copied if Explorer or mail cannot open. The archive remains after reveal or a mail request, including mail cancellation. Cancel before either action removes it. A later export cleans unprotected archives older than seven days; copy the ZIP elsewhere for longer storage. Archives above 20 MiB remain available in Explorer, with mail handoff disabled."
         }
       ]
     },
@@ -7664,6 +8079,31 @@
           "id": "server-features-off",
           "title": "Когда функции сервера выключены",
           "text": "Пока серверный компонент не включён, окно показывает «Функции сервера выключены» и кнопку «Включить функции сервера..», которая открывает окно «Включить общий доступ к папкам». Если компонент общего доступа не найден в установке, окно сообщает об этом и просит переустановить приложение."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Учётная запись обмена",
+          "text": "Страница «Учётная запись» подключает этот компьютер к серверу обмена, показывает состояние связи и список устройств учётной записи. Пока вход не выполнен, «Войти..» открывает окно с адресом сервера, логином и паролем или кодом другого устройства; строку подключения можно также вставить, открыть из файла или считать камерой. После входа «Добавить устройство» показывает одноразовый код для другого устройства, «Отозвать» убирает устройство из учётной записи, «Сменить пароль..» меняет пароль, а «Выйти на этом устройстве» отключает этот компьютер. Изменившийся сертификат сервера принимается только после того, как вы сверите его отпечаток. Страница есть там, где доступен клиент обмена."
+        },
+        {
+          "id": "startup",
+          "title": "Запуск и оформление",
+          "text": "Настройте запуск, тему и язык в настройках менеджера. Для подключения к серверу на другом компьютере используйте «Учётная запись обмена». Страницы общего доступа SFTP и операций по расписанию появляются, если установлены соответствующие компоненты. У установленного локального сервера обмена своё окно настроек. Откройте настройки менеджера из его окна или трея. Выберите страницу, раскройте группу или воспользуйтесь поиском. Редко нужные настройки собраны в последней группе каждой страницы, «Дополнительно». Если установлен локальный сервер обмена, строка «Сервер обмена на этом ПК ↗» открывает отдельное окно его настроек. Закрытие одного окна сохраняет другое окно, расписания и работающие серверы."
+        },
+        {
+          "id": "network",
+          "title": "Сеть",
+          "text": "Здесь находятся порт SFTP, ограничение подключений, режим только локальной сети и работа в сеансе пользователя или службой Windows. Они относятся к общему доступу к папкам и не меняют порт сервера обмена или удалённую учётную запись. Откройте настройки менеджера из его окна или трея и выберите страницу «Сеть» или «Хостинг» под заголовком «Папки для телефона (SFTP)» в разделе «Общий доступ». Выключенные функции включаются только явным подтверждением с запросом прав администратора. Открытие окна ничего не включает и не запускает. Введите порт и нажмите кнопку применения; переход в другое окно сохраняет черновик. Пока черновик порта не применён, при закрытии спрашивается: Да применяет порт, Нет отбрасывает черновик, Отмена продолжает редактирование. При ошибке черновик остаётся. После смены рабочего порта обновите выданные коды и проброс на роутере."
+        },
+        {
+          "id": "hosting",
+          "title": "Хостинг",
+          "text": "Здесь находятся порт SFTP, ограничение подключений, режим только локальной сети и работа в сеансе пользователя или службой Windows. Они относятся к общему доступу к папкам и не меняют порт сервера обмена или удалённую учётную запись. Откройте настройки менеджера из его окна или трея и выберите страницу «Сеть» или «Хостинг» под заголовком «Папки для телефона (SFTP)» в разделе «Общий доступ». Выключенные функции включаются только явным подтверждением с запросом прав администратора. Открытие окна ничего не включает и не запускает. Введите порт и нажмите кнопку применения; переход в другое окно сохраняет черновик. Пока черновик порта не применён, при закрытии спрашивается: Да применяет порт, Нет отбрасывает черновик, Отмена продолжает редактирование. При ошибке черновик остаётся. После смены рабочего порта обновите выданные коды и проброс на роутере."
+        },
+        {
+          "id": "help",
+          "title": "Справка и о программе",
+          "text": "На странице «Справка», в группе «О программе», выберите «Экспорт журналов для анализа». Собираются все сохранённые локальные журналы Media Exchange Server и SFTP, установки и вспомогательных программ, менеджера и просмотрщика, даже при остановленных серверах. Журналы удалённых учётных записей не загружаются. Секреты удаляются; недоступные, пропущенные и сокращённые журналы перечислены в проверке и делают архив неполным. «Отправить автору» открывает почтовую программу с проверенным ZIP; отправляете письмо вы. При ошибке вложения добавьте ZIP вручную. «Показать в Проводнике» выделяет ZIP: скопируйте его, откройте нужную папку и вставьте. Если Проводник или почта не открывается, выделите и скопируйте путь в окне проверки. После показа или запроса почты архив сохраняется, в том числе при отмене письма. Отмена до этих действий удаляет его. Следующий экспорт удаляет незанятые архивы старше семи дней; для долгого хранения скопируйте ZIP в другую папку. Архивы больше 20 МиБ доступны через Проводник, передача почте отключена."
         }
       ]
     },
@@ -7716,6 +8156,31 @@
           "id": "server-features-off",
           "title": "Wenn die Serverfunktionen aus sind",
           "text": "Solange die Serverkomponente nicht aktiviert ist, zeigt das Fenster «Serverfunktionen sind aus» und die Schaltfläche «Serverfunktionen aktivieren..», die das Fenster «Ordnerfreigabe aktivieren» öffnet. Fehlt die Freigabekomponente in der Installation, meldet das Fenster dies und bittet, die App neu zu installieren."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Austauschkonto",
+          "text": "Die Seite «Konto» verbindet diesen Computer mit einem Austauschserver, zeigt den Verbindungsstatus und listet die Geräte des Kontos auf. Ohne Anmeldung öffnet «Anmelden..» ein Fenster für die Serveradresse mit Login und Passwort oder dem Code eines anderen Geräts; eine Verbindungszeichenfolge lässt sich auch einfügen, aus einer Datei öffnen oder mit der Kamera einlesen. Nach der Anmeldung zeigt «Gerät hinzufügen» einen Einmalcode für ein anderes Gerät, «Widerrufen» entfernt ein Gerät aus dem Konto, «Passwort ändern..» ändert das Passwort und «Auf diesem Gerät abmelden» trennt diesen Computer. Ein geändertes Serverzertifikat wird erst akzeptiert, nachdem Sie seinen Fingerabdruck verglichen haben. Die Seite ist dort vorhanden, wo der Austausch-Client verfügbar ist."
+        },
+        {
+          "id": "startup",
+          "title": "Start und Darstellung",
+          "text": "Legen Sie Startverhalten, Design und Sprache in den Manager-Einstellungen fest. Über das Austauschkonto verbinden Sie diesen PC mit einem Server auf einem anderen Rechner. Die Seiten für SFTP-Freigabe und geplante Dateioperationen erscheinen bei installierten Komponenten. Ein installierter lokaler Austauschserver hat ein eigenes Einstellungsfenster. Öffnen Sie die Einstellungen über das Tray oder die Komponentenlinks. Öffnen und Schließen starten oder stoppen keinen Server. Ein fehlender lokaler Server sperrt die entfernte Anmeldung nicht."
+        },
+        {
+          "id": "network",
+          "title": "Netzwerk",
+          "text": "SFTP: Port, Verbindungslimit, LAN-Richtlinie und Betrieb als Windows-Dienst. Austauschserver: Adresse, TLS, Konten, Geräte, Einladungen, Dienst, Protokolle und Fernverwaltung. Der SFTP-Port wird erst mit Anwenden übernommen. Ein Fensterwechsel behält den Entwurf. Beim Schließen: Ja anwenden, Nein verwerfen, Abbrechen weiter bearbeiten. Fehler behalten den Entwurf. Nach Portänderungen Codes und Routerregel erneuern."
+        },
+        {
+          "id": "hosting",
+          "title": "Hosting",
+          "text": "SFTP: Port, Verbindungslimit, LAN-Richtlinie und Betrieb als Windows-Dienst. Austauschserver: Adresse, TLS, Konten, Geräte, Einladungen, Dienst, Protokolle und Fernverwaltung. Der SFTP-Port wird erst mit Anwenden übernommen. Ein Fensterwechsel behält den Entwurf. Beim Schließen: Ja anwenden, Nein verwerfen, Abbrechen weiter bearbeiten. Fehler behalten den Entwurf. Nach Portänderungen Codes und Routerregel erneuern."
+        },
+        {
+          "id": "help",
+          "title": "Hilfe und Info",
+          "text": "Wählen Sie unter Hilfe / Über das Programm die Aktion Protokolle zur Analyse exportieren. Gesammelt werden alle aufbewahrten lokalen Protokolle von Media Exchange Server, SFTP, Installation und Hilfsprogrammen sowie Manager und Betrachter, auch bei gestoppten Servern. Entfernte Protokolle werden nicht heruntergeladen. Geheimnisse werden entfernt; gekürzte, ausgelassene und unlesbare Quellen stehen in der Prüfung und machen das Archiv unvollständig. An den Autor senden öffnet Ihren Mailentwurf mit der geprüften ZIP; Sie senden selbst. Falls der Anhang nicht funktioniert, fügen Sie die ZIP manuell hinzu. Im Datei-Explorer anzeigen markiert die ZIP: Kopieren, Zielordner öffnen, Einfügen. Bei Fehlern können Sie den Pfad im Prüffenster markieren und kopieren. Nach Anzeige oder Mailanforderung bleibt das Archiv auch bei Mailabbruch erhalten. Abbrechen davor löscht es. Ein späterer Export entfernt unbenutzte Archive nach sieben Tagen; kopieren Sie die ZIP für längere Aufbewahrung. Über 20 MiB bleibt der Explorer verfügbar, die Mailübergabe ist deaktiviert."
         }
       ]
     },
@@ -7768,6 +8233,31 @@
           "id": "server-features-off",
           "title": "Quando le funzioni server sono disattivate",
           "text": "Finché il componente server non è attivato, la finestra mostra «Le funzioni server sono disattivate» e il pulsante «Attiva le funzioni server..», che apre la finestra «Attiva la condivisione delle cartelle». Se nell'installazione manca il componente di condivisione, la finestra lo segnala e chiede di reinstallare l'app."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Account di scambio",
+          "text": "La pagina «Account» collega questo computer a un server di scambio, mostra lo stato del collegamento ed elenca i dispositivi dell'account. Senza accesso, «Accedi..» apre una finestra per l'indirizzo del server con login e password o con il codice di un altro dispositivo; una stringa di connessione si può anche incollare, aprire da un file o leggere con la fotocamera. Dopo l'accesso, «Aggiungi un dispositivo» mostra un codice monouso per un altro dispositivo, «Revoca» toglie un dispositivo dall'account, «Cambia la password..» cambia la password ed «Esci da questo dispositivo» scollega questo computer. Un certificato del server modificato viene accettato solo dopo che ne hai confrontato l'impronta. La pagina è presente dove è disponibile il client di scambio."
+        },
+        {
+          "id": "startup",
+          "title": "Avvio e aspetto",
+          "text": "Imposta avvio, tema e lingua nelle impostazioni del gestore. Usa Account di scambio per collegare il PC a un server su un altro computer. Le pagine per la condivisione SFTP e le operazioni pianificate compaiono quando i componenti sono installati. Il server di scambio locale installato ha una finestra di impostazioni propria. Aprire dal menu dell’area di notifica o dai collegamenti dei componenti. Aprire e chiudere non avvia né arresta alcun server. L’accesso remoto non richiede il server locale."
+        },
+        {
+          "id": "network",
+          "title": "Rete",
+          "text": "SFTP: porta, limite connessioni, rete locale e servizio Windows. Server di scambio: indirizzo, TLS, account, dispositivi, inviti, servizio, registri e amministrazione remota. La porta SFTP cambia solo con Applica. Cambiare finestra conserva la bozza. Alla chiusura: Sì applica, No scarta, Annulla continua. Gli errori conservano la bozza. Dopo il cambio aggiornare codici e inoltro sul router."
+        },
+        {
+          "id": "hosting",
+          "title": "Hosting",
+          "text": "SFTP: porta, limite connessioni, rete locale e servizio Windows. Server di scambio: indirizzo, TLS, account, dispositivi, inviti, servizio, registri e amministrazione remota. La porta SFTP cambia solo con Applica. Cambiare finestra conserva la bozza. Alla chiusura: Sì applica, No scarta, Annulla continua. Gli errori conservano la bozza. Dopo il cambio aggiornare codici e inoltro sul router."
+        },
+        {
+          "id": "help",
+          "title": "Guida e informazioni",
+          "text": "In Aiuto / Informazioni scegli Esporta registri per l'analisi. Raccoglie tutti i registri locali conservati di Media Exchange Server, SFTP, installazione e strumenti ausiliari, gestore e visualizzatore, anche a server arrestati. Non scarica registri remoti. I segreti vengono rimossi; origini troncate, omesse o illeggibili sono elencate nella verifica e rendono l'archivio parziale. Invia all'autore apre una bozza con lo ZIP verificato allegato; decidi tu se inviare. Se l'allegato non funziona, aggiungi lo ZIP manualmente. Mostra in Esplora file seleziona lo ZIP: copialo e incollalo nella cartella desiderata. In caso di errore puoi selezionare e copiare il percorso nella verifica. L'archivio resta dopo la visualizzazione o una richiesta di posta, anche annullando il messaggio. Annulla prima di queste azioni lo elimina. Una successiva esportazione elimina gli archivi inutilizzati più vecchi di sette giorni; copia lo ZIP per conservarlo più a lungo. Oltre 20 MiB resta disponibile Esplora file, senza invio alla posta."
         }
       ]
     },
@@ -7820,6 +8310,31 @@
           "id": "server-features-off",
           "title": "Cuando las funciones de servidor están desactivadas",
           "text": "Mientras el componente de servidor no esté activado, la ventana muestra «Las funciones de servidor están desactivadas» y el botón «Activar las funciones de servidor..», que abre la ventana «Activar el uso compartido de carpetas». Si falta el componente de uso compartido en la instalación, la ventana lo indica y pide reinstalar la aplicación."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Cuenta de intercambio",
+          "text": "La página «Cuenta» conecta este equipo a un servidor de intercambio, muestra el estado del enlace y enumera los dispositivos de la cuenta. Sin sesión iniciada, «Iniciar sesión..» abre una ventana para la dirección del servidor con el usuario y la contraseña o con un código de otro dispositivo; una cadena de conexión también se puede pegar, abrir desde un archivo o leer con la cámara. Tras iniciar sesión, «Añadir un dispositivo» muestra un código de un solo uso para otro dispositivo, «Revocar» quita un dispositivo de la cuenta, «Cambiar la contraseña..» cambia la contraseña y «Salir en este dispositivo» desconecta este equipo. Un certificado del servidor modificado solo se acepta después de que compares su huella. La página está donde el cliente de intercambio está disponible."
+        },
+        {
+          "id": "startup",
+          "title": "Inicio y apariencia",
+          "text": "Configura el inicio, el tema y el idioma en los ajustes del administrador. Usa Cuenta de intercambio para conectar este equipo a un servidor de otro equipo. Las páginas de uso compartido SFTP y operaciones programadas aparecen cuando sus componentes están instalados. El servidor de intercambio local instalado tiene su propia ventana de ajustes. Abra desde la bandeja o los enlaces de componentes. Abrir y cerrar no inicia ni detiene servidores. El acceso remoto no requiere un servidor local."
+        },
+        {
+          "id": "network",
+          "title": "Red",
+          "text": "SFTP: puerto, límite de conexiones, red local y servicio Windows. Servidor de intercambio: dirección, TLS, cuentas, dispositivos, invitaciones, servicio, registros y administración remota. El puerto SFTP cambia con Aplicar. Cambiar de ventana conserva el borrador. Al cerrar: Sí aplica, No descarta, Cancelar continúa. Los errores conservan el borrador. Actualice códigos y regla del router tras cambiar el puerto."
+        },
+        {
+          "id": "hosting",
+          "title": "Alojamiento",
+          "text": "SFTP: puerto, límite de conexiones, red local y servicio Windows. Servidor de intercambio: dirección, TLS, cuentas, dispositivos, invitaciones, servicio, registros y administración remota. El puerto SFTP cambia con Aplicar. Cambiar de ventana conserva el borrador. Al cerrar: Sí aplica, No descarta, Cancelar continúa. Los errores conservan el borrador. Actualice códigos y regla del router tras cambiar el puerto."
+        },
+        {
+          "id": "help",
+          "title": "Ayuda y acerca de",
+          "text": "En Ayuda / Acerca de, elija Exportar registros para análisis. Recoge todos los registros locales conservados de Media Exchange Server, SFTP, instalación y auxiliares, gestor y visor, incluso con los servidores detenidos. No descarga registros remotos. Se eliminan los secretos; las fuentes truncadas, omitidas o ilegibles aparecen en la revisión y hacen que el archivo sea parcial. Enviar al autor abre un borrador con el ZIP revisado adjunto; usted decide enviarlo. Si falla el adjunto, añada el ZIP manualmente. Mostrar en el Explorador selecciona el ZIP: cópielo y péguelo en otra carpeta. Si hay errores, seleccione y copie la ruta en la revisión. El archivo se conserva tras mostrarlo o solicitar correo, incluso al cancelar el mensaje. Cancelar antes de estas acciones lo elimina. Una exportación posterior elimina archivos sin uso de más de siete días; copie el ZIP para conservarlo más tiempo. Por encima de 20 MiB se mantiene el Explorador, sin entrega al correo."
         }
       ]
     },
@@ -7872,6 +8387,31 @@
           "id": "server-features-off",
           "title": "Quand les fonctions serveur sont désactivées",
           "text": "Tant que le composant serveur n'est pas activé, la fenêtre affiche «Les fonctions serveur sont désactivées» et le bouton «Activer les fonctions serveur..», qui ouvre la fenêtre «Activer le partage de dossiers». Si le composant de partage manque dans l'installation, la fenêtre le signale et demande de réinstaller l'application."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Compte d'échange",
+          "text": "La page «Compte» relie cet ordinateur à un serveur d'échange, montre l'état de la liaison et liste les appareils du compte. Hors connexion au compte, «Se connecter..» ouvre une fenêtre pour l'adresse du serveur avec l'identifiant et le mot de passe ou le code d'un autre appareil ; une chaîne de connexion peut aussi être collée, ouverte depuis un fichier ou lue avec la caméra. Après la connexion, «Ajouter un appareil» affiche un code à usage unique pour un autre appareil, «Révoquer» retire un appareil du compte, «Changer le mot de passe..» change le mot de passe et «Se déconnecter sur cet appareil» déconnecte cet ordinateur. Un certificat de serveur modifié n'est accepté qu'après la comparaison de son empreinte. La page existe là où le client d'échange est disponible."
+        },
+        {
+          "id": "startup",
+          "title": "Démarrage et apparence",
+          "text": "Réglez le démarrage, le thème et la langue dans les paramètres du gestionnaire. Utilisez Compte d'échange pour connecter ce PC à un serveur sur un autre ordinateur. Les pages Partage SFTP et Opérations planifiées apparaissent quand leurs composants sont installés. Le serveur d'échange local installé a sa propre fenêtre de paramètres. Ouvrez depuis la zone de notification ou les liens des composants. Ouvrir et fermer ne démarre ni n’arrête un serveur. La connexion distante ne nécessite pas de serveur local."
+        },
+        {
+          "id": "network",
+          "title": "Réseau",
+          "text": "SFTP : port, limite de connexions, réseau local et service Windows. Serveur d’échange : adresse, TLS, comptes, appareils, invitations, service, journaux et administration distante. Le port SFTP change avec Appliquer. Changer de fenêtre conserve le brouillon. À la fermeture : Oui applique, Non abandonne, Annuler continue. Une erreur conserve le brouillon. Actualisez les codes et la règle du routeur après un changement."
+        },
+        {
+          "id": "hosting",
+          "title": "Hébergement",
+          "text": "SFTP : port, limite de connexions, réseau local et service Windows. Serveur d’échange : adresse, TLS, comptes, appareils, invitations, service, journaux et administration distante. Le port SFTP change avec Appliquer. Changer de fenêtre conserve le brouillon. À la fermeture : Oui applique, Non abandonne, Annuler continue. Une erreur conserve le brouillon. Actualisez les codes et la règle du routeur après un changement."
+        },
+        {
+          "id": "help",
+          "title": "Aide et à propos",
+          "text": "Dans Aide / À propos, choisissez Exporter les journaux pour analyse. Tous les journaux locaux conservés de Media Exchange Server, SFTP, installation et assistants, gestionnaire et visionneuse sont collectés, même si les serveurs sont arrêtés. Aucun journal distant n'est téléchargé. Les secrets sont supprimés ; les sources tronquées, omises ou illisibles sont listées et rendent l'archive partielle. Envoyer à l'auteur ouvre un brouillon avec le ZIP vérifié en pièce jointe ; vous décidez de l'envoi. Si la pièce jointe échoue, ajoutez le ZIP manuellement. Afficher dans l'Explorateur sélectionne le ZIP : copiez-le puis collez-le dans le dossier voulu. En cas d'échec, sélectionnez et copiez le chemin dans la vérification. L'archive reste après l'affichage ou une demande de courrier, même si le message est annulé. Annuler avant ces actions la supprime. Un export ultérieur supprime les archives inutilisées de plus de sept jours ; copiez le ZIP pour une conservation prolongée. Au-delà de 20 Mio, l'Explorateur reste disponible et le transfert au courrier est désactivé."
         }
       ]
     },
@@ -7924,6 +8464,31 @@
           "id": "server-features-off",
           "title": "Quando as funções de servidor estão desativadas",
           "text": "Enquanto o componente de servidor não estiver ativado, a janela mostra «As funções de servidor estão desativadas» e o botão «Ativar as funções de servidor..», que abre a janela «Ativar o compartilhamento de pastas». Se o componente de compartilhamento faltar na instalação, a janela informa isso e pede para reinstalar o aplicativo."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Conta de troca",
+          "text": "A página «Conta» conecta este computador a um servidor de troca, mostra o estado da conexão e lista os dispositivos da conta. Sem entrar na conta, «Entrar..» abre uma janela para o endereço do servidor com usuário e senha ou um código de outro dispositivo; uma string de conexão também pode ser colada, aberta de um arquivo ou lida com a câmera. Depois de entrar, «Adicionar um dispositivo» mostra um código de uso único para outro dispositivo, «Revogar» tira um dispositivo da conta, «Mudar a senha..» altera a senha e «Sair deste dispositivo» desconecta este computador. Um certificado de servidor alterado só é aceito depois que você compara a impressão digital. A página existe onde o cliente de troca está disponível."
+        },
+        {
+          "id": "startup",
+          "title": "Inicialização e aparência",
+          "text": "Defina a inicialização, o tema e o idioma nas configurações do gerenciador. Use Conta de troca para conectar este PC a um servidor em outro computador. As páginas de compartilhamento SFTP e operações agendadas aparecem quando seus componentes estão instalados. O servidor de troca local instalado tem sua própria janela de configurações. Abra pela área de notificação ou pelas conexões dos componentes. Abrir e fechar não inicia nem para servidores. O acesso remoto não exige servidor local."
+        },
+        {
+          "id": "network",
+          "title": "Rede",
+          "text": "SFTP: porta, limite de conexões, rede local e serviço Windows. Servidor de troca: endereço, TLS, contas, dispositivos, convites, serviço, registros e administração remota. A porta SFTP muda com Aplicar. Mudar de janela mantém o rascunho. Ao fechar: Sim aplica, Não descarta, Cancelar continua. Os erros mantêm o rascunho. Atualize códigos e regra do roteador após mudar a porta."
+        },
+        {
+          "id": "hosting",
+          "title": "Hospedagem",
+          "text": "SFTP: porta, limite de conexões, rede local e serviço Windows. Servidor de troca: endereço, TLS, contas, dispositivos, convites, serviço, registros e administração remota. A porta SFTP muda com Aplicar. Mudar de janela mantém o rascunho. Ao fechar: Sim aplica, Não descarta, Cancelar continua. Os erros mantêm o rascunho. Atualize códigos e regra do roteador após mudar a porta."
+        },
+        {
+          "id": "help",
+          "title": "Ajuda e sobre",
+          "text": "Em Ajuda / Sobre, escolha Exportar registros para análise. Reúne todos os registros locais guardados do Media Exchange Server, SFTP, instalação e auxiliares, gerenciador e visualizador, mesmo com os servidores parados. Não baixa registros remotos. Os segredos são removidos; fontes truncadas, omitidas ou ilegíveis aparecem na revisão e tornam o arquivo parcial. Enviar ao autor abre uma mensagem com o ZIP revisado anexado; decida se envia. Se o anexo falhar, adicione o ZIP manualmente. Mostrar no Explorador seleciona o ZIP: copie-o e cole-o na pasta desejada. Se houver falha, selecione e copie o caminho na revisão. O arquivo permanece após a exibição ou o pedido de e-mail, mesmo cancelando a mensagem. Cancelar antes destas ações o exclui. Uma exportação posterior limpa arquivos sem uso com mais de sete dias; copie o ZIP para guardar por mais tempo. Acima de 20 MiB o Explorador continua disponível, sem entrega por e-mail."
         }
       ]
     },
@@ -7976,6 +8541,31 @@
           "id": "server-features-off",
           "title": "عندما تكون وظائف الخادم متوقفة",
           "text": "إلى أن يُفعَّل مكوّن الخادم تعرض النافذة وظائف الخادم متوقفة والزر تفعيل وظائف الخادم..، الذي يفتح نافذة تفعيل مشاركة المجلدات. وإذا كان مكوّن المشاركة غير موجود في التثبيت، تذكر النافذة ذلك وتطلب إعادة تثبيت التطبيق."
+        },
+        {
+          "id": "exchange-account",
+          "title": "حساب التبادل",
+          "text": "تربط صفحة «الحساب» هذا الكمبيوتر بخادم تبادل، وتعرض حالة الاتصال وقائمة أجهزة الحساب. قبل تسجيل الدخول يفتح «تسجيل الدخول..» نافذة لعنوان الخادم مع اسم الدخول وكلمة المرور أو رمز من جهاز آخر؛ ويمكن أيضًا لصق سلسلة الاتصال أو فتحها من ملف أو قراءتها بالكاميرا. وبعد الدخول يعرض «إضافة جهاز» رمزًا لمرة واحدة لجهاز آخر، ويزيل «سحب» جهازًا من الحساب، ويغيّر «تغيير كلمة المرور..» كلمة المرور، ويفصل «الخروج على هذا الجهاز» هذا الكمبيوتر. لا تُقبل شهادة خادم متغيّرة إلا بعد أن تقارن بصمتها. تظهر الصفحة حيث يكون عميل التبادل متاحًا."
+        },
+        {
+          "id": "startup",
+          "title": "بدء التشغيل والمظهر",
+          "text": "اضبط بدء التشغيل والسمة واللغة في إعدادات المدير. استخدم حساب التبادل لتوصيل هذا الكمبيوتر بخادم على كمبيوتر آخر. تظهر صفحتا مشاركة SFTP وعمليات الملفات المجدولة عند تثبيت مكوّناتهما. لخادم التبادل المحلي عند تثبيته نافذة إعدادات خاصة به. افتح من منطقة الإعلام أو روابط المكونات. فتح النافذة وإغلاقها لا يشغل أو يوقف خادماً. تسجيل الدخول البعيد لا يتطلب خادماً محلياً."
+        },
+        {
+          "id": "network",
+          "title": "الشبكة",
+          "text": "SFTP: المنفذ وحد الاتصالات والشبكة المحلية وخدمة Windows. خادم التبادل: العنوان وTLS والحسابات والأجهزة والدعوات والخدمة والسجلات والإدارة البعيدة. يتغير منفذ SFTP بزر التطبيق. الانتقال بين النوافذ يحفظ المسودة. عند الإغلاق: نعم للتطبيق، لا للتجاهل، إلغاء للمتابعة. الخطأ يحفظ المسودة. حدّث الرموز وقاعدة الموجّه بعد تغيير المنفذ."
+        },
+        {
+          "id": "hosting",
+          "title": "الاستضافة",
+          "text": "SFTP: المنفذ وحد الاتصالات والشبكة المحلية وخدمة Windows. خادم التبادل: العنوان وTLS والحسابات والأجهزة والدعوات والخدمة والسجلات والإدارة البعيدة. يتغير منفذ SFTP بزر التطبيق. الانتقال بين النوافذ يحفظ المسودة. عند الإغلاق: نعم للتطبيق، لا للتجاهل، إلغاء للمتابعة. الخطأ يحفظ المسودة. حدّث الرموز وقاعدة الموجّه بعد تغيير المنفذ."
+        },
+        {
+          "id": "help",
+          "title": "المساعدة وحول البرنامج",
+          "text": "من المساعدة / حول اختر تصدير السجلات للتحليل. تُجمع كل السجلات المحلية المحتفظ بها لـ Media Exchange Server وSFTP والتثبيت والأدوات المساعدة والمدير والعارض، حتى عند توقف الخوادم. لا تُنزّل سجلات بعيدة. تُزال الأسرار؛ تُعرض المصادر المقتطعة أو المحذوفة أو غير المقروءة ويصبح الأرشيف جزئيًا. الإرسال للمؤلف يفتح مسودة مع ZIP المراجع مرفقًا؛ أنت تقرر الإرسال. إذا تعذر المرفق فأضف ZIP يدويًا. الإظهار في مستكشف الملفات يحدد ZIP: انسخه والصقه في مجلد آخر. عند الفشل يمكنك تحديد المسار ونسخه من المراجعة. يبقى الأرشيف بعد الإظهار أو طلب البريد، حتى عند إلغاء الرسالة. الإلغاء قبل هذين الإجراءين يحذفه. ينظف تصدير لاحق الأرشيفات غير المستخدمة الأقدم من سبعة أيام؛ انسخ ZIP للاحتفاظ به أطول. فوق 20 ميبيبايت يبقى المستكشف متاحًا ويُعطل تسليم البريد."
         }
       ]
     },
@@ -8028,6 +8618,31 @@
           "id": "server-features-off",
           "title": "जब सर्वर सुविधाएँ बंद हों",
           "text": "जब तक सर्वर घटक सक्षम नहीं होता, विंडो सर्वर सुविधाएँ बंद हैं और सर्वर सुविधाएँ सक्षम करें.. बटन दिखाती है, जो फ़ोल्डर साझाकरण सक्षम करें विंडो खोलता है। यदि साझाकरण घटक इंस्टॉलेशन में नहीं है, तो विंडो यह बताती है और ऐप फिर से इंस्टॉल करने को कहती है।"
+        },
+        {
+          "id": "exchange-account",
+          "title": "एक्सचेंज खाता",
+          "text": "«खाता» पृष्ठ इस कंप्यूटर को एक्सचेंज सर्वर से जोड़ता है, कनेक्शन की स्थिति दिखाता है और खाते के डिवाइस सूचीबद्ध करता है। साइन इन न होने पर «साइन इन..» सर्वर के पते के साथ लॉगिन व पासवर्ड या दूसरे डिवाइस के कोड की विंडो खोलता है; कनेक्शन स्ट्रिंग को चिपकाया, फ़ाइल से खोला या कैमरे से पढ़ा भी जा सकता है। साइन इन के बाद «डिवाइस जोड़ें» दूसरे डिवाइस के लिए एक बार का कोड दिखाता है, «वापस लें» किसी डिवाइस को खाते से हटाता है, «पासवर्ड बदलें..» पासवर्ड बदलता है और «इस डिवाइस पर साइन-आउट करें» इस कंप्यूटर को अलग करता है। सर्वर का बदला हुआ प्रमाणपत्र तभी स्वीकार होता है जब आप उसका फ़िंगरप्रिंट मिला लें। यह पृष्ठ वहाँ होता है जहाँ एक्सचेंज क्लाइंट उपलब्ध है।"
+        },
+        {
+          "id": "startup",
+          "title": "स्टार्टअप और रूप-रंग",
+          "text": "प्रबंधक की सेटिंग में स्टार्टअप, थीम और भाषा चुनें। इस पीसी को दूसरे कंप्यूटर के सर्वर से जोड़ने के लिए एक्सचेंज खाते का इस्तेमाल करें। संबंधित घटक इंस्टॉल होने पर SFTP साझाकरण और शेड्यूल वाले फ़ाइल संचालन के पृष्ठ दिखते हैं। इंस्टॉल किए गए स्थानीय एक्सचेंज सर्वर की अपनी सेटिंग विंडो होती है। ट्रे या घटक लिंक से खोलें। विंडो खोलने और बंद करने से सर्वर शुरू या बंद नहीं होता। दूरस्थ लॉगिन के लिए स्थानीय सर्वर आवश्यक नहीं है।"
+        },
+        {
+          "id": "network",
+          "title": "नेटवर्क",
+          "text": "SFTP: पोर्ट, कनेक्शन सीमा, स्थानीय नेटवर्क और Windows सेवा। एक्सचेंज सर्वर: पता, TLS, खाते, डिवाइस, आमंत्रण, सेवा, लॉग और दूरस्थ प्रशासन। SFTP पोर्ट लागू करें से बदलता है। विंडो बदलने पर ड्राफ्ट रहता है। बंद करते समय हाँ लागू करता है, नहीं छोड़ता है, रद्द करें जारी रखता है। त्रुटि पर ड्राफ्ट रहता है। पोर्ट बदलने के बाद कोड और राउटर नियम अपडेट करें।"
+        },
+        {
+          "id": "hosting",
+          "title": "होस्टिंग",
+          "text": "SFTP: पोर्ट, कनेक्शन सीमा, स्थानीय नेटवर्क और Windows सेवा। एक्सचेंज सर्वर: पता, TLS, खाते, डिवाइस, आमंत्रण, सेवा, लॉग और दूरस्थ प्रशासन। SFTP पोर्ट लागू करें से बदलता है। विंडो बदलने पर ड्राफ्ट रहता है। बंद करते समय हाँ लागू करता है, नहीं छोड़ता है, रद्द करें जारी रखता है। त्रुटि पर ड्राफ्ट रहता है। पोर्ट बदलने के बाद कोड और राउटर नियम अपडेट करें।"
+        },
+        {
+          "id": "help",
+          "title": "सहायता और परिचय",
+          "text": "सहायता / परिचय में विश्लेषण के लिए लॉग निर्यात करें चुनें। स्थानीय Media Exchange Server, SFTP, स्थापना और सहायक उपकरणों, मैनेजर और व्यूअर के सभी रखे गए लॉग एकत्र होते हैं, सर्वर बंद होने पर भी। दूरस्थ लॉग डाउनलोड नहीं होते। गोपनीय जानकारी हटती है; छोटे किए गए, छोड़े गए या अपठनीय स्रोत समीक्षा में दिखते हैं और संग्रह अपूर्ण होता है। लेखक को भेजें समीक्षा किए ZIP के साथ मेल का मसौदा खोलता है; भेजना आपका निर्णय है। संलग्नक विफल हो तो ZIP स्वयं जोड़ें। फ़ाइल एक्सप्लोरर में दिखाएँ ZIP चुनता है: उसे कॉपी करके दूसरी फ़ोल्डर में पेस्ट करें। विफलता पर समीक्षा में पथ चुनकर कॉपी करें। दिखाने या मेल माँगने के बाद संग्रह रहता है, मेल रद्द करने पर भी। उससे पहले रद्द करना संग्रह हटाता है। अगला निर्यात सात दिन से पुराने निष्क्रिय संग्रह हटाता है; अधिक समय के लिए ZIP कहीं और कॉपी करें। 20 MiB से बड़े संग्रह एक्सप्लोरर में मिलते हैं, मेल को सौंपना बंद रहता है।"
         }
       ]
     },
@@ -8080,6 +8695,31 @@
           "id": "server-features-off",
           "title": "সার্ভার বৈশিষ্ট্য বন্ধ থাকলে",
           "text": "সার্ভার উপাদান চালু না হওয়া পর্যন্ত উইন্ডো সার্ভার বৈশিষ্ট্য বন্ধ এবং সার্ভার বৈশিষ্ট্য চালু করুন.. বোতাম দেখায়, যা ফোল্ডার শেয়ারিং চালু করুন উইন্ডো খোলে। ইনস্টলেশনে শেয়ারিং উপাদান না থাকলে উইন্ডো তা জানায় এবং অ্যাপটি আবার ইনস্টল করতে বলে।"
+        },
+        {
+          "id": "exchange-account",
+          "title": "এক্সচেঞ্জ অ্যাকাউন্ট",
+          "text": "«অ্যাকাউন্ট» পাতাটি এই কম্পিউটারকে এক্সচেঞ্জ সার্ভারে যুক্ত করে, সংযোগের অবস্থা দেখায় এবং অ্যাকাউন্টের ডিভাইসগুলোর তালিকা দেয়। সাইন ইন না থাকলে «সাইন ইন..» সার্ভারের ঠিকানার সাথে লগইন ও পাসওয়ার্ড অথবা অন্য ডিভাইসের কোডের উইন্ডো খোলে; সংযোগ স্ট্রিং পেস্ট করা, ফাইল থেকে খোলা বা ক্যামেরায় পড়াও যায়। সাইন ইন করার পর «ডিভাইস যোগ করুন» অন্য ডিভাইসের জন্য একবার ব্যবহারযোগ্য কোড দেখায়, «প্রত্যাহার করুন» কোনো ডিভাইসকে অ্যাকাউন্ট থেকে সরায়, «পাসওয়ার্ড বদলান..» পাসওয়ার্ড বদলায় এবং «এই ডিভাইসে সাইন-আউট করুন» এই কম্পিউটারকে বিচ্ছিন্ন করে। সার্ভারের বদলে যাওয়া সার্টিফিকেট কেবল তার ফিঙ্গারপ্রিন্ট মিলিয়ে দেখার পরই গৃহীত হয়। যেখানে এক্সচেঞ্জ ক্লায়েন্ট আছে সেখানে পাতাটি থাকে।"
+        },
+        {
+          "id": "startup",
+          "title": "স্টার্টআপ ও চেহারা",
+          "text": "ম্যানেজারের সেটিংসে স্টার্টআপ, থিম ও ভাষা ঠিক করুন। অন্য কম্পিউটারের সার্ভারে এই পিসিকে সংযুক্ত করতে এক্সচেঞ্জ অ্যাকাউন্ট ব্যবহার করুন। সংশ্লিষ্ট উপাদান ইনস্টল থাকলে SFTP শেয়ারিং ও নির্ধারিত ফাইল অপারেশনের পৃষ্ঠা দেখা যায়। ইনস্টল করা স্থানীয় এক্সচেঞ্জ সার্ভারের নিজস্ব সেটিংস উইন্ডো আছে। ট্রে বা উপাদানের লিংক থেকে খুলুন। উইন্ডো খোলা বা বন্ধ করা সার্ভার চালু বা বন্ধ করে না। দূরবর্তী প্রবেশে স্থানীয় সার্ভার লাগে না।"
+        },
+        {
+          "id": "network",
+          "title": "নেটওয়ার্ক",
+          "text": "SFTP: পোর্ট, সংযোগ সীমা, স্থানীয় নেটওয়ার্ক ও Windows পরিষেবা। এক্সচেঞ্জ সার্ভার: ঠিকানা, TLS, অ্যাকাউন্ট, ডিভাইস, আমন্ত্রণ, পরিষেবা, লগ ও দূরবর্তী প্রশাসন। প্রয়োগ করুন দিয়ে SFTP পোর্ট বদলায়। উইন্ডো বদলালে খসড়া থাকে। বন্ধে হ্যাঁ প্রয়োগ করে, না ছেড়ে দেয়, বাতিল করুন চালিয়ে যায়। ত্রুটিতে খসড়া থাকে। পোর্ট বদলে কোড ও রাউটার নিয়ম আপডেট করুন।"
+        },
+        {
+          "id": "hosting",
+          "title": "হোস্টিং",
+          "text": "SFTP: পোর্ট, সংযোগ সীমা, স্থানীয় নেটওয়ার্ক ও Windows পরিষেবা। এক্সচেঞ্জ সার্ভার: ঠিকানা, TLS, অ্যাকাউন্ট, ডিভাইস, আমন্ত্রণ, পরিষেবা, লগ ও দূরবর্তী প্রশাসন। প্রয়োগ করুন দিয়ে SFTP পোর্ট বদলায়। উইন্ডো বদলালে খসড়া থাকে। বন্ধে হ্যাঁ প্রয়োগ করে, না ছেড়ে দেয়, বাতিল করুন চালিয়ে যায়। ত্রুটিতে খসড়া থাকে। পোর্ট বদলে কোড ও রাউটার নিয়ম আপডেট করুন।"
+        },
+        {
+          "id": "help",
+          "title": "সহায়তা ও পরিচিতি",
+          "text": "সহায়তা / পরিচিতিতে বিশ্লেষণের জন্য লগ রপ্তানি বেছে নিন। স্থানীয় Media Exchange Server, SFTP, ইনস্টলেশন ও সহায়ক সরঞ্জাম, ম্যানেজার ও ভিউয়ারের সব সংরক্ষিত লগ সংগ্রহ হয়, সার্ভার বন্ধ থাকলেও। দূরবর্তী লগ ডাউনলোড হয় না। গোপন তথ্য সরানো হয়; সংক্ষিপ্ত, বাদ দেওয়া বা অপঠনযোগ্য উৎস পর্যালোচনায় দেখায় এবং আর্কাইভ আংশিক হয়। লেখককে পাঠান পর্যালোচিত ZIP সংযুক্ত করে মেইলের খসড়া খোলে; পাঠানোর সিদ্ধান্ত আপনার। সংযুক্তি ব্যর্থ হলে ZIP নিজে যোগ করুন। ফাইল এক্সপ্লোরারে দেখান ZIP নির্বাচন করে: কপি করে অন্য ফোল্ডারে পেস্ট করুন। ব্যর্থ হলে পর্যালোচনা থেকে পথ নির্বাচন ও কপি করুন। দেখানো বা মেইল চাওয়ার পরে আর্কাইভ থাকে, মেইল বাতিল করলেও। তার আগে বাতিল করলে মুছে যায়। পরের রপ্তানি সাত দিনের পুরোনো অব্যবহৃত আর্কাইভ মুছে দেয়; দীর্ঘদিন রাখতে ZIP অন্যত্র কপি করুন। 20 MiB-এর বড় আর্কাইভ এক্সপ্লোরারে পাওয়া যায়, মেইলে হস্তান্তর বন্ধ থাকে।"
         }
       ]
     },
@@ -8132,6 +8772,31 @@
           "id": "server-features-off",
           "title": "جب سرور خصوصیات بند ہوں",
           "text": "جب تک سرور جزو فعال نہ ہو، ونڈو سرور خصوصیات بند ہیں اور سرور خصوصیات فعال کریں.. بٹن دکھاتی ہے، جو فولڈر شیئرنگ فعال کریں ونڈو کھولتا ہے۔ اگر شیئرنگ جزو انسٹالیشن میں موجود نہ ہو تو ونڈو یہ بتاتی ہے اور ایپ دوبارہ انسٹال کرنے کو کہتی ہے۔"
+        },
+        {
+          "id": "exchange-account",
+          "title": "ایکسچینج اکاؤنٹ",
+          "text": "«اکاؤنٹ» صفحہ اس کمپیوٹر کو ایکسچینج سرور سے جوڑتا ہے، کنکشن کی حالت دکھاتا ہے اور اکاؤنٹ کے آلات کی فہرست دیتا ہے۔ سائن اِن نہ ہونے پر «سائن اِن..» سرور کے پتے کے ساتھ لاگ اِن اور پاس ورڈ یا دوسرے آلے کے کوڈ کی ونڈو کھولتا ہے؛ کنکشن اسٹرنگ کو چسپاں بھی کیا جا سکتا ہے، فائل سے کھولا یا کیمرے سے پڑھا جا سکتا ہے۔ سائن اِن کے بعد «آلہ شامل کریں» دوسرے آلے کے لیے ایک بار استعمال ہونے والا کوڈ دکھاتا ہے، «واپس لیں» کسی آلے کو اکاؤنٹ سے ہٹاتا ہے، «پاس ورڈ بدلیں..» پاس ورڈ بدلتا ہے اور «اس آلے پر سائن اوٹ کریں» اس کمپیوٹر کو الگ کرتا ہے۔ سرور کا بدلا ہوا سرٹیفکیٹ تبھی قبول ہوتا ہے جب آپ اس کا فنگر پرنٹ ملا لیں۔ یہ صفحہ وہاں ہوتا ہے جہاں ایکسچینج کلائنٹ دستیاب ہو۔"
+        },
+        {
+          "id": "startup",
+          "title": "اسٹارٹ اپ اور ظاہری شکل",
+          "text": "مینیجر کی ترتیبات میں آغاز، تھیم اور زبان منتخب کریں۔ اس پی سی کو دوسرے کمپیوٹر کے سرور سے جوڑنے کے لیے ایکسچینج اکاؤنٹ استعمال کریں۔ SFTP شیئرنگ اور شیڈول شدہ فائل کارروائیوں کے صفحات متعلقہ اجزا نصب ہونے پر دکھتے ہیں۔ نصب شدہ مقامی ایکسچینج سرور کی اپنی ترتیبات کی ونڈو ہے۔ ٹرے یا جزو کے لنک سے کھولیں۔ ونڈو کھولنا یا بند کرنا سرور کو چلاتا یا روکتا نہیں۔ دور دراز لاگ ان کے لیے مقامی سرور ضروری نہیں۔"
+        },
+        {
+          "id": "network",
+          "title": "نیٹ ورک",
+          "text": "SFTP: پورٹ، کنکشن حد، مقامی نیٹ ورک اور Windows سروس۔ ایکسچینج سرور: پتہ، TLS، اکاؤنٹس، آلات، دعوتیں، سروس، لاگ اور دور دراز انتظام۔ SFTP پورٹ لاگو کریں سے بدلتا ہے۔ ونڈو بدلنے پر مسودہ رہتا ہے۔ بند کرتے وقت ہاں لاگو کرتا ہے، نہیں چھوڑتا ہے، منسوخ جاری رکھتا ہے۔ خرابی پر مسودہ رہتا ہے۔ پورٹ بدلنے کے بعد کوڈ اور راؤٹر قاعدہ اپ ڈیٹ کریں۔"
+        },
+        {
+          "id": "hosting",
+          "title": "ہوسٹنگ",
+          "text": "SFTP: پورٹ، کنکشن حد، مقامی نیٹ ورک اور Windows سروس۔ ایکسچینج سرور: پتہ، TLS، اکاؤنٹس، آلات، دعوتیں، سروس، لاگ اور دور دراز انتظام۔ SFTP پورٹ لاگو کریں سے بدلتا ہے۔ ونڈو بدلنے پر مسودہ رہتا ہے۔ بند کرتے وقت ہاں لاگو کرتا ہے، نہیں چھوڑتا ہے، منسوخ جاری رکھتا ہے۔ خرابی پر مسودہ رہتا ہے۔ پورٹ بدلنے کے بعد کوڈ اور راؤٹر قاعدہ اپ ڈیٹ کریں۔"
+        },
+        {
+          "id": "help",
+          "title": "مدد اور تعارف",
+          "text": "مدد / تعارف میں تجزیے کے لیے لاگز برآمد کریں منتخب کریں۔ مقامی Media Exchange Server، SFTP، تنصیب اور معاون آلات، مینیجر اور ویوئر کے تمام محفوظ لاگز جمع ہوتے ہیں، سرور بند ہونے پر بھی۔ دور دراز کے لاگز ڈاؤن لوڈ نہیں ہوتے۔ خفیہ معلومات ہٹائی جاتی ہیں؛ مختصر، خارج یا ناقابل مطالعہ ذرائع جائزے میں دکھتے ہیں اور آرکائیو نامکمل ہوتا ہے۔ مصنف کو بھیجیں جائزہ شدہ ZIP کے ساتھ میل کا مسودہ کھولتا ہے؛ بھیجنے کا فیصلہ آپ کا ہے۔ منسلکہ ناکام ہو تو ZIP خود شامل کریں۔ فائل ایکسپلورر میں دکھائیں ZIP منتخب کرتا ہے: کاپی کر کے دوسرے فولڈر میں پیسٹ کریں۔ ناکامی پر جائزے سے راستہ منتخب اور کاپی کریں۔ دکھانے یا میل مانگنے کے بعد آرکائیو رہتا ہے، میل منسوخ کرنے پر بھی۔ اس سے پہلے منسوخ کرنے پر حذف ہوتا ہے۔ اگلا برآمد سات دن پرانے غیر استعمال شدہ آرکائیو صاف کرتا ہے؛ زیادہ عرصے کے لیے ZIP کہیں اور کاپی کریں۔ 20 MiB سے بڑے آرکائیو ایکسپلورر میں دستیاب ہیں، میل کے حوالے کرنا بند رہتا ہے۔"
         }
       ]
     },
@@ -8184,6 +8849,31 @@
           "id": "server-features-off",
           "title": "服务器功能关闭时",
           "text": "在服务器组件启用之前，窗口显示「服务器功能已关闭」和按钮「启用服务器功能..」，后者打开「启用文件夹共享」窗口。如果安装中缺少共享组件，窗口会说明这一点，并要求重新安装应用。"
+        },
+        {
+          "id": "exchange-account",
+          "title": "交换账户",
+          "text": "「账户」页面将此计算机连接到交换服务器，显示连接状态并列出账户中的设备。未登录时，「登录..」会打开窗口，用于填写服务器地址以及登录名和密码，或另一台设备的代码；连接字符串也可以粘贴、从文件打开或用摄像头读取。登录后，「添加设备」显示供另一台设备使用的一次性代码，「撤销」将设备从账户中移除，「更改密码..」更改密码，「在此设备上退出登录」断开此计算机。服务器证书发生变化时，只有在你核对指纹后才会接受。只有在交换客户端可用时才有此页面。"
+        },
+        {
+          "id": "startup",
+          "title": "启动与外观",
+          "text": "在管理器设置中配置启动、主题和语言。使用「交换账户」将此电脑连接到另一台电脑上的服务器。安装对应组件后会显示 SFTP 共享和计划文件操作页面。已安装的本地交换服务器有独立的设置窗口。 从托盘或组件链接打开。打开或关闭窗口不会启动或停止服务器。远程登录无需本地服务器。"
+        },
+        {
+          "id": "network",
+          "title": "网络",
+          "text": "SFTP：端口、连接数限制、仅局域网策略和 Windows 服务。交换服务器：地址、TLS、账户、设备、邀请、服务、日志和远程管理。 SFTP 端口通过应用按钮更改。切换窗口保留草稿。关闭时：是应用，否放弃，取消继续编辑。出错时保留草稿。更改端口后更新连接代码和路由器转发规则。"
+        },
+        {
+          "id": "hosting",
+          "title": "托管",
+          "text": "SFTP：端口、连接数限制、仅局域网策略和 Windows 服务。交换服务器：地址、TLS、账户、设备、邀请、服务、日志和远程管理。 SFTP 端口通过应用按钮更改。切换窗口保留草稿。关闭时：是应用，否放弃，取消继续编辑。出错时保留草稿。更改端口后更新连接代码和路由器转发规则。"
+        },
+        {
+          "id": "help",
+          "title": "帮助与关于",
+          "text": "在帮助／关于中选择导出日志以供分析。收集本地 Media Exchange Server、SFTP、安装及辅助工具、管理器和查看器保留的全部日志，服务器停止时也可使用。不会下载远程日志。敏感信息会被删除；截断、跳过或无法读取的来源会在检查窗口列出，并标明压缩包不完整。发送给作者会打开附有已检查 ZIP 的邮件草稿，由您决定发送。附件功能失败时请手动添加 ZIP。在文件资源管理器中显示会选中 ZIP：复制后在目标文件夹粘贴。打开失败时可在检查窗口选择并复制路径。显示文件或请求邮件后压缩包会保留，取消邮件也不删除；在这些操作前取消则会删除。后续导出会清理超过七天且未使用的压缩包，需要长期保存请复制到其他位置。超过 20 MiB 的压缩包仍可在资源管理器中使用，但禁止交给邮件程序。"
         }
       ]
     },
@@ -8236,6 +8926,31 @@
           "id": "server-features-off",
           "title": "Коли функції сервера вимкнено",
           "text": "Поки серверний компонент не ввімкнено, вікно показує «Функції сервера вимкнено» та кнопку «Увімкнути функції сервера..», яка відкриває вікно «Увімкнути спільний доступ до папок». Якщо компонента спільного доступу немає в установленій програмі, вікно повідомляє про це й просить перевстановити застосунок."
+        },
+        {
+          "id": "exchange-account",
+          "title": "Обліковий запис обміну",
+          "text": "Сторінка «Обліковий запис» під'єднує цей комп'ютер до сервера обміну, показує стан зв'язку та список пристроїв облікового запису. Поки вхід не виконано, «Увійти..» відкриває вікно з адресою сервера, логіном і паролем або кодом іншого пристрою; рядок підключення можна також вставити, відкрити з файлу або зчитати камерою. Після входу «Додати пристрій» показує одноразовий код для іншого пристрою, «Відкликати» прибирає пристрій з облікового запису, «Змінити пароль..» змінює пароль, а «Вийти на цьому пристрої» від'єднує цей комп'ютер. Змінений сертифікат сервера приймається лише після того, як ви звірите його відбиток. Сторінка є там, де доступний клієнт обміну."
+        },
+        {
+          "id": "startup",
+          "title": "Запуск і оформлення",
+          "text": "Налаштуйте запуск, тему й мову в налаштуваннях менеджера. Щоб підключитися до сервера на іншому комп'ютері, відкрийте «Обліковий запис обміну». Сторінки спільного доступу SFTP та операцій за розкладом з'являються, якщо встановлено відповідні компоненти. У встановленого локального сервера обміну є власне вікно налаштувань. Відкрийте налаштування менеджера з його вікна або трея. Виберіть сторінку, розгорніть групу або скористайтеся пошуком. Рідко потрібні налаштування зібрано в останній групі кожної сторінки, «Додатково». Якщо встановлено локальний сервер обміну, рядок «Сервер обміну на цьому ПК ↗» відкриває окреме вікно його налаштувань. Закриття одного вікна зберігає інше вікно, розклади й сервери."
+        },
+        {
+          "id": "network",
+          "title": "Мережа",
+          "text": "Тут знаходяться порт SFTP, обмеження підключень, режим лише локальної мережі та робота в сеансі користувача або службою Windows. Вони стосуються спільного доступу до папок і не змінюють порт сервера обміну чи віддалений обліковий запис. Відкрийте налаштування менеджера з його вікна або трея й виберіть сторінку «Мережа» або «Хостинг» під заголовком «Папки для телефону (SFTP)» у розділі «Спільний доступ». Вимкнені функції вмикаються лише явним підтвердженням із запитом прав адміністратора. Відкриття вікна нічого не вмикає й не запускає. Введіть порт і застосуйте; перехід між вікнами зберігає чернетку. Поки чернетку порту не застосовано, під час закриття питається: Так застосовує, Ні відкидає, Скасувати продовжує редагування. Помилка зберігає чернетку. Після зміни робочого порту оновіть коди й перенаправлення на роутері."
+        },
+        {
+          "id": "hosting",
+          "title": "Хостинг",
+          "text": "Тут знаходяться порт SFTP, обмеження підключень, режим лише локальної мережі та робота в сеансі користувача або службою Windows. Вони стосуються спільного доступу до папок і не змінюють порт сервера обміну чи віддалений обліковий запис. Відкрийте налаштування менеджера з його вікна або трея й виберіть сторінку «Мережа» або «Хостинг» під заголовком «Папки для телефону (SFTP)» у розділі «Спільний доступ». Вимкнені функції вмикаються лише явним підтвердженням із запитом прав адміністратора. Відкриття вікна нічого не вмикає й не запускає. Введіть порт і застосуйте; перехід між вікнами зберігає чернетку. Поки чернетку порту не застосовано, під час закриття питається: Так застосовує, Ні відкидає, Скасувати продовжує редагування. Помилка зберігає чернетку. Після зміни робочого порту оновіть коди й перенаправлення на роутері."
+        },
+        {
+          "id": "help",
+          "title": "Довідка та про програму",
+          "text": "На сторінці «Довідка», у групі «Про програму», виберіть «Експорт журналів для аналізу». Збираються всі збережені локальні журнали Media Exchange Server і SFTP, встановлення та помічників, менеджера й переглядача, навіть коли сервери зупинено. Віддалені журнали не завантажуються. Секрети видаляються; недоступні, пропущені й скорочені журнали перелічено у перевірці, архів позначається неповним. Надсилання автору відкриває поштову програму з перевіреним ZIP; лист надсилаєте ви. Якщо вкладення не працює, додайте ZIP вручну. Показ у Провіднику виділяє ZIP: скопіюйте його й вставте в іншу теку. Шлях у вікні перевірки можна виділити та скопіювати, якщо пошта чи Провідник не відкриваються. Після цих дій архів зберігається, навіть після скасування листа. Скасування до них видаляє архів. Наступний експорт видаляє незайняті архіви старші семи днів; для тривалого зберігання скопіюйте ZIP. Архіви понад 20 МіБ доступні через Провідник без передавання пошті."
         }
       ]
     }
@@ -13018,6 +13733,11 @@
           "text": "Type a full path or press 'Choose..'. 'Resource..' picks an SFTP server or network folder from the viewer's resource list and is not offered for Archive, which takes ordinary folders and Google Drive only. 'Via Google Drive' appears only when you are signed in to Drive or that side already uses it. When 'Include subfolders' is off, only the files of the source folder itself are processed. Save refuses system and program folders and a destination equal to or inside the source, and says what is wrong."
         },
         {
+          "id": "resource-side",
+          "title": "Choose a resource",
+          "text": "Only the SFTP servers and network folders of the viewer's list are offered, sorted by name; resources of other kinds do not appear. With none, the window says: 'There are no suitable resources in the resource list. Add an SFTP server or a network folder in the viewer.' and 'Choose' stays disabled. Adding or re-trusting a resource happens in the viewer; this window makes no connection. The folder must lie inside the root of the chosen resource, otherwise Save in the operation window refuses it. Choosing another resource refills the box with that resource's root. The password and the server key come from the viewer's resource list. A run asks nothing: if the password is not stored or the server key is not confirmed, the operation stops and the history says why. A read-only resource cannot be the target of a move or delete, a resource whose root is protected by a PIN is refused, and an archive takes ordinary folders only."
+        },
+        {
           "id": "drive-side",
           "title": "Via Google Drive",
           "text": "'Via Google Drive' opens a short window that says what this side means. As a source it offers 'What other devices send to this PC' and the folders your other devices publish; as a destination, 'Any of my devices' and each of your devices by name. Files for a destination go in packets through your own Google Drive and reach the device when it picks them up; subfolders are not kept. Files from a source arrive in a temporary folder of this PC and reach the destination under their base names, without subfolders. A packet leaves your Google Drive only after all its files have reached the destination, and a move removes an original only after its packet is on your Google Drive. From a device's folder a run takes what changed since the last complete run. Only one side can use Google Drive; Save refuses Delete and file age conditions for a Google Drive source, and 'What would run now..' warns that what comes via Google Drive becomes known at the run. If Google Drive does not answer, the run is skipped and the next one tries again. No room on Google Drive, a lost sign-in or a refusal from the device stops the run, and the history says why."
@@ -13068,6 +13788,11 @@
           "id": "places",
           "title": "Источник и назначение",
           "text": "Введите полный путь или нажмите «Выбрать..». «Ресурс..» выбирает SFTP-сервер или сетевую папку из списка ресурсов просмотрщика; для Архивации кнопки нет, потому что архив принимает только обычные папки и Google Drive. «Через Google Drive» появляется, только когда вы вошли в Drive или эта сторона уже его использует. Если «Включая вложенные папки» выключено, обрабатываются только файлы самой папки-источника. «Сохранить» отклоняет системные и программные папки, а также назначение, совпадающее с источником или лежащее внутри него, и объясняет, что не так."
+        },
+        {
+          "id": "resource-side",
+          "title": "Выбор ресурса",
+          "text": "Предлагаются только SFTP-серверы и сетевые папки из списка просмотрщика, по алфавиту; ресурсы других видов не показываются. Если подходящих нет, окно сообщает: «В списке ресурсов нет подходящих ресурсов. Добавьте SFTP-сервер или сетевую папку в просмотрщике.», а кнопка «Выбрать» остаётся недоступной. Добавлять ресурс и заново подтверждать его ключ нужно в просмотрщике; это окно соединений не устанавливает. Папка должна лежать внутри корня выбранного ресурса, иначе «Сохранить» в окне операции её отклонит. При выборе другого ресурса поле заполняется корнем этого ресурса. Пароль и ключ сервера берутся из списка ресурсов просмотрщика. Запуск ничего не спрашивает: если пароль не сохранён или ключ сервера не подтверждён, операция останавливается, а журнал объясняет причину. Ресурс только для чтения нельзя использовать для переноса и удаления, ресурс с корнем под PIN-кодом отклоняется, а архив принимает только обычные папки."
         },
         {
           "id": "drive-side",
@@ -13122,6 +13847,11 @@
           "text": "Введіть повний шлях або натисніть «Вибрати..». «Ресурс..» вибирає SFTP-сервер чи мережеву папку зі списку ресурсів переглядача; для Архівування кнопки немає, бо архів приймає лише звичайні папки та Google Drive. «Через Google Drive» з'являється, лише коли ви ввійшли в Drive або ця сторона його вже використовує. Якщо «Включно з вкладеними папками» вимкнено, обробляються лише файли самої папки-джерела. «Зберегти» відхиляє системні та програмні папки, а також призначення, що збігається з джерелом або лежить усередині нього, і пояснює, що не так."
         },
         {
+          "id": "resource-side",
+          "title": "Вибір ресурсу",
+          "text": "Пропонуються лише SFTP-сервери та мережеві папки зі списку переглядача, за абеткою; ресурси інших видів не показуються. Якщо відповідних немає, вікно повідомляє: «У списку ресурсів немає відповідних ресурсів. Додайте SFTP-сервер або мережеву папку в переглядачі.», а кнопка «Вибрати» лишається недоступною. Додавати ресурс і наново підтверджувати його ключ потрібно в переглядачі; це вікно з'єднань не встановлює. Папка має лежати всередині кореня вибраного ресурсу, інакше «Зберегти» у вікні операції її відхилить. Під час вибору іншого ресурсу поле заповнюється коренем цього ресурсу. Пароль і ключ сервера беруться зі списку ресурсів переглядача. Запуск нічого не питає: якщо пароль не збережено або ключ сервера не підтверджено, операція зупиняється, а журнал пояснює причину. Ресурс лише для читання не можна використовувати для переміщення й видалення, ресурс із коренем під PIN-кодом відхиляється, а архів приймає лише звичайні папки."
+        },
+        {
           "id": "drive-side",
           "title": "Через Google Drive",
           "text": "«Через Google Drive» відкриває невелике вікно, де видно, що означає ця сторона. Для джерела це «Що інші пристрої надсилають на цей ПК» і папки, які публікують інші ваші пристрої; для призначення - «Будь-який із моїх пристроїв» і кожен ваш пристрій за назвою. Файли для призначення йдуть пакетами через ваш Google Drive і потрапляють на пристрій, коли він їх забере; вкладені папки не зберігаються. Файли з джерела надходять до тимчасової папки цього ПК і потрапляють у призначення з базовими іменами, без вкладених папок. Пакет зникає з вашого Google Drive лише після того, як усі його файли дійшли до призначення, а переміщення видаляє оригінал лише після того, як його пакет опинився на вашому Google Drive. З папки пристрою запуск бере те, що змінилося після останнього повного запуску. Google Drive може використовувати лише одна сторона; для джерела через Google Drive кнопка «Зберегти» відмовляє у Видаленні та в умовах за віком файлу, а «Що буде виконано зараз..» попереджає: що надійде через Google Drive, стане відомо під час запуску. Якщо Google Drive не відповідає, запуск пропускається, і наступний пробує знову. Нестача місця на Google Drive, втрачений вхід або відмова пристрою зупиняють запуск, і журнал каже чому."
@@ -13172,6 +13902,11 @@
           "id": "places",
           "title": "Quelle und Ziel",
           "text": "Geben Sie einen vollständigen Pfad ein oder klicken Sie auf «Auswählen..». «Ressource..» wählt einen SFTP-Server oder Netzwerkordner aus der Ressourcenliste des Viewers und wird für Archivieren nicht angeboten, das nur gewöhnliche Ordner und Google Drive annimmt. «Über Google Drive» erscheint nur, wenn Sie bei Drive angemeldet sind oder diese Seite es bereits nutzt. Ist «Unterordner einschließen» aus, werden nur die Dateien des Quellordners selbst verarbeitet. «Speichern» lehnt System- und Programmordner sowie ein Ziel ab, das mit der Quelle identisch ist oder in ihr liegt, und sagt, was nicht stimmt."
+        },
+        {
+          "id": "resource-side",
+          "title": "Ressource auswählen",
+          "text": "Angeboten werden nur die SFTP-Server und Netzwerkordner aus der Liste des Viewers, nach Namen sortiert; Ressourcen anderer Art erscheinen nicht. Gibt es keine, sagt das Fenster: «In der Ressourcenliste gibt es keine passenden Ressourcen. Fügen Sie im Viewer einen SFTP-Server oder einen Netzwerkordner hinzu.», und «Auswählen» bleibt deaktiviert. Das Hinzufügen einer Ressource oder das erneute Bestätigen ihres Vertrauens geschieht im Viewer; dieses Fenster baut keine Verbindung auf. Der Ordner muss im Stammordner der gewählten Ressource liegen, sonst lehnt ihn «Speichern» im Vorgangsfenster ab. Die Wahl einer anderen Ressource füllt das Feld mit deren Stammordner neu. Das Passwort und der Serverschlüssel stammen aus der Ressourcenliste des Viewers. Ein Lauf fragt nichts: Ist das Passwort nicht gespeichert oder der Serverschlüssel nicht bestätigt, bricht der Vorgang ab, und der Verlauf nennt den Grund. Eine schreibgeschützte Ressource kann nicht Ziel eines Verschiebens oder Löschens sein, eine Ressource, deren Stammordner per PIN geschützt ist, wird abgelehnt, und ein Archiv nimmt nur gewöhnliche Ordner an."
         },
         {
           "id": "drive-side",
@@ -13226,6 +13961,11 @@
           "text": "Digita un percorso completo oppure premi «Scegli..». «Risorsa..» sceglie un server SFTP o una cartella di rete dall'elenco delle risorse del visualizzatore e non è offerta per Archivia, che accetta solo cartelle normali e Google Drive. «Tramite Google Drive» compare solo se hai effettuato l'accesso a Drive o se quel lato lo usa già. Quando «Includi sottocartelle» è disattivata, vengono elaborati solo i file della cartella di origine stessa. «Salva» rifiuta le cartelle di sistema e dei programmi e una destinazione uguale all'origine o contenuta in essa, e dice cosa non va."
         },
         {
+          "id": "resource-side",
+          "title": "Scegli una risorsa",
+          "text": "Vengono offerti solo i server SFTP e le cartelle di rete dell'elenco del visualizzatore, ordinati per nome; le risorse di altri tipi non compaiono. Se non ce ne sono, la finestra dice: «Nell'elenco delle risorse non ci sono risorse adatte. Aggiungi un server SFTP o una cartella di rete nel visualizzatore.» e «Scegli» resta disattivato. Aggiungere una risorsa o riconfermarne l'attendibilità si fa nel visualizzatore; questa finestra non stabilisce alcuna connessione. La cartella deve trovarsi all'interno della radice della risorsa scelta, altrimenti «Salva» nella finestra dell'operazione la rifiuta. Scegliere un'altra risorsa riempie di nuovo la casella con la radice di quella risorsa. La password e la chiave del server provengono dall'elenco delle risorse del visualizzatore. Un'esecuzione non chiede nulla: se la password non è memorizzata o la chiave del server non è confermata, l'operazione si ferma e la cronologia ne indica il motivo. Una risorsa in sola lettura non può essere la destinazione di uno spostamento o di un'eliminazione, una risorsa la cui radice è protetta da un PIN viene rifiutata e un archivio accetta solo cartelle normali."
+        },
+        {
           "id": "drive-side",
           "title": "Tramite Google Drive",
           "text": "«Tramite Google Drive» apre una piccola finestra che indica cosa significa questo lato. Come origine offre «Ciò che gli altri dispositivi inviano a questo PC» e le cartelle pubblicate dagli altri tuoi dispositivi; come destinazione «Uno qualsiasi dei miei dispositivi» e ciascuno dei tuoi dispositivi per nome. I file per una destinazione viaggiano in pacchetti tramite il tuo Google Drive e raggiungono il dispositivo quando li preleva; le sottocartelle non vengono mantenute. I file da un'origine arrivano in una cartella temporanea di questo PC e raggiungono la destinazione con i nomi di base, senza sottocartelle. Un pacchetto lascia il tuo Google Drive solo dopo che tutti i suoi file hanno raggiunto la destinazione, e lo spostamento rimuove un originale solo dopo che il suo pacchetto è sul tuo Google Drive. Dalla cartella di un dispositivo un'esecuzione prende ciò che è cambiato dall'ultima esecuzione completa. Solo un lato può usare Google Drive; per un'origine tramite Google Drive, «Salva» rifiuta l'eliminazione e le condizioni sull'età dei file, e «Cosa verrebbe eseguito ora..» avverte che ciò che arriva tramite Google Drive si saprà all'esecuzione. Se Google Drive non risponde, l'esecuzione viene saltata e la successiva riprova. Spazio esaurito su Google Drive, un accesso perso o un rifiuto del dispositivo fermano l'esecuzione, e la cronologia ne indica il motivo."
@@ -13276,6 +14016,11 @@
           "id": "places",
           "title": "Origen y destino",
           "text": "Escribe una ruta completa o pulsa «Elegir..». «Recurso..» elige un servidor SFTP o una carpeta de red de la lista de recursos del visor y no se ofrece para Archivar, que solo admite carpetas normales y Google Drive. «A través de Google Drive» aparece solo cuando has iniciado sesión en Drive o ese lado ya lo usa. Cuando «Incluir subcarpetas» está desactivada, solo se procesan los archivos de la propia carpeta de origen. «Guardar» rechaza las carpetas del sistema y de programas, y un destino igual al origen o situado dentro de él, e indica qué está mal."
+        },
+        {
+          "id": "resource-side",
+          "title": "Elegir un recurso",
+          "text": "Solo se ofrecen los servidores SFTP y las carpetas de red de la lista del visor, ordenados por nombre; los recursos de otros tipos no aparecen. Si no hay ninguno, la ventana dice: «En la lista de recursos no hay recursos adecuados. Añada un servidor SFTP o una carpeta de red en el visor.» y «Elegir» sigue desactivado. Añadir un recurso o volver a confiar en él se hace en el visor; esta ventana no establece ninguna conexión. La carpeta debe estar dentro de la raíz del recurso elegido; de lo contrario, «Guardar» en la ventana de la operación la rechaza. Al elegir otro recurso, el cuadro se rellena de nuevo con la raíz de ese recurso. La contraseña y la clave del servidor proceden de la lista de recursos del visor. Una ejecución no pregunta nada: si la contraseña no está guardada o la clave del servidor no está confirmada, la operación se detiene y el historial explica el motivo. Un recurso de solo lectura no puede ser el destino de un movimiento o una eliminación, se rechaza un recurso cuya raíz está protegida con un PIN, y un archivo comprimido admite solo carpetas normales."
         },
         {
           "id": "drive-side",
@@ -13330,6 +14075,11 @@
           "text": "Saisissez un chemin complet ou cliquez sur «Choisir..». «Ressource..» choisit un serveur SFTP ou un dossier réseau dans la liste des ressources de la visionneuse et n'est pas proposée pour Archiver, qui n'accepte que les dossiers ordinaires et Google Drive. «Via Google Drive» n'apparaît que si vous êtes connecté à Drive ou si ce côté l'utilise déjà. Quand «Inclure les sous-dossiers» est désactivée, seuls les fichiers du dossier source lui-même sont traités. «Enregistrer» refuse les dossiers système et de programmes, ainsi qu'une destination identique à la source ou située à l'intérieur, et indique ce qui ne va pas."
         },
         {
+          "id": "resource-side",
+          "title": "Choisir une ressource",
+          "text": "Seuls les serveurs SFTP et les dossiers réseau de la liste de la visionneuse sont proposés, triés par nom ; les ressources d'autres types n'apparaissent pas. S'il n'y en a aucun, la fenêtre indique : «La liste des ressources ne contient aucune ressource adaptée. Ajoutez un serveur SFTP ou un dossier réseau dans la visionneuse.» et «Choisir» reste désactivé. L'ajout d'une ressource ou la reconfirmation de sa confiance se fait dans la visionneuse ; cette fenêtre n'établit aucune connexion. Le dossier doit se trouver dans la racine de la ressource choisie, sinon «Enregistrer» dans la fenêtre de l'opération le refuse. Choisir une autre ressource remplit de nouveau la zone avec la racine de cette ressource. Le mot de passe et la clé du serveur viennent de la liste des ressources de la visionneuse. Une exécution ne demande rien : si le mot de passe n'est pas enregistré ou si la clé du serveur n'est pas confirmée, l'opération s'arrête et l'historique en indique la raison. Une ressource en lecture seule ne peut pas être la cible d'un déplacement ou d'une suppression, une ressource dont la racine est protégée par un PIN est refusée, et une archive n'accepte que des dossiers ordinaires."
+        },
+        {
           "id": "drive-side",
           "title": "Via Google Drive",
           "text": "«Via Google Drive» ouvre une petite fenêtre qui indique ce que signifie ce côté. Comme source, elle propose «Ce que les autres appareils envoient à ce PC» et les dossiers que publient vos autres appareils ; comme destination, «N'importe lequel de mes appareils» et chacun de vos appareils par son nom. Les fichiers destinés à une destination passent par paquets via votre propre Google Drive et arrivent sur l'appareil quand il les récupère ; les sous-dossiers ne sont pas conservés. Les fichiers d'une source arrivent dans un dossier temporaire de ce PC et rejoignent la destination sous leur nom de base, sans sous-dossiers. Un paquet ne quitte votre Google Drive qu'une fois tous ses fichiers arrivés à destination, et un déplacement ne retire un original qu'une fois son paquet sur votre Google Drive. Dans le dossier d'un appareil, une exécution prend ce qui a changé depuis la dernière exécution complète. Un seul côté peut utiliser Google Drive ; pour une source via Google Drive, «Enregistrer» refuse la suppression et les conditions d'âge de fichier, et «Ce qui s'exécuterait maintenant..» prévient que ce qui arrive via Google Drive n'est connu qu'à l'exécution. Si Google Drive ne répond pas, l'exécution est ignorée et la suivante réessaie. Le manque d'espace sur Google Drive, une connexion perdue ou un refus de l'appareil arrêtent l'exécution, et l'historique en donne la raison."
@@ -13380,6 +14130,11 @@
           "id": "places",
           "title": "Origem e destino",
           "text": "Digite um caminho completo ou clique em «Escolher..». «Recurso..» escolhe um servidor SFTP ou uma pasta de rede na lista de recursos do visualizador e não é oferecido para Arquivar, que aceita apenas pastas comuns e o Google Drive. «Pelo Google Drive» aparece apenas quando você entrou no Drive ou esse lado já o usa. Quando «Incluir subpastas» está desativada, apenas os arquivos da própria pasta de origem são processados. «Salvar» recusa pastas do sistema e de programas e um destino igual à origem ou dentro dela, e diz o que está errado."
+        },
+        {
+          "id": "resource-side",
+          "title": "Escolher um recurso",
+          "text": "São oferecidos apenas os servidores SFTP e as pastas de rede da lista do visualizador, ordenados por nome; recursos de outros tipos não aparecem. Se não houver nenhum, a janela diz: «Não há recursos adequados na lista de recursos. Adicione um servidor SFTP ou uma pasta de rede no visualizador.» e «Escolher» permanece desativado. Adicionar um recurso ou voltar a confiar nele é feito no visualizador; esta janela não faz nenhuma conexão. A pasta precisa estar dentro da raiz do recurso escolhido; caso contrário, «Salvar» na janela da operação a recusa. Escolher outro recurso volta a preencher a caixa com a raiz desse recurso. A senha e a chave do servidor vêm da lista de recursos do visualizador. Uma execução não pergunta nada: se a senha não estiver salva ou a chave do servidor não estiver confirmada, a operação para e o histórico diz por quê. Um recurso só de leitura não pode ser o alvo de um movimento ou de uma exclusão, um recurso cuja raiz está protegida por um PIN é recusado, e um arquivo compactado aceita apenas pastas comuns."
         },
         {
           "id": "drive-side",
@@ -13434,6 +14189,11 @@
           "text": "اكتب مسارًا كاملًا أو اضغط اختيار.. أما المورد.. فيختار خادم SFTP أو مجلد شبكة من قائمة موارد العارض، ولا يُعرض للأرشفة التي تقبل المجلدات العادية وGoogle Drive فقط. يظهر عبر Google Drive فقط عندما تكون مسجّل الدخول إلى Drive أو يستخدمه ذلك الجانب بالفعل. وعندما يكون تضمين المجلدات الفرعية غير محدد تُعالَج ملفات مجلد المصدر نفسه فقط. يرفض حفظ المجلدات النظامية ومجلدات البرامج، ووجهة تساوي المصدر أو تقع داخله، ويذكر الخطأ."
         },
         {
+          "id": "resource-side",
+          "title": "اختيار مورد",
+          "text": "تُعرض خوادم SFTP ومجلدات الشبكة فقط من قائمة العارض، مرتبة بالاسم؛ ولا تظهر الموارد من الأنواع الأخرى. وإن لم يوجد أي منها تقول النافذة: لا توجد موارد مناسبة في قائمة الموارد. أضف خادم SFTP أو مجلد شبكة في العارض. ويبقى الزر اختيار معطّلًا. تتم إضافة مورد أو إعادة الوثوق به في العارض؛ ولا تُجري هذه النافذة أي اتصال. يجب أن يقع المجلد داخل جذر المورد المختار، وإلا رفضه حفظ في نافذة العملية. واختيار مورد آخر يعيد ملء الحقل بجذر ذلك المورد. تؤخذ كلمة المرور ومفتاح الخادم من قائمة موارد العارض. ولا يسأل التشغيل شيئًا: إذا لم تكن كلمة المرور محفوظة أو لم يتم تأكيد مفتاح الخادم تتوقف العملية ويذكر السجل السبب. لا يمكن أن يكون المورد المخصص للقراءة فقط هدفًا لنقل أو حذف، ويُرفض المورد الذي يحمي PIN جذره، وتقبل الأرشفة المجلدات العادية فقط."
+        },
+        {
           "id": "drive-side",
           "title": "عبر Google Drive",
           "text": "عبر Google Drive يفتح نافذة صغيرة تبيّن معنى هذا الجانب. كمصدر يعرض ما ترسله الأجهزة الأخرى إلى هذا الكمبيوتر والمجلدات التي تنشرها أجهزتك الأخرى؛ وكوجهة يعرض أي من أجهزتي وكل جهاز من أجهزتك باسمه. تنتقل ملفات الوجهة في حزم عبر Google Drive الخاص بك وتصل إلى الجهاز عندما يستلمها؛ ولا يُحتفظ بالمجلدات الفرعية. تصل ملفات المصدر إلى مجلد مؤقت على هذا الكمبيوتر ثم إلى الوجهة بأسمائها الأساسية، من دون مجلدات فرعية. لا تغادر الحزمة Google Drive الخاص بك إلا بعد وصول كل ملفاتها إلى الوجهة، ولا يزيل النقل الملف الأصلي إلا بعد أن تصبح حزمته على Google Drive الخاص بك. من مجلد جهاز، يأخذ التشغيل ما تغيّر منذ آخر تشغيل مكتمل. يمكن لجانب واحد فقط استخدام Google Drive؛ ومع مصدر عبر Google Drive يرفض حفظ الحذف وشروط عمر الملف، وينبّه ما الذي سيُنفَّذ الآن.. إلى أن ما يصل عبر Google Drive لا يُعرف إلا عند التشغيل. إذا لم يستجب Google Drive يُتخطى التشغيل ويحاول التالي من جديد. نفاد المساحة على Google Drive أو فقدان تسجيل الدخول أو رفض الجهاز يوقف التشغيل، ويذكر السجل السبب."
@@ -13484,6 +14244,11 @@
           "id": "places",
           "title": "स्रोत और गंतव्य",
           "text": "पूरा पथ लिखें या चुनें.. दबाएँ। संसाधन.. व्यूअर की संसाधन सूची से SFTP सर्वर या नेटवर्क फ़ोल्डर चुनता है और आर्काइव के लिए नहीं दिया जाता, जो केवल सामान्य फ़ोल्डर और Google Drive लेता है। Google Drive के माध्यम से तभी दिखता है जब आप Drive में साइन इन हों या वह पक्ष पहले से उसका उपयोग करता हो। जब उप-फ़ोल्डर शामिल करें बंद हो, तो केवल स्रोत फ़ोल्डर की अपनी फ़ाइलें संसाधित होती हैं। सहेजें सिस्टम और प्रोग्राम फ़ोल्डर, तथा ऐसे गंतव्य को अस्वीकार करता है जो स्रोत के बराबर हो या उसके भीतर हो, और बताता है कि क्या गलत है।"
+        },
+        {
+          "id": "resource-side",
+          "title": "संसाधन चुनें",
+          "text": "व्यूअर की सूची में से केवल SFTP सर्वर और नेटवर्क फ़ोल्डर दिए जाते हैं, नाम के क्रम में; दूसरे प्रकार के संसाधन नहीं दिखते। कोई न हो तो विंडो कहती है: संसाधन सूची में कोई उपयुक्त संसाधन नहीं है. व्यूअर में SFTP सर्वर या नेटवर्क फ़ोल्डर जोड़ें. और चुनें अक्षम रहता है। संसाधन जोड़ना या उस पर फिर से भरोसा करना व्यूअर में होता है; यह विंडो कोई कनेक्शन नहीं बनाती। फ़ोल्डर चुने गए संसाधन के रूट के भीतर होना चाहिए, वरना ऑपरेशन विंडो में सहेजें उसे अस्वीकार कर देता है। दूसरा संसाधन चुनने पर बॉक्स उस संसाधन के रूट से फिर भर जाता है। पासवर्ड और सर्वर की कुंजी व्यूअर की संसाधन सूची से आती हैं। रन कुछ नहीं पूछता: यदि पासवर्ड सहेजा नहीं गया है या सर्वर की कुंजी की पुष्टि नहीं हुई है, तो ऑपरेशन रुक जाता है और इतिहास कारण बताता है। केवल पढ़ने योग्य संसाधन स्थानांतरित करने या हटाने का लक्ष्य नहीं हो सकता, जिस संसाधन का रूट PIN से सुरक्षित है उसे अस्वीकार किया जाता है, और आर्काइव केवल सामान्य फ़ोल्डर लेता है।"
         },
         {
           "id": "drive-side",
@@ -13538,6 +14303,11 @@
           "text": "পূর্ণ পথ লিখুন বা বেছে নিন.. চাপুন। রিসোর্স.. ভিউয়ারের রিসোর্স তালিকা থেকে একটি SFTP সার্ভার বা নেটওয়ার্ক ফোল্ডার বাছে, এবং আর্কাইভের জন্য দেওয়া হয় না, যা শুধু সাধারণ ফোল্ডার ও Google Drive নেয়। Google Drive-এর মাধ্যমে তখনই দেখা যায় যখন আপনি Drive-এ সাইন ইন করা আছেন বা ওই পক্ষ আগে থেকেই সেটি ব্যবহার করছে। সাবফোল্ডার অন্তর্ভুক্ত করুন বন্ধ থাকলে শুধু উৎস ফোল্ডারের নিজের ফাইলগুলো প্রক্রিয়া হয়। সংরক্ষণ করুন সিস্টেম ও প্রোগ্রাম ফোল্ডার এবং উৎসের সমান বা তার ভেতরের গন্তব্য প্রত্যাখ্যান করে, আর কী ভুল তা জানায়।"
         },
         {
+          "id": "resource-side",
+          "title": "রিসোর্স বেছে নিন",
+          "text": "ভিউয়ারের তালিকার শুধু SFTP সার্ভার ও নেটওয়ার্ক ফোল্ডার দেওয়া হয়, নাম অনুসারে সাজানো; অন্য ধরনের রিসোর্স দেখা যায় না। কোনোটি না থাকলে উইন্ডো বলে: রিসোর্স তালিকায় কোনো উপযুক্ত রিসোর্স নেই। ভিউয়ারে একটি SFTP সার্ভার বা নেটওয়ার্ক ফোল্ডার যোগ করুন। এবং বেছে নিন নিষ্ক্রিয় থাকে। রিসোর্স যোগ করা বা আবার বিশ্বাস করা ভিউয়ারে হয়; এই উইন্ডো কোনো সংযোগ করে না। ফোল্ডারটি নির্বাচিত রিসোর্সের রুটের ভেতরে হতে হবে, নইলে অপারেশন উইন্ডোর সংরক্ষণ করুন তা প্রত্যাখ্যান করে। অন্য রিসোর্স বাছলে বক্সটি সেই রিসোর্সের রুট দিয়ে আবার ভরে যায়। পাসওয়ার্ড ও সার্ভারের কী ভিউয়ারের রিসোর্স তালিকা থেকে আসে। রান কিছু জিজ্ঞাসা করে না: পাসওয়ার্ড সংরক্ষিত না থাকলে বা সার্ভারের কী নিশ্চিত না হলে অপারেশন থেমে যায় এবং ইতিহাস কারণ জানায়। শুধু পঠনযোগ্য রিসোর্স সরানো বা মুছে ফেলার লক্ষ্য হতে পারে না, যে রিসোর্সের রুট PIN দিয়ে সুরক্ষিত তা প্রত্যাখ্যাত হয়, এবং আর্কাইভ শুধু সাধারণ ফোল্ডার নেয়।"
+        },
+        {
           "id": "drive-side",
           "title": "Google Drive-এর মাধ্যমে",
           "text": "Google Drive-এর মাধ্যমে একটি ছোট উইন্ডো খোলে, যা বলে এই পক্ষের অর্থ কী। উৎস হিসেবে এটি দেয় অন্য ডিভাইস এই পিসিতে যা পাঠায় এবং আপনার অন্য ডিভাইসগুলোর প্রকাশিত ফোল্ডার; গন্তব্য হিসেবে আমার যেকোনো ডিভাইস এবং নাম ধরে আপনার প্রতিটি ডিভাইস। গন্তব্যের ফাইল প্যাকেটে আপনার নিজের Google Drive হয়ে যায় এবং ডিভাইস নিলে তার কাছে পৌঁছায়; সাবফোল্ডার রাখা হয় না। উৎসের ফাইল এই পিসির একটি অস্থায়ী ফোল্ডারে আসে এবং মূল নামে, সাবফোল্ডার ছাড়া, গন্তব্যে পৌঁছায়। প্যাকেট আপনার Google Drive থেকে তখনই সরে, যখন তার সব ফাইল গন্তব্যে পৌঁছে যায়, আর সরানো মূল ফাইল তখনই মুছে ফেলে, যখন তার প্যাকেট আপনার Google Drive-এ থাকে। কোনো ডিভাইসের ফোল্ডার থেকে একটি রান শুধু সেটুকু নেয় যা শেষ সম্পূর্ণ রানের পরে বদলেছে। কেবল একটি পক্ষ Google Drive ব্যবহার করতে পারে; Google Drive-এর মাধ্যমে উৎসের জন্য সংরক্ষণ করুন মুছে ফেলা এবং ফাইলের বয়সের শর্ত প্রত্যাখ্যান করে, আর এখন কী চলবে.. জানায় যে Google Drive-এর মাধ্যমে কী আসবে তা রানের সময়ই জানা যায়। Google Drive উত্তর না দিলে রানটি বাদ যায় এবং পরেরটি আবার চেষ্টা করে। Google Drive-এ জায়গা না থাকা, সাইন ইন হারানো বা ডিভাইসের প্রত্যাখ্যান রান থামিয়ে দেয়, আর ইতিহাস কারণ জানায়।"
@@ -13590,6 +14360,11 @@
           "text": "پورا راستہ لکھیں یا منتخب کریں.. دبائیں۔ وسیلہ.. ویور کی وسائل کی فہرست سے ایک SFTP سرور یا نیٹ ورک فولڈر چنتا ہے اور آرکائیو کے لیے پیش نہیں کیا جاتا، جو صرف عام فولڈر اور Google Drive لیتا ہے۔ Google Drive کے ذریعے تب ہی نظر آتا ہے جب آپ Drive میں سائن ان ہوں یا وہ فریق پہلے سے اسے استعمال کر رہا ہو۔ جب ذیلی فولڈر شامل کریں بند ہو تو صرف ماخذ فولڈر کی اپنی فائلیں پروسیس ہوتی ہیں۔ محفوظ کریں سسٹم اور پروگرام کے فولڈروں کو اور ایسی منزل کو مسترد کرتا ہے جو ماخذ کے برابر یا اس کے اندر ہو، اور بتاتا ہے کہ کیا غلط ہے۔"
         },
         {
+          "id": "resource-side",
+          "title": "وسیلہ منتخب کریں",
+          "text": "ویور کی فہرست سے صرف SFTP سرور اور نیٹ ورک فولڈر پیش کیے جاتے ہیں، نام کے مطابق ترتیب دیے ہوئے؛ دوسری اقسام کے وسائل نظر نہیں آتے۔ اگر کوئی نہ ہو تو ونڈو کہتی ہے: وسائل کی فہرست میں کوئی موزوں وسیلہ موجود نہیں۔ ویور میں ایک SFTP سرور یا نیٹ ورک فولڈر شامل کریں۔ اور منتخب کریں غیر فعال رہتا ہے۔ وسیلہ شامل کرنا یا اس پر دوبارہ اعتماد کرنا ویور میں ہوتا ہے؛ یہ ونڈو کوئی کنکشن نہیں بناتی۔ فولڈر منتخب وسیلے کے روٹ کے اندر ہونا چاہیے، ورنہ آپریشن کی ونڈو میں محفوظ کریں اسے مسترد کر دیتا ہے۔ دوسرا وسیلہ چننے پر خانہ اس وسیلے کے روٹ سے دوبارہ بھر جاتا ہے۔ پاس ورڈ اور سرور کی کلید ویور کی وسائل کی فہرست سے آتے ہیں۔ رن کچھ نہیں پوچھتا: اگر پاس ورڈ محفوظ نہ ہو یا سرور کی کلید کی تصدیق نہ ہو تو آپریشن رک جاتا ہے اور ہسٹری وجہ بتاتی ہے۔ صرف پڑھنے کے لیے وسیلہ منتقل کرنے یا حذف کرنے کا ہدف نہیں ہو سکتا، جس وسیلے کا روٹ PIN سے محفوظ ہو وہ مسترد کر دیا جاتا ہے، اور آرکائیو صرف عام فولڈر لیتا ہے۔"
+        },
+        {
           "id": "drive-side",
           "title": "Google Drive کے ذریعے",
           "text": "Google Drive کے ذریعے ایک چھوٹی ونڈو کھولتا ہے جو بتاتی ہے کہ اس فریق کا کیا مطلب ہے۔ ماخذ کے طور پر یہ دوسرے آلات اس پی سی پر جو بھیجتے ہیں اور آپ کے دوسرے آلات کے شائع کردہ فولڈر پیش کرتا ہے؛ منزل کے طور پر میرے آلات میں سے کوئی بھی اور نام سے آپ کا ہر آلہ۔ منزل کی فائلیں پیکٹوں میں آپ کے اپنے Google Drive سے ہو کر جاتی ہیں اور آلہ انہیں لے تو اس تک پہنچتی ہیں؛ ذیلی فولڈر نہیں رکھے جاتے۔ ماخذ کی فائلیں اس پی سی کے ایک عارضی فولڈر میں آتی ہیں اور اپنے بنیادی ناموں سے، ذیلی فولڈروں کے بغیر، منزل تک پہنچتی ہیں۔ پیکٹ آپ کے Google Drive سے تب ہی ہٹتا ہے جب اس کی تمام فائلیں منزل تک پہنچ جائیں، اور منتقل اصل فائل کو تب ہی ہٹاتا ہے جب اس کا پیکٹ آپ کے Google Drive پر ہو۔ کسی آلے کے فولڈر سے ایک رن وہی لیتا ہے جو پچھلے مکمل رن کے بعد بدلا ہو۔ صرف ایک فریق Google Drive استعمال کر سکتا ہے؛ Google Drive کے ذریعے ماخذ کے لیے محفوظ کریں حذف کرنے اور فائل کی عمر کی شرائط کو رد کرتا ہے، اور ابھی کیا چلے گا.. بتاتا ہے کہ Google Drive کے ذریعے کیا آئے گا یہ رن کے وقت ہی معلوم ہوتا ہے۔ اگر Google Drive جواب نہ دے تو رن چھوڑ دیا جاتا ہے اور اگلا دوبارہ کوشش کرتا ہے۔ Google Drive پر جگہ نہ ہونا، سائن ان کھو جانا یا آلے کا انکار رن کو روک دیتا ہے، اور ہسٹری وجہ بتاتی ہے۔"
@@ -13640,6 +14415,11 @@
           "id": "places",
           "title": "来源和目标",
           "text": "输入完整路径或点击「选择..」。「资源..」从查看器的资源列表中选取 SFTP 服务器或网络文件夹，归档不提供该选项，归档只接受普通文件夹和 Google Drive。「通过 Google Drive」仅在你已登录 Google Drive，或该侧已在使用它时出现。当「包括子文件夹」关闭时，只处理来源文件夹本身的文件。「保存」会拒绝系统文件夹和程序文件夹，以及等于来源或位于来源内部的目标，并说明问题所在。"
+        },
+        {
+          "id": "resource-side",
+          "title": "选择资源",
+          "text": "只提供查看器列表中的 SFTP 服务器和网络文件夹，按名称排序；其他类型的资源不会出现。如果一个也没有，窗口会显示：资源列表中没有合适的资源。请在查看器中添加 SFTP 服务器或网络文件夹。同时「选择」保持不可用。添加或重新信任资源在查看器中进行；此窗口不建立任何连接。 文件夹必须位于所选资源的根目录之内，否则操作窗口中的「保存」会拒绝它。选择另一个资源会用该资源的根目录重新填充文本框。 密码和服务器密钥来自查看器的资源列表。运行时不会提问：如果密码没有保存或服务器密钥未确认，操作会停止，历史记录会说明原因。只读资源不能作为移动或删除的目标，根目录受 PIN 保护的资源会被拒绝，归档只接受普通文件夹。"
         },
         {
           "id": "drive-side",
@@ -23776,6 +24556,424 @@
           "id": "cancel",
           "title": "منسوخ",
           "text": "منسوخ، Esc اور بند کرنے کا بٹن ایک ہی راستہ ہیں اور کچھ نہیں بدلتے۔ فائل پر یہ لکھا نظر آتا ہے: پاس ورڈ درکار ہے - Enter دبائیں یا فائل پر کلک کریں، اور جب تک وہ فولڈر کھلا رہے ویوئر اس کے لیے دوبارہ نہیں پوچھتا۔ Enter یا فائل پر کلک دوبارہ پوچھتا ہے۔"
+        }
+      ]
+    }
+  },
+  "share-overview": {
+    "en": {
+      "title": "Overview",
+      "purpose": "The overview is the first page of the Share Manager. It shows the state of every installed component, what needs attention, the result of each check, the sharing counters and the first steps. Opening it starts nothing and makes no network call.",
+      "order": "The groups stand in a fixed order: State, Needs attention (only while a check fails), First steps (until all required steps are done or the group is hidden), Checks, Connections. Each line of State has one command that leads to the page where the component is set up or repaired. 'Check again' repeats every check, the internet check included.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "State",
+          "text": "One line per installed component and one for the program itself. A line in a warning tone has a command that repairs or opens the cause; a command marked with the shield asks for administrator rights."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Needs attention",
+          "text": "Every failing check, worst first. The group is not shown while every check passes."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "First steps",
+          "text": "The steps that make sharing useful on this PC: turn on the server features, add a folder, connect a phone, and the optional steps. A done step stays in the list with its mark. 'Hide' in the group header hides the group; 'First steps' on the help page of the Share Manager settings shows it again."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Checks",
+          "text": "The result of each check with the time it was made. The group is folded while everything works; its summary says how many checks ran. 'Copy for support' in 'More' puts the report for support on the clipboard; it holds no password and no PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Connections",
+          "text": "Connections and files served since the counters were last reset. The counters are kept on this PC only and are sent nowhere. 'Reset counters' asks first and cannot be undone."
+        }
+      ]
+    },
+    "ru": {
+      "title": "Обзор",
+      "purpose": "Обзор - первая страница менеджера общего доступа. Здесь видно состояние каждого установленного компонента, что требует внимания, результат каждой проверки, счётчики общего доступа и первые шаги. Открытие страницы ничего не запускает и не обращается к сети.",
+      "order": "Группы идут в постоянном порядке: «Состояние», «Требует внимания» (только пока проверка не проходит), «Первые шаги» (пока обязательные шаги не выполнены или группа не скрыта), «Проверки», «Подключения». У каждой строки «Состояния» одна команда - она ведёт на страницу, где компонент настраивается или исправляется. «Проверить снова» повторяет все проверки, включая проверку из интернета.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Состояние",
+          "text": "По одной строке на установленный компонент и одна - на саму программу. У строки в тоне предупреждения есть команда, которая исправляет причину или открывает её; команда со щитом запрашивает права администратора."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Требует внимания",
+          "text": "Все непройденные проверки, начиная с самой серьёзной. Пока все проверки проходят, группы нет."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Первые шаги",
+          "text": "Шаги, после которых общий доступ на этом ПК работает: включить функции сервера, добавить папку, подключить телефон, и необязательные шаги. Выполненный шаг остаётся в списке с отметкой. «Скрыть» в заголовке группы скрывает её; «Первые шаги» на странице справки в настройках менеджера показывает её снова."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Проверки",
+          "text": "Результат каждой проверки и время, когда она сделана. Пока всё работает, группа свёрнута, а её строка-итог говорит, сколько проверок выполнено. «Копировать для поддержки» в меню «Ещё» помещает отчёт для поддержки в буфер обмена; пароля и PIN в нём нет."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Подключения",
+          "text": "Подключения и переданные файлы с последнего сброса счётчиков. Счётчики хранятся только на этом ПК и никуда не отправляются. «Сбросить счётчики» сначала спрашивает, и отменить сброс нельзя."
+        }
+      ]
+    },
+    "uk": {
+      "title": "Огляд",
+      "purpose": "Огляд - перша сторінка менеджера спільного доступу. Тут видно стан кожного встановленого компонента, що потребує уваги, результат кожної перевірки, лічильники спільного доступу та перші кроки. Відкриття сторінки нічого не запускає й не звертається до мережі.",
+      "order": "Групи розташовані в постійному порядку: «Стан», «Потребує уваги» (лише поки перевірка не проходить), «Перші кроки» (поки обов'язкові кроки не виконано або групу не сховано), «Перевірки», «Підключення». У кожного рядка «Стану» одна команда - вона веде на сторінку налаштування або виправлення компонента. «Перевірити знову» повторює всі перевірки, включно з перевіркою з інтернету.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Стан",
+          "text": "По одному рядку на кожен встановлений компонент і один - на саму програму. У рядка з попередженням є команда, яка виправляє або відкриває причину; команда зі щитом запитує права адміністратора."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Потребує уваги",
+          "text": "Усі непройдені перевірки, починаючи з найсерйознішої. Поки всі перевірки проходять, групи немає."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Перші кроки",
+          "text": "Кроки, після яких спільний доступ на цьому ПК працює: увімкнути функції сервера, додати папку, підключити телефон, а також необов'язкові кроки. Виконаний крок залишається в списку з позначкою. «Сховати» в заголовку групи ховає її; «Перші кроки» на сторінці довідки в налаштуваннях менеджера показує її знову."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Перевірки",
+          "text": "Результат кожної перевірки та час її виконання. Поки все працює, група згорнута, а рядок-підсумок показує кількість перевірок. «Копіювати для підтримки» у меню «Ще» копіює звіт для підтримки в буфер обміну без паролів і PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Підключення",
+          "text": "Підключення й передані файли з моменту останнього скидання лічильників. Лічильники зберігаються лише на цьому ПК і нікуди не надсилаються. «Скинути лічильники» спочатку запитує підтвердження, і скасувати скидання не можна."
+        }
+      ]
+    },
+    "de": {
+      "title": "Übersicht",
+      "purpose": "Die Übersicht ist die erste Seite des Freigabe-Managers. Sie zeigt den Zustand jeder installierten Komponente, was Aufmerksamkeit braucht, das Ergebnis jeder Prüfung, die Freigabezähler und die ersten Schritte. Das Öffnen startet nichts und stellt keine Netzwerkverbindung her.",
+      "order": "Die Gruppen stehen in fester Reihenfolge: Status, Erfordert Aufmerksamkeit (nur solange eine Prüfung fehlschlägt), Erste Schritte (bis alle Pflichtschritte erledigt sind oder die Gruppe ausgeblendet ist), Prüfungen, Verbindungen. Jede Zeile unter Status hat einen Befehl zur Einrichtung oder Behebung. «Erneut prüfen» wiederholt alle Prüfungen einschließlich der Internetprüfung.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Status",
+          "text": "Eine Zeile pro installierter Komponente und eine für das Programm selbst. Eine Warnzeile bietet einen Befehl zur Behebung oder Öffnung der Ursache; ein Befehl mit Schild fragt nach Administratorrechten."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Erfordert Aufmerksamkeit",
+          "text": "Alle fehlgeschlagenen Prüfungen, die schwerwiegendste zuerst. Solange alle Prüfungen bestehen, wird die Gruppe nicht angezeigt."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Erste Schritte",
+          "text": "Die Schritte für funktionierende Freigabe auf diesem PC: Serverfunktionen aktivieren, Ordner hinzufügen, Telefon verbinden und optionale Schritte. Ein erledigter Schritt bleibt mit Markierung in der Liste. «Ausblenden» in der Gruppenkopfzeile blendet die Gruppe aus; «Erste Schritte» auf der Hilfeseite der Manager-Einstellungen zeigt sie wieder an."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Prüfungen",
+          "text": "Das Ergebnis jeder Prüfung mit dem Zeitpunkt. Solange alles funktioniert, ist die Gruppe eingeklappt und die Zusammenfassung nennt die Zahl der Prüfungen. «Für den Support kopieren» unter «Mehr» kopiert den Supportbericht ohne Passwort und PIN in die Zwischenablage."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Verbindungen",
+          "text": "Verbindungen und bereitgestellte Dateien seit dem letzten Zurücksetzen. Die Zähler bleiben nur auf diesem PC und werden nirgendwohin gesendet. «Zähler zurücksetzen» fragt zuerst nach und lässt sich nicht rückgängig machen."
+        }
+      ]
+    },
+    "it": {
+      "title": "Panoramica",
+      "purpose": "La panoramica è la prima pagina del gestore di condivisione. Mostra lo stato di ogni componente installato, ciò che richiede attenzione, il risultato di ogni controllo, i contatori di condivisione e i primi passi. L'apertura non avvia nulla e non effettua chiamate di rete.",
+      "order": "I gruppi seguono un ordine fisso: Stato, Richiede attenzione (solo mentre un controllo non riesce), Primi passi (finché tutti i passi obbligatori non sono completati o il gruppo è nascosto), Controlli, Connessioni. Ogni riga di Stato ha un comando verso la pagina di configurazione o riparazione. «Verifica di nuovo» ripete tutti i controlli, incluso il controllo da internet.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Stato",
+          "text": "Una riga per ogni componente installato e una per il programma stesso. Una riga di avviso ha un comando che ripara o apre la causa; un comando con lo scudo richiede i diritti di amministratore."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Richiede attenzione",
+          "text": "Tutti i controlli non riusciti, dal più grave al meno grave. Il gruppo non viene mostrato finché tutti i controlli hanno esito positivo."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Primi passi",
+          "text": "I passi che rendono utile la condivisione su questo PC: attivare le funzioni server, aggiungere una cartella, collegare un telefono e i passi facoltativi. Un passo completato resta nell'elenco con il suo segno. «Nascondi» nell'intestazione nasconde il gruppo; «Primi passi» nella pagina di guida delle impostazioni del gestore lo mostra di nuovo."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Controlli",
+          "text": "Il risultato di ogni controllo con l'ora di esecuzione. Quando tutto funziona il gruppo è compresso e il riepilogo indica quanti controlli sono stati eseguiti. «Copia per l'assistenza» in «Altro» copia il rapporto negli appunti senza password né PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Connessioni",
+          "text": "Connessioni e file forniti dall'ultimo azzeramento dei contatori. I contatori restano solo su questo PC e non vengono inviati da nessuna parte. «Azzera i contatori» chiede prima conferma e non può essere annullato."
+        }
+      ]
+    },
+    "es": {
+      "title": "Resumen",
+      "purpose": "El resumen es la primera página del gestor de uso compartido. Muestra el estado de cada componente instalado, lo que requiere atención, el resultado de cada comprobación, los contadores y los primeros pasos. Abrirlo no inicia nada ni hace llamadas de red.",
+      "order": "Los grupos aparecen en orden fijo: Estado, Requiere atención (solo cuando una comprobación falla), Primeros pasos (hasta completar los pasos obligatorios u ocultar el grupo), Comprobaciones, Conexiones. Cada línea de Estado tiene un comando que lleva a la página donde se configura o repara el componente. «Comprobar de nuevo» repite todas las comprobaciones, incluida la comprobación desde internet.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Estado",
+          "text": "Una línea por cada componente instalado y una para el propio programa. Una línea en tono de aviso tiene un comando que repara o abre la causa; un comando marcado con escudo solicita permisos de administrador."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Requiere atención",
+          "text": "Todas las comprobaciones fallidas, empezando por la más grave. El grupo no se muestra mientras todas las comprobaciones pasan."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Primeros pasos",
+          "text": "Los pasos para que el uso compartido funcione en este PC: activar las funciones de servidor, añadir una carpeta, conectar un teléfono y los pasos opcionales. Un paso hecho permanece en la lista con su marca. «Ocultar» en el encabezado oculta el grupo; «Primeros pasos» en la página de ayuda de los ajustes del gestor lo vuelve a mostrar."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Comprobaciones",
+          "text": "El resultado de cada comprobación con su hora. Mientras todo funciona, el grupo está contraído y su resumen indica cuántas comprobaciones se ejecutaron. «Copiar para soporte» en «Más» copia el informe en el portapapeles sin contraseñas ni PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Conexiones",
+          "text": "Conexiones y archivos servidos desde el último restablecimiento. Los contadores se guardan solo en este PC y no se envían a ningún sitio. «Restablecer contadores» pregunta antes y no se puede deshacer."
+        }
+      ]
+    },
+    "fr": {
+      "title": "Aperçu",
+      "purpose": "L'aperçu est la première page du gestionnaire de partage. Il affiche l'état de chaque composant installé, ce qui demande votre attention, le résultat de chaque vérification, les compteurs de partage et les premiers pas. Son ouverture ne démarre rien et n'effectue aucun appel réseau.",
+      "order": "Les groupes suivent un ordre fixe : État, Nécessite votre attention (uniquement lorsqu'une vérification échoue), Premiers pas (tant que les étapes obligatoires ne sont pas terminées ou que le groupe n'est pas masqué), Vérifications, Connexions. Chaque ligne d'État dispose d'une commande menant à la page de réglage ou de réparation. «Vérifier à nouveau» relance toutes les vérifications, y compris celle depuis internet.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "État",
+          "text": "Une ligne par composant installé et une pour le programme lui-même. Une ligne d'avertissement propose une commande qui répare ou ouvre la cause ; une commande avec bouclier demande les droits d'administrateur."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Nécessite votre attention",
+          "text": "Toutes les vérifications en échec, de la plus grave à la moins grave. Le groupe n'est pas affiché tant que toutes les vérifications réussissent."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Premiers pas",
+          "text": "Les étapes pour rendre le partage utile sur ce PC : activer les fonctions serveur, ajouter un dossier, connecter un téléphone et les étapes facultatives. Une étape faite reste cochée dans la liste. «Masquer» dans l'en-tête masque le groupe ; «Premiers pas» sur la page d'aide des paramètres du gestionnaire le réaffiche."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Vérifications",
+          "text": "Le résultat de chaque vérification et l'heure d'exécution. Quand tout fonctionne, le groupe est replié et son résumé indique le nombre de vérifications. «Copier pour le support» dans «Plus» place le rapport dans le presse-papiers sans mot de passe ni code PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Connexions",
+          "text": "Connexions et fichiers servis depuis la dernière réinitialisation des compteurs. Les compteurs restent uniquement sur ce PC et ne sont envoyés nulle part. «Réinitialiser les compteurs» demande confirmation et ne peut pas être annulé."
+        }
+      ]
+    },
+    "pt": {
+      "title": "Visão geral",
+      "purpose": "A visão geral é a primeira página do gerenciador de compartilhamento. Ela mostra o estado de cada componente instalado, o que requer atenção, o resultado de cada verificação, os contadores de compartilhamento e os primeiros passos. Abri-la não inicia nada nem faz chamadas de rede.",
+      "order": "Os grupos ficam em ordem fixa: Estado, Requer atenção (somente enquanto uma verificação falha), Primeiros passos (até que todos os passos obrigatórios sejam concluídos ou o grupo seja ocultado), Verificações, Conexões. Cada linha de Estado tem um comando que leva à página onde o componente é configurado ou reparado. «Verificar novamente» repete todas as verificações, incluindo a verificação pela internet.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "Estado",
+          "text": "Uma linha por componente instalado e uma para o próprio programa. Uma linha em tom de aviso tem um comando que repara ou abre a causa; um comando marcado com escudo pede permissões de administrador."
+        },
+        {
+          "id": "overview-attention",
+          "title": "Requer atenção",
+          "text": "Todas as verificações com falha, começando pela mais grave. O grupo não é exibido enquanto todas as verificações passam."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "Primeiros passos",
+          "text": "Os passos para o compartilhamento funcionar neste PC: ativar os recursos de servidor, adicionar uma pasta, conectar um telefone e os passos opcionais. Um passo concluído permanece na lista com sua marca. «Ocultar» no cabeçalho oculta o grupo; «Primeiros passos» na página de ajuda das configurações do gerenciador mostra o grupo novamente."
+        },
+        {
+          "id": "overview-checks",
+          "title": "Verificações",
+          "text": "O resultado de cada verificação com o horário em que foi feita. Enquanto tudo funciona, o grupo fica recolhido e o resumo informa quantas verificações foram executadas. «Copiar para o suporte» em «Mais» coloca o relatório na área de transferência sem senha e sem PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "Conexões",
+          "text": "Conexões e arquivos enviados desde a última redefinição dos contadores. Os contadores ficam apenas neste PC e não são enviados a lugar algum. «Redefinir os contadores» pede confirmação antes e não pode ser desfeito."
+        }
+      ]
+    },
+    "ar": {
+      "title": "نظرة عامة",
+      "purpose": "النظرة العامة هي الصفحة الأولى في مدير المشاركة. تعرض حالة كل مكوّن مثبّت، وما يتطلب الانتباه، ونتيجة كل تحقق، وعدادات المشاركة، والخطوات الأولى. لا يبدأ فتح الصفحة أي شيء ولا يجري أي اتصال بالشبكة.",
+      "order": "تظهر المجموعات بترتيب ثابت: الحالة، يتطلب الانتباه (فقط عند فشل أحد الفحوصات)، الخطوات الأولى (حتى تكتمل الخطوات المطلوبة أو تُخفى المجموعة)، عمليات التحقق، الاتصالات. لكل سطر في الحالة أمر يفتح الصفحة المناسبة للإعداد أو الإصلاح. يعيد «التحقق مرة أخرى» جميع الفحوصات بما فيها التحقق من الإنترنت.",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "الحالة",
+          "text": "سطر لكل مكوّن مثبّت وسطر للبرنامج نفسه. السطر ذو لون التحذير يحمل أمراً لإصلاح السبب أو فتحه؛ والأمر الموسوم بالدرع يطلب صلاحيات المسؤول."
+        },
+        {
+          "id": "overview-attention",
+          "title": "يتطلب الانتباه",
+          "text": "جميع الفحوصات الفاشلة بدءاً من الأشد خطورة. لا تظهر المجموعة ما دامت جميع الفحوصات ناجحة."
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "الخطوات الأولى",
+          "text": "الخطوات التي تجعل المشاركة تعمل على هذا الحاسوب: تفعيل وظائف الخادم، وإضافة مجلد، وتوصيل هاتف، والخطوات الاختيارية. تبقى الخطوة المنجزة في القائمة مع علامتها. يخفي زر «إخفاء» في العنوان المجموعة، ويعيد خيار «الخطوات الأولى» في صفحة المساعدة بإعدادات المدير إظهارها."
+        },
+        {
+          "id": "overview-checks",
+          "title": "عمليات التحقق",
+          "text": "نتيجة كل تحقق ووقت إجرائه. تبقى المجموعة مطوية عندما يعمل كل شيء ويعرض الملخص عدد الفحوصات. يضع «نسخ للدعم» في قائمة «المزيد» تقرير الدعم في الحافظة دون كلمة مرور أو رمز PIN."
+        },
+        {
+          "id": "overview-counters",
+          "title": "الاتصالات",
+          "text": "الاتصالات والملفات المقدّمة منذ آخر إعادة تعيين للعدادات. تُحفظ العدادات على هذا الحاسوب فقط ولا تُرسل إلى أي مكان. يطلب «إعادة تعيين العدادات» التأكيد أولاً ولا يمكن التراجع عنه."
+        }
+      ]
+    },
+    "hi": {
+      "title": "सारांश",
+      "purpose": "सारांश साझाकरण प्रबंधक का पहला पृष्ठ है। यह हर स्थापित घटक की स्थिति, ध्यान देने योग्य बातें, हर जाँच का परिणाम, साझाकरण काउंटर और पहले कदम दिखाता है। इसे खोलने से कुछ शुरू नहीं होता और कोई नेटवर्क कॉल नहीं होती।",
+      "order": "समूह निश्चित क्रम में रहते हैं: स्थिति, ध्यान देने की ज़रूरत है (केवल तब जब कोई जाँच विफल हो), पहले कदम (जब तक अनिवार्य कदम पूरे न हों या समूह छिपाया न जाए), जाँचें, कनेक्शन। स्थिति की हर पंक्ति में एक कमांड है जो घटक को सेट करने या सुधारने वाले पृष्ठ पर ले जाता है। «फिर से जाँचें» इंटरनेट जाँच सहित सभी जाँचें दोहराता है।",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "स्थिति",
+          "text": "हर स्थापित घटक के लिए एक पंक्ति और प्रोग्राम के लिए एक पंक्ति। चेतावनी वाली पंक्ति में कारण सुधारने या खोलने का कमांड होता है; ढाल के निशान वाला कमांड व्यवस्थापक अधिकार माँगता है।"
+        },
+        {
+          "id": "overview-attention",
+          "title": "ध्यान देने की ज़रूरत है",
+          "text": "सबसे गंभीर से शुरू करते हुए सभी विफल जाँचें। जब सभी जाँचें सफल हों, तो यह समूह नहीं दिखता।"
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "पहले कदम",
+          "text": "इस पीसी पर साझाकरण चलाने के कदम: सर्वर सुविधाएँ सक्षम करें, फ़ोल्डर जोड़ें, फ़ोन कनेक्ट करें और वैकल्पिक कदम। पूरा हुआ कदम चिह्न के साथ सूची में रहता है। शीर्षक में «छिपाएँ» समूह को छिपाता है; प्रबंधक की सेटिंग्स के सहायता पृष्ठ पर «पहले कदम» इसे फिर दिखाता है।"
+        },
+        {
+          "id": "overview-checks",
+          "title": "जाँचें",
+          "text": "हर जाँच का परिणाम और उसका समय। सब कुछ ठीक चलने पर समूह सिमटा रहता है और सारांश जाँचों की संख्या बताता है। «और» मेनू में «सहायता के लिए कॉपी करें» बिना पासवर्ड और PIN के रिपोर्ट क्लिपबोर्ड में कॉपी करता है।"
+        },
+        {
+          "id": "overview-counters",
+          "title": "कनेक्शन",
+          "text": "पिछली रीसेट के बाद से कनेक्शन और दी गई फ़ाइलें। काउंटर केवल इसी पीसी पर रहते हैं और कहीं नहीं भेजे जाते। «काउंटर रीसेट करें» पहले पुष्टि माँगता है और इसे पूर्ववत नहीं किया जा सकता।"
+        }
+      ]
+    },
+    "bn": {
+      "title": "সারসংক্ষেপ",
+      "purpose": "সারসংক্ষেপ হলো শেয়ার ম্যানেজারের প্রথম পৃষ্ঠা। এখানে প্রতিটি ইনস্টল করা উপাদানের অবস্থা, কীসে মনোযোগ প্রয়োজন, প্রতিটি যাচাইয়ের ফলাফল, শেয়ারিং কাউন্টার এবং প্রথম ধাপ দেখানো হয়। পৃষ্ঠা খুললে কিছু চালু হয় না এবং কোনো নেটওয়ার্ক কল করা হয় না।",
+      "order": "গ্রুপগুলো নির্দিষ্ট ক্রমে থাকে: অবস্থা, মনোযোগ প্রয়োজন (শুধু কোনো যাচাই ব্যর্থ হলে), প্রথম ধাপ (প্রয়োজনীয় ধাপ শেষ না হওয়া বা গ্রুপ না লুকানো পর্যন্ত), যাচাইসমূহ, সংযোগ। অবস্থার প্রতিটি সারিতে একটি কমান্ড আছে যা উপাদান সেট আপ বা ঠিক করার পৃষ্ঠায় নিয়ে যায়। «আবার যাচাই করুন» ইন্টারনেট যাচাইসহ সব যাচাই আবার চালায়।",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "অবস্থা",
+          "text": "প্রতিটি ইনস্টল করা উপাদানের জন্য একটি সারি এবং প্রোগ্রামের জন্য একটি সারি। সতর্কতা সারিতে কারণ ঠিক করার বা খোলার কমান্ড থাকে; ঢাল চিহ্নযুক্ত কমান্ড প্রশাসক অধিকার চায়।"
+        },
+        {
+          "id": "overview-attention",
+          "title": "মনোযোগ প্রয়োজন",
+          "text": "সবচেয়ে গুরুতর থেকে শুরু করে প্রতিটি ব্যর্থ যাচাই। সব যাচাই সফল থাকলে গ্রুপটি দেখানো হয় না।"
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "প্রথম ধাপ",
+          "text": "এই পিসিতে শেয়ারিং কার্যকর করার ধাপ: সার্ভার বৈশিষ্ট্য চালু করা, ফোল্ডার যোগ করা, ফোন সংযুক্ত করা এবং ঐচ্ছিক ধাপ। সম্পন্ন ধাপ চিহ্নসহ তালিকায় থাকে। শিরোনামের «লুকান» গ্রুপটি লুকায়; ম্যানেজার সেটিংসের সহায়তা পৃষ্ঠার «প্রথম ধাপ» আবার এটি দেখায়।"
+        },
+        {
+          "id": "overview-checks",
+          "title": "যাচাইসমূহ",
+          "text": "প্রতিটি যাচাইয়ের ফলাফল এবং সময়। সব ঠিক থাকলে গ্রুপটি ভাঁজ করা থাকে এবং সারাংশে যাচাইয়ের সংখ্যা দেখায়। «আরও» মেনুর «সহায়তার জন্য কপি করুন» পাসওয়ার্ড ও PIN ছাড়া রিপোর্ট ক্লিপবোর্ডে কপি করে।"
+        },
+        {
+          "id": "overview-counters",
+          "title": "সংযোগ",
+          "text": "শেষ রিসেটের পর থেকে সংযোগ ও পাঠানো ফাইল। কাউন্টার কেবল এই পিসিতে থাকে এবং কোথাও পাঠানো হয় না। «কাউন্টার রিসেট করুন» আগে নিশ্চিতকরণ চায় এবং তা পূর্বাবস্থায় ফেরানো যায় না।"
+        }
+      ]
+    },
+    "ur": {
+      "title": "جائزہ",
+      "purpose": "جائزہ شیئر مینیجر کا پہلا صفحہ ہے۔ یہ ہر انسٹال شدہ جزو کی حالت، توجہ طلب مسائل، ہر جانچ کا نتیجہ، شیئرنگ کاؤنٹرز اور پہلے اقدامات دکھاتا ہے۔ اسے کھولنے سے کچھ شروع نہیں ہوتا اور کوئی نیٹ ورک کال نہیں ہوتی۔",
+      "order": "گروپس ایک مقررہ ترتیب میں ہوتے ہیں: حالت، توجہ درکار ہے (صرف جب کوئی جانچ ناکام ہو)، پہلے اقدامات (جب تک لازمی اقدامات مکمل نہ ہوں یا گروپ چھپایا نہ جائے)، جانچیں، کنکشن۔ حالت کی ہر سطر میں ایک کمانڈ ہوتی ہے جو جزو کی ترتیب یا مرمت کے صفحے پر لے جاتی ہے۔ «دوبارہ جانچیں» انٹرنیٹ جانچ سمیت تمام جانچیں دہراتا ہے۔",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "حالت",
+          "text": "ہر انسٹال شدہ جزو کے لیے ایک سطر اور پروگرام کے لیے ایک سطر۔ انتباہی سطر میں سبب درست کرنے یا کھولنے کی کمانڈ ہوتی ہے؛ ڈھال کے نشان والی کمانڈ ایڈمنسٹریٹر کی اجازت مانگتی ہے۔"
+        },
+        {
+          "id": "overview-attention",
+          "title": "توجہ درکار ہے",
+          "text": "ہر ناکام جانچ، سب سے سنگین پہلے۔ جب تک تمام جانچیں کامیاب رہیں، یہ گروپ نہیں دکھایا جاتا۔"
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "پہلے اقدامات",
+          "text": "اس پی سی پر شیئرنگ چلانے کے اقدامات: سرور خصوصیات فعال کریں، فولڈر شامل کریں، فون منسلک کریں اور اختیاری اقدامات۔ مکمل قدم نشان کے ساتھ فہرست میں رہتا ہے۔ عنوان میں «چھپائیں» گروپ کو چھپاتا ہے؛ مینیجر کی ترتیبات کے مدد صفحے پر «پہلے اقدامات» اسے دوبارہ دکھاتا ہے۔"
+        },
+        {
+          "id": "overview-checks",
+          "title": "جانچیں",
+          "text": "ہر جانچ کا نتیجہ اور اس کا وقت۔ سب ٹھیک چلنے پر گروپ سمیٹا رہتا ہے اور خلاصہ بتاتا ہے کہ کتنی جانچیں ہوئیں۔ «مزید» مینو میں «معاونت کے لیے کاپی کریں» پاس ورڈ اور PIN کے بغیر رپورٹ کلپ بورڈ میں کاپی کرتا ہے۔"
+        },
+        {
+          "id": "overview-counters",
+          "title": "کنکشن",
+          "text": "آخری ری سیٹ کے بعد کنکشن اور فراہم کردہ فائلیں۔ کاؤنٹرز صرف اسی پی سی پر رہتے ہیں اور کہیں نہیں بھیجے جاتے۔ «کاؤنٹر ری سیٹ کریں» پہلے تصدیق مانگتا ہے اور اسے واپس نہیں کیا جا سکتا۔"
+        }
+      ]
+    },
+    "zh": {
+      "title": "概览",
+      "purpose": "概览是共享管理器的首页。它显示每个已安装组件的状态、需要注意的问题、每项检查的结果、共享计数器以及入门步骤。打开此页面不会启动任何任务，也不会发起网络请求。",
+      "order": "分组按固定顺序排列：状态、需要注意（仅在有检查失败时显示）、入门步骤（在必填步骤未完成且未隐藏时显示）、检查项、连接。状态的每一行都有一个命令，可前往设置或修复该组件的页面。「重新检查」会重复所有检查，包括互联网检查。",
+      "sections": [
+        {
+          "id": "overview-state",
+          "title": "状态",
+          "text": "每个已安装组件一行，程序本身一行。警告行提供修复或打开原因的命令；带盾牌标记的命令会请求管理员权限。"
+        },
+        {
+          "id": "overview-attention",
+          "title": "需要注意",
+          "text": "按严重程度从高到低列出所有失败的检查。全部检查通过时不显示此分组。"
+        },
+        {
+          "id": "overview-first-steps",
+          "title": "入门步骤",
+          "text": "让共享在此电脑上工作的步骤：启用服务器功能、添加文件夹、连接手机以及可选步骤。已完成的步骤会带标记保留在列表中。标题中的「隐藏」会隐藏该分组；在管理器设置的帮助页面点击「入门步骤」可再次显示。"
+        },
+        {
+          "id": "overview-checks",
+          "title": "检查项",
+          "text": "显示每项检查的结果与时间。一切正常时分组保持折叠，摘要显示已执行的检查数。「更多」菜单中的「复制给技术支持」会将不含密码和 PIN 的报告复制到剪贴板。"
+        },
+        {
+          "id": "overview-counters",
+          "title": "连接",
+          "text": "自上次重置计数器以来的连接次数和已提供文件数。计数器仅保存在本机，不会发送到任何地方。「重置计数器」会先询问确认，且无法撤销。"
         }
       ]
     }

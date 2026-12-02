@@ -23,6 +23,7 @@ Friend NotInheritable Class ViewerDialogPrep
         DialogLayout.InterfaceFactorProvider = AddressOf CurrentInterfaceFactor
 #If Not NETFRAMEWORK Then
         AskKitSeam.Install()
+        ViewerDialogDoorsInstall.Install()
 #End If
     End Sub
 

@@ -97,11 +97,11 @@ Namespace Lists
 
             Dim firstText As String = If(row.Cells.FirstOrDefault()?.Text, row.Key)
             Dim titleTb As New TextBlock With {
-                .Text = firstText,
                 .FontWeight = FontWeights.SemiBold,
                 .TextWrapping = TextWrapping.Wrap,
                 .Margin = New Thickness(0, 0, 0, m.Gap)
             }
+            KitBidi.SetText(titleTb, firstText)
             titleTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
             stack.Children.Add(titleTb)
 
@@ -123,12 +123,13 @@ Namespace Lists
                 If String.IsNullOrEmpty(valText) Then Continue For
 
                 Dim pair As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
-                pair.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                pair.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto, .MaxWidth = m.DetailsBesideWidth * 0.4})
                 pair.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
 
                 Dim labelTb As New TextBlock With {
                     .Text = col.Header,
                     .Margin = New Thickness(0, 0, m.Gap, 0),
+                    .TextWrapping = TextWrapping.Wrap,
                     .VerticalAlignment = VerticalAlignment.Top
                 }
                 labelTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
@@ -142,6 +143,7 @@ Namespace Lists
                     .Background = Brushes.Transparent,
                     .TextWrapping = TextWrapping.Wrap,
                     .Padding = New Thickness(0),
+                    .MinHeight = m.TargetMin,
                     .VerticalAlignment = VerticalAlignment.Top
                 }
                 If cell IsNot Nothing AndAlso cell.IsLtr Then valueBox.FlowDirection = FlowDirection.LeftToRight

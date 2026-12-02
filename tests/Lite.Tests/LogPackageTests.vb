@@ -742,15 +742,21 @@ Public Class LogPackageStringsTests
             dir = dir.Parent
         End While
         Assert.NotNull(dir)
-        Dim src As String = File.ReadAllText(Path.Combine(dir.FullName, "src", "Table_Form.SendLogs.vb"))
-        Dim decision As Integer = src.IndexOf("MailSender.ManualRouteFor(MailSender.HasMailHandler())", StringComparison.Ordinal)
-        Dim mailto As Integer = src.IndexOf("""mailto:""", decision, StringComparison.Ordinal)
-        Dim clipboard As Integer = src.IndexOf("Clipboard.SetFileDropList", StringComparison.Ordinal)
-        Dim reveal As Integer = src.IndexOf("RevealPackage(zipPath)", clipboard, StringComparison.Ordinal)
+        ' Since the LogPackageHandoff extraction (FMSWIN-0432 documents the drift): the window owns the clipboard
+        ' drop and the folder reveal, and the handoff owns the handler check, the blind mailto and the path text.
+        Dim window As String = File.ReadAllText(Path.Combine(dir.FullName, "src", "Table_Form.SendLogs.vb"))
+        Dim handoff As String = File.ReadAllText(Path.Combine(dir.FullName, "src", "Support", "LogPackageHandoff.vb"))
+        Dim decision As Integer = handoff.IndexOf("MailSender.ManualRouteFor(MailSender.HasMailHandler())", StringComparison.Ordinal)
+        Dim mailto As Integer = handoff.IndexOf("""mailto:""", decision, StringComparison.Ordinal)
+        Dim clipboard As Integer = handoff.IndexOf("CopyFile.Invoke(zipPath)", StringComparison.Ordinal)
+        Dim reveal As Integer = handoff.IndexOf("Reveal(zipPath)", clipboard, StringComparison.Ordinal)
+        Assert.True(window.Contains("Clipboard.SetFileDropList", StringComparison.Ordinal), "the window keeps the clipboard drop port")
+        Assert.True(window.Contains("LogPackageHandoff.Send(zipPath, ports)", StringComparison.Ordinal), "the window hands the archive to the shared handoff")
+        Assert.False(window.Contains("""mailto:"" & ", StringComparison.Ordinal), "the window builds no mailto URI of its own")
         Assert.True(clipboard > 0 AndAlso reveal > clipboard, "the clipboard drop and the folder reveal stay")
         Assert.True(decision > reveal AndAlso decision < mailto, "the handler check must sit between the reveal and the blind mailto")
-        Assert.Contains("Полный путь к архиву: {0}", src.Substring(decision, mailto - decision))
-        Assert.Contains("zipPath)", src.Substring(decision, mailto - decision))
+        Assert.Contains("Полный путь к архиву: {0}", handoff.Substring(decision, mailto - decision))
+        Assert.Contains("zipPath)", handoff.Substring(decision, mailto - decision))
     End Sub
 
 End Class

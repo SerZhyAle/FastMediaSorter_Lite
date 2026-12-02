@@ -121,6 +121,7 @@ Friend Module Program
     <STAThread>
     Friend Sub Main(args As String())
         ManagerAskKitSeam.Install()
+        Connection_Diagnosis_Dialog.KitDoor = AddressOf ConnectionDiagnosisDialogs.RunAndShowAsync
         AppFileLogger.Initialize()
         ' APP-COMMANDS (ticket L0316): a command line that IS a command (a verb word that names no file) is answered here, or
         ' handed to the running manager, before the mutex is touched or anything is shown. Every other line - the empty one,
@@ -221,6 +222,11 @@ Friend Module Program
             ' the primary instance writes it - a forwarding launch exits before this point.
             HostingContext.LogStartState()
 
+            ' Load samples for a long-run study (debug-logging build, or FMS_LOAD_SAMPLE_SECONDS): this
+            ' process plus the share worker and the exchange server, found by name in any session, so the
+            ' Server edition's service processes are measured too.
+            LoadSampler.Start(AddressOf AppFileLogger.WriteLine, WorkerProcess.ProcessName, ExchangeProcess.ProcessName)
+
             ' Upgrade migration (spec §9.3): if logon autostart still points at the
             ' bare worker (old viewer behavior), repoint it at Companion.exe so the
             ' tray icon appears at logon. No-op otherwise.
@@ -245,7 +251,7 @@ Friend Module Program
             ' folder to share, or --show from the viewer's Share Manager button), and every
             ' other launch - logon autostart, a double-click on the exe, a script -
             ' obeys the "Open the manager window at startup" option, off by default.
-            Using ctx As New TrayContext(folder, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload)
+            Using ctx As New TrayContext(folder, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId)
                 Application.Run(ctx)
             End Using
         Finally

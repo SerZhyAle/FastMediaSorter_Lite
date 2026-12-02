@@ -151,26 +151,6 @@ Public Class RecipientsOverlaySeamTests
     End Sub
 
     <Fact>
-    Public Sub The_grid_open_preserves_the_complete_remembered_context_through_flush_and_close()
-        Dim groups As String = Source("Table_Form.SettingsGroups.vb")
-        Dim reveal As String = MemberBody(groups, "Friend Sub RevealModernRecipientsGrid()")
-        Assert.Contains("openAtRememberedContext = settingsContext", reveal)
-        Assert.Contains("SettingsUiContext.Read(settingsContext.ToJson(), invalid)", reveal)
-        Assert.Contains("If(openAtRememberedContext, settingsContext).ToJson()",
-                        MemberBody(groups, "Private Function WriteSettingsContext()"))
-        Assert.Contains("If Not Visible OrElse openAtRememberedContext IsNot Nothing Then",
-                        MemberBody(groups, "Private Sub SaveSettingsContext()"))
-        Assert.Contains("AddHandler FormClosed, Sub() RestoreContextAfterRecipientsOpen()", groups)
-        Dim restore As String = MemberBody(groups, "Private Sub RestoreContextAfterRecipientsOpen()")
-        Assert.Contains("settingsContext = openAtRememberedContext", restore)
-        Assert.Contains("openAtRememberedContext = Nothing", restore)
-        Assert.Contains("settingsContext.ResolvePage(pageIds.Values)", restore)
-        Dim request As String = MemberBody(groups, "Friend Sub RequestOpenAtRecipientsGrid()")
-        Assert.Contains("If settingsContextReady Then", request)
-        Assert.DoesNotContain("If Visible AndAlso", request)
-    End Sub
-
-    <Fact>
     Public Sub The_edit_door_keeps_the_overlay_visible_until_the_modal_editor_returns()
         Dim overlay As String = Source("Main_Form.RecipientsOverlay.vb")
         Dim edit As String = MemberBody(overlay, "Private Sub RecipientsOverlayEditRequested()")
@@ -205,19 +185,15 @@ Public Class RecipientsOverlaySeamTests
 
     <Fact>
     Public Sub The_reset_row_is_the_only_new_row_of_the_group_and_carries_no_digits()
-        Dim groups As String = Source("Table_Form.SettingsGroups.vb")
-        ' Acceptance 3: the "Вид таблицы получателей" group carries the corner choice, the
-        ' reset button and nothing new besides them.
-        Assert.Contains("""recipients_position"", ""recipients_width"", ""recipients_font"", ""recipients_opacity"", ""recipients_rows""," & vbCrLf &
-                        "                         ""recipients_position_reset"")", groups)
-        Dim settings As String = Source("Table_Form.ExpandedSettings.vb")
-        ' No position digits of any kind, ever (the hard shape of 219 §5).
-        Assert.DoesNotContain("AddPreferenceNumber(destinations, ""recipients_custom", settings)
-        Assert.DoesNotContain("AddPreferenceNumber(destinations, ""recipients_x", settings)
-        Assert.DoesNotContain("AddPreferenceNumber(destinations, ""recipients_y", settings)
-        Assert.DoesNotContain("AddPreferenceSlider(destinations, ""recipients_position", settings)
+        Dim page As String = Source("Ui\Viewer\Pages\RecipientsPage.vb")
+        ' Acceptance 3: the overlay group carries the corner choice, the reset action and no position digits.
+        Assert.Contains("""recipients_position""", page)
+        Assert.Contains("""recipients_position_reset""", page)
+        Assert.DoesNotContain("""recipients_custom", page)
+        Assert.DoesNotContain("""recipients_x", page)
+        Assert.DoesNotContain("""recipients_y", page)
         ' One command, no confirmation dialog.
-        Assert.Contains("AddHandler resetPosition.Click, Sub() Main_Form.ResetRecipientsOverlayPosition()", settings)
+        Assert.Contains("ctx.Host.ResetRecipientsOverlayPosition()", page)
     End Sub
 
     <Fact>
@@ -237,12 +213,11 @@ Public Class RecipientsOverlaySeamTests
 
     <Fact>
     Public Sub A_corner_pick_clears_the_custom_point_and_the_hint_names_the_drag()
-        Dim settings As String = Source("Table_Form.ExpandedSettings.vb")
-        Assert.Contains("Main_Form.GetModernPreferences().RecipientsOverlayHasCustomPosition = False", settings)
+        Dim page As String = Source("Ui\Viewer\Pages\RecipientsPage.vb")
+        Assert.Contains("p.RecipientsOverlayHasCustomPosition = False", page)
         ' L0281 T-6 (Q281-3): the shared place is cleared by the same pick.
-        Assert.Contains("Main_Form.GetModernPreferences().RecipientsOverlayPlace = """"", settings)
-        Assert.Contains("""Угол области просмотра; панель можно перетащить за заголовок.""",
-                        Source("Table_Form.ModernLayout.vb"))
+        Assert.Contains("p.RecipientsOverlayPlace = String.Empty", page)
+        Assert.Contains("""Угол области просмотра; панель можно перетащить за заголовок.""", page)
     End Sub
 
     ' --------------------------------------------------------- deliverable 3: the edit door ----
@@ -260,26 +235,6 @@ Public Class RecipientsOverlaySeamTests
         Assert.DoesNotContain("SaveRecipientsOverlay", door)
         Assert.DoesNotContain("PositionRecipientsOverlay", door)
         Assert.Contains("Friend Sub ShowSettingsWindowAtRecipientsGrid()", Source("Main_Form.KeyboardInput.vb"))
-    End Sub
-
-    <Fact>
-    Public Sub The_open_at_entry_rides_the_reveal_discipline_and_is_consumed_once()
-        Dim groups As String = Source("Table_Form.SettingsGroups.vb")
-        ' The open-at behaves exactly like RevealModernSetting: page, expanded group, anchor
-        ' and focus state - overriding the remembered context for this one open.
-        Dim reveal As String = MemberBody(groups, "Friend Sub RevealModernRecipientsGrid()")
-        Assert.Contains("Tab_Control.SelectedTab = pageIds.First(Function(p) p.Value = ""recipients"").Key", reveal)
-        Assert.Contains("settingsGroups(""recipients/basic"").Expanded = True", reveal)
-        Assert.Contains("state.AnchorId = ""settingsRecipientsGrid""", reveal)
-        Assert.Contains("state.FocusId = ""settingsRecipientsGrid""", reveal)
-        Assert.Contains("contextFlush.MarkDirty()", reveal)
-        ' The grid is an anchor of its page and takes real focus in the restore path.
-        Assert.Contains("result.Add(""settingsRecipientsGrid"", Data_Grid_View)", groups)
-        Assert.Contains("OrElse TypeOf focused Is DataGridView Then", groups)
-        ' The pending request is consumed by the first Shown - a plain open never sees it.
-        Dim layout As String = Source("Table_Form.ModernLayout.vb")
-        Assert.Contains("pendingOpenAtRecipientsGrid = False", layout)
-        Assert.Contains("RevealModernRecipientsGrid()", layout)
     End Sub
 
     ' ------------------------------------------------ deliverables 5, 6: the recovery clamp ----

@@ -34,15 +34,8 @@ Public Class ContextHelpCornerTests
 
     ''' <summary>Each window that was captured with a clipped or covered control, with the helper its source must still use.</summary>
     Private Shared ReadOnly SeenClipped As (File As String, Marker As String)() = {
-        ("Resource_Manager_Form.vb", "ContextHelpUi.CornerBand"),
-        ("Batch_Report_Form.vb", "ContextHelpUi.ClearOfBadge"),
-        ("Exchange_Password_Change_Form.vb", "ContextHelpUi.BadgeEdge"),
-        ("Image_Panel_Form.Modern.vb", "ContextHelpUi.BadgeEdge"),
-        ("Image_Editor_Form.Tools.vb", "ContextHelpUi.BadgeEdge"),
-        ("FastMediaSorterCompanion\Forms\Scheduled_Operation_Form.vb", "ContextHelpUi.BadgeEdge"),
-        ("FastMediaSorterCompanion\Forms\Scheduled_History_Form.vb", "ContextHelpUi.CornerBand"),
-        ("FastMediaSorterCompanion\Forms\Phone_Code_Intake_Form.vb", "ContextHelpUi.BadgeEdge"),
-        ("FastMediaSorterCompanion\Forms\Exchange_Connection_String_Form.vb", "ContextHelpUi.BadgeEdge")
+        ("Ui\Viewer\Pages\FilePanelWindow.vb", "HelpSurface"),
+        ("Ui\Viewer\Pages\EditorWindow.vb", "HelpSurface")
     }
 
     <Fact>

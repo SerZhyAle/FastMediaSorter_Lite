@@ -20,24 +20,25 @@ Public Class LayoutWalk
     Public Shared Function Entries(windowId As String) As IEnumerable(Of Object())
         Dim rows As New List(Of Object())()
         Using SceneLanguage.Apply("ru")
-            Dim program As String = Catalogs.ProgramOf(windowId)
-            Dim cat As KitCatalog = Catalogs.Build(program, "default")
-            Dim spec As WindowSpec = cat.Find(windowId)
-            If spec IsNot Nothing Then
-                Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
-                For Each page As PageNode In ModelWalk.Pages(tree)
-                    If page IsNot Nothing AndAlso Not String.IsNullOrEmpty(page.Id) Then
-                        rows.Add(New Object() {page.Id})
-                    End If
-                Next
-            End If
-            If cat.Dialogs IsNot Nothing Then
-                For Each dlg As DialogScene In cat.Dialogs
-                    If dlg IsNot Nothing AndAlso String.Equals(dlg.WindowId, windowId, StringComparison.Ordinal) Then
-                        rows.Add(New Object() {"dialog:" & dlg.Id})
-                    End If
-                Next
-            End If
+            For Each program As String In Catalogs.ProgramsOf(windowId)
+                Dim cat As KitCatalog = Catalogs.Build(program, "default")
+                Dim spec As WindowSpec = cat.Find(windowId)
+                If spec IsNot Nothing Then
+                    Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
+                    For Each page As PageNode In ModelWalk.Pages(tree)
+                        If page IsNot Nothing AndAlso Not String.IsNullOrEmpty(page.Id) Then
+                            rows.Add(New Object() {page.Id})
+                        End If
+                    Next
+                End If
+                If cat.Dialogs IsNot Nothing Then
+                    For Each dlg As DialogScene In cat.Dialogs
+                        If dlg IsNot Nothing AndAlso String.Equals(dlg.WindowId, windowId, StringComparison.Ordinal) Then
+                            rows.Add(New Object() {"dialog:" & dlg.Id})
+                        End If
+                    Next
+                End If
+            Next
         End Using
         If rows.Count = 0 Then
             rows.Add(New Object() {"-"})
@@ -81,6 +82,12 @@ Public Class LayoutWalk
         Walk("scheduled-manager", entry)
     End Sub
 
+    <StaTheory> <MemberData(NameOf(Entries), "scheduled-history")>
+    <Trait("Kind", "UiLayout")> <Trait("Window", "scheduled-history")>
+    Public Sub ScheduledHistory(entry As String)
+        Walk("scheduled-history", entry)
+    End Sub
+
     <StaTheory> <MemberData(NameOf(Entries), "exchange-server")>
     <Trait("Kind", "UiLayout")> <Trait("Window", "exchange-server")>
     Public Sub ExchangeServer(entry As String)
@@ -105,95 +112,167 @@ Public Class LayoutWalk
         Walk("kit-fixture", entry)
     End Sub
 
-    Private Shared Sub Walk(windowId As String, entry As String)
-        Sta.Run(
-            Sub()
-                Dim request As ProbeRequest = ProbeRequest.Load()
-                If String.Equals(entry, "-", StringComparison.Ordinal) Then
-                    AppendSummary(request, windowId, entry, 0, 0, 0, 1)
-                    Return
-                End If
+    ''' <summary>A window, a page or a dialog scene that a catalog declares and no theory above reaches is walked by
+    ''' nobody and reported by nobody; this fails on it.</summary>
+    <Fact> <Trait("Kind", "UiModel")>
+    Public Sub EveryCatalogEntryIsWalked()
+        Dim windows As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim walked As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each method In GetType(LayoutWalk).GetMethods()
+            For Each data As MemberDataAttribute In method.GetCustomAttributes(GetType(MemberDataAttribute), False)
+                Dim windowId As String = CStr(data.Parameters(0))
+                windows.Add(windowId)
+                For Each row As Object() In Entries(windowId)
+                    walked.Add(windowId & "/" & CStr(row(0)))
+                Next
+            Next
+        Next
 
-                Dim isDialog As Boolean = entry.StartsWith("dialog:", StringComparison.Ordinal)
-                Dim targetId As String = If(isDialog, entry.Substring("dialog:".Length), entry)
-
-                If Not EntryMatchesRequest(request, isDialog, targetId) Then
-                    Return
-                End If
-
-                Dim program As String = Catalogs.ProgramOf(windowId)
-                Dim baseHost = Catalogs.Host(program)
-                Dim initialCatalog As KitCatalog
-                Using SceneLanguage.Apply("ru")
-                    initialCatalog = Catalogs.Build(program, "default")
-                End Using
-                KitApp.EnsureForTest(baseHost, initialCatalog)
-
-                Dim setsWithWindow As List(Of String) = ResolveSetsWithEntry(initialCatalog, windowId, isDialog, targetId)
-                Dim declaredStates As List(Of String) = ResolveDeclaredStates(initialCatalog, windowId, isDialog, targetId)
-                Dim scenes As List(Of ProbeScene) = ProbeMatrix.Scenes(request, SceneLanguage.Codes, setsWithWindow, declaredStates, isDialog)
-
-                If scenes.Count = 0 Then
-                    AppendSummary(request, windowId, entry, 0, 0, 0, 1)
-                    Return
-                End If
-
-                Dim allFaults As New List(Of String)()
-                Dim evaluatedScenes As Integer = 0
-                Dim faultScenes As Integer = 0
-                Dim notApplicable As Integer = 0
-
-                For Each scene As ProbeScene In scenes
-                    Using SceneLanguage.Apply(scene.Language)
-                        Dim dataState As String = If(Catalogs.Produces(program, scene.State), scene.State, "default")
-                        Dim cat As KitCatalog = Catalogs.Build(program, dataState)
-                        Dim opts As New ProbeOptions With {.DataState = Catalogs.Produces(program, scene.State)}
-                        Dim applicable As Boolean = False
-                        Dim faults As List(Of ProbeFault)
-
-                        If isDialog Then
-                            Dim dlgScene As DialogScene = FindDialog(cat, windowId, targetId)
-                            If dlgScene Is Nothing OrElse dlgScene.Build Is Nothing Then
-                                notApplicable += 1
-                                Continue For
-                            End If
-                            Dim dlgSpec As DialogSpec = dlgScene.Build.Invoke(scene.State)
-                            If dlgSpec Is Nothing Then
-                                notApplicable += 1
-                                Continue For
-                            End If
-                            faults = LayoutProbe.CheckDialog(dlgSpec, scene, baseHost, opts, applicable)
-                        Else
-                            Dim spec As WindowSpec = cat.Find(windowId)
-                            If spec Is Nothing Then
-                                notApplicable += 1
-                                Continue For
-                            End If
-                            faults = LayoutProbe.Check(spec, targetId, scene, baseHost, opts, applicable)
+        Dim missing As New List(Of String)()
+        Using SceneLanguage.Apply("ru")
+            For Each program As String In New String() {Catalogs.Viewer, Catalogs.Manager}
+                Dim cat As KitCatalog = Catalogs.Build(program, "default")
+                For Each spec As WindowSpec In cat.Windows
+                    If Not windows.Contains(spec.Id) Then missing.Add($"{program}: window {spec.Id}")
+                    Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
+                    For Each page As PageNode In ModelWalk.Pages(tree)
+                        If page IsNot Nothing AndAlso Not String.IsNullOrEmpty(page.Id) AndAlso
+                           Not walked.Contains(spec.Id & "/" & page.Id) Then
+                            missing.Add($"{program}: page {spec.Id}/{page.Id}")
                         End If
+                    Next
+                Next
+                For Each dlg As DialogScene In cat.Dialogs
+                    If dlg IsNot Nothing AndAlso Not walked.Contains(dlg.WindowId & "/dialog:" & dlg.Id) Then
+                        missing.Add($"{program}: dialog {dlg.WindowId}/{dlg.Id}")
+                    End If
+                Next
+            Next
+        End Using
+        Assert.True(missing.Count = 0, "Reached by no LayoutWalk theory: " & String.Join(", ", missing))
+    End Sub
 
-                        If Not applicable Then
-                            notApplicable += 1
+    ''' <summary>The longest a layout scene may run (or, before the first scene, the walk may prepare) without finishing.
+    ''' A scene takes tens of milliseconds, so a scene still running at this bound is a stall, not slowness (FMSWIN-0451).</summary>
+    Private Const SceneStallSeconds As Integer = 30
+
+    Private Shared Sub Walk(windowId As String, entry As String)
+        Dim request As ProbeRequest = ProbeRequest.Load()
+        ProbeTrail.Reset()
+        Try
+            Sta.RunBounded(Sub() WalkOnSta(request, windowId, entry),
+                           Function(elapsed) StallReport(elapsed))
+        Catch stall As StaStallException
+            ' A stalled run writes no row of its own and the tools judge from the fault and summary files, so the stall
+            ' is written to them before the test fails: Test-UiLayout ends with a verdict, not with a silent pass.
+            AppendFaults(request, New List(Of String) From {$"{windowId}/{entry}: {stall.Message}"})
+            AppendSummary(request, windowId, entry, 0, 0, 1, 0)
+            Throw
+        End Try
+    End Sub
+
+    ''' <summary>Nothing while the current scene is young; the probe trail once it has run for the bound.</summary>
+    Private Shared Function StallReport(elapsed As TimeSpan) As String
+        Dim age As Long = ProbeTrail.SceneAgeMs()
+        Dim quietMs As Long = If(age >= 0L, age, CLng(elapsed.TotalMilliseconds))
+        If quietMs < SceneStallSeconds * 1000L Then Return Nothing
+        Return $"layout walk stalled: no scene finished within {SceneStallSeconds} s - {ProbeTrail.Describe()}"
+    End Function
+
+    Private Shared Sub WalkOnSta(request As ProbeRequest, windowId As String, entry As String)
+        If String.Equals(entry, "-", StringComparison.Ordinal) Then
+            AppendSummary(request, windowId, entry, 0, 0, 0, 1)
+            Return
+        End If
+
+        Dim isDialog As Boolean = entry.StartsWith("dialog:", StringComparison.Ordinal)
+        Dim targetId As String = If(isDialog, entry.Substring("dialog:".Length), entry)
+
+        If Not EntryMatchesRequest(request, isDialog, targetId) Then
+            Return
+        End If
+
+        Dim program As String
+        Dim initialCatalog As KitCatalog
+        Using SceneLanguage.Apply("ru")
+            program = If(isDialog, Catalogs.ProgramOfDialog(windowId, targetId), Catalogs.ProgramOf(windowId))
+            initialCatalog = Catalogs.Build(program, "default")
+        End Using
+        Dim baseHost = Catalogs.Host(program)
+        KitApp.EnsureForTest(baseHost, initialCatalog)
+
+        Dim setsWithWindow As List(Of String) = ResolveSetsWithEntry(initialCatalog, windowId, isDialog, targetId)
+        Dim declaredStates As List(Of String) = ResolveDeclaredStates(initialCatalog, windowId, isDialog, targetId)
+        Dim scenes As List(Of ProbeScene) = ProbeMatrix.Scenes(request, SceneLanguage.Codes, setsWithWindow, declaredStates, isDialog)
+
+        If scenes.Count = 0 Then
+            AppendSummary(request, windowId, entry, 0, 0, 0, 1)
+            Return
+        End If
+
+        Dim allFaults As New List(Of String)()
+        Dim evaluatedScenes As Integer = 0
+        Dim faultScenes As Integer = 0
+        Dim skipped As New List(Of ProbeScene)()
+
+        For Each scene As ProbeScene In scenes
+            ProbeTrail.BeginScene($"{windowId}/{entry} {scene.LineFields()} interface={scene.InterfacePercent}%")
+            Using SceneLanguage.Apply(scene.Language)
+                Using ManagerAccount.EnterStateScope(program, scene.State)
+                    Dim dataState As String = If(Catalogs.Produces(program, scene.State), scene.State, "default")
+                    Dim cat As KitCatalog = Catalogs.Build(program, dataState, scene.SetId)
+                    Dim opts As New ProbeOptions With {.DataState = Catalogs.Produces(program, scene.State)}
+                    Dim applicable As Boolean = False
+                    Dim faults As List(Of ProbeFault)
+
+                    If isDialog Then
+                        Dim dlgScene As DialogScene = FindDialog(cat, windowId, targetId)
+                        If dlgScene Is Nothing Then
+                            skipped.Add(scene)
                             Continue For
                         End If
-
-                        evaluatedScenes += 1
-                        If faults.Count > 0 Then
-                            faultScenes += 1
-                            For Each f As ProbeFault In faults
-                                allFaults.Add(f.ToString())
-                            Next
+                        ' A state is the fixture's only for a dialog that declares it; for any other the
+                        ' default look would pass under the state's name.
+                        opts.DataState = opts.DataState AndAlso dlgScene.States IsNot Nothing AndAlso
+                                         dlgScene.States.Contains(scene.State, StringComparer.Ordinal)
+                        Dim dlgSpec As DialogSpec = opts.BuildDialog(dlgScene, scene.State)
+                        If dlgSpec Is Nothing Then
+                            skipped.Add(scene)
+                            Continue For
                         End If
-                    End Using
-                Next
+                        faults = LayoutProbe.CheckDialog(dlgSpec, scene, baseHost, opts, applicable)
+                    Else
+                        Dim spec As WindowSpec = cat.Find(windowId)
+                        If spec Is Nothing Then
+                            skipped.Add(scene)
+                            Continue For
+                        End If
+                        faults = LayoutProbe.Check(spec, targetId, scene, baseHost, opts, applicable)
+                    End If
 
-                AppendFaults(request, allFaults)
-                AppendSummary(request, windowId, entry, evaluatedScenes, faultScenes, allFaults.Count, notApplicable)
+                    If Not applicable Then
+                        skipped.Add(scene)
+                        Continue For
+                    End If
 
-                Assert.True(allFaults.Count = 0,
-                            String.Join(Environment.NewLine, allFaults.Take(5)) &
-                            If(allFaults.Count > 5, Environment.NewLine & $".. and {allFaults.Count - 5} more", ""))
-            End Sub)
+                    evaluatedScenes += 1
+                    If faults.Count > 0 Then
+                        faultScenes += 1
+                        For Each f As ProbeFault In faults
+                            allFaults.Add(f.ToString())
+                        Next
+                    End If
+                End Using
+            End Using
+        Next
+
+        AppendFaults(request, allFaults)
+        AppendSummary(request, windowId, entry, evaluatedScenes, faultScenes, allFaults.Count, skipped.Count,
+                      skipped)
+
+        Assert.True(allFaults.Count = 0,
+                    String.Join(Environment.NewLine, allFaults.Take(5)) &
+                    If(allFaults.Count > 5, Environment.NewLine & $".. and {allFaults.Count - 5} more", ""))
     End Sub
 
     Private Shared Function EntryMatchesRequest(request As ProbeRequest, isDialog As Boolean, targetId As String) As Boolean
@@ -240,10 +319,18 @@ Public Class LayoutWalk
         Return ModelWalk.Entries(tree, SceneSets.Parts(setId)).Count > 0
     End Function
 
-    Private Shared Function ResolveDeclaredStates(catalog As KitCatalog, windowId As String,
-                                                  isDialog As Boolean, targetId As String) As List(Of String)
+    ''' <summary>The states a walk without -States asks for: a dialog's declared ones, «default» and «invalid» when
+    ''' it declares none (KIT_API 2.1); a page's probe scenes and list views.</summary>
+    Friend Shared Function ResolveDeclaredStates(catalog As KitCatalog, windowId As String,
+                                                 isDialog As Boolean, targetId As String) As List(Of String)
         Dim states As New List(Of String)()
-        If isDialog Then Return states
+        If isDialog Then
+            Dim dlgScene As DialogScene = FindDialog(catalog, windowId, targetId)
+            If dlgScene IsNot Nothing Then
+                states.AddRange(If(dlgScene.States, New String() {"default", "invalid"}))
+            End If
+            Return states
+        End If
         Dim spec As WindowSpec = catalog.Find(windowId)
         If spec Is Nothing Then Return states
         Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
@@ -286,17 +373,27 @@ Public Class LayoutWalk
 
     Private Shared Sub AppendSummary(request As ProbeRequest, windowId As String, entry As String,
                                      scenes As Integer, faultScenes As Integer, faults As Integer,
-                                     notApplicable As Integer)
+                                     notApplicable As Integer, Optional skipped As List(Of ProbeScene) = Nothing)
         If String.IsNullOrWhiteSpace(request.SummaryFile) Then Return
         Dim dir As String = Path.GetDirectoryName(request.SummaryFile)
         If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
+        ' KIT_API 7.6: a scene that was not judged is reported by name, so the row says which state in which set.
+        Dim skippedNames = If(skipped, New List(Of ProbeScene)()).
+            GroupBy(Function(s) Tuple.Create(s.State, s.SetId)).
+            Select(Function(g) New Dictionary(Of String, Object) From {
+                {"state", g.Key.Item1},
+                {"set", g.Key.Item2},
+                {"scenes", g.Count()}
+            }).
+            ToArray()
         Dim line As String = JsonSerializer.Serialize(New Dictionary(Of String, Object) From {
             {"window", windowId},
             {"entry", entry},
             {"scenes", scenes},
             {"faultScenes", faultScenes},
             {"faults", faults},
-            {"notApplicable", notApplicable}
+            {"notApplicable", notApplicable},
+            {"notApplicableScenes", skippedNames}
         })
         File.AppendAllText(request.SummaryFile, line & Environment.NewLine, Utf8NoBom)
     End Sub

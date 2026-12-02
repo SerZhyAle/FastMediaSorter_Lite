@@ -148,7 +148,7 @@ Namespace Rows
 
         Public ReadOnly Property Description As String
             Get
-                Return _item.Description
+                Return If(_item.Description, "")
             End Get
         End Property
 
@@ -325,7 +325,16 @@ Namespace Rows
                 _position = value
                 RaiseChanged(NameOf(Position))
                 RaiseChanged(NameOf(PositionText))
-                IsEditing = (CInt(Math.Round(_position)) <> Me.Value)
+                Dim rounded As Integer = CInt(Math.Round(_position))
+                If Source.Live Then
+                    If Coerce(rounded) <> Me.Value Then
+                        Commit(rounded)
+                    Else
+                        OnValueChanged()
+                    End If
+                Else
+                    IsEditing = (rounded <> Me.Value)
+                End If
             End Set
         End Property
 
@@ -350,7 +359,9 @@ Namespace Rows
         End Sub
 
         Public Sub CommitEdit() Implements IEditCommit.CommitEdit
-            Commit(CInt(Math.Round(_position)))
+            Dim rounded As Integer = CInt(Math.Round(_position))
+            If Source.Live AndAlso Not IsEditing AndAlso Coerce(rounded) = Me.Value Then Return
+            Commit(rounded)
         End Sub
 
         Public Sub CancelEdit() Implements IEditCommit.CancelEdit

@@ -41,6 +41,8 @@ Partial Public NotInheritable Class Localization
             "নির্ধারিত ফাইল অপারেশন: নির্দিষ্ট সময়ে ফাইল কপি করে, সরায়, মুছে ফেলে ও আর্কাইভ করে। এগুলি শেয়ার ম্যানেজারের সঙ্গে ইনস্টল হয় এবং সেটি আপনার সাইন-ইন সেশনে চলা পর্যন্ত চলে।",
             "شیڈولڈ فائل آپریشنز: مقررہ وقت پر فائلیں کاپی کرتے، منتقل کرتے، حذف کرتے اور آرکائیو کرتے ہیں۔ یہ شیئر مینیجر کے ساتھ انسٹال ہوتے ہیں اور اس وقت تک چلتے ہیں جب تک وہ آپ کے سائن ان سیشن میں چل رہا ہو۔",
             "计划文件操作：按计划时间复制、移动、删除和归档文件。它们随共享管理器一同安装，并在共享管理器运行于您已登录的会话期间运行。")
+        ' The caption of the author block (ABOUT-PAGE 1.1 rule 3); the name itself stays in Latin letters and is no table row.
+        Add("Автор", "Author", "Автор", "Autor", "Autore", "Autor", "Auteur", "Autor", "المؤلف", "लेखक", "লেখক", "مصنف", "作者")
         Add("Новые версии", "Releases", "Нові версії", "Veröffentlichungen", "Versioni", "Versiones", "Versions", "Versões", "الإصدارات", "रिलीज़", "রিলিজ", "ریلیزز", "版本发布")
         Add("Установлена версия {0}. Программа сама не проверяет обновления и ничего не скачивает: новые версии выходят на странице релизов GitHub, в winget и в Microsoft Store.",
             "Version {0} is installed. The program does not check for updates by itself and downloads nothing: new versions are published on the GitHub releases page, in winget and in the Microsoft Store.",

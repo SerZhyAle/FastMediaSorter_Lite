@@ -26,6 +26,8 @@ Friend NotInheritable Class LaunchPlan
     Friend Property BroadcastPayload As String = ""
     ''' <summary>A folder to share (consent first), or Nothing.</summary>
     Friend Property Folder As String
+    ''' <summary>Optional target page from <c>show --page &lt;id&gt;</c> (spec 10-G2).</summary>
+    Friend Property PageId As String = ""
 
     ''' <summary>The payload a second instance forwards to the first: the clipboard marker, the folder, the add-resource
     ''' intents, the schedule or broadcast payload, the show-window request or the plain-start marker - in that order.
@@ -154,6 +156,7 @@ Friend Module LaunchArguments
         Select Case parsed.Spec.Name
             Case "show"
                 plan.WindowRequested = True
+                plan.PageId = If(parsed.Value("page"), "")
             Case "start"
                 plan.SilentTray = parsed.Flag("silent")
             Case "share add"

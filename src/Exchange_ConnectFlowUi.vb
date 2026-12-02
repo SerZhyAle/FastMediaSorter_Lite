@@ -13,10 +13,7 @@ Friend NotInheritable Class ExchangeConnectFlowUi
     ''' <summary>Shows the dialog; returns the entry that was added (or signed in again), or Nothing.</summary>
     Friend Shared Function Run(owner As IWin32Window, initialText As String, signInAgain As ExchangeEntry) As ExchangeEntry
         If Not ExchangeFeatures.IsEnabled() Then Return Nothing
-        Using dialog As New Exchange_Connect_Form(initialText, signInAgain)
-            DialogLayer.ShowViewerDialog(dialog, owner)
-            Return dialog.Added
-        End Using
+        Return ViewerDialogDoors.Connect(owner, initialText, signInAgain)
     End Function
 End Class
 #End If

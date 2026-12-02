@@ -380,7 +380,8 @@ Public Class FmsEntrySurfaceTests
                relative <> "Resources/FmsTunnelPaths.vb" AndAlso relative <> "Resources/PhoneConnectionIntake.vb" AndAlso
                relative <> "Resources/Resource_Phone_Code_Form.vb" AndAlso
                relative <> "Main_Form.ResourceOpen.vb" AndAlso
-               relative <> "FastMediaSorterCompanion/Forms/Phone_Code_Intake_Form.vb" Then      ' 171 C1: the pasted-code reader; 227: the phone intake door, and the dropped-file door's shared import tail
+               relative <> "FastMediaSorterCompanion/Forms/Phone_Code_Intake_Form.vb" AndAlso
+               relative <> "FastMediaSorterCompanion/Core/PhoneIntakeFlow.vb" Then      ' 171 C1: the pasted-code reader; 227: the phone intake door, and the dropped-file door's shared import tail
                 Assert.Fail(relative & " handles a read result but is not a known entry surface; route it through ResourceImportFlow and add it here on purpose")
             End If
         Next

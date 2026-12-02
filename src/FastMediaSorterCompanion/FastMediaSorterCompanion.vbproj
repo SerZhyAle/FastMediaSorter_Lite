@@ -55,6 +55,16 @@
     <FileVersion>$(AutoVersion)</FileVersion>
   </PropertyGroup>
 
+  <!-- The debug-logging flavour of the Release build (build.ps1 -DebugLogging only; no packager or
+       release workflow passes it): DEBUG keeps the Debug.WriteLine trace, FMS_DEBUG_LOGGING turns on
+       the load samples, the per-exchange worker lines and the larger log cap. Optimization stays on,
+       so the load measured is the load of the published code. -->
+  <PropertyGroup Condition="'$(FmsDebugLogging)' == 'true'">
+    <DefineDebug>true</DefineDebug>
+    <DefineConstants Condition="'$(DefineConstants)' != ''">$(DefineConstants),FMS_DEBUG_LOGGING=True</DefineConstants>
+    <DefineConstants Condition="'$(DefineConstants)' == ''">FMS_DEBUG_LOGGING=True</DefineConstants>
+  </PropertyGroup>
+
   <!-- Publish model: self-contained single file (SPECIFICATION_SHARE_COMPANION_APP.md
        §7.2). Only applied when publishing with -r win-x64; a plain build ignores it. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
@@ -167,6 +177,7 @@
       linked, not copied, so the P/Invoke exists once.
     -->
     <Compile Include="..\Support\MailSender.vb" Link="Core\MailSender.vb" />
+    <Compile Include="..\Support\LoadSampler.vb" Link="Core\LoadSampler.vb" />
     <Compile Include="..\CopyDataTransport.vb" Link="Core\CopyDataTransport.vb" />
     <Compile Include="..\SingleInstanceProtocol.vb" Link="Core\SingleInstanceProtocol.vb" />
     <Compile Include="..\ProbeScheduler.vb" Link="Core\ProbeScheduler.vb" />
@@ -308,6 +319,7 @@
       WindowPlacement, ContextHelpUi, the forwarding DialogLayout and the Companion's own AppFileLogger).
     -->
     <Compile Include="..\ExternalControl\*.vb" Link="ExternalControl\%(Filename)%(Extension)" />
+    <Compile Include="..\Ui\Shared\*.vb" Link="Ui\Shared\%(Filename)%(Extension)" />
     <!--
       Ticket 172: the live-broadcast PRODUCER library - the descriptor writer, the hub, the chunker,
       the LAN server, the controller and the seams - linked (not copied) from the viewer's source

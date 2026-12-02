@@ -61,7 +61,7 @@ Partial Public Class Main_Form
 
         ' --- playback
         AddMenuItem(video_Menu.Items,
-                    If(IsVlcActuallyPlaying(), Localization.T("Пауза"), Localization.T("Продолжить")),
+                    If(IsVlcActuallyPlaying(), Localization.T("Пауза"), Localization.TC("video", "Продолжить")),
                     Sub()
                         TogglePlayPause()
                         RefreshVideoControlsState()
@@ -127,8 +127,11 @@ Partial Public Class Main_Form
         If is_Local_File Then
             AddMenuItem(video_Menu.Items, Localization.T("Открыть во внешнем плеере"),
                         Sub() TryOpenVideoWithDefaultPlayer(current_Loaded_File_Name, automatic:=False))
-            AddMenuItem(video_Menu.Items, Localization.T("Транслировать этот файл.."),
-                        Sub() ActivateBroadcastEntryPoint(current_Loaded_File_Name))
+            Dim companion As InstallComponentSelection = CompanionInstallSelection()
+            If companion IsNot Nothing AndAlso companion.Sharing Then
+                AddMenuItem(video_Menu.Items, Localization.T("Транслировать этот файл.."),
+                            Sub() ActivateBroadcastEntryPoint(current_Loaded_File_Name))
+            End If
         End If
         AddMenuItem(video_Menu.Items, Localization.T("Открыть URL.."), Sub() ShowOpenUrlPrompt())
     End Sub

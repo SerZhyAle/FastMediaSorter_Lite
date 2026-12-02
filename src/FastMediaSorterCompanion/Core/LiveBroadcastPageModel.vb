@@ -1,0 +1,352 @@
+Option Explicit On
+Option Strict On
+Option Infer On
+Option Compare Binary
+
+Imports System.Globalization
+Imports System.Threading
+
+''' <summary>Every predicate, summary, state line and live subscription of the <c>live</c> page (FMSWIN-0393 stage
+''' 16-A1c / 16-D2, structure/sm-broadcasts.md 2.2-2.7 and 10.3). Touches no UI type and reads no device.</summary>
+Friend NotInheritable Class LiveBroadcastPageModel
+
+    Private ReadOnly _session As LiveSessionState
+    Private ReadOnly _onAir As LiveOnAirState
+    Private ReadOnly _sources As LiveSourceCatalog
+    Private ReadOnly _readState As Func(Of LiveProducerState)
+    Private ReadOnly _readCanRotate As Func(Of Boolean)
+    Private ReadOnly _readHasAgent As Func(Of Boolean)
+    Private ReadOnly _clockUtc As Func(Of Date)
+
+    Friend Sub New(session As LiveSessionState,
+                   onAir As LiveOnAirState,
+                   sources As LiveSourceCatalog,
+                   Optional readState As Func(Of LiveProducerState) = Nothing,
+                   Optional readCanRotate As Func(Of Boolean) = Nothing,
+                   Optional readHasAgent As Func(Of Boolean) = Nothing,
+                   Optional clockUtc As Func(Of Date) = Nothing)
+        If session Is Nothing Then Throw New ArgumentNullException(NameOf(session))
+        If onAir Is Nothing Then Throw New ArgumentNullException(NameOf(onAir))
+        If sources Is Nothing Then Throw New ArgumentNullException(NameOf(sources))
+        _session = session
+        _onAir = onAir
+        _sources = sources
+        _readState = If(readState, AddressOf LiveBroadcastHost.CurrentState)
+        _readCanRotate = If(readCanRotate, AddressOf DefaultReadCanRotate)
+        _readHasAgent = If(readHasAgent, Function() ExchangeDeviceHost.Current IsNot Nothing)
+        _clockUtc = If(clockUtc, Function() Date.UtcNow)
+    End Sub
+
+    Private Shared Function DefaultReadCanRotate() As Boolean
+        Dim st As LiveProducerState = LiveBroadcastHost.CurrentState()
+        If st Is Nothing OrElse Not st.Running Then Return False
+        Return LiveBroadcastHost.Controller().CanRotateLinkPassword
+    End Function
+
+    ''' <summary>False in fixtures and isolated tests so <see cref="Subscribe"/> does not attach to process-wide
+    ''' singletons or start a background timer.</summary>
+    Friend Property AttachLiveEvents As Boolean = True
+
+    Friend ReadOnly Property Session As LiveSessionState
+        Get
+            Return _session
+        End Get
+    End Property
+
+    Friend ReadOnly Property OnAirState As LiveOnAirState
+        Get
+            Return _onAir
+        End Get
+    End Property
+
+    Friend ReadOnly Property Sources As LiveSourceCatalog
+        Get
+            Return _sources
+        End Get
+    End Property
+
+    ' --- predicates (structure 2.2) ---
+
+    Friend ReadOnly Property OnAir As Boolean
+        Get
+            If _onAir.IsOnAir Then Return True
+            Dim st As LiveProducerState = _readState()
+            Return st IsNot Nothing AndAlso st.Running
+        End Get
+    End Property
+
+    Friend ReadOnly Property Kind As LiveSessionKind
+        Get
+            Return _session.Kind
+        End Get
+    End Property
+
+    Friend ReadOnly Property IsVideo As Boolean
+        Get
+            Return Kind = LiveSessionKind.Screen OrElse Kind = LiveSessionKind.Camera
+        End Get
+    End Property
+
+    Friend ReadOnly Property NoSound As Boolean
+        Get
+            Return IsVideo AndAlso _session.NoSound
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasAudio As Boolean
+        Get
+            Return Kind = LiveSessionKind.Microphone OrElse Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso Not _session.NoSound)
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasMicrophoneSound As Boolean
+        Get
+            Return Kind = LiveSessionKind.Microphone OrElse (IsVideo AndAlso Not _session.NoSound)
+        End Get
+    End Property
+
+    Friend ReadOnly Property HandOffReady As Boolean
+        Get
+            Return LiveStartRefusals.HandOffRefusal(_readState()).Length = 0
+        End Get
+    End Property
+
+    Friend ReadOnly Property CanRotate As Boolean
+        Get
+            Return OnAir AndAlso _readCanRotate()
+        End Get
+    End Property
+
+    Friend ReadOnly Property ExchangeAgent As Boolean
+        Get
+            Return _readHasAgent()
+        End Get
+    End Property
+
+    Friend ReadOnly Property Casting As Boolean
+        Get
+            Return Not String.IsNullOrEmpty(_session.CastReceiverId)
+        End Get
+    End Property
+
+    Friend ReadOnly Property LastRefusal As String
+        Get
+            Return If(_session.LastRefusal, "")
+        End Get
+    End Property
+
+    Friend Property DraftPending As Boolean
+    Friend Property LevelPeak As Double
+
+    ' --- texts (table 2.7 and 2.3) ---
+
+    Friend Function AirStateText() As String
+        If OnAir Then
+            If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
+            If Not String.IsNullOrEmpty(_session.ExchangeNote) Then Return _session.ExchangeNote
+            Return Localization.TF("Идёт живая трансляция - {0}.", SourceDisplayName())
+        End If
+        If _session.IdleCause = LiveIdleCause.NeverStarted Then
+            Return Localization.T("Трансляция не начата.")
+        End If
+        Return Localization.T("Трансляция остановлена.")
+    End Function
+
+    Friend Function ListenersText() As String
+        Return _onAir.Listeners.ToString(CultureInfo.CurrentCulture)
+    End Function
+
+    Friend Function ElapsedText(nowUtc As Date) As String
+        Dim started As Date = _onAir.StartedAtUtc
+        If started = Date.MinValue Then
+            Dim st As LiveProducerState = _readState()
+            If st IsNot Nothing AndAlso st.Running Then started = st.StartedAtUtc
+        End If
+        If Not OnAir OrElse started = Date.MinValue Then Return "0:00:00"
+        Return LiveOnAirState.ElapsedText(nowUtc - started)
+    End Function
+
+    Friend Function ElapsedNowText() As String
+        Return ElapsedText(_clockUtc())
+    End Function
+
+    Friend Shared Function GainText(gain As Double) As String
+        Return String.Format(CultureInfo.InvariantCulture, "x{0:0.0}", gain)
+    End Function
+
+    Friend Function HandoverNote() As String
+        If Not OnAir Then Return Localization.T("Доступно, когда идёт трансляция.")
+        If Not HandOffReady Then Return LiveStartRefusals.HandOffRefusal(_readState())
+        Return Localization.T("Ссылка и код содержат пароль, если он задан.")
+    End Function
+
+    Friend Function HandoverNoteIsWarning() As Boolean
+        Return OnAir AndAlso Not HandOffReady
+    End Function
+
+    Friend Function HandOffRefusalText() As String
+        Return LiveStartRefusals.HandOffRefusal(_readState())
+    End Function
+
+    Friend Function AirSummary() As String
+        If Not OnAir Then Return Localization.T("Не в эфире")
+        Return Localization.TF("В эфире: {0}, {1}, слушателей: {2}",
+                               SourceDisplayName(), ElapsedText(_clockUtc()), _onAir.Listeners)
+    End Function
+
+    Friend Function SourceSummary() As String
+        Select Case Kind
+            Case LiveSessionKind.SystemAudio : Return Localization.T("Системный звук")
+            Case LiveSessionKind.Screen : Return Localization.T("Экран")
+            Case LiveSessionKind.Camera : Return Localization.T("Камера")
+            Case Else : Return Localization.T("Микрофон")
+        End Select
+    End Function
+
+    Friend Function HandoverSummary() As String
+        If Not OnAir Then Return Localization.T("Доступно, когда идёт трансляция.")
+        Return Localization.T("Ссылка, код, файл, QR-код")
+    End Function
+
+    Friend Function OptionsSummary() As String
+        Dim limit As String = If(_session.MaxListeners <= 0,
+                                 Localization.T("без ограничений"),
+                                 _session.MaxListeners.ToString(CultureInfo.CurrentCulture))
+        Return Localization.TF("Порт {0}; через сервер: {1}", _session.AudioPort, limit)
+    End Function
+
+    Private Function SourceDisplayName() As String
+        If Not String.IsNullOrEmpty(_onAir.SourceName) Then Return _onAir.SourceName
+        Dim st As LiveProducerState = _readState()
+        If st IsNot Nothing AndAlso Not String.IsNullOrEmpty(st.SourceName) Then Return st.SourceName
+        Return SourceSummary()
+    End Function
+
+    ' --- subscription (events + 1 s tick on air, KH-2 fallback) ---
+
+    Friend Function Subscribe(changed As Action) As IDisposable
+        If changed Is Nothing Then Return New EmptyDisposable()
+        Return New PageSubscription(Me, changed)
+    End Function
+
+    Private NotInheritable Class EmptyDisposable
+        Implements IDisposable
+        Public Sub Dispose() Implements IDisposable.Dispose
+        End Sub
+    End Class
+
+    Private NotInheritable Class PageSubscription
+        Implements IDisposable
+
+        Private ReadOnly _owner As LiveBroadcastPageModel
+        Private ReadOnly _changed As Action
+        Private ReadOnly _onAirHandler As Action(Of LiveOnAirChange)
+        Private ReadOnly _sessionHandler As Action(Of LiveSessionChange)
+        Private ReadOnly _filledHandler As Action
+        Private ReadOnly _refusedHandler As Action(Of String, ExchangeRefusal)
+        Private ReadOnly _endpointsHandler As EventHandler
+        Private ReadOnly _levelHandler As Action(Of Double)
+        Private ReadOnly _controller As LiveBroadcastController
+        Private ReadOnly _tick As Timer
+        Private _lastLevelTickMs As Long
+        Private _disposed As Integer
+
+        Friend Sub New(owner As LiveBroadcastPageModel, changed As Action)
+            _owner = owner
+            _changed = changed
+
+            _onAirHandler = Sub(change)
+                                If Volatile.Read(_disposed) <> 0 Then Return
+                                If change = LiveOnAirChange.Stopped OrElse change = LiveOnAirChange.SourceEnded Then
+                                    _owner.LevelPeak = 0
+                                End If
+                                UpdateTick()
+                                _changed()
+                            End Sub
+            _filledHandler = Sub()
+                                 If Volatile.Read(_disposed) <> 0 Then Return
+                                 _changed()
+                             End Sub
+
+            AddHandler _owner._onAir.Changed, _onAirHandler
+            AddHandler _owner._sources.Filled, _filledHandler
+
+            If _owner.AttachLiveEvents Then
+                _sessionHandler = Sub(change)
+                                      If Volatile.Read(_disposed) <> 0 Then Return
+                                      If change = LiveSessionChange.Stopped OrElse change = LiveSessionChange.SourceEnded Then
+                                          _owner.LevelPeak = 0
+                                      End If
+                                      UpdateTick()
+                                      _changed()
+                                  End Sub
+                _refusedHandler = Sub(broadcastId, refusal)
+                                      If Volatile.Read(_disposed) <> 0 Then Return
+                                      Dim st As LiveProducerState = _owner._readState()
+                                      Dim lanOn As Boolean = st IsNot Nothing AndAlso st.LanEndpointOn
+                                      Dim note As String = LiveStartRefusals.ExchangeNote(broadcastId, refusal, _owner._session.OnAirBroadcastId, lanOn)
+                                      If note.Length > 0 Then
+                                          _owner._session.ExchangeNote = note
+                                          _changed()
+                                      End If
+                                  End Sub
+                _endpointsHandler = Sub(sender, e)
+                                        If Volatile.Read(_disposed) <> 0 Then Return
+                                        _changed()
+                                    End Sub
+                _levelHandler = Sub(peak)
+                                    If Volatile.Read(_disposed) <> 0 Then Return
+                                    _owner.LevelPeak = Math.Max(0.0, Math.Min(1.0, peak))
+                                    Dim nowMs As Long = Environment.TickCount64
+                                    Dim prevMs As Long = Volatile.Read(_lastLevelTickMs)
+                                    If nowMs - prevMs >= 100 AndAlso Interlocked.CompareExchange(_lastLevelTickMs, nowMs, prevMs) = prevMs Then
+                                        _changed()
+                                    End If
+                                End Sub
+
+                AddHandler LiveBroadcastSession.Current.Changed, _sessionHandler
+                AddHandler LiveBroadcastHost.ExchangeStartRefused, _refusedHandler
+                _controller = LiveBroadcastHost.Controller()
+                AddHandler _controller.EndpointsChanged, _endpointsHandler
+                AddHandler _controller.AudioLevel, _levelHandler
+                _tick = New Timer(AddressOf OnTick, Nothing, Timeout.Infinite, Timeout.Infinite)
+                UpdateTick()
+            End If
+        End Sub
+
+        Private Sub UpdateTick()
+            If _tick Is Nothing OrElse Volatile.Read(_disposed) <> 0 Then Return
+            Try
+                If _owner.OnAir Then
+                    _tick.Change(1000, 1000)
+                Else
+                    _tick.Change(Timeout.Infinite, Timeout.Infinite)
+                End If
+            Catch
+            End Try
+        End Sub
+
+        Private Sub OnTick(state As Object)
+            If Volatile.Read(_disposed) <> 0 Then Return
+            If Not _owner.OnAir Then
+                UpdateTick()
+                Return
+            End If
+            _changed()
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If Interlocked.Exchange(_disposed, 1) <> 0 Then Return
+            RemoveHandler _owner._onAir.Changed, _onAirHandler
+            RemoveHandler _owner._sources.Filled, _filledHandler
+            If _sessionHandler IsNot Nothing Then RemoveHandler LiveBroadcastSession.Current.Changed, _sessionHandler
+            If _refusedHandler IsNot Nothing Then RemoveHandler LiveBroadcastHost.ExchangeStartRefused, _refusedHandler
+            If _controller IsNot Nothing Then
+                If _endpointsHandler IsNot Nothing Then RemoveHandler _controller.EndpointsChanged, _endpointsHandler
+                If _levelHandler IsNot Nothing Then RemoveHandler _controller.AudioLevel, _levelHandler
+            End If
+            _tick?.Dispose()
+        End Sub
+    End Class
+
+End Class

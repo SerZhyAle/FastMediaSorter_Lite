@@ -12,39 +12,6 @@ Imports Xunit
 <Collection(UiLanguageCollection.Name)>
 Public Class ExchangeHostSettingsTests
     <Fact>
-    Public Sub Administration_rows_show_saved_values_and_preserve_pending_edits()
-        ExchangeTestSupport.Reset()
-        Dim dir As String = ExchangeTestSupport.MakeFakeComponent(True, False, False)
-        Try
-            ExchangeProcess.ExeDirectoryOverride = dir
-            ExchangeProcess.RunOverride = Function(args, stdin) New ExchangeProcess.RunResult With {.Started = True, .StdOut = "{}"}
-            ExchangeAdmin.PipeNameOverride = "fms-225-no-server-" & Guid.NewGuid().ToString("N")
-            ExchangeTestSupport.OnUi(Sub()
-                Using form As New Share_Settings_Form(destination:=SettingsDestination.ExchangeServer) With {.Location = New Point(-6000, -6000), .StartPosition = FormStartPosition.Manual, .ShowInTaskbar = False}
-                    form.Show()
-                    Dim flags As BindingFlags = BindingFlags.Instance Or BindingFlags.NonPublic
-                    GetType(Share_Settings_Form).GetMethod("SelectSettingsPage", flags).Invoke(form, New Object() {"exchange", Nothing})
-                    Dim snap As New ExchangeSnapshot With {.Report = New ExchangeProcess.InspectReport With {.Answered = True, .Accounts = 1, .KeepAwake = True, .LogRetentionDays = 7}}
-                    Dim apply As MethodInfo = GetType(Share_Settings_Form).GetMethod("ApplyExchangeState", flags)
-                    apply.Invoke(form, New Object() {snap})
-                    Dim awake As CheckBox = DirectCast(GetType(Share_Settings_Form).GetField("_chkXAwake", flags).GetValue(form), CheckBox)
-                    Dim days As NumericUpDown = DirectCast(GetType(Share_Settings_Form).GetField("_numXLogDays", flags).GetValue(form), NumericUpDown)
-                    Assert.True(awake.Checked)
-                    Assert.Equal(7D, days.Value)
-                    Assert.Equal(1D, days.Minimum)
-                    days.Value = 9
-                    awake.Checked = False
-                    apply.Invoke(form, New Object() {snap})
-                    Assert.Equal(9D, days.Value)
-                    Assert.False(awake.Checked)
-                End Using
-            End Sub)
-        Finally
-            ExchangeTestSupport.Reset()
-            ExchangeTestSupport.DeleteQuietly(dir)
-        End Try
-    End Sub
-    <Fact>
     Public Sub Inspect_preserves_old_defaults_and_reads_configured_host_settings()
         Dim legacy As ExchangeProcess.InspectReport = ExchangeProcess.ParseInspect("{}", 0)
         Assert.False(legacy.KeepAwake)

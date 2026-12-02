@@ -42,7 +42,14 @@ Public Class PhoneIntakeFlowTests
         End Function
     End Class
 
+    ' Built once: the document carries createdAt to the second, so a second build can differ from the first.
+    Private Shared ReadOnly BuiltCode As New Lazy(Of String)(AddressOf BuildValidCode)
+
     Private Shared Function ValidCode() As String
+        Return BuiltCode.Value
+    End Function
+
+    Private Shared Function BuildValidCode() As String
         Dim status As New WorkerStatus With {
             .Running = True, .ListenPort = 2222, .Username = "fms", .Password = Secret,
             .Fingerprint = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk",

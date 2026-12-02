@@ -285,6 +285,9 @@ Namespace My
 #If Not NETFRAMEWORK Then
             If created_New Then
                 ProfileResetRunner.ApplyPending()
+                ' Load samples for a long-run study: on in the debug-logging build, or by
+                ' FMS_LOAD_SAMPLE_SECONDS on any build; off otherwise. The primary instance only.
+                LoadSampler.Start(AddressOf AppFileLogger.WriteLine)
             End If
 #End If
 

@@ -94,6 +94,30 @@ Friend NotInheritable Class HostingProbe
         Return Take(Nothing, lastStatus)
     End Function
 
+    ''' <summary>Deterministic snapshot for UI kit fixtures and layout probes (ticket FMSWIN-0401, slice 12-D2).</summary>
+    Friend Shared Function ForFixture(mode As ServerFeatures.ServerHostMode,
+                                      state As ServiceControl.ServiceState,
+                                      canSwitch As Boolean,
+                                      canManage As Boolean,
+                                      answering As Boolean,
+                                      status As WorkerStatus,
+                                      Optional dataDir As String = "C:\ProgramData\FastMediaSorter",
+                                      Optional isOrdinary As Boolean = True) As HostingProbe
+        Dim roots As Integer = If(status IsNot Nothing AndAlso status.Roots IsNot Nothing, status.Roots.Count, 0)
+        Dim grant As New List(Of String)()
+        Dim grantReadOnly As New List(Of String)()
+        If status IsNot Nothing AndAlso status.Roots IsNot Nothing Then
+            For Each r As ShareFolder In status.Roots
+                If Not String.IsNullOrEmpty(r.hostPath) Then
+                    grant.Add(r.hostPath)
+                    If r.readOnly Then grantReadOnly.Add(r.hostPath)
+                End If
+            Next
+        End If
+        Return New HostingProbe(mode, state, canSwitch, canManage, answering, status, roots, grant, grantReadOnly,
+                                If(dataDir, ""), isOrdinary)
+    End Function
+
     ''' <summary>The live worker probe; blocks up to 1.2 s, so it never runs on the UI thread.</summary>
     Friend Shared Function ReadLive() As WorkerResponse
         Dim seam As Func(Of WorkerResponse) = Override

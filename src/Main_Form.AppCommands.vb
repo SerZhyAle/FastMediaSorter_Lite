@@ -78,15 +78,21 @@ Partial Public Class Main_Form
         End Try
     End Sub
 
-    ''' <summary>Busy (rule 10): a modal window is open, the welcome wizard is up, or the window is going.</summary>
+    ''' <summary>Busy (rule 10): a modal window is open, the welcome wizard is up, or the window is going.
+    ''' A modal kit window is not in Application.OpenForms and leaves Enabled alone: it disables the
+    ''' window handle.</summary>
     Private Function AppCommandBusy() As Boolean
         If IsDisposed OrElse Disposing OrElse Not IsHandleCreated Then Return True
         If welcome_Open Then Return True
-        If Not Enabled Then Return True
+        If Not Enabled OrElse Not IsWindowEnabled(Handle) Then Return True
         For Each f As Form In Application.OpenForms
             If f IsNot Me AndAlso Not f.IsDisposed AndAlso f.Modal Then Return True
         Next
         Return False
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function IsWindowEnabled(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
 
     Private Sub RunAppCommand(request As CommandRequest)
@@ -178,29 +184,26 @@ Partial Public Class Main_Form
     ' silent landing on the first page.
     ' ---------------------------------------------------------------------------------------------
     Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As CommandResponse
+        Dim spec As Fms.UiKit.Model.WindowSpec = ViewerUiCatalog.Settings(SettingsContext())
+        Dim parts As Fms.UiKit.Host.IInstalledParts = KitHost.Current.Parts
         Dim catalog As Fms.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
-        Dim link As DeepLinkTarget = KitDeepLink.Resolve(catalog, node, KitHost.Current.Parts, windowId:=SettingsWindow.Id)
-        Select Case link.Outcome
-            Case DeepLinkOutcome.Unknown
-                Dim unknown As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
-                    Localization.TF("Недопустимое значение параметра «{0}».", "node"))
-                Dim ids As New fmsl.AppCommands.JsonObject()
-                ids.Add("nodes", String.Join(" ", KitDeepLink.DrawnPageIds(catalog, KitHost.Current.Parts, SettingsWindow.Id)))
-                unknown.Data = ids
-                Return unknown
-            Case DeepLinkOutcome.Absent
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
-                    Localization.T("Компонент недоступен. Проверьте установку приложения."))
-        End Select
-        If KitSwitch.UseKit(SettingsWindow.Id) Then
-            OpenSettings(link.PageId, If(String.IsNullOrEmpty(row), link.GroupId, row))
-        Else
-            ' Until the settings flip (KIT 8.3) the old window opens as F2 opens it and learns no kit page id. It is
-            ' modal, so it opens after this reply is written.
-            BeginInvoke(New MethodInvoker(AddressOf ShowSettingsWindow))
+        Dim link As DeepLinkTarget = KitDeepLink.Resolve(catalog, node, parts, windowId:=SettingsWindow.Id)
+        If link.Outcome = DeepLinkOutcome.Absent Then
+            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                Localization.T("Компонент недоступен. Проверьте установку приложения."))
         End If
+        Dim resolved As KitSettingsTarget = SettingsRoute.ResolveKitTarget(spec, parts, node, row)
+        If resolved Is Nothing Then
+            Dim unknown As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                Localization.TF("Недопустимое значение параметра «{0}».", "node"))
+            Dim ids As New fmsl.AppCommands.JsonObject()
+            ids.Add("nodes", String.Join(" ", SettingsRoute.AcceptedNodeIds(spec, parts)))
+            unknown.Data = ids
+            Return unknown
+        End If
+        OpenSettings(resolved.PageId, resolved.RowId)
         Dim data As New fmsl.AppCommands.JsonObject()
-        data.Add("node", link.PageId)
+        data.Add("node", resolved.PageId)
         Return CommandResponse.Done(requestId, Localization.T("Окно показано."), data)
     End Function
 

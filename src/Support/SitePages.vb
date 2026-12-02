@@ -128,7 +128,26 @@ Public Module SitePages
 End Module
 
 ''' <summary>
-''' The twelve items every program's About page must show (SETTINGS-NAVIGATION 2.0 section 3 rules 3 and 4),
+''' The author block every About surface shows (ABOUT-PAGE 1.1 rule 3): the name in Latin letters in every
+''' language and the author's site, readable as text. Only the label above them is translated. The block holds
+''' nothing else - no mail address, no code-hosting profile; those rows stay where they are, outside it.
+''' </summary>
+Public NotInheritable Class AboutAuthor
+
+    Private Sub New()
+    End Sub
+
+    Public Const Name As String = "Serhii Zhyhunenko"
+    Public Const SiteUrl As String = "https://sza.od.ua"
+
+    ''' <summary>The name and the address as one line of text, for a row that has one line for both.</summary>
+    Public Const Line As String = Name & " - " & SiteUrl
+
+End Class
+
+''' <summary>
+''' The thirteen items every program's About page must show (SETTINGS-NAVIGATION 2.0 section 3 rules 3 and 4, and
+''' the author block of ABOUT-PAGE 1.1 rule 3),
 ''' by id, and where each program keeps its one. The viewer names a settings row, the Share Manager a control
 ''' <c>Name</c>; two items may share a place when one block carries both (the viewer's intro block is the
 ''' description and the running version). The inventory tests read this table against the two builders, so
@@ -143,6 +162,7 @@ Public NotInheritable Class AboutItems
 
     Public Const Description As String = "description"
     Public Const Version As String = "version"
+    Public Const Author As String = "author"
     Public Const Licence As String = "licence"
     Public Const Privacy As String = "privacy"
     Public Const Help As String = "help"
@@ -155,13 +175,15 @@ Public NotInheritable Class AboutItems
     Public Const Related As String = "related"
 
     ''' <summary>Every required item, in the order the About page shows them.</summary>
-    Public Shared ReadOnly Required As String() = {Description, Version, Updates, Diagnostics, Help, Site, Repository,
-                                            Licence, Notices, Privacy, Support, Related}
+    Public Shared ReadOnly Required As String() = {Description, Version, Author, Updates, Diagnostics, Help, Site,
+                                            Repository, Licence, Notices, Privacy, Support, Related}
 
     ''' <summary>The viewer's settings row (<c>modernSettingsRows</c> key) that carries <paramref name="item"/>.</summary>
     Public Shared Function ViewerRow(item As String) As String
         Select Case item
-            Case Description, Version : Return "about_intro"
+            Case Description : Return "about_intro"
+            Case Version : Return "about_version"
+            Case Author : Return "about_author"
             Case Updates : Return "about_updates"
             Case Diagnostics : Return "support_send_logs"
             Case Help : Return "project_help"
@@ -171,7 +193,7 @@ Public NotInheritable Class AboutItems
             Case Notices : Return "project_notices"
             Case Privacy : Return "project_privacy"
             Case Support : Return "project_email"
-            Case Related : Return "about_related"
+            Case Related : Return "related"
             Case Else : Return ""
         End Select
     End Function
@@ -181,6 +203,7 @@ Public NotInheritable Class AboutItems
         Select Case item
             Case Description : Return "managerDescription"
             Case Version : Return "managerVersion"
+            Case Author : Return "managerAuthor"
             Case Updates : Return "managerUpdates"
             Case Diagnostics : Return "managerSupportBundle"
             Case Help : Return "managerHelp"
@@ -231,6 +254,8 @@ Public NotInheritable Class ProductLinks
     Public Const Portal As String = "portal"
     Public Const PortalHome As String = "portal_home"
     Public Const DocHtml As String = "dochtml"
+    ''' <summary>The author's site (<see cref="AboutAuthor.SiteUrl"/>), the one address of the author block.</summary>
+    Public Const Author As String = "author"
 
     ''' <summary>The project and its legal and support pages, in the order the About page lists them.</summary>
     Public Shared ReadOnly AboutKeys As String() = {Help, Site, Repository, Releases, Privacy, License, Notices, Trust, Contact}
@@ -294,6 +319,7 @@ Public NotInheritable Class ProductLinks
             Case Portal : Return SitePages.ExchangePortalUrl("", languageCode)
             Case PortalHome : Return SitePages.ExchangePortalUrl("home-network", languageCode)
             Case DocHtml : Return SitePages.DocHtmlTranslateSiteUrl(languageCode)
+            Case Author : Return AboutAuthor.SiteUrl
             Case Else : Return ""
         End Select
     End Function

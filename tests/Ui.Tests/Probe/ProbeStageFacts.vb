@@ -3,6 +3,9 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.IO
+Imports System.Threading.Tasks
+Imports System.Windows.Controls
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Probe
@@ -36,6 +39,49 @@ Public NotInheritable Class ProbeStageFacts
                 End Using
             End Sub)
     End Sub
+
+    <StaFact>
+    Public Sub RegisterDialogFitsItsStageBeforeAndAfterOtherScenes()
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply("de")
+                    Dim host = Catalogs.Host(Catalogs.Manager)
+                    KitApp.EnsureForTest(host, Catalogs.Build(Catalogs.Manager, "default", "sharing"))
+
+                    Dim firstHeight = ProbeSignInScene(host, "register", 175)
+                    ProbeSignInScene(host, "default", 100)
+                    ProbeSignInScene(host, "untrusted", 200)
+                    Assert.Equal(firstHeight, ProbeSignInScene(host, "register", 175))
+                End Using
+            End Sub)
+    End Sub
+
+    Private Shared Function ProbeSignInScene(host As IKitHost, state As String, scale As Integer) As Double
+        Dim scene As New ProbeScene With {
+            .Language = "de", .State = state, .ScalePercent = scale, .SetId = "sharing"
+        }
+        Dim catalog = Catalogs.Build(Catalogs.Manager, state, scene.SetId)
+        Dim dialog = catalog.Dialogs.Single(Function(d) d.WindowId = "share-main" AndAlso d.Id = "dlg-signin")
+        Dim options As New ProbeOptions With {.DataState = True}
+        Using stage = ProbeStage.ForDialog(dialog.Build.Invoke(state), scene, LayoutProbe.WrapHost(host, scene), options)
+            Assert.True(stage.StateApplied)
+            If state = "register" Then
+                Dim scroll = DirectCast(stage.Body, Grid).Children.OfType(Of ScrollViewer)().Single()
+                Assert.True(scroll.ExtentHeight > 0.0)
+                Assert.True(scroll.ExtentHeight <= scroll.ViewportHeight + options.Tolerance,
+                            $"Body extent {scroll.ExtentHeight} exceeds viewport {scroll.ViewportHeight}")
+                Dim walk = ProbeWalk.Over(stage)
+                Dim lastRow = walk.Find("si-autostart")
+                Dim command = walk.Find("cmd:si-check")
+                Assert.NotNull(lastRow)
+                Assert.NotNull(command)
+                Assert.True(lastRow.Bounds.Bottom <= command.Bounds.Top + options.Tolerance)
+                Assert.DoesNotContain(LayoutProbe.Judge(stage, "dialog", dialog.Id, options),
+                                      Function(fault) fault.Code = FaultCode.F12)
+            End If
+            Return stage.HeightUnits
+        End Using
+    End Function
 
     <StaFact>
     Public Sub MetricsFollowTheScene()
@@ -158,6 +204,151 @@ Public NotInheritable Class ProbeStageFacts
                     Dim faults = LayoutProbe.Check(spec, FixtureWindows.PageId, scene, host, ProbeOptions.Default, applicable)
                     Assert.False(applicable)
                     Assert.Empty(faults)
+                End Using
+            End Sub)
+    End Sub
+
+    <StaTheory>
+    <InlineData(True)>
+    <InlineData(False)>
+    Public Sub ScriptedAnswerDrawsRefusalInProbeAndCapture(isEditor As Boolean)
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply("en")
+                    Dim host = ListTestHost.EnsureHost()
+                    Const refusal As String = "Scripted refusal."
+                    Dim calls As Integer = 0
+                    Dim draft As DraftValues = Nothing
+                    Dim dialogue As New DialogScene("scripted", "test",
+                        Function(state) New SecretDialog("scripted", "Test", "Subject",
+                            Function(value, token)
+                                calls += 1
+                                Return Task.FromResult(refusal)
+                            End Function))
+                    dialogue.BuildAfterAnswer =
+                        Function(state) As DialogSpec
+                            If state <> "refused" Then Return Nothing
+                            If isEditor Then
+                                draft = New DraftValues()
+                                Dim group As New SettingGroup("fields", "Fields") With {
+                                    .Rows = {New SecretSetting("password", "Password"), New SecretSetting("repeat", "Repeat")}
+                                }
+                                Return New EditorDialog("scripted", "Test", {group},
+                                    Async Function(values, token)
+                                        Await Task.Yield()
+                                        Using password = values.TakeSecret("password")
+                                            Assert.NotNull(password)
+                                            Assert.True(password.Length > 0)
+                                        End Using
+                                        calls += 1
+                                        Return DraftResult.Refused(refusal, "password")
+                                    End Function) With {.Draft = draft}
+                            End If
+                            Return New SecretDialog("scripted", "Test", "Subject",
+                                Async Function(value, token)
+                                    Await Task.Yield()
+                                    Assert.NotEmpty(value)
+                                    calls += 1
+                                    Return refusal
+                                End Function) With {.Confirm = True}
+                        End Function
+
+                    Dim scene As New ProbeScene With {.Language = "en", .SetId = "viewer-only"}
+                    Dim options = ProbeOptions.Default
+                    For Each state In {"default", "unknown", "refused"}
+                        scene.State = state
+                        Dim spec = options.BuildDialog(dialogue, state)
+                        Using stage = ProbeStage.ForDialog(spec, scene, LayoutProbe.WrapHost(host, scene), options)
+                            Assert.Equal(state <> "unknown", stage.StateApplied)
+                            Assert.Equal(If(state = "refused", 1, 0), calls)
+                            If state = "refused" Then
+                                Assert.Contains(ProbeStage.FindAllVisuals(Of TextBlock)(stage.Body),
+                                                Function(text) text.Text.Contains(refusal, StringComparison.Ordinal))
+                            End If
+                        End Using
+                    Next
+                    If isEditor Then Assert.Null(draft.TakeSecret("repeat"))
+
+                    Dim applicable As Boolean = False
+                    LayoutProbe.CheckDialog(options.BuildDialog(dialogue, scene.State), scene, host, options, applicable)
+                    Assert.True(applicable)
+
+                    Dim path = IO.Path.Combine(IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") & ".png")
+                    Try
+                        PageRenderer.SaveDialogPng(options.BuildDialog(dialogue, scene.State), scene, host, path, options)
+                        Assert.True(New FileInfo(path).Length > 0)
+                        Assert.Equal(3, calls)
+                        If isEditor Then Assert.Null(draft.TakeSecret("repeat"))
+                    Finally
+                        File.Delete(path)
+                    End Try
+                End Using
+            End Sub)
+    End Sub
+
+    <StaFact>
+    Public Sub ScriptedAnswerTimeoutCancelsTheCheck()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim pending As New TaskCompletionSource(Of String)(TaskCreationOptions.RunContinuationsAsynchronously)
+                Dim cancelled As Boolean
+                Dim dialogue As New DialogScene("scripted", "test", Nothing) With {
+                    .BuildAfterAnswer = Function(state) New SecretDialog("scripted", "Test", "Subject",
+                        Function(value, token)
+                            token.Register(Sub()
+                                               cancelled = True
+                                               pending.TrySetCanceled(token)
+                                           End Sub)
+                            Return pending.Task
+                        End Function)
+                }
+                Dim scene As New ProbeScene With {.State = "refused", .SetId = "viewer-only"}
+                Dim options As New ProbeOptions With {.AnswerTimeout = TimeSpan.FromMilliseconds(100)}
+                Dim spec = options.BuildDialog(dialogue, scene.State)
+                Assert.Throws(Of TimeoutException)(
+                    Sub()
+                        Using stage = ProbeStage.ForDialog(spec, scene, LayoutProbe.WrapHost(host, scene), options)
+                        End Using
+                    End Sub)
+                Assert.True(cancelled)
+            End Sub)
+    End Sub
+
+    ''' <summary>Call 1 is the probe reading the declaration, call 2 the window building the body.</summary>
+    <StaTheory>
+    <InlineData(1)>
+    <InlineData(2)>
+    Public Sub PageThatThrowsIsF13AndIsNotRendered(failingCall As Integer)
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply("ru")
+                    Dim host = FixtureHost.ForViewer()
+                    Dim calls As Integer = 0
+                    Dim page As New PageNode("p", "P", "media.play") With {
+                        .Purpose = "P",
+                        .Content = Function() As PageContent
+                                       calls += 1
+                                       ' The probe and the capture each start a run of two calls.
+                                       If (calls - 1) Mod failingCall = failingCall - 1 Then
+                                           Throw New InvalidOperationException("seeded page failure")
+                                       End If
+                                       Return New SettingsPage With {.Groups = Array.Empty(Of SettingGroup)()}
+                                   End Function
+                    }
+                    Dim spec As New WindowSpec("test-throws", Function() "Test", Function() NavTree.Single(page)) With {.Kind = WindowKind.SinglePage}
+                    KitApp.EnsureForTest(host, New KitCatalog("fixture", {spec}, Array.Empty(Of DialogScene)()))
+                    Dim scene As New ProbeScene With {.Language = "ru", .SetId = "viewer-only"}
+
+                    Dim applicable As Boolean = False
+                    Dim faults = LayoutProbe.Check(spec, "p", scene, host, ProbeOptions.Default, applicable)
+
+                    Assert.True(applicable)
+                    Dim fault = Assert.Single(faults)
+                    Assert.Equal(FaultCode.F13, fault.Code)
+                    Dim png As String = IO.Path.Combine(IO.Path.GetTempPath(), "fms-probe-throws-" & Guid.NewGuid().ToString("N") & ".png")
+                    Assert.Throws(Of PageRenderException)(Sub() PageRenderer.SavePng(spec, "p", scene, host, png))
+                    Assert.False(IO.File.Exists(png))
                 End Using
             End Sub)
     End Sub

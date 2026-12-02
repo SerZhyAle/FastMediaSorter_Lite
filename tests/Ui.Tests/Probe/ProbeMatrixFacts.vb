@@ -5,11 +5,54 @@ Option Infer On
 
 Imports System.IO
 Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
 Imports Fms.UiKit.Probe
 Imports Xunit
 
+<Collection("UiSerial")>
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class ProbeMatrixFacts
+
+    <Fact>
+    Public Sub DialogWalkAsksForEveryDeclaredState()
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply("ru")
+                    For Each program As String In {Catalogs.Viewer, Catalogs.Manager}
+                        Dim cat As KitCatalog = Catalogs.Build(program, "default")
+                        For Each dlg As DialogScene In cat.Dialogs
+                            Dim declared = LayoutWalk.ResolveDeclaredStates(cat, dlg.WindowId, True, dlg.Id)
+                            Dim asked = ProbeMatrix.Scenes(New ProbeRequest(), SceneLanguage.Codes, {"viewer-only"},
+                                                           declared, isDialog:=True).
+                                Select(Function(s) s.State).ToHashSet(StringComparer.Ordinal)
+                            Dim states As String() = If(dlg.States, New String() {"default", "invalid"})
+                            Dim dialogId As String = dlg.Id
+                            Assert.All(states, Sub(s) Assert.True(asked.Contains(s), dialogId & ": " & s))
+                        Next
+                    Next
+                End Using
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub ManagerFixtureProducesEveryDeclaredDialogState()
+        Sta.Run(
+            Sub()
+                Using SceneLanguage.Apply("ru")
+                    Dim missing As New List(Of String)()
+                    For Each dlg As DialogScene In Catalogs.Build(Catalogs.Manager, "default").Dialogs
+                        If dlg.States Is Nothing Then Continue For
+                        For Each state As String In dlg.States
+                            If Not Catalogs.Produces(Catalogs.Manager, state) AndAlso
+                               dlg.Build.Invoke(state) IsNot Nothing Then
+                                missing.Add(dlg.Id & ": " & state)
+                            End If
+                        Next
+                    Next
+                    Assert.Empty(missing)
+                End Using
+            End Sub)
+    End Sub
 
     <Fact>
     Public Sub StandardBlockIs104()

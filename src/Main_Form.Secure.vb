@@ -513,13 +513,17 @@ Partial Public Class Main_Form
                 Dim remember As Boolean
                 secure_Prompting = True
                 Try
-                    Using dialog As New Secure_Password_Form(Path.GetFileName(filePath), attemptRetry)
-                        answer = DialogLayer.ShowViewerDialog(dialog, Me)
-                        ' Normalised to bytes at once (G-19): the String the TextBox hands back
-                        ' is the one copy this code cannot wipe, so it is not kept.
-                        If answer = DialogResult.OK Then credential = FdSecCredential.FromText(dialog.Credential)
-                        remember = dialog.RememberForSession
-                    End Using
+                    Dim containerName As String = Path.GetFileName(filePath)
+                    Dim secretAnswer As SecretAnswer = SecurePasswordDialogs.Ask(Me, containerName, attemptRetry)
+                    ' Normalised to bytes at once (G-19): the String the field hands back
+                    ' is the one copy this code cannot wipe, so it is not kept.
+                    If secretAnswer IsNot Nothing Then
+                        credential = FdSecCredential.FromText(secretAnswer.Secret)
+                        remember = secretAnswer.Remember
+                        answer = DialogResult.OK
+                    Else
+                        answer = DialogResult.Cancel
+                    End If
                 Finally
                     secure_Prompting = False
                 End Try
@@ -1191,13 +1195,7 @@ Partial Public Class Main_Form
         If SecureAllowsDiskCache() Then Return True
         If SecurePolicy.IsLoopbackEndpoint(endpoint) Then Return True
 
-        Dim answer As DialogResult = ViewerBox.Show(
-            Me,
-            Localization.TF("Текст защищённого файла будет отправлен переводчику на {0}. Продолжить?",
-                            SecurePolicy.EndpointHost(endpoint)),
-            Localization.T("Защищённый файл"),
-            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-        If answer = DialogResult.Yes Then Return True
+        If AskDialogs.Choose(Me, AskSpecs.SecureTranslate(SecurePolicy.EndpointHost(endpoint))) = AskSpecs.SecureTranslateSend Then Return True
         lbl_Status.Text = Localization.T("Перевод отменён: текст защищённого файла не отправлен")
         Return False
     End Function

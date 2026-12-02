@@ -98,6 +98,7 @@ Friend NotInheritable Class LiveSessionState
         settings.ScreenWindowProcess = If(WindowProcess, "")
         settings.CameraDeviceIndex = Math.Max(0, CameraIndex)
         settings.CameraModeIndex = CameraModeIndex
+        settings.OnAirChip = OnAirChip
         settings.Save(Sub(key, value) SaveSetting(App_name, Second_App_Name, key, value))
     End Sub
 

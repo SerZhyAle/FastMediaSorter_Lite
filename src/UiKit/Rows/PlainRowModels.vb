@@ -6,6 +6,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Data
 Imports System.Windows.Threading
+Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
 
 Namespace Rows
@@ -46,9 +47,35 @@ Namespace Rows
             End Get
         End Property
 
+        ''' <summary>The value carries a left-to-right mark: the row draws it in the box that can hold runs.</summary>
+        Public ReadOnly Property HasMarks As Boolean
+            Get
+                Return KitBidi.HasMarks(_text)
+            End Get
+        End Property
+
+        ''' <summary>The caption; a note without a caption is named by what it says.</summary>
+        Public ReadOnly Property AccessibleName As String
+            Get
+                Return If(String.IsNullOrWhiteSpace(PlainCaption), KitBidi.Plain(_text), PlainCaption)
+            End Get
+        End Property
+
         Public ReadOnly Property IsData As Boolean
             Get
                 Return _info.IsData
+            End Get
+        End Property
+
+        Public ReadOnly Property LtrValue As Boolean
+            Get
+                Return _info.LtrValue
+            End Get
+        End Property
+
+        Public ReadOnly Property Monospace As Boolean
+            Get
+                Return _info.Monospace
             End Get
         End Property
 
@@ -115,6 +142,8 @@ Namespace Rows
             If String.Equals(shown, _text, StringComparison.Ordinal) Then Return
             _text = shown
             RaiseChanged(NameOf(Me.Text))
+            RaiseChanged(NameOf(Me.HasMarks))
+            RaiseChanged(NameOf(Me.AccessibleName))
         End Sub
 
     End Class
@@ -174,7 +203,8 @@ Namespace Rows
 
         Public ReadOnly Property IsLink As Boolean
             Get
-                Return Not String.IsNullOrEmpty(_stateSetting.TargetPage) OrElse Not String.IsNullOrEmpty(_stateSetting.TargetWindow)
+                Return _stateSetting.FollowAction IsNot Nothing OrElse
+                       Not String.IsNullOrEmpty(_stateSetting.TargetPage) OrElse Not String.IsNullOrEmpty(_stateSetting.TargetWindow)
             End Get
         End Property
 
@@ -182,7 +212,9 @@ Namespace Rows
 
         Public Sub Follow()
             If Scope.Session Is Nothing Then Return
-            If Not String.IsNullOrEmpty(_stateSetting.TargetPage) Then
+            If _stateSetting.FollowAction IsNot Nothing Then
+                _stateSetting.FollowAction.Invoke(Scope.Session)
+            ElseIf Not String.IsNullOrEmpty(_stateSetting.TargetPage) Then
                 Scope.Session.Navigate(_stateSetting.TargetPage, _stateSetting.TargetRow)
             ElseIf Not String.IsNullOrEmpty(_stateSetting.TargetWindow) Then
                 Scope.Session.OpenWindow(_stateSetting.TargetWindow)
@@ -220,10 +252,20 @@ Namespace Rows
             End If
         End Sub
 
+        Public Overrides ReadOnly Property FrameCommand As KitCommand
+            Get
+                Return Nothing
+            End Get
+        End Property
+
+        ''' <summary>The buttons of the state line: the declared command and the repair of the state, each once.</summary>
         Public ReadOnly Property RepairHost As Object
             Get
-                If _repair Is Nothing Then Return Nothing
-                Return New RowCommandStrip(New KitCommand() {_repair}, Scope.CommandContext, Scope.Host.Parts)
+                Dim line As New List(Of KitCommand)()
+                If Command IsNot Nothing Then line.Add(Command)
+                If _repair IsNot Nothing AndAlso Not Object.ReferenceEquals(_repair, Command) Then line.Add(_repair)
+                If line.Count = 0 Then Return Nothing
+                Return New RowCommandStrip(line, Scope.CommandContext, Scope.Host.Parts)
             End Get
         End Property
 
@@ -275,6 +317,12 @@ Namespace Rows
         Public ReadOnly Property OptionalText As String
             Get
                 Return If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.OptionalStep, "optional")
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property FrameCommand As KitCommand
+            Get
+                Return Nothing
             End Get
         End Property
 
@@ -370,13 +418,21 @@ Namespace Rows
 
     End Class
 
+    ''' <summary>An embedded list (KIT_API.md 2.5): its own command bar above a <see cref="Fms.UiKit.Controls.KitList"/> that is as
+    ''' tall as its rows up to <c>MaxRows</c>. The element is built once, when the row is first drawn; every later read of the row
+    ''' reloads the list.</summary>
     Friend NotInheritable Class ListRowModel
         Inherits RowModel
+
+        Private _created As Boolean
+        Private _element As FrameworkElement
+        Private _control As Fms.UiKit.Controls.KitList
+        Private _bar As Fms.UiKit.Controls.KitCommandBar
 
         Public Sub New(setting As ListSetting, scope As RowScope)
             MyBase.New(setting, scope)
             Me.List = setting.List
-            Me.MaxRows = setting.MaxRows
+            Me.MaxRows = If(setting.MaxRows > 0, setting.MaxRows, 8)
             InitializeModel()
         End Sub
 
@@ -389,7 +445,85 @@ Namespace Rows
         Public ReadOnly Property List As ListSpec
         Public ReadOnly Property MaxRows As Integer
 
+        ''' <summary>The list control; Nothing until <see cref="Element"/> has been read.</summary>
+        Friend ReadOnly Property Control As Fms.UiKit.Controls.KitList
+            Get
+                Return _control
+            End Get
+        End Property
+
+        Friend ReadOnly Property CommandBar As Fms.UiKit.Controls.KitCommandBar
+            Get
+                Return _bar
+            End Get
+        End Property
+
+        Public ReadOnly Property Element As FrameworkElement
+            Get
+                If Not _created Then
+                    _created = True
+                    Try
+                        _element = Build()
+                    Catch ex As Exception
+                        ' A binding swallows what a getter throws, so the fault is said in the row and traced.
+                        Trace.TraceError("ListRowModel {0}: {1}", Id, ex)
+                        _element = Nothing
+                        Refuse(If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.CommandFailed, "Failed"))
+                    End Try
+                End If
+                Return _element
+            End Get
+        End Property
+
+        Private Function Build() As FrameworkElement
+            If List Is Nothing Then Throw New InvalidOperationException("ListSetting has no List: " & Id)
+
+            _control = New Fms.UiKit.Controls.KitList(List, Scope.Session, Nothing, Scope.Host) With {.MaxRows = Me.MaxRows}
+            System.Windows.Automation.AutomationProperties.SetName(_control, PlainCaption)
+
+            Dim panel As New System.Windows.Controls.StackPanel()
+            Dim commands = List.Commands
+            If commands IsNot Nothing AndAlso commands.Any(Function(c) (c.Place And CommandPlace.Bar) <> 0) Then
+                _bar = New Fms.UiKit.Controls.KitCommandBar(commands, AddressOf _control.Context) With {
+                    .Wraps = True,
+                    .Look = Fms.UiKit.Controls.CommandLook.Flat
+                }
+                _bar.Attach(_control.Runner)
+                _control.OnCommandBarRefreshHook = AddressOf RefreshBar
+                AddHandler _control.Selection.Changed, AddressOf OnListChanged
+                AddHandler _control.Core.RowsChanged, AddressOf OnListChanged
+                panel.Children.Add(_bar)
+                _bar.Refresh()
+            End If
+            panel.Children.Add(_control)
+
+            Dim unused = _control.RefreshAsync()
+            Return panel
+        End Function
+
+        Private Sub RefreshBar()
+            _bar?.Refresh()
+        End Sub
+
+        Private Sub OnListChanged(sender As Object, e As EventArgs)
+            RefreshBar()
+        End Sub
+
         Protected Overrides Sub ReadValue()
+            If _control Is Nothing Then Return
+            Dim unused = _control.RefreshAsync()
+        End Sub
+
+        Friend Overrides Sub Close()
+            If _control IsNot Nothing Then
+                If _bar IsNot Nothing Then
+                    _control.OnCommandBarRefreshHook = Nothing
+                    RemoveHandler _control.Selection.Changed, AddressOf OnListChanged
+                    RemoveHandler _control.Core.RowsChanged, AddressOf OnListChanged
+                End If
+                _control.StopLoading()
+            End If
+            MyBase.Close()
         End Sub
 
     End Class
@@ -603,10 +737,19 @@ Namespace Rows
     Friend NotInheritable Class RowKindConverter
         Implements IValueConverter
 
-        Public Shared ReadOnly IsLink As IValueConverter = New RowKindConverter()
+        Public Shared ReadOnly IsLink As IValueConverter = New RowKindConverter(Function(v) TypeOf v Is LinkRowModel)
+        Public Shared ReadOnly IsCheck As IValueConverter = New RowKindConverter(Function(v) TypeOf v Is BoolRowModel)
+        Public Shared ReadOnly DrawsOwnCaption As IValueConverter =
+            New RowKindConverter(Function(v) TypeOf v Is StateRowModel OrElse TypeOf v Is StepRowModel)
+
+        Private ReadOnly _isKind As Func(Of Object, Boolean)
+
+        Private Sub New(isKind As Func(Of Object, Boolean))
+            _isKind = isKind
+        End Sub
 
         Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
-            Return TypeOf value Is LinkRowModel
+            Return _isKind(value)
         End Function
 
         Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack

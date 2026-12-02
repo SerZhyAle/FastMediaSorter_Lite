@@ -4,7 +4,7 @@ Start here. This tree holds all internal documentation; user-facing files (`READ
 stay at the repo root. Structure and naming follow
 [guides/REPOSITORY_LAYOUT.md](guides/REPOSITORY_LAYOUT.md).
 
-The maintained corpus is declared in [DOCUMENT_REGISTRY.jsonl](DOCUMENT_REGISTRY.jsonl), with
+The maintained corpus is declared in the local `DOCUMENT_REGISTRY.jsonl` (gitignored in public checkouts), with
 exclusions in [document-registry-policy.json](document-registry-policy.json). Add a record with topic,
 product area, update triggers and `source`/`render` role when adding a document. Render entries name
 an automated generator. `tools/Test-DocRegistry.ps1` runs in the default test runner and checks
@@ -19,7 +19,7 @@ plain text so maintained documentation works in a fresh clone.
 | `specifications/` (local specification) | specs still being built | `NNN_SPECIFICATION_` |
 | `specifications/done/` (local specification) | shipped specs (archive - historical, do not churn) | `SPECIFICATION_` |
 | roadmaps/ | forward-looking plans - none open right now, so the folder is absent | `ROADMAP_` |
-| [contracts/](contracts/) | one short **pointer** per contract this product touches, into the shared contracts catalog (see [contracts/README.md](contracts/README.md)); never a copy of the contract - a disagreement is an amendment or a dated registry exception, not a local edit | contract id (`FDSEC.md`) |
+| `contracts/` *(local pointer tree)* | one short **pointer** per contract this product touches, into the shared contracts catalog (see local `contracts/README.md`); never a copy of the contract - a disagreement is an amendment or a dated registry exception, not a local edit | contract id (`FDSEC.md`) |
 | [dev-notes/](dev-notes/) | throwaway diagnostics/captures (not authoritative) | *(none)* |
 | assets/, images/ | doc & site images | - |
 | privacy.html | hosted privacy policy (Store-required) | - |

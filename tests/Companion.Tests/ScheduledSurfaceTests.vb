@@ -16,7 +16,7 @@ Public Class ScheduledSurfaceTests
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         While dir IsNot Nothing
             If Directory.Exists(Path.Combine(dir.FullName, "src", "FastMediaSorterCompanion")) AndAlso
-               File.Exists(Path.Combine(dir.FullName, "CLAUDE.md")) Then Return dir.FullName
+               File.Exists(Path.Combine(dir.FullName, "FastMediaSorter.sln")) Then Return dir.FullName
             dir = dir.Parent
         End While
         Return Nothing
@@ -109,8 +109,10 @@ Public Class ScheduledSurfaceTests
     <Fact>
     Public Sub The_feature_is_not_behind_the_share_opt_in()
         Dim root As String = RepositoryRoot()
-        For Each name As String In {"Share_Settings_Form.Scheduled.vb", "Scheduled_Operation_Form.vb", "Scheduled_History_Form.vb"}
-            Dim text As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "Forms", name))
+        For Each rel As String In {Path.Combine("Ui", "Pages", "ScheduledPage.vb"),
+                                   Path.Combine("Ui", "Pages", "ScheduledHistoryPage.vb"),
+                                   Path.Combine("Ui", "Dialogs", "ScheduledOperationEditor.vb")}
+            Dim text As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", rel))
             Assert.DoesNotContain("ServerFeatures", text)
         Next
         For Each sourceFile As String In Directory.GetFiles(Path.Combine(root, "src", "FastMediaSorterCompanion", "Core", "Scheduled"), "*.vb")

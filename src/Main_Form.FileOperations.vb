@@ -1588,9 +1588,9 @@ Partial Public Class Main_Form
                 ' flag: that one still governs every other file operation, and it could never say
                 ' "ask me only about the deletions that cannot be taken back" (§3.7, §0.4).
                 If DeletePolicy.ShouldConfirm(prefs.ConfirmDelete, decision) Then
-                    If ViewerBox.Show(Me, DeleteText.ConfirmOne(decision, If(remoteTarget Is Nothing, Path.GetFileName(targetPath), remoteTarget.DisplayPath)),
-                                       Localization.T("Подтверждение удаления"),
-                                       MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
+                    If ViewerBox.ShowNamed(Me, "AS-DELETE", "q.delete-one", DeleteText.ConfirmOne(decision, If(remoteTarget Is Nothing, Path.GetFileName(targetPath), remoteTarget.DisplayPath)),
+                                           Localization.T("Подтверждение удаления"),
+                                           MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then
                         Return False
                     End If
                 End If

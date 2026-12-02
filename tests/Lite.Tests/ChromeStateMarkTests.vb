@@ -243,40 +243,50 @@ Public Class ChromeStateMarkTests
     Public Sub A_checked_menu_row_paints_a_check_mark_in_the_leading_glyph_column_and_indents_its_caption()
         OnSta(Sub()
                   For Each rtl As Boolean In New Boolean() {False, True}
-                      Dim theme As ChromeTheme = ChromeTheme.FromScheme(Color.White, Color.Black, False)
-                      Using font As New Font("Segoe UI", UiScale.Px(ChromeMetrics.TextSize, 1.0F), GraphicsUnit.Pixel),
-                            symbols As New Font("Segoe UI Symbol", UiScale.Px(ChromeMetrics.SymbolSize, 1.0F), GraphicsUnit.Pixel),
-                            menu As New ChromeMenu()
-                          menu.Configure(theme, 1.0F, rtl, font, symbols)
-                          Dim surface As ChromeSurface = menu.Surface
-                          Dim uncheckedItem As New ChromeItem("stay", ChromeItemKind.Button) With {.Caption = Localization.T("Проиграть и стоп")}
-                          Dim checkedItem As New ChromeItem("repeat", ChromeItemKind.Toggle) With {.Caption = Localization.T("По кругу"), .Checked = True}
-                          Dim sameCaptionUnchecked As New ChromeItem("repeat_off", ChromeItemKind.Button) With {.Caption = Localization.T("По кругу")}
-                          Assert.Equal(surface.MeasureItemWidth(sameCaptionUnchecked) + surface.ItemHeight(),
-                                       surface.MeasureItemWidth(checkedItem))
+                      For Each opaque As Boolean In New Boolean() {True, False}
+                          Dim theme As ChromeTheme = ChromeTheme.FromScheme(Color.White, Color.Black, False)
+                          If opaque Then theme.PanelOpacity = 1.0R
+                          Using font As New Font("Segoe UI", UiScale.Px(ChromeMetrics.TextSize, 1.0F), GraphicsUnit.Pixel),
+                                symbols As New Font("Segoe UI Symbol", UiScale.Px(ChromeMetrics.SymbolSize, 1.0F), GraphicsUnit.Pixel),
+                                menu As New ChromeMenu()
+                              menu.Configure(theme, 1.0F, rtl, font, symbols)
+                              Dim surface As ChromeSurface = menu.Surface
+                              Assert.Equal(Not opaque, surface.InkExternal)
+                              Dim uncheckedItem As New ChromeItem("stay", ChromeItemKind.Button) With {.Caption = Localization.T("Проиграть и стоп")}
+                              Dim checkedItem As New ChromeItem("repeat", ChromeItemKind.Toggle) With {.Caption = Localization.T("По кругу"), .Checked = True}
+                              Dim sameCaptionUnchecked As New ChromeItem("repeat_off", ChromeItemKind.Button) With {.Caption = Localization.T("По кругу")}
+                              Assert.Equal(surface.MeasureItemWidth(sameCaptionUnchecked) + surface.ItemHeight(),
+                                           surface.MeasureItemWidth(checkedItem))
 
-                          menu.SetItems(New List(Of ChromeMenuItem) From {
-                              New ChromeMenuItem("stay") With {.Caption = uncheckedItem.Caption, .Checked = False},
-                              New ChromeMenuItem("repeat") With {.Caption = checkedItem.Caption, .Checked = True}})
-                          surface.Size = surface.PreferredPanelSize()
-                          surface.LayoutItems()
-                          Dim rowBounds As Rectangle = surface.Items(1).Bounds
-                          Dim column As Integer = surface.ItemHeight()
-                          Dim bar As Rectangle = ChromeSurface.CheckedBarBounds(rowBounds, 1.0F, True, column, rtl)
-                          Dim checkStart As Integer = If(rtl, rowBounds.Right - column, rowBounds.Left)
-                          Dim checkRegion As New Rectangle(checkStart, rowBounds.Top, column, bar.Top - rowBounds.Top)
+                              menu.SetItems(New List(Of ChromeMenuItem) From {
+                                  New ChromeMenuItem("stay") With {.Caption = uncheckedItem.Caption, .Checked = False},
+                                  New ChromeMenuItem("repeat") With {.Caption = checkedItem.Caption, .Checked = True}})
+                              surface.Size = surface.PreferredPanelSize()
+                              surface.LayoutItems()
+                              Dim rowBounds As Rectangle = surface.Items(1).Bounds
+                              Dim column As Integer = surface.ItemHeight()
+                              Dim bar As Rectangle = ChromeSurface.CheckedBarBounds(rowBounds, 1.0F, True, column, rtl)
+                              Dim checkStart As Integer = If(rtl, rowBounds.Right - column, rowBounds.Left)
+                              Dim checkRegion As New Rectangle(checkStart, rowBounds.Top, column, bar.Top - rowBounds.Top)
 
-                          Using painted As Bitmap = PaintFills(surface)
-                              Dim tickPixels As Integer = 0
-                              Dim accentFill As Integer = theme.Accent.ToArgb()
-                              For y As Integer = checkRegion.Top To checkRegion.Bottom - 1
-                                  For x As Integer = checkRegion.Left To checkRegion.Right - 1
-                                      If painted.GetPixel(x, y).ToArgb() <> accentFill Then tickPixels += 1
+                              Using painted As Bitmap = PaintFills(surface)
+                                  ' A translucent menu paints fills in OnPaint and glyphs/captions in the ink layer (ChromeMenu.Configure).
+                                  If surface.InkExternal Then
+                                      Using g As Graphics = Graphics.FromImage(painted)
+                                          surface.PaintInk(g)
+                                      End Using
+                                  End If
+                                  Dim tickPixels As Integer = 0
+                                  Dim accentFill As Integer = theme.Accent.ToArgb()
+                                  For y As Integer = checkRegion.Top To checkRegion.Bottom - 1
+                                      For x As Integer = checkRegion.Left To checkRegion.Right - 1
+                                          If painted.GetPixel(x, y).ToArgb() <> accentFill Then tickPixels += 1
+                                      Next
                                   Next
-                              Next
-                              Assert.True(tickPixels > 10, "expected a visible check mark in the leading column, rtl=" & rtl.ToString())
+                                  Assert.True(tickPixels > 10, "expected a visible check mark in the leading column, rtl=" & rtl.ToString() & " opaque=" & opaque.ToString())
+                              End Using
                           End Using
-                      End Using
+                      Next
                   Next
               End Sub)
     End Sub

@@ -60,11 +60,11 @@ Friend NotInheritable Class SettingsWindow
     Private Shared Function Tree(ctx As ViewerPageContext) As NavTree
         Return New NavTree With {.Sections = New NavSection() {
             Section("main", "", GeneralPage.Node(ctx)),                 ' 20-C1
-            Section("viewing", Localization.T("ПРОСМОТР"), ImagesPage.Node(ctx), VideoPage.Node(ctx), AudioPage.Node(ctx)),   ' recipients (20-C2) goes before images; video, audio (20-D1)
-            Section("files-folders", Localization.T("ФАЙЛЫ И ПАПКИ"), FilesPage.Node(ctx), FileManagerPage.Node(ctx)),   ' 20-D2; file-types (21-E) and history (21-F) go between them
-            Section("network-devices", Localization.T("СЕТЬ И УСТРОЙСТВА")),
+            Section("viewing", Localization.T("ПРОСМОТР"), RecipientsPage.Node(ctx), ImagesPage.Node(ctx), VideoPage.Node(ctx), AudioPage.Node(ctx), DocumentsPage.Node(ctx)),   ' 20-C2, 20-C3, 20-D1, 21-C1
+            Section("files-folders", Localization.T("ФАЙЛЫ И ПАПКИ"), FilesPage.Node(ctx), FileTypesPage.Node(ctx), HistoryPage.Node(ctx), FileManagerPage.Node(ctx)),   ' 20-D2, 21-E, 21-F
+            Section("network-devices", Localization.T("СЕТЬ И УСТРОЙСТВА"), ResourcesPage.Node(ctx), DevicesPage.Node(ctx), ExternalControlPage.Node(ctx)),   ' 21-G1, 20-E1, 20-E2
             Section("image-text", Localization.T("ТЕКСТ НА ИЗОБРАЖЕНИЯХ"), OcrPage.Node(ctx), TranslationPage.Node(ctx)),   ' 20-F1
-            Section("program", Localization.T("ПРОГРАММА"), StoragePage.Node(ctx), AboutPage.Node(ctx))}}   ' 20-F2; hotkeys + gestures (21-D) go before storage
+            Section("program", Localization.T("ПРОГРАММА"), HotkeysPage.Node(ctx), GesturesPage.Node(ctx), StoragePage.Node(ctx), AboutPage.Node(ctx))}}   ' 21-D1, 21-D2, 20-F2
     End Function
     ' Places of the nodes (a page slice adds its XxxPage.Node(ctx) argument to the Section call of its line):
     '   main: general (20-C1)

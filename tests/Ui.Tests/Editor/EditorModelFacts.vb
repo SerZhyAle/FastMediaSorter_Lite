@@ -1,0 +1,267 @@
+Option Explicit On
+Option Strict On
+Option Compare Binary
+Option Infer On
+
+Imports System.Collections.Generic
+Imports System.Drawing
+Imports System.Drawing.Imaging
+Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports Fms.UiKit.Dialogs
+Imports Fms.UiKit.Model
+Imports Xunit
+
+''' <summary>
+''' Model and behaviour facts for window <c>editor</c> (slice 23-O).
+''' </summary>
+<Collection("UiSerial")>
+Public Class EditorModelFacts
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Escape_peels_gesture_then_crop_frame_then_allows_close()
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+            Dim gestureActive As Boolean = True
+            model.ActiveGestureCancel = Function()
+                                            If Not gestureActive Then Return False
+                                            gestureActive = False
+                                            Return True
+                                        End Function
+            model.SelectTool(Global.fmsl.EditorTool.Crop)
+            model.UpdateCropFrame(New Rectangle(10, 10, 120, 80))
+
+            ' First Escape cancels the active gesture; crop frame stays.
+            Assert.True(model.HandleEscapePeel())
+            Assert.False(gestureActive)
+            Assert.True(model.HasCropFrame)
+
+            ' Second Escape drops the crop frame.
+            Assert.True(model.HandleEscapePeel())
+            Assert.False(model.HasCropFrame)
+
+            ' Third Escape reaches the window close layer.
+            Assert.False(model.HandleEscapePeel())
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Save_command_is_disabled_with_unchanged_reason_on_clean_picture()
+        Using SceneLanguage.Apply("ru")
+            Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+                Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+                Dim saveCmd As KitCommand = Global.fmsl.EditorWindow.AnswerCommands(model).
+                    First(Function(c) String.Equals(c.Id, "cmd.save", StringComparison.Ordinal))
+                Dim ctx As New CommandContext(Nothing, Nothing, Nothing)
+
+                Assert.False(saveCmd.CanRun.Invoke(ctx))
+                Assert.Equal("Нечего сохранять: изображение не изменено", saveCmd.DisabledReason.Invoke(ctx))
+            End Using
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Async Function Close_during_save_is_refused() As Task
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim gate As New TaskCompletionSource(Of Boolean)()
+            doc.SaveWriter = Function(bmp, target, exif, pol) gate.Task
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc) With {
+                .UseIsolatedJpegSession = True,
+                .ConfirmationsOffProvider = Function() True
+            }
+            model.CommitBrush(New Point() {New Point(10, 10), New Point(30, 10)})
+
+            Dim session As New FakePageSession()
+            Dim saveTask As Task(Of Boolean) = model.SaveOverAsync(session)
+
+            Assert.True(model.Saving)
+            Assert.False(model.CanClose())
+            Assert.False(model.CanCloseImmediately())
+
+            Await model.RequestCloseAsync(session)
+            Assert.False(session.Closed)
+
+            gate.SetResult(True)
+            Dim saved As Boolean = Await saveTask
+            Assert.True(saved)
+            Assert.True(session.Closed)
+        End Using
+    End Function
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Unsaved_question_default_is_Cancel_and_matches_AnswerRules()
+        Using SceneLanguage.Apply("ru")
+            Dim q As QuestionDialog = Global.fmsl.EditorWindow.Unsaved()
+            Assert.Equal("q.editor_unsaved", q.Id)
+            Assert.NotNull(q.Answers)
+            Assert.Equal(3, q.Answers.Length)
+            Assert.Empty(AnswerRules.Problems(q.Answers))
+
+            Dim defIdx As Integer = AnswerRules.DefaultIndex(q.Answers)
+            Assert.True(defIdx >= 0)
+            Assert.Equal("cancel", q.Answers(defIdx).Id)
+            Assert.Equal("Отмена", q.Answers(defIdx).Caption)
+            Assert.Equal(AnswerRole.Cancel, q.Answers(defIdx).Role)
+
+            Dim cancelIdx As Integer = AnswerRules.CancelIndex(q.Answers)
+            Assert.Equal(defIdx, cancelIdx)
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Async Function Jpeg_question_skips_when_opt_out_is_on_and_asks_once_otherwise() As Task
+        ' Opt-out ON -> skipped immediately without showing the dialog.
+        Using doc1 As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model1 As New Global.fmsl.EditorModel(Nothing, doc1) With {
+                .UseIsolatedJpegSession = True,
+                .ConfirmationsOffProvider = Function() True
+            }
+            Dim session1 As New FakePageSession() With {.NextAnswerId = "cancel"}
+            Assert.True(Await model1.ConfirmJpegIfNeededAsync("photo.jpg", session1))
+            Assert.Equal(0, session1.ShowCount)
+        End Using
+
+        ' Opt-out OFF -> asked once, then remembered for the session.
+        Using doc2 As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model2 As New Global.fmsl.EditorModel(Nothing, doc2) With {
+                .UseIsolatedJpegSession = True,
+                .ConfirmationsOffProvider = Function() False
+            }
+            Dim session2 As New FakePageSession() With {.NextAnswerId = "save"}
+            Assert.True(Await model2.ConfirmJpegIfNeededAsync("photo.jpg", session2))
+            Assert.Equal(1, session2.ShowCount)
+            Assert.True(model2.JpegConfirmed)
+
+            ' Second JPEG save in the same session does not ask again.
+            Assert.True(Await model2.ConfirmJpegIfNeededAsync("second.jpeg", session2))
+            Assert.Equal(1, session2.ShowCount)
+        End Using
+    End Function
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Eight_swatches_carry_eight_distinct_accessible_names()
+        Using SceneLanguage.Apply("ru")
+            Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+                Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+                Dim swatches As KitCommand() = Global.fmsl.EditorWindow.Commands(model).
+                    Where(Function(c) c.Id.StartsWith("color.swatch.", StringComparison.Ordinal)).ToArray()
+                Assert.Equal(8, swatches.Length)
+                Dim names As New HashSet(Of String)(StringComparer.Ordinal)
+                For Each sw As KitCommand In swatches
+                    Assert.False(String.IsNullOrWhiteSpace(sw.Caption))
+                    Assert.True(names.Add(sw.Caption), $"Duplicate swatch caption '{sw.Caption}'")
+                Next
+            End Using
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Probe_scenes_cover_all_seven_states()
+        Using SceneLanguage.Apply("ru")
+            Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+                Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+                Dim scenes = Global.fmsl.EditorScenes.All()
+                Assert.Equal(7, scenes.Length)
+
+                model.ApplyProbeScene("crop")
+                Assert.True(model.HasCropFrame)
+                Assert.Contains("обрезка:", model.CurrentStatusText())
+
+                model.ApplyProbeScene("refused")
+                Assert.False(model.CanSaveOver())
+                Assert.Contains("файл только для чтения", model.CurrentStatusText())
+
+                model.ApplyProbeScene("saving")
+                Assert.True(model.Saving)
+                Assert.Equal("Сохраняю..", model.CurrentStatusText())
+
+                model.ApplyProbeScene("failed")
+                Assert.Contains("Не удалось сохранить:", model.CurrentStatusText())
+
+                model.ApplyProbeScene("steps-dropped")
+                Assert.True(model.Document.StepsWereDropped)
+                Assert.Contains("Старые шаги отброшены: лимит памяти", model.CurrentStatusText())
+            End Using
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Editor_window_spec_has_expected_metadata()
+        Using SceneLanguage.Apply("ru")
+            Dim spec As WindowSpec = Global.fmsl.EditorWindow.Window(Nothing, Global.fmsl.EditorDocument.Probe())
+            Assert.Equal("editor", spec.Id)
+            Assert.Equal(WindowKind.Canvas, spec.Kind)
+            Assert.True(spec.Modal)
+            Assert.Equal(900, spec.MinWidth)
+            Assert.Equal(700, spec.MinHeight)
+            Assert.Equal(1100, spec.DefaultWidth)
+            Assert.Equal(800, spec.DefaultHeight)
+            Assert.Equal("Editor", spec.PlacementKey)
+            Assert.Equal("editor", spec.ContextKey)
+            Assert.Equal("image-editor", spec.HelpSurface)
+        End Using
+    End Sub
+
+    Private NotInheritable Class FakePageSession
+        Implements IPageSession
+
+        Friend Property NextAnswerId As String = "cancel"
+        Friend Property ShowCount As Integer
+        Friend Property Closed As Boolean
+        Friend Property ClosedResult As Object
+
+        Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
+            Get
+                Return IntPtr.Zero
+            End Get
+        End Property
+
+        Public ReadOnly Property Cancel As CancellationToken Implements IPageSession.Cancel
+            Get
+                Return CancellationToken.None
+            End Get
+        End Property
+
+        Public Function RefreshAsync() As Task Implements IPageSession.RefreshAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.Notify
+        End Sub
+
+        Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
+        End Sub
+
+        Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
+        End Sub
+
+        Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+            ShowCount += 1
+            Dim role As AnswerRole = AnswerRole.Cancel
+            If dialog?.Answers IsNot Nothing Then
+                Dim match = dialog.Answers.FirstOrDefault(Function(a) String.Equals(a.Id, NextAnswerId, StringComparison.Ordinal))
+                If match IsNot Nothing Then role = match.Role
+            End If
+            Return Task.FromResult(New DialogOutcome(NextAnswerId, role, False, Nothing, Nothing))
+        End Function
+
+        Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
+            Return Task.FromResult(New DialogOutcome("close", AnswerRole.Cancel, False, Nothing, Nothing))
+        End Function
+
+        Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow
+            Closed = True
+            ClosedResult = result
+        End Sub
+
+        Public Function RunInStatusAsync(caption As String, work As Func(Of IProgressSink, CancellationToken, Task)) As Task Implements IPageSession.RunInStatusAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+    End Class
+
+End Class

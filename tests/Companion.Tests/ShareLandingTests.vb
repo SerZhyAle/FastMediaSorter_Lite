@@ -537,4 +537,62 @@ Public Class ShareLandingTests
         Assert.False(ShareLanding.IsInstalled("folders", Nothing))
     End Sub
 
+    ' --- 10-G1: cold-start order, waiting proposal, double-click equals trayOpen ----------------------
+
+    <Fact>
+    Public Sub ColdStartRequest_follows_ForwardPayload_priority_order()
+        ' Clipboard wins over everything else.
+        Dim clipPlan As New LaunchPlan With {
+            .ClipboardSendRequested = True, .Folder = SampleFolder, .AddResourceRequested = True,
+            .WindowRequested = True, .PageId = "scheduled"}
+        Assert.Equal(LandingIntent.NoWindow, ShareLanding.ColdStartRequest(clipPlan).Intent)
+
+        ' Folder wins over add-resource, schedule, broadcast, page and show.
+        Dim folderPlan As New LaunchPlan With {
+            .Folder = SampleFolder, .AddResourceCameraRequested = True,
+            .SchedulePayload = CompanionCommand.ScheduleCommandPrefix & SampleFolder, .PageId = "network"}
+        Dim folderReq As LandingRequest = ShareLanding.ColdStartRequest(folderPlan)
+        Assert.Equal(LandingIntent.Folder, folderReq.Intent)
+        Assert.Equal(SampleFolder, folderReq.Folder)
+        Assert.Equal(LandingSource.ColdStart, folderReq.Source)
+
+        ' Camera wins over AddResource; AddResource wins over Schedule; Schedule wins over Broadcast; Broadcast wins over Page.
+        Assert.Equal(LandingIntent.AddResourceCamera,
+                     ShareLanding.ColdStartRequest(New LaunchPlan With {.AddResourceCameraRequested = True, .AddResourceRequested = True}).Intent)
+        Assert.Equal(LandingIntent.AddResource,
+                     ShareLanding.ColdStartRequest(New LaunchPlan With {.AddResourceRequested = True, .SchedulePayload = CompanionCommand.ScheduleCommandPrefix}).Intent)
+        Assert.Equal(LandingIntent.Scheduled,
+                     ShareLanding.ColdStartRequest(New LaunchPlan With {.SchedulePayload = CompanionCommand.ScheduleCommandPrefix, .PageId = "overview"}).Intent)
+        Dim bcReq As LandingRequest = ShareLanding.ColdStartRequest(New LaunchPlan With {
+            .BroadcastPayload = CompanionCommand.BroadcastCommandPrefix & SamplePath, .PageId = "overview"})
+        Assert.Equal(LandingIntent.BroadcastPath, bcReq.Intent)
+        Assert.Equal(SamplePath, bcReq.Path)
+
+        ' Page wins over bare WindowRequested; WindowRequested wins over PlainStart.
+        Dim pageReq As LandingRequest = ShareLanding.ColdStartRequest(New LaunchPlan With {.WindowRequested = True, .PageId = "scheduled"})
+        Assert.Equal(LandingIntent.Page, pageReq.Intent)
+        Assert.Equal("scheduled", pageReq.PageId)
+        Assert.Equal(LandingIntent.Overview, ShareLanding.ColdStartRequest(New LaunchPlan With {.WindowRequested = True}).Intent)
+        Dim silentReq As LandingRequest = ShareLanding.ColdStartRequest(New LaunchPlan With {.SilentTray = True})
+        Assert.Equal(LandingIntent.PlainStart, silentReq.Intent)
+        Assert.True(silentReq.Silent)
+    End Sub
+
+    <Fact>
+    Public Sub Waiting_folder_proposal_stays_in_queue_while_gate_is_shut_and_double_click_matches_trayOpen()
+        Dim now As Long = 1000L
+        Dim queue As New FolderProposalQueue(Function() now)
+        Assert.Equal(ProposalVerdict.Queued, queue.Offer(SampleFolder, Function(p) False))
+        ' Even after the dedup window elapses, an unanswered proposal remains pending and deduplicated.
+        now += FolderProposalQueue.DedupWindowMs + 60000L
+        Assert.Equal(1, queue.PendingCount)
+        Assert.Equal(ProposalVerdict.Duplicate, queue.Offer(SampleFolder, Function(p) False))
+        Assert.Equal(SampleFolder, queue.TakeNext())
+
+        ' Tray double-click and trayOpen both route through Overview/Tray (Q-13).
+        Dim tray As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("TrayContext.vb"))
+        Assert.Contains("AddHandler _notifyIcon.DoubleClick, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)", tray)
+        Assert.Contains("AddHandler Row(menu, ""trayOpen"").Click, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)", tray)
+    End Sub
+
 End Class

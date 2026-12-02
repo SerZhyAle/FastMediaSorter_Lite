@@ -115,19 +115,6 @@ Public Class UiTimingBudgetTests
     End Sub
 
     <Fact>
-    Public Sub The_settings_window_times_its_page_switch_and_its_opening()
-        Dim layout As String = ReadSource("Table_Form.ModernLayout.vb")
-        Assert.Contains("AddHandler Tab_Control.Selecting, AddressOf ModernSettingsTabSelecting", layout)
-        Assert.Contains("UiTiming.CompleteAtIdle(""settings/"" & pageName, kind, pageSwitchStarted)", layout)
-        Assert.Contains("UiTiming.CompleteAtIdle(""settings/window"", UiTimingKind.Dialog, OpenTimingStarted)", layout)
-        Dim viewer As String = ReadSource("Main_Form.KeyboardInput.vb")
-        Dim ensure As String = viewer.Substring(viewer.IndexOf("Friend Sub EnsureSettingsWindow()", StringComparison.Ordinal))
-        ensure = ensure.Substring(0, ensure.IndexOf("End Sub", StringComparison.Ordinal))
-        Assert.True(ensure.IndexOf("UiTiming.Begin()", StringComparison.Ordinal) < ensure.IndexOf("New Table_Form()", StringComparison.Ordinal),
-                    "the open is timed from before the window is made")
-    End Sub
-
-    <Fact>
     Public Sub The_hand_run_scene_reads_the_line_this_class_writes()
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         Dim script As String = Nothing

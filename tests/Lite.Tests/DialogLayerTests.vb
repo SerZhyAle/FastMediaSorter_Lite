@@ -16,18 +16,23 @@ Public Class DialogLayerTests
 
     ''' <summary>Native common dialogs cannot carry the topmost flag - an owner is all they take - and are not the
     ''' viewer's windows.</summary>
-    Private Shared ReadOnly NativeDialogTypes As String() = {"OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "ColorDialog", "FontDialog"}
+    Private Shared ReadOnly NativeDialogTypes As String() = {"OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "ColorDialog", "FontDialog",
+        "Microsoft.Win32.OpenFileDialog", "Microsoft.Win32.SaveFileDialog", "Microsoft.Win32.OpenFolderDialog", "OpenFolderDialog"}
 
     Private Shared ReadOnly NativeReceivers As String() = {"ofd", "sfd", "fbd", "openFileDialog", "saveFileDialog", "folder_Browser_Dialog", "folderBrowse", "TaskDialog"}
 
     ''' <summary>Shows that are allowed without the layer, each with the reason.</summary>
     Private Shared ReadOnly Allowed As (File As String, Fragment As String, Reason As String)() = {
         ("Main_Form.FileDetails.vb", "file_Details_Dialog.Show(Me)",
-         "the #Else branch: the net48 fallback keeps its stock show (maintenance policy); the mainline branch above uses the layer"),
-        ("Connection_Diagnosis_Dialog.vb", "dlg.ShowDialog(owner)",
-         "shared diagnosis dialog shown modally with caller-supplied owner across viewer and companion"),
+         "the #Else branch: the net48 fallback keeps its stock show (maintenance policy)"),
+        ("About_Window_x86.vb", "window.ShowDialog(owner)",
+         "net48 x86 fallback about dialog (whole-file #If NETFRAMEWORK)"),
         ("KitDialogs.vb", "dialog.ShowDialog()",
-         "kit dialog frame: owner set by handle, band joined by IKitHost.PrepareDialog (FMSWIN-0393 04-O)")
+         "kit dialog frame: owner set by handle, band joined by IKitHost.PrepareDialog (FMSWIN-0393 04-O)"),
+        ("KitApp.vb", "w.ShowDialog()",
+         "kit window modal host: owner set by handle, band joined by IKitHost.PrepareDialog"),
+        ("SpikeAsk.vb", "dlg.ShowDialog()",
+         "UiKit spike fixture retired in FMSWIN-0486")
     }
 
     Private Shared ReadOnly ShowCall As New Regex("(?<recv>[A-Za-z_][A-Za-z0-9_]*)\.(?:ShowDialog\(|Show\((?:Me|owner)\))", RegexOptions.Compiled)
@@ -110,22 +115,6 @@ Public Class DialogLayerTests
         Dim pinned As String() = {"        PinToViewerBand(panel)", "        panel.ShowDialog(Me)"}
         Assert.True(PinnedJustBefore(pinned, 1))
         Assert.False(ShowCall.IsMatch("        DialogLayer.ShowViewerDialog(dialog, Me)"))
-    End Sub
-
-    ''' <summary>UX-201 names these windows: each opens through the layer.</summary>
-    <Theory>
-    <InlineData("Main_Form.Secure.vb", "DialogLayer.ShowViewerDialog(dialog, Me)")>
-    <InlineData("Main_Form.ResourceOpen.vb", "DialogLayer.ShowViewerDialog(dialog, Me)")>
-    <InlineData("Main_Form.LiveBroadcast.vb", "DialogLayer.ShowViewerDialog(dlg, Me)")>
-    <InlineData("Main_Form.FileDetails.vb", "DialogLayer.ShowViewerWindow(file_Details_Dialog, Me)")>
-    <InlineData("Image_Panel_Form.Modern.vb", "DialogLayer.ShowViewerDialog(dialog, Me)")>
-    <InlineData("Table_Form.SettingsDiscovery.vb", "DialogLayer.ShowViewerDialog(dialog, Me)")>
-    <InlineData("Resource_List_Panel.vb", "DialogLayer.ShowViewerDialog(dialog, owner)")>
-    <InlineData("Main_Form.ToVideo.vb", "DialogLayer.ShowViewerDialog(dialog, Me)")>
-    <InlineData("Main_Form.ImageEditor.vb", "DialogLayer.ShowViewerDialog(editor, Me)")>
-    Public Sub The_windows_of_UX_201_open_through_the_layer(fileName As String, call_Text As String)
-        Dim path As String = SourceFiles().First(Function(p) System.IO.Path.GetFileName(p) = fileName)
-        Assert.Contains(call_Text, File.ReadAllText(path))
     End Sub
 
     ''' <summary>Every question goes through the same layer (the ask dialogs open through ShowViewerDialog).</summary>

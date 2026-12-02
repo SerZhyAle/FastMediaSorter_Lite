@@ -68,6 +68,14 @@ Namespace Rows
         Public ReadOnly Property Command As KitCommand
         Public MustOverride ReadOnly Property Arrangement As RowArrangement
 
+        ''' <summary>The command the row frame draws after the editor. A row that draws its command inside its own
+        ''' body answers Nothing, so one command is never drawn twice.</summary>
+        Public Overridable ReadOnly Property FrameCommand As KitCommand
+            Get
+                Return Command
+            End Get
+        End Property
+
         Public Property Description As String
             Get
                 Return _description
@@ -90,9 +98,11 @@ Namespace Rows
             End Set
         End Property
 
+        ''' <summary>Never Nothing when read: a template binds it to AutomationProperties.HelpText, which
+        ''' rejects null.</summary>
         Public Property ContainerReason As String
             Get
-                Return _containerReason
+                Return If(_containerReason, "")
             End Get
             Set(value As String)
                 If String.Equals(_containerReason, value, StringComparison.Ordinal) Then Return
@@ -208,7 +218,7 @@ Namespace Rows
                 If _isRefused AndAlso Not String.IsNullOrEmpty(_stateText) Then Return _stateText
                 If _isPending AndAlso Not String.IsNullOrEmpty(_stateText) Then Return _stateText
                 If Not String.IsNullOrEmpty(_containerReason) Then Return _containerReason
-                Return _description
+                Return If(_description, "")
             End Get
         End Property
 

@@ -30,11 +30,19 @@ Namespace Dialogs
 
         ' Candidates mode
         Private _list As KitList
+        Private _candidatesLoadStarted As Boolean
         Private _previewHost As Border
         Private _candidatesGrid As Grid
         Private _previewColumn As ColumnDefinition
         Private _previewRow As RowDefinition
         Private _previewBeside As Boolean = True
+
+        ' LivePreview mode
+        Private _liveFrame As Border
+        Private _liveImage As Image
+        Private _liveStatus As TextBlock
+        Private _liveHandle As IDisposable
+        Private _liveClosed As Boolean
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -46,12 +54,28 @@ Namespace Dialogs
                           spec.Answers,
                           AnswerRules.Defaults(spec, host?.Strings))
             _root = New Grid()
-
-            If spec.Kind = PickerKind.Path Then
-                BuildPathLayout()
-            Else
-                BuildCandidatesLayout()
+            If Not String.IsNullOrEmpty(spec.Subject) Then
+                Dim m = CurrentMetrics()
+                _root.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+                _root.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
+                Dim subj As New TextBlock With {
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                KitBidi.SetText(subj, spec.Subject)
+                subj.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                Grid.SetRow(subj, 0)
+                _root.Children.Add(subj)
             End If
+
+            Select Case spec.Kind
+                Case PickerKind.Path
+                    BuildPathLayout()
+                Case PickerKind.LivePreview
+                    BuildLivePreviewLayout()
+                Case Else
+                    BuildCandidatesLayout()
+            End Select
         End Sub
 
         Friend ReadOnly Property PathBox As TextBox
@@ -66,9 +90,21 @@ Namespace Dialogs
             End Get
         End Property
 
+        Friend ReadOnly Property LiveImage As Image
+            Get
+                Return _liveImage
+            End Get
+        End Property
+
+        Friend ReadOnly Property LiveStatusText As String
+            Get
+                Return KitBidi.ShownText(_liveStatus)
+            End Get
+        End Property
+
         Friend ReadOnly Property ErrorMessage As String
             Get
-                Return If(_errorText?.Text, "")
+                Return KitBidi.ShownText(_errorText)
             End Get
         End Property
 
@@ -93,6 +129,7 @@ Namespace Dialogs
         Public ReadOnly Property InitialFocus As IInputElement Implements IDialogView.InitialFocus
             Get
                 If _spec.Kind = PickerKind.Path Then Return _pathBox
+                If _spec.Kind = PickerKind.LivePreview Then Return Nothing
                 Return _list
             End Get
         End Property
@@ -106,6 +143,14 @@ Namespace Dialogs
         Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
             If answer.Role = AnswerRole.Cancel Then
                 Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
+            End If
+
+            If _spec.ExtraAnswer IsNot Nothing AndAlso String.Equals(answer.Id, _spec.ExtraAnswer.Id, StringComparison.Ordinal) Then
+                Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
+            End If
+
+            If _spec.Kind = PickerKind.LivePreview Then
+                Return Task.FromResult(Of DialogOutcome)(Nothing)
             End If
 
             Dim picked As String = CurrentPickedValue()
@@ -133,9 +178,12 @@ Namespace Dialogs
                     AddHandler _dialog.SizeChanged, AddressOf OnDialogSizeChanged
                     ArrangePreviewLayout()
                 End If
-                If _list IsNot Nothing Then
-                    Dim unused = _list.RefreshAsync()
+                If _list IsNot Nothing AndAlso Not _candidatesLoadStarted Then
+                    _candidatesLoadStarted = True
+                    Dim unused = RefreshAndSelectInitialAsync()
                 End If
+            ElseIf _spec.Kind = PickerKind.LivePreview Then
+                StartLivePreview()
             ElseIf _pathBox IsNot Nothing Then
                 _pathBox.Focus()
                 _pathBox.SelectAll()
@@ -145,6 +193,9 @@ Namespace Dialogs
         Public Sub Closed() Implements IDialogView.Closed
             If _dialog IsNot Nothing Then
                 RemoveHandler _dialog.SizeChanged, AddressOf OnDialogSizeChanged
+            End If
+            If _spec.Kind = PickerKind.LivePreview Then
+                StopLivePreview()
             End If
         End Sub
 
@@ -216,10 +267,9 @@ Namespace Dialogs
                         .Margin = New Thickness(0, 0, m.AnswerGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
                     })
-                    rowContent.Children.Add(New TextBlock With {
-                        .Text = place.Text,
-                        .VerticalAlignment = VerticalAlignment.Center
-                    })
+                    Dim placeText As New TextBlock With {.VerticalAlignment = VerticalAlignment.Center}
+                    KitBidi.SetText(placeText, place.Text)
+                    rowContent.Children.Add(placeText)
                     Dim btn As New Button With {
                         .Content = rowContent,
                         .HorizontalContentAlignment = HorizontalAlignment.Left,
@@ -240,6 +290,7 @@ Namespace Dialogs
                 stack.Children.Add(placesPanel)
             End If
 
+            If _root.RowDefinitions.Count > 1 Then Grid.SetRow(stack, 1)
             _root.Children.Add(stack)
         End Sub
 
@@ -260,6 +311,7 @@ Namespace Dialogs
                     .MaxRows = 0,
                     .MinHeight = m.RowHeight * 5
                 }
+                System.Windows.Automation.AutomationProperties.SetName(_list, If(_spec.Title, ""))
                 AddHandler _list.Selection.Changed, AddressOf OnCandidateSelectionChanged
                 AddHandler _list.MouseDoubleClick, AddressOf OnCandidateDoubleClick
                 AddHandler _list.PreviewKeyDown, AddressOf OnCandidatePreviewKeyDown
@@ -288,8 +340,23 @@ Namespace Dialogs
             Grid.SetColumnSpan(_errorText, 2)
             _candidatesGrid.Children.Add(_errorText)
 
+            If _root.RowDefinitions.Count > 1 Then Grid.SetRow(_candidatesGrid, 1)
             _root.Children.Add(_candidatesGrid)
+            If _list IsNot Nothing Then
+                _candidatesLoadStarted = True
+                Dim unused = RefreshAndSelectInitialAsync()
+            End If
         End Sub
+
+        Private Async Function RefreshAndSelectInitialAsync() As Task
+            If _list Is Nothing Then Return
+            Await _list.RefreshAsync()
+            If Not String.IsNullOrEmpty(_spec.Initial) Then
+                _list.Selection.Select({_spec.Initial})
+                UpdateOkEnabled()
+                UpdatePreview()
+            End If
+        End Function
 
         Private Sub OnBrowseClick(sender As Object, e As RoutedEventArgs)
             If _spec.PathKind = PathKind.Folder Then
@@ -409,18 +476,137 @@ Namespace Dialogs
 
         Private Sub ShowError(message As String)
             If _errorText Is Nothing Then Return
-            If String.IsNullOrEmpty(message) Then
-                _errorText.Text = ""
-                _errorText.Visibility = Visibility.Collapsed
-            Else
-                _errorText.Text = message
-                _errorText.Visibility = Visibility.Visible
-            End If
+            KitBidi.SetText(_errorText, If(message, ""))
+            _errorText.Visibility = If(String.IsNullOrEmpty(message), Visibility.Collapsed, Visibility.Visible)
         End Sub
 
         Private Function CurrentMetrics() As KitMetrics
             Return If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
         End Function
+
+        Private Sub BuildLivePreviewLayout()
+            Dim m = CurrentMetrics()
+            Dim grid As New Grid()
+            grid.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
+            grid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+
+            _liveImage = New Image With {
+                .Stretch = Stretch.Uniform,
+                .FlowDirection = FlowDirection.LeftToRight
+            }
+            Dim previewName As String = KitText.PlainText(If(_spec.PreviewName, _spec.Title))
+            AutomationProperties.SetAutomationId(_liveImage, "picker-live-image")
+            AutomationProperties.SetName(_liveImage, previewName)
+
+            _liveFrame = New Border With {
+                .Background = Brushes.Black,
+                .MinHeight = Math.Round(240.0 * m.Factor),
+                .HorizontalAlignment = HorizontalAlignment.Stretch,
+                .VerticalAlignment = VerticalAlignment.Stretch,
+                .Child = _liveImage
+            }
+            _liveFrame.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
+            _liveFrame.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
+            AutomationProperties.SetAutomationId(_liveFrame, "picker-live-preview")
+            AutomationProperties.SetName(_liveFrame, previewName)
+            Grid.SetRow(_liveFrame, 0)
+            grid.Children.Add(_liveFrame)
+
+            _liveStatus = New TextBlock With {
+                .TextWrapping = TextWrapping.Wrap,
+                .TextAlignment = TextAlignment.Center,
+                .Margin = New Thickness(0, m.GroupGap, 0, 0)
+            }
+            KitBidi.SetText(_liveStatus, If(_spec.StatusText, ""))
+            _liveStatus.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            AutomationProperties.SetAutomationId(_liveStatus, "picker-live-status")
+            AutomationProperties.SetLiveSetting(_liveStatus, AutomationLiveSetting.Polite)
+            Grid.SetRow(_liveStatus, 1)
+            grid.Children.Add(_liveStatus)
+
+            If _root.RowDefinitions.Count > 1 Then Grid.SetRow(grid, 1)
+            _root.Children.Add(grid)
+        End Sub
+
+        Private Sub StartLivePreview()
+            If _liveClosed OrElse _spec.StartPreview Is Nothing Then Return
+            Try
+                _liveHandle = _spec.StartPreview.Invoke(New LivePreviewSink(Me))
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: live preview start: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                ApplyLiveStatus(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+            End Try
+        End Sub
+
+        Private Sub StopLivePreview()
+            _liveClosed = True
+            Dim handle As IDisposable = _liveHandle
+            _liveHandle = Nothing
+            If handle IsNot Nothing Then
+                Try
+                    handle.Dispose()
+                Catch ex As Exception
+                    System.Diagnostics.Trace.TraceError("Dialog {0}: live preview stop: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                End Try
+            End If
+            If _liveImage IsNot Nothing Then _liveImage.Source = Nothing
+        End Sub
+
+        Private Sub ApplyLiveFrame(frame As ImageSource)
+            If _liveClosed OrElse _liveImage Is Nothing Then Return
+            _liveImage.Source = frame
+        End Sub
+
+        Private Sub ApplyLiveStatus(text As String, tone As Tone)
+            If _liveClosed OrElse _liveStatus Is Nothing Then Return
+            KitBidi.SetText(_liveStatus, If(text, ""))
+            Dim key As String
+            Select Case tone
+                Case Tone.Ok : key = "Theme.Success"
+                Case Tone.Warning : key = "Theme.Warning"
+                Case Tone.Danger : key = "Theme.Danger"
+                Case Else : key = "Theme.TextPrimary"
+            End Select
+            _liveStatus.SetResourceReference(TextBlock.ForegroundProperty, key)
+        End Sub
+
+        Private Sub CompleteLivePreview(picked As String)
+            If _liveClosed Then Return
+            Dim dlg As KitDialog = _dialog
+            StopLivePreview()
+            dlg?.CloseWithOutcome(New DialogOutcome("ok", AnswerRole.Affirmative, False, Nothing, picked))
+        End Sub
+
+        Private Sub DispatchToUi(action As Action)
+            If _liveClosed OrElse _root Is Nothing Then Return
+            If _root.Dispatcher.CheckAccess() Then
+                action()
+            Else
+                _root.Dispatcher.BeginInvoke(action)
+            End If
+        End Sub
+
+        Private NotInheritable Class LivePreviewSink
+            Implements ILivePreviewSink
+
+            Private ReadOnly _owner As PickerView
+
+            Friend Sub New(owner As PickerView)
+                _owner = owner
+            End Sub
+
+            Public Sub SetFrame(frame As ImageSource) Implements ILivePreviewSink.SetFrame
+                _owner.DispatchToUi(Sub() _owner.ApplyLiveFrame(frame))
+            End Sub
+
+            Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements ILivePreviewSink.SetStatus
+                _owner.DispatchToUi(Sub() _owner.ApplyLiveStatus(text, tone))
+            End Sub
+
+            Public Sub Complete(picked As String) Implements ILivePreviewSink.Complete
+                _owner.DispatchToUi(Sub() _owner.CompleteLivePreview(picked))
+            End Sub
+        End Class
 
     End Class
 

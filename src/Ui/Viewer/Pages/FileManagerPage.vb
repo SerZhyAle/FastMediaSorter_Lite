@@ -40,15 +40,34 @@ Friend NotInheritable Class FileManagerPage
 
     ' ---- 8.2 display «Вид и содержимое» ----------------------------------------------------------------------------
 
+    ''' <summary>The window reads its panes' own modes, so both take the choice; a pane that already shows a table or
+    ''' a list keeps it when «Список» is chosen.</summary>
+    Friend Shared Sub ChooseViewMode(prefs As ModernViewerPreferences, value As String)
+        prefs.FileManagerViewMode = value
+        prefs.FilesPaneModeA = PaneModeFor(value, prefs.FilesPaneModeA)
+        prefs.FilesPaneModeB = PaneModeFor(value, prefs.FilesPaneModeB)
+    End Sub
+
+    Private Shared Function PaneModeFor(value As String, current As String) As String
+        If String.Equals(value, "grid", StringComparison.Ordinal) Then Return FilePanelView.Thumbnails
+        Return If(String.Equals(current, FilePanelView.Thumbnails, StringComparison.Ordinal), FilePanelView.Details, current)
+    End Function
+
+    ''' <summary>The row shows what the left pane draws, so a first run says «Список» as the window opens on a
+    ''' table (spec 23, `view.mode`).</summary>
+    Private Shared Function ShownViewMode(prefs As ModernViewerPreferences) As String
+        Return If(String.Equals(prefs.FilesPaneModeA, FilePanelView.Thumbnails, StringComparison.Ordinal), "grid", "list")
+    End Function
+
     Private Shared Function DisplayGroup(ctx As ViewerPageContext) As SettingGroup
         Dim viewMode = Defaulted(PageRows.Choice(ctx, "file_manager_view_mode", Localization.T("Режим отображения"),
             Localization.T("Сетка карточек или таблица с подробными сведениями."),
-            Function() PageRows.Items("grid", "Плитки", "list", "Список"),
-            Function(p) OneOf(p.FileManagerViewMode, "grid", "grid", "list"), Sub(p, v) p.FileManagerViewMode = v), "FileManagerViewMode", "grid")
+            Function() PageRows.Items("grid", Localization.T("Плитки"), "list", Localization.T("Список")),
+            Function(p) ShownViewMode(p), Sub(p, v) ChooseViewMode(p, v)), "FileManagerViewMode", "list")
 
         Dim content = Defaulted(PageRows.Choice(ctx, "file_manager_content_mode", Localization.T("Фильтр содержимого"),
             Localization.T("Какие файлы показывать в проводнике по умолчанию: медиафайлы, медиа и документы или все файлы."),
-            Function() PageRows.Items("media", "Медиафайлы", "documents", "Медиа и документы", "all", "Все файлы"),
+            Function() PageRows.Items("media", Localization.T("Медиафайлы"), "documents", Localization.T("Медиа и документы"), "all", Localization.T("Все файлы")),
             Function(p) OneOf(p.FileManagerContentMode, "media", "media", "documents", "all"), Sub(p, v) p.FileManagerContentMode = v), "FileManagerContentMode", "media")
 
         Dim hidden = Defaulted(PageRows.Bool(ctx, "file_manager_show_hidden_files", Localization.T("Скрытые и системные файлы"),
@@ -57,7 +76,7 @@ Friend NotInheritable Class FileManagerPage
 
         Dim nonMedia = Defaulted(PageRows.Choice(ctx, "file_manager_non_media_open_action", Localization.T("Действие для не-медиа файлов"),
             Localization.T("Открывать документы и другие файлы в программе по умолчанию или запрашивать выбор программы."),
-            Function() PageRows.Items("default", "Программа по умолчанию", "openWith", "Диалог «Открыть с помощью»"),
+            Function() PageRows.Items("default", Localization.T("Программа по умолчанию"), "openWith", Localization.T("Диалог «Открыть с помощью»")),
             Function(p) OneOf(p.FileManagerNonMediaOpenAction, "default", "default", "openWith"), Sub(p, v) p.FileManagerNonMediaOpenAction = v),
             "FileManagerNonMediaOpenAction", "default")
 

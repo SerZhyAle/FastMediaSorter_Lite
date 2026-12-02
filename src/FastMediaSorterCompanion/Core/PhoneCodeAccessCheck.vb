@@ -49,6 +49,7 @@ Friend NotInheritable Class PhoneCodeAccessCheck
     Private _lastSelected As New List(Of ShareFolder)()
     Private _lastRequested As New List(Of String)()
     Private _scanTask As Task = Task.CompletedTask
+    Private _finishedOverride As Boolean?
 
     ''' <param name="isAlive">False once the owner is gone: a scan then answers nothing.</param>
     ''' <param name="changed">Called when a scan finished and the state moved, on the context that started the check.</param>
@@ -56,6 +57,25 @@ Friend NotInheritable Class PhoneCodeAccessCheck
         _isAlive = If(isAlive, Function() True)
         _changed = changed
     End Sub
+
+    ''' <summary>Fixture seam: when set, <see cref="Finished"/> answers this value and <see cref="RunAsync(IReadOnlyList(Of FolderRow), WorkerStatus, CancellationToken)"/>
+    ''' touches no disk.</summary>
+    Friend Property FinishedOverride As Boolean?
+        Get
+            Return _finishedOverride
+        End Get
+        Set(value As Boolean?)
+            _finishedOverride = value
+        End Set
+    End Property
+
+    ''' <summary>True when the check reached a verdict (allowed or blocked) so the code may be built.</summary>
+    Friend ReadOnly Property Finished As Boolean
+        Get
+            If _finishedOverride.HasValue Then Return _finishedOverride.Value
+            Return _tracker.State = PreflightState.Allowed OrElse _tracker.State = PreflightState.Blocked
+        End Get
+    End Property
 
     ''' <summary>The one decision about who may be handed a payload (108 H02); the owner calls its Edit, PayloadBuilt, Revision and
     ''' CanRetry as it did on the old field.</summary>
@@ -132,6 +152,19 @@ Friend NotInheritable Class PhoneCodeAccessCheck
         Dim id As Integer = _tracker.Retry()
         If id <> 0 Then _scanTask = ScanAsync(id, _lastSelected, Retry_Check_Budget)
     End Sub
+
+    ''' <summary>Runs the check for the served rows of a folder list against the current worker status.</summary>
+    Friend Async Function RunAsync(rows As IReadOnlyList(Of FolderRow), status As WorkerStatus,
+                                   ct As CancellationToken) As Task(Of AccessCheckResult)
+        If _finishedOverride.HasValue Then
+            Return New AccessCheckResult With {.Finished = _finishedOverride.Value, .State = _tracker.State, .Hint = Hint()}
+        End If
+        Dim selection As PhoneCodeSelection = PhoneCodeBuilder.SelectFolders(status, rows)
+        _tracker.Edit(AccessKeyOf(selection.Selected))
+        NoteHostMode()
+        If selection.Selected.Count = 0 Then Return ResultNow()
+        Return Await RunAsync(selection.Selected, selection.RequestedPaths, ct)
+    End Function
 
     ''' <summary>Runs the check for the rows and answers when it ended: <see cref="AccessCheckResult.Finished"/> False for pending,
     ''' timed out, failed or cancelled - the code is then not issued and the hint says so.</summary>

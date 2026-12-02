@@ -15,7 +15,9 @@ Public NotInheritable Class HandOverFacts
             Sub()
                 Dim host = ListTestHost.EnsureHost()
                 Dim prevMask = HandOverView.MaskSecrets
+                Dim prevWriter = KitClipboard.Writer
                 Try
+                    KitClipboard.Writer = Function(data) True   ' never the owner's clipboard
                     ' Normal secret mode: read-only, peer exposes empty value, Copy stays open
                     HandOverView.MaskSecrets = False
                     Dim dlg = KitDialogs.Build(DialogFixtures.Invitation(), host)
@@ -67,6 +69,7 @@ Public NotInheritable Class HandOverFacts
                     End Try
                 Finally
                     HandOverView.MaskSecrets = prevMask
+                    KitClipboard.Writer = prevWriter
                 End Try
             End Sub)
     End Sub

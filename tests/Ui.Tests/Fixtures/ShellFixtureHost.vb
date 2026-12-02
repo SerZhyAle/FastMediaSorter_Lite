@@ -449,6 +449,10 @@ Namespace Fixtures
             RaiseEvent LanguageChanged(Me, EventArgs.Empty)
         End Sub
 
+        Public Sub RaisePartsChanged()
+            RaiseEvent PartsChanged(Me, EventArgs.Empty)
+        End Sub
+
         Public ReadOnly Property Strings As IKitStrings Implements IKitHost.Strings
             Get
                 Return _strings
@@ -504,6 +508,8 @@ Namespace Fixtures
         End Property
 
         Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
+
+        Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
 
         Private ReadOnly Property IKitHost_Parts As IInstalledParts Implements IKitHost.Parts
             Get

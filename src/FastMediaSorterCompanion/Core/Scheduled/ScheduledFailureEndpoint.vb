@@ -37,4 +37,10 @@ Friend NotInheritable Class ScheduledFailureEndpoint
         Return False
     End Function
 
+    ''' <summary>The context the connection diagnosis runs with for the server <see cref="TryFind"/> found (the construction of
+    ''' Scheduled_Manager_Panel.OnScheduledDiagnoseClicked, slice 14-B).</summary>
+    Friend Shared Function ContextFor(host As String, port As Integer) As ConnectionDiagnosisContext
+        Return New ConnectionDiagnosisContext(host, port, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.UnreachableServer)
+    End Function
+
 End Class

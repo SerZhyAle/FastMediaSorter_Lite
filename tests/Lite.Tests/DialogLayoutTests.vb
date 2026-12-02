@@ -333,16 +333,6 @@ Public Class DialogLayoutTests
         End Try
     End Function
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Secure_Password_Form"), Trait("Form", "Resource_Credential_Form")>
-    Public Sub Two_secondary_windows_stay_clean_at_a_150_percent_Windows_text_size()
-        OnSta(Sub()
-                  Dim all As New List(Of String)()
-                  all.AddRange(AtTextSize(Function() New Secure_Password_Form(LongName, retry:=True), 1.5F))
-                  all.AddRange(AtTextSize(Function() New Resource_Credential_Form("My server with a rather long display name", "somebody-with-a-long-user-name", retry:=True), 1.5F))
-                  Assert.True(all.Count = 0, String.Join(vbLf, all))
-              End Sub)
-    End Sub
-
     ''' <summary>One row per shipped language, read from the engine so a fourteenth language joins the matrix on its own.</summary>
     Public Shared ReadOnly Property ShippedLanguages As TheoryData(Of String)
         Get
@@ -361,12 +351,9 @@ Public Class DialogLayoutTests
         Assert.Equal(13, Localization.Codes.Length)
     End Sub
 
-    ''' <summary>Ticket 279 T-2 "Done when": a Windows Text size of 100, 150 and 200 percent reflows the viewer's code-built
-    ''' dialogs without a clipped label or button, in each of the 13 languages. The password windows and the two resource
-    ''' windows are the long-caption ones; every question of <c>AskSpecs.All()</c> is built too, so a new question joins the
-    ''' matrix on its own. The display scale is the one of the machine; the Text size is pinned per window by
-    ''' <c>AtTextSize</c>. The look on a real screen (real fonts, RTL, the Settings window) stays the hand run of T-5.</summary>
-    <Theory, Trait("Kind", "UiForm"), Trait("Form", "Secure_Password_Form"), Trait("Form", "Resource_Credential_Form"), Trait("Form", "Resource_Edit_Form"), Trait("Form", "Ask_Dialog")>
+    ''' <summary>Ticket 279 T-2 "Done when": a Windows Text size of 100, 150 and 200 percent reflows every question of
+    ''' <c>AskSpecs.All()</c> without a clipped label or button, in each of the 13 languages.</summary>
+    <Theory, Trait("Kind", "UiForm"), Trait("Form", "Ask_Dialog")>
     <MemberData(NameOf(ShippedLanguages))>
     Public Sub The_secondary_windows_and_the_questions_stay_clean_at_100_150_and_200_percent_Windows_text_size(code As String)
         Dim saved As String = Localization.CurrentCode
@@ -376,15 +363,6 @@ Public Class DialogLayoutTests
                       Dim all As New List(Of String)()
                       For Each text As Single In New Single() {1.0F, 1.5F, 2.0F}
                           Dim prefix As String = code & " @text " & CInt(text * 100).ToString(CultureInfo.InvariantCulture) & "%: "
-                          For Each p As String In AtTextSize(Function() New Secure_Password_Form(LongName, retry:=True), text)
-                              all.Add(prefix & "Secure_Password_Form " & p)
-                          Next
-                          For Each p As String In AtTextSize(Function() New Resource_Credential_Form("My server with a rather long display name", "somebody-with-a-long-user-name", retry:=True), text)
-                              all.Add(prefix & "Resource_Credential_Form " & p)
-                          Next
-                          For Each p As String In AtTextSize(Function() New Resource_Edit_Form(Nothing), text)
-                              all.Add(prefix & "Resource_Edit_Form " & p)
-                          Next
                           For Each spec As AskSpec In AskSpecs.All()
                               Dim question As AskSpec = spec
                               For Each p As String In AtTextSize(Function() New Ask_Dialog(question), text)
@@ -397,150 +375,6 @@ Public Class DialogLayoutTests
         Finally
             Localization.CurrentCode = saved
         End Try
-    End Sub
-
-    ' --- the windows ------------------------------------------------------------------------------
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Secure_Password_Form")>
-    Public Sub The_container_password_window_fits_at_every_scale_with_a_long_name_and_a_retry()
-        OnSta(Sub() AssertCleanAtEveryScale("Secure_Password_Form", Function() New Secure_Password_Form(LongName, retry:=True)))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Secure_Password_Form")>
-    Public Sub The_container_password_window_fits_on_the_first_ask()
-        OnSta(Sub() AssertCleanAtEveryScale("Secure_Password_Form(first)", Function() New Secure_Password_Form("a.fd-sec", retry:=False)))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Resource_Credential_Form")>
-    Public Sub The_resource_password_window_fits_at_every_scale()
-        OnSta(Sub() AssertCleanAtEveryScale("Resource_Credential_Form", Function() New Resource_Credential_Form("My server with a rather long display name", "somebody-with-a-long-user-name", retry:=True)))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Resource_Edit_Form")>
-    Public Sub The_new_resource_window_fits_at_every_scale()
-        OnSta(Sub() AssertCleanAtEveryScale("Resource_Edit_Form(new)", Function() New Resource_Edit_Form(Nothing)))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Resource_Edit_Form")>
-    Public Sub The_edit_resource_window_with_a_pinned_key_fits_at_every_scale()
-        Dim existing As New ResourceDescriptor With {
-            .Id = "r1", .DisplayName = "NAS", .Kind = ResourceKind.Sftp, .Host = "nas.local", .Port = 22, .UserName = "me", .RootPath = "/photos",
-            .PinnedFingerprint = "SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"}
-        OnSta(Sub() AssertCleanAtEveryScale("Resource_Edit_Form(edit)", Function() New Resource_Edit_Form(existing)))
-    End Sub
-
-    ''' <summary>UX-203: the edit window gained the reveal the password window has; it starts hidden.</summary>
-    <Fact>
-    Public Sub The_edit_resource_window_offers_a_password_reveal_that_starts_off()
-        OnSta(Sub()
-                  Using form As New Resource_Edit_Form(Nothing)
-                      ' The check box lives in its option row now (ticket 243 T-11b); it is the same control with the same name.
-                      Dim reveal As CheckBox = form.Controls.OfType(Of OptionRowHost)().Select(Function(r) r.Check).FirstOrDefault(Function(c) c.Name = "res_Reveal")
-                      Dim password As TextBox = form.Controls.OfType(Of TextBox)().First(Function(c) c.Name = "res_Password")
-                      Assert.NotNull(reveal)
-                      Assert.False(reveal.Checked)
-                      Assert.True(password.UseSystemPasswordChar)
-                      reveal.Checked = True
-                      Assert.False(password.UseSystemPasswordChar)
-                  End Using
-              End Sub)
-    End Sub
-
-    Private NotInheritable Class NoSecrets
-        Implements IResourceSecretStore
-
-        Public Sub PutBlob(handle As String, protectedBlob As String) Implements IResourceSecretStore.PutBlob
-        End Sub
-
-        Public Function GetBlob(handle As String) As String Implements IResourceSecretStore.GetBlob
-            Return Nothing
-        End Function
-
-        Public Sub DeleteBlob(handle As String) Implements IResourceSecretStore.DeleteBlob
-        End Sub
-
-        Public Function AllHandles() As IReadOnlyList(Of String) Implements IResourceSecretStore.AllHandles
-            Return New List(Of String)()
-        End Function
-    End Class
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Resource_Export_Form")>
-    Public Sub The_export_resource_window_fits_at_every_scale()
-        Dim existing As New ResourceDescriptor With {
-            .Id = "r1", .DisplayName = "NAS", .Kind = ResourceKind.Sftp, .Host = "nas.local", .Port = 22, .UserName = "me", .RootPath = "/photos",
-            .PinnedFingerprint = "SHA256:abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"}
-        OnSta(Sub() AssertCleanAtEveryScale("Resource_Export_Form", Function() New Resource_Export_Form(existing, New NoSecrets())))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "LiveBroadcast_Form")>
-    Public Sub The_live_broadcast_window_fits_at_every_scale()
-        OnSta(Sub() AssertCleanAtEveryScale("LiveBroadcast_Form", Function() New LiveBroadcast_Form()))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Video_Convert_Form"), Trait("Form", "Video_Replace_Confirm_Form")>
-    Public Sub The_video_progress_and_confirmation_windows_fit_at_every_scale()
-        OnSta(Sub()
-                  AssertCleanAtEveryScale("Video_Convert_Form", Function() New Video_Convert_Form(determinate:=True))
-                  AssertCleanAtEveryScale("Video_Replace_Confirm_Form", Function() New Video_Replace_Confirm_Form(LongName & ".webp", LongName & ".mp4", warnAboutAlpha:=True))
-              End Sub)
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Hotkeys_Form"), Trait("Form", "Batch_Report_Form")>
-    Public Sub The_hotkey_and_report_windows_stay_on_the_monitor_at_every_scale()
-        Dim report As New BatchReport()
-        report.Results.Add(New BatchItemResult With {.Path = "C:\a\b.jpg", .State = BatchItemState.Done})
-        OnSta(Sub()
-                  For Each factor As Single In New Single() {1.0F, 1.75F}
-                      Dim p1 As List(Of String) = AtScale(Function() New Hotkeys_Form(New Dictionary(Of String, String)()), factor)
-                      Dim p2 As List(Of String) = AtScale(Function() New Batch_Report_Form(report), factor)
-                      Assert.True(p1.All(Function(s) s.Contains("larger than the working area") = False), String.Join(vbLf, p1))
-                      Assert.True(p2.All(Function(s) s.Contains("larger than the working area") = False), String.Join(vbLf, p2))
-                  Next
-              End Sub)
-    End Sub
-
-    ''' <summary>The full audit, not only the monitor bound: "Сбросить всё" used to start 30 px inside "Снять
-    ''' сочетание" on the capture row, so one hid part of the other.</summary>
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Hotkeys_Form")>
-    Public Sub The_hotkey_window_has_no_overlapping_controls_at_every_scale()
-        OnSta(Sub() AssertCleanAtEveryScale("Hotkeys_Form", Function() New Hotkeys_Form(New Dictionary(Of String, String)())))
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Batch_Report_Form")>
-    Public Sub The_batch_report_window_is_clean_at_every_scale()
-        Dim report As New BatchReport()
-        report.Results.Add(New BatchItemResult With {.Path = "C:\a\b.jpg", .State = BatchItemState.Done})
-        OnSta(Sub() AssertCleanAtEveryScale("Batch_Report_Form", Function() New Batch_Report_Form(report)))
-    End Sub
-
-    ''' <summary>A window that grows in OnLoad (a wrapped warning) must still open centred on its owner: the reflow
-    ''' changes its size after the start position was decided.</summary>
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Secure_Password_Form")>
-    Public Sub A_window_that_grew_in_OnLoad_is_still_centred_on_its_owner()
-        OnSta(Sub()
-                  Using owner As New Form()
-                      owner.StartPosition = FormStartPosition.Manual
-                      owner.Bounds = New Rectangle(100, 100, 1000, 700)
-                      owner.Show()
-                      For Each retry As Boolean In New Boolean() {False, True}
-                      Using dialog As New Secure_Password_Form(LongName, retry)
-                          Dim before As Size = dialog.Size
-                          Dim shown As Rectangle = Rectangle.Empty
-                          AddHandler dialog.Shown, Sub()
-                                                       shown = dialog.Bounds
-                                                       dialog.Close()
-                                                   End Sub
-                          dialog.ShowDialog(owner)
-                          dialog.Bounds = shown
-                          Assert.True(dialog.Height >= before.Height, "the retry warning made the window taller")
-                          Dim ownerCentre As Point = New Point(owner.Left + owner.Width \ 2, owner.Top + owner.Height \ 2)
-                          Dim centre As Point = New Point(dialog.Left + dialog.Width \ 2, dialog.Top + dialog.Height \ 2)
-                          Assert.True(Math.Abs(centre.X - ownerCentre.X) <= 6 AndAlso Math.Abs(centre.Y - ownerCentre.Y) <= 6,
-                                      "retry=" & retry.ToString() & " owner " & owner.Bounds.ToString() & " dialog before " & before.ToString() & " after " & dialog.Bounds.ToString())
-                      End Using
-                      Next
-                  End Using
-              End Sub)
     End Sub
 
     ' --- the question window -----------------------------------------------------------------------

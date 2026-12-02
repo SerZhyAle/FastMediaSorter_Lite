@@ -55,6 +55,12 @@ Friend NotInheritable Class HotkeyBindings
         Return If(combo, String.Empty)
     End Function
 
+    ''' <summary>Formats a Win32/WinForms keyData integer through <c>CustomHotkeys.FormatForBinding</c> so declaration
+    ''' pages under <c>src/Ui</c> never import <c>System.Windows.Forms</c>.</summary>
+    Friend Shared Function FormatKeyData(keyData As Integer) As String
+        Return CustomHotkeys.FormatForBinding(CType(keyData, Keys))
+    End Function
+
     ''' <summary>The refusal of a captured chord, or <see cref="HotkeyRefusal.None"/> when it can be bound.
     ''' Moved from <c>Hotkeys_Form.CaptureCombo</c>: an empty binding text is refused as reserved when the chord is
     ''' reserved, as unnamed when the viewer can name the key but has no canonical token for it. A press that is no

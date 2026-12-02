@@ -29,6 +29,12 @@
     Also cross-build GOOS=linux GOARCH=amd64 into <OutDir>\linux\ as a compile proof that no
     Windows assumption left the deployment layer (133 section 4). Not a shipped artifact.
 
+.PARAMETER DebugLogging
+    The debug-logging flavour for a long-run load study: stamps -X main.loadSampleSeconds=60, so
+    the server writes a load-sample line (goroutines, heap, system memory, GC) every minute. The
+    FMS_LOAD_SAMPLE_SECONDS environment variable overrides it on any build. Passed only by the
+    local build.ps1 -DebugLogging; no packager or release workflow passes it.
+
 .OUTPUTS
     Exit codes: 0 built; 1 a build step failed; 2 could not build because no 64-bit Go is
     installed (a clone without Go builds everything else and says the exchange server was
@@ -41,7 +47,8 @@
 param(
     [string]$Version = (Get-Date -Format 'yy.M.d.HHmm'),
     [string]$OutDir = (Join-Path $PSScriptRoot 'bin'),
-    [switch]$Linux
+    [switch]$Linux,
+    [switch]$DebugLogging
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,6 +136,8 @@ try {
 
     # --- the build -----------------------------------------------------------------------------
     $ldflags = "-s -w -X main.version=$Version"
+    # The debug-logging flavour (build.ps1 -DebugLogging): a load-sample line every 60 s by default.
+    if ($DebugLogging) { $ldflags += ' -X main.loadSampleSeconds=60' }
     $r = Invoke-Go $windowsEnv $ModuleDir @('build', '-trimpath', '-ldflags', $ldflags, '-o', $Exe, './cmd/fms-exchange-server')
     if ($r.Code -ne 0 -or -not (Test-Path $Exe)) {
         $r.Output | ForEach-Object { Write-Host "  $_" }

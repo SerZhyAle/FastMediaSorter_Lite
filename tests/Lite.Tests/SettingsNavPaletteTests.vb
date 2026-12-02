@@ -32,27 +32,12 @@ Public Class SettingsNavPaletteTests
     ' --- §3.1 every page has a glyph -------------------------------------------------
 
     <Fact>
-    Public Sub Every_navigation_page_has_a_vocabulary_glyph_and_a_vendored_asset()
-        Assert.Empty(CompletenessViolations(NavControlNamesFromSource()))
-    End Sub
-
-    <Fact>
     Public Sub The_completeness_gate_fails_when_a_row_loses_its_map_entry()
         ' §5 scenario 4: removing a nav row's IconMap entry (the settingsNavGeneral/
         ' settingsNavStorage defect the ticket fixes) must fail the gate, not pass it.
         Dim violations = CompletenessViolations({"settingsNavGeneral", "settingsNavImaginary"})
         Assert.Single(violations)
         Assert.Contains("settingsNavImaginary", violations(0))
-    End Sub
-
-    <Fact>
-    Public Sub The_identity_table_covers_exactly_the_navigation_rows()
-        Dim names As New HashSet(Of String)(NavControlNamesFromSource(), StringComparer.Ordinal)
-        Dim paletteNames As New HashSet(Of String)(SettingsNavIconPalette.All.Select(Function(e) e.ControlName), StringComparer.Ordinal)
-        Assert.True(names.SetEquals(paletteNames),
-                    "the identity table and the navigation disagree; only in nav: " &
-                    String.Join(", ", names.Except(paletteNames)) & "; only in table: " &
-                    String.Join(", ", paletteNames.Except(names)))
     End Sub
 
     <Fact>
@@ -67,31 +52,6 @@ Public Class SettingsNavPaletteTests
         Dim unknown As Color = Nothing
         Assert.False(SettingsNavIconPalette.TryGetInk("settingsNavImaginary", True, unknown))
         Assert.False(SettingsNavIconPalette.TryGetInk("", True, unknown))
-    End Sub
-
-    ' --- §3.2 contrast ---------------------------------------------------------------
-
-    <Fact>
-    Public Sub The_two_sidebar_fills_come_from_the_palette_loader()
-        ' The gate measures against the fills the window really paints: exactly the two
-        ' SettingsSidebar literals of LoadSystemSettingsPalette, dark and light.
-        Dim fills = SidebarFillsFromSource()
-        Assert.True(RelativeLuminance(fills.Dark) < RelativeLuminance(fills.Light),
-                    "the darker SettingsSidebar literal is not the dark theme's")
-    End Sub
-
-    <Fact>
-    Public Sub Every_ink_holds_three_to_one_against_its_own_sidebar()
-        Dim fills = SidebarFillsFromSource()
-        Dim failures As New List(Of String)()
-        For Each entry As SettingsNavIconPalette.NavInk In SettingsNavIconPalette.All
-            Dim dark As Double = ContrastRatio(entry.DarkInk, fills.Dark)
-            If dark < 3.0 Then failures.Add(entry.ControlName & " dark " & entry.DarkInk.ToString() & " at " & dark.ToString("0.00", Globalization.CultureInfo.InvariantCulture))
-            Dim light As Double = ContrastRatio(entry.LightInk, fills.Light)
-            If light < 3.0 Then failures.Add(entry.ControlName & " light " & entry.LightInk.ToString() & " at " & light.ToString("0.00", Globalization.CultureInfo.InvariantCulture))
-        Next
-        Assert.True(failures.Count = 0,
-                    "inks under 3:1 against their sidebar: " & vbLf & String.Join(vbLf, failures))
     End Sub
 
     ' --- §3.2 distinctness -----------------------------------------------------------

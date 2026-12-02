@@ -761,17 +761,16 @@ Partial Public Class Main_Form
     ''' through DPAPI only once a connection has proved it (<see cref="StoreProvedSlotCredentials"/>).</summary>
     Private Function AskSlotCredential(slots As RemoteSlotConnections, descriptor As ResourceDescriptor) As Boolean
         Dim retry As Boolean = slots.WasRefused(descriptor.Id)
-        Using dialog As New Resource_Credential_Form(descriptor.DisplayName, descriptor.UserName, retry)
-            If DialogLayer.ShowViewerDialog(dialog, Me) <> DialogResult.OK Then Return False
-            slots.RememberCredential(descriptor.Id, dialog.Credential)
-            ' The resource itself opens without asking again this run, as it would after its own prompt.
-            resource_Session_Passwords(descriptor.Id) = dialog.Credential
-            If dialog.RememberCredential Then
-                slot_Credentials_To_Store(descriptor.Id) = Tuple.Create(descriptor, dialog.Credential)
-            Else
-                slot_Credentials_To_Store.Remove(descriptor.Id)
-            End If
-        End Using
+        Dim answer As SecretAnswer = ViewerDialogDoors.AskPassword(Me, descriptor.DisplayName, descriptor.UserName, retry, showRemember:=True)
+        If answer Is Nothing Then Return False
+        slots.RememberCredential(descriptor.Id, answer.Secret)
+        ' The resource itself opens without asking again this run, as it would after its own prompt.
+        resource_Session_Passwords(descriptor.Id) = answer.Secret
+        If answer.Remember Then
+            slot_Credentials_To_Store(descriptor.Id) = Tuple.Create(descriptor, answer.Secret)
+        Else
+            slot_Credentials_To_Store.Remove(descriptor.Id)
+        End If
         Return True
     End Function
 

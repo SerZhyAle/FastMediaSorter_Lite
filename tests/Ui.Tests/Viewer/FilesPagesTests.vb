@@ -156,12 +156,15 @@ Public NotInheritable Class FilesPagesTests
     End Sub
 
     <Fact>
-    Public Sub ViewMode_Reads_An_Unknown_Value_As_Grid()
+    Public Sub ViewMode_Shows_What_The_Left_Pane_Draws_And_A_First_Run_Says_List()
         Dim fixture As New ViewerFixture()
         Dim row As ChoiceSetting = DirectCast(RowOf(BuildManager(fixture), "file_manager_view_mode"), ChoiceSetting)
-        fixture.Preferences.FileManagerViewMode = "bogus"
+        Assert.Equal("list", row.Read.Invoke())
+        Assert.Equal("list", row.DefaultValue.Invoke())
+        fixture.Preferences.FilesPaneModeA = "thumbs"
         Assert.Equal("grid", row.Read.Invoke())
         row.Write.Invoke("list")
+        Assert.Equal("details", fixture.Preferences.FilesPaneModeA)
         Assert.Equal("list", fixture.Preferences.FileManagerViewMode)
         Assert.Equal(1, fixture.AppliedCount)
     End Sub
@@ -193,6 +196,6 @@ Public NotInheritable Class FilesPagesTests
     Public Sub Tree_Lists_Files_And_FileManager_Under_Files_And_Folders()
         Dim spec As WindowSpec = SettingsWindow.Spec(New ViewerFixture().Context())
         Dim section As NavSection = spec.Tree.Invoke().Sections.First(Function(s) s.Id = "files-folders")
-        Assert.Equal(New String() {"files", "file-manager"}, section.Entries.OfType(Of PageNode)().Select(Function(n) n.Id).ToArray())
+        Assert.Equal(New String() {"files", "file-types", "history", "file-manager"}, section.Entries.OfType(Of PageNode)().Select(Function(n) n.Id).ToArray())
     End Sub
 End Class

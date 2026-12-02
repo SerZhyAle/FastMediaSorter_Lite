@@ -137,6 +137,16 @@ Public NotInheritable Class ChoiceTextSliderFacts
                                          sliderWrites += 1
                                          sliderVal = v
                                      End Sub
+                        },
+                        New SliderSetting("s_live", "Scale") With {
+                            .Minimum = 30,
+                            .Maximum = 300,
+                            .Live = True,
+                            .Read = Function() sliderVal,
+                            .Write = Sub(v)
+                                         sliderWrites += 1
+                                         sliderVal = v
+                                     End Sub
                         }
                     }
                 }
@@ -177,6 +187,15 @@ Public NotInheritable Class ChoiceTextSliderFacts
                 sm.CommitEdit()
                 Assert.Equal(1, sliderWrites)
                 Assert.Equal(100, sliderVal)
+
+                ' Live slider commits immediately during Position change and does not double-commit on release
+                Dim liveSm As SliderRowModel = DirectCast(bench.Groups(0).Find("s_live"), SliderRowModel)
+                liveSm.Position = 210
+                Assert.Equal(2, sliderWrites)
+                Assert.Equal(210, sliderVal)
+                Assert.False(liveSm.IsEditing)
+                liveSm.CommitEdit()
+                Assert.Equal(2, sliderWrites)
             End Sub)
     End Sub
 

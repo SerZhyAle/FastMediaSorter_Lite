@@ -412,5 +412,45 @@ Partial Public NotInheritable Class Localization
             " · condivisione attiva", " · uso compartido activo", " · partage actif",
             " · compartilhamento ativo", " · المشاركة مفعّلة",
             " · शेयरिंग चालू", " · শেয়ারিং চালু", " · شیئرنگ آن", " · 共享已开启")
+
+        ' --- 10-G1: landing notices ---
+        Add("Эта страница сейчас недоступна.",
+            "This page is not available now.", "Ця сторінка зараз недоступна.", "Diese Seite ist gerade nicht verfügbar.",
+            "Questa pagina non è disponibile ora.", "Esta página no está disponible ahora.", "Cette page n'est pas disponible pour le moment.",
+            "Esta página não está disponível agora.", "هذه الصفحة غير متاحة الآن.",
+            "यह पृष्ठ अभी उपलब्ध नहीं है।", "এই পৃষ্ঠাটি এখন উপলব্ধ নয়।", "یہ صفحہ ابھی دستیاب نہیں ہے۔", "此页面当前不可用。")
+
+        ' --- 10-E2: qr-zoom D8 ---
+        Add("QR-код крупно",
+            "QR code, enlarged", "QR-код, збільшений", "QR-Code, vergrößert",
+            "Codice QR ingrandito", "Código QR ampliado", "Code QR agrandi",
+            "Código QR ampliado", "رمز QR مكبَّر",
+            "बड़ा QR कोड", "বড় QR কোড", "بڑا QR کوڈ", "放大的 QR 码")
+        Add("QR-код подключения к серверу",
+            "QR code for connecting to the server", "QR-код підключення до сервера", "QR-Code für die Verbindung zum Server",
+            "Codice QR per la connessione al server", "Código QR para conectarse al servidor", "Code QR de connexion au serveur",
+            "Código QR para conectar ao servidor", "رمز QR للاتصال بالخادم",
+            "सर्वर से कनेक्ट करने का QR कोड", "সার্ভারে সংযোগের QR কোড", "سرور سے کنکشن کا QR کوڈ", "连接服务器的 QR 码")
+        Add("QR-код приглашения",
+            "Invitation QR code", "QR-код запрошення", "QR-Code der Einladung",
+            "Codice QR dell'invito", "Código QR de la invitación", "Code QR de l'invitation",
+            "Código QR do convite", "رمز QR للدعوة",
+            "आमंत्रण का QR कोड", "আমন্ত্রণের QR কোড", "دعوت نامے کا QR کوڈ", "邀请 QR 码")
+        Add("QR-код для управления в браузере",
+            "QR code for management in the browser", "QR-код для керування в браузері", "QR-Code für die Verwaltung im Browser",
+            "Codice QR per la gestione nel browser", "Código QR para la gestión en el navegador", "Code QR pour la gestion dans le navigateur",
+            "Código QR para gerenciamento no navegador", "رمز QR للإدارة في المتصفح",
+            "ब्राउज़र में प्रबंधन के लिए QR कोड", "ব্রাউজারে পরিচালনার জন্য QR কোড", "براؤزر میں انتظام کے لیے QR کوڈ", "用于浏览器管理的 QR 码")
+        Add("Сохранить файл",
+            "Save file", "Зберегти файл", "Datei speichern",
+            "Salva file", "Guardar archivo", "Enregistrer le fichier",
+            "Salvar arquivo", "حفظ الملف",
+            "फ़ाइल सहेजें", "ফাইল সংরক্ষণ করুন", "فائل محفوظ کریں", "保存文件")
+        ' --- the heading of the block of rail rows that open another window (buttons, not tabs) ---
+        Add("Окна",
+            "Windows", "Вікна", "Fenster",
+            "Finestre", "Ventanas", "Fenêtres",
+            "Janelas", "النوافذ",
+            "विंडो", "উইন্ডো", "ونڈوز", "窗口")
     End Sub
 End Class

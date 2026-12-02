@@ -238,21 +238,61 @@ Public Module ShareText
     ''' "" while reachability is still being determined: there is no honest advice yet.</summary>
     Public Function AccessNextStepLine(reach As WorkerReachability,
                                        Optional portVerdict As PortVerdict = PortVerdict.NotChecked) As String
-        If reach Is Nothing Then Return ""
-        If portVerdict = PortVerdict.Blocked Then
-            Return Localization.T("Дальше: нажмите на красную строку состояния вверху - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).")
-        End If
-        If reach.ExternalPortChecked AndAlso reach.ExternalPortOpen Then
-            Return Localization.T("Дальше: нажмите «Поделиться» вверху - получите QR-код, который телефон прочитает и дома, и в дороге.")
-        End If
-        If reach.IsCgnat Then
-            Return Localization.T("Дальше: нажмите «Поделиться» вверху - получите QR-код для домашней сети. Настройка роутера здесь не поможет.")
-        End If
+        Select Case NextStepOf(reach, portVerdict)
+            Case NextStep.OpenFirewall
+                Return Localization.T("Дальше: нажмите на красную строку состояния вверху - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).")
+            Case NextStep.ShareAnywhere
+                Return Localization.T("Дальше: нажмите «Поделиться» вверху - получите QR-код, который телефон прочитает и дома, и в дороге.")
+            Case NextStep.ShareAtHome
+                Return Localization.T("Дальше: нажмите «Поделиться» вверху - получите QR-код для домашней сети. Настройка роутера здесь не поможет.")
+            Case NextStep.TestOutside
+                Return Localization.T("Дальше - на выбор. Только дома: нажмите «Поделиться» вверху и покажите QR-код телефону. Из любой сети: нажмите «Проверить доступ из интернета» или проверьте с телефона по мобильной сети.")
+            Case NextStep.SetUpRouter
+                Return Localization.T("Дальше - на выбор. Только дома: нажмите «Поделиться» вверху и покажите QR-код телефону, больше ничего не нужно. Из любой сети: следующий шаг - настроить роутер (кнопки ниже).")
+            Case Else
+                Return ""
+        End Select
+    End Function
+
+    ''' <summary><see cref="AccessNextStepLine"/> as the page <c>internet</c> says it (ticket FMSWIN-0400, part 11-F1): the
+    ''' same ladder, naming the page's rows, commands and groups instead of the old window's controls.</summary>
+    Public Function AccessPageNextStepLine(reach As WorkerReachability,
+                                           Optional portVerdict As PortVerdict = PortVerdict.NotChecked) As String
+        Select Case NextStepOf(reach, portVerdict)
+            Case NextStep.OpenFirewall
+                Return Localization.T("Дальше: нажмите «Открыть порт..» в строке «Брандмауэр Windows» ниже - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).")
+            Case NextStep.ShareAnywhere
+                Return Localization.T("Дальше: создайте код подключения на странице «Подключение телефона» - телефон прочитает его и дома, и в дороге.")
+            Case NextStep.ShareAtHome
+                Return Localization.T("Дальше: создайте код для домашней сети на странице «Подключение телефона». Настройка роутера здесь не поможет.")
+            Case NextStep.TestOutside
+                Return Localization.T("Дальше - на выбор. Только дома: создайте код на странице «Подключение телефона» и покажите QR-код телефону. Из любой сети: нажмите «Проверить доступ снаружи» или проверьте с телефона по мобильной сети.")
+            Case NextStep.SetUpRouter
+                Return Localization.T("Дальше - на выбор. Только дома: создайте код на странице «Подключение телефона» и покажите QR-код телефону, больше ничего не нужно. Из любой сети: следующий шаг - настроить роутер (группа «Настройка роутера» ниже).")
+            Case Else
+                Return ""
+        End Select
+    End Function
+
+    Private Enum NextStep
+        None
+        OpenFirewall
+        ShareAnywhere
+        ShareAtHome
+        TestOutside
+        SetUpRouter
+    End Enum
+
+    Private Function NextStepOf(reach As WorkerReachability, portVerdict As PortVerdict) As NextStep
+        If reach Is Nothing Then Return NextStep.None
+        If portVerdict = PortVerdict.Blocked Then Return NextStep.OpenFirewall
+        If reach.ExternalPortChecked AndAlso reach.ExternalPortOpen Then Return NextStep.ShareAnywhere
+        If reach.IsCgnat Then Return NextStep.ShareAtHome
         If Not reach.ExternalPortChecked AndAlso Not String.IsNullOrEmpty(reach.ExternalHost) AndAlso
            Not String.IsNullOrEmpty(reach.PortMapMethod) Then
-            Return Localization.T("Дальше - на выбор. Только дома: нажмите «Поделиться» вверху и покажите QR-код телефону. Из любой сети: нажмите «Проверить доступ из интернета» или проверьте с телефона по мобильной сети.")
+            Return NextStep.TestOutside
         End If
-        Return Localization.T("Дальше - на выбор. Только дома: нажмите «Поделиться» вверху и покажите QR-код телефону, больше ничего не нужно. Из любой сети: следующий шаг - настроить роутер (кнопки ниже).")
+        Return NextStep.SetUpRouter
     End Function
 
     ' --- internet-access test (the "Проверить доступ из интернета" button) ------
@@ -318,6 +358,17 @@ Public Module ShareText
                 Return Localization.T("Проверка идёт с этого же ПК, поэтому она не окончательная: многие роутеры не пускают запрос на свой внешний адрес изнутри домашней сети. Надёжный способ - открыть QR-код на телефоне, выключив на нём Wi-Fi и оставив мобильный интернет. Если и так подключиться не удаётся, настройте проброс порта - кнопка «Как настроить доступ через интернет».")
             Case Else
                 Return Localization.T("Адрес из интернета ещё не определён.")
+        End Select
+    End Function
+
+    ''' <summary><see cref="AccessTestDetail"/> as the page <c>internet</c> says it: the inconclusive negative ends by naming
+    ''' the router group instead of the old window's button.</summary>
+    Public Function AccessPageTestDetail(res As SftpProbe.ProbeResult) As String
+        Select Case res
+            Case SftpProbe.ProbeResult.Timeout, SftpProbe.ProbeResult.Refused
+                Return Localization.T("Проверка идёт с этого же ПК, поэтому она не окончательная: многие роутеры не пускают запрос на свой внешний адрес изнутри домашней сети. Надёжный способ - открыть QR-код на телефоне, выключив на нём Wi-Fi и оставив мобильный интернет. Если и так подключиться не удаётся, настройте проброс порта - группа «Настройка роутера» ниже.")
+            Case Else
+                Return AccessTestDetail(res)
         End Select
     End Function
 
@@ -407,6 +458,18 @@ Public Module ShareText
         Return Localization.TF(
             "Внешний адрес уже добавлен в QR-код и файл .fmscfg. Чтобы он заработал, пробросьте порт на роутере:" & vbCrLf &
             "1. Откройте роутер: {0} (кнопка «Открыть роутер»)." & vbCrLf &
+            "2. Войдите (логин и пароль обычно на наклейке снизу роутера)." & vbCrLf &
+            "3. Найдите раздел «Проброс портов» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Добавьте правило: внешний порт {1} -> {2}:{3}, протокол TCP." & vbCrLf &
+            "5. Сохраните правило - и заново отсканируйте QR-код (или сохраните .fmscfg) на телефоне.",
+            router, extPort, lanIp, port)
+    End Function
+
+    ''' <summary><see cref="PortForwardText"/> as the page <c>internet</c> says it: step 1 names the page's own button.</summary>
+    Public Function PagePortForwardText(router As String, extPort As Integer, lanIp As String, port As Integer) As String
+        Return Localization.TF(
+            "Внешний адрес уже добавлен в QR-код и файл .fmscfg. Чтобы он заработал, пробросьте порт на роутере:" & vbCrLf &
+            "1. Откройте роутер: {0} (кнопка «Открыть настройки роутера»)." & vbCrLf &
             "2. Войдите (логин и пароль обычно на наклейке снизу роутера)." & vbCrLf &
             "3. Найдите раздел «Проброс портов» (Port Forwarding / Virtual Server)." & vbCrLf &
             "4. Добавьте правило: внешний порт {1} -> {2}:{3}, протокол TCP." & vbCrLf &

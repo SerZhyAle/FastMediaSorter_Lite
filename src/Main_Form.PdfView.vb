@@ -61,21 +61,20 @@ Partial Public Class Main_Form
                 source.Dispose()
                 Return
             End If
-            While fullReader AndAlso Not source.IsOpen AndAlso source.IsPasswordProtected
-                Dim prompt As New PromptSpec(Localization.T("Чтение PDF"), source.ErrorMessage, "", Localization.T("Открыть"), Nothing) With {.IsPassword = True}
-                Using dialog As New Ask_Dialog(prompt)
-                    SlideShowStop()
-                    DialogLayer.ShowViewerDialog(dialog, Me)
-                    If dialog.Answer <> 0 Then Exit While
-                    Dim password = dialog.TypedText
-                    Await Task.Run(Sub() source.ReopenWithPassword(password))
-                    password = Nothing
-                End Using
+            If fullReader AndAlso Not source.IsOpen AndAlso source.IsPasswordProtected Then
+                SlideShowStop()
+                Await PdfPasswordDialogs.AskAsync(
+                    Me, source.ErrorMessage,
+                    Async Function(password As String, token As CancellationToken) As Task(Of String)
+                        Await Task.Run(Sub() source.ReopenWithPassword(password))
+                        If source.IsOpen OrElse Not source.IsPasswordProtected Then Return Nothing
+                        Return If(String.IsNullOrEmpty(source.ErrorMessage), Localization.T("Неверный пароль"), source.ErrorMessage)
+                    End Function)
                 If IsDisposed OrElse session <> pdf_Session OrElse generation <> media_Generation Then
                     source.Dispose()
                     Return
                 End If
-            End While
+            End If
             If Not source.IsOpen Then
                 Dim message As String = source.ErrorMessage
                 source.Dispose()

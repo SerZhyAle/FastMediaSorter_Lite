@@ -9,7 +9,7 @@
 The modern viewer has thirteen pages in `ModernNavControlNames`. They are General, Destination folders,
 Images, Video, Audio, Documents, Files, File manager, Server and resources, OCR, Translation, Storage and About.
 The **Server and resources** page
-hosts the same [Resource_List_Panel.vb](../../src/Resource_List_Panel.vb) the resource-manager dialog
+hosts the same `Resource_List_Panel.vb` (retired in FMSWIN-0485; replaced by [ResourcesPage.vb](../../src/Ui/Viewer/Pages/ResourcesPage.vb)) the resource-manager dialog
 embeds - one list, add/edit/remove/test/import/export - and records `ResourcesTouched` plus the removed ids
 so the main viewer reacts after the window closes. **Open the manager** appears when the Share Manager is
 installed. The **Android / SFTP** group appears for the installed folder-sharing component and **My devices**
@@ -388,7 +388,7 @@ DEL; перечислены точные наборы ассоциаций. Та
 <!-- settings-catalog:start -->
 ## Current catalog generated from production declarations
 
-Regenerate this region with `tools/Export-SettingsInventory.ps1`. It contains no profile values.
+This region is the last generated state of the retired WinForms Settings window (`Table_Form`); the mainline Settings window is declared in `src/Ui/Viewer/Pages/*.vb`. It contains no profile values.
 Every id uses `ModernSettingTitle(id)` and `ModernSettingDescription(id)` for its localized caption/hint;
 the matching constructor in `Table_Form.ModernLayout.vb` or `Table_Form.ExpandedSettings.vb` owns its editor,
 numeric range/step, units and stable choice tokens. `Table_Form.Ocr.vb` owns OCR dependencies and busy states;

@@ -273,15 +273,16 @@ Friend NotInheritable Class AccountSignInFlow
                     String.Equals(held.Login, If(login, "").Trim(), StringComparison.OrdinalIgnoreCase))
     End Function
 
-    ''' <summary>The si-replace-note sentence (structure 7.1; facts of ExchangeJoinText.ReplaceQuestion :44). The statement form is
-    ''' a NEW key that 13-E1 registers in its 13 columns (a call site with no table entry fails LocalizationParityTests, so this
-    ''' part holds no new literal): until then the member returns the facts in the words of the existing question, and 13-E1 swaps
-    ''' that one line. The old form does not call this member.</summary>
+    ''' <summary>The si-replace-note sentence (structure 7.1): the facts of ExchangeJoinText.ReplaceQuestion :44 as a statement,
+    ''' not a question (part 13-E1). The three values are addresses and a login, kept left to right. The old window does not call
+    ''' this member.</summary>
     Friend Function ReplaceNote(server As String, login As String) As String
         Dim held As ExchangeDeviceStatus = If(_agent IsNot Nothing, _agent.GetStatus(), _held)
         Dim heldServer As String = If(held IsNot Nothing, held.Server, "")
         Dim heldLogin As String = If(held IsNot Nothing, held.Login, "")
-        Return ExchangeJoinText.ReplaceQuestion(heldServer, heldLogin, If(server, "").Trim())
+        Return Localization.TF("Это устройство уже подключено к серверу обмена {0} как {1}. Вход на {2} выведет его оттуда: публикация там прекратится, а папки, их пароль и QR-коды не изменятся.",
+                               Localization.LtrValue(heldServer), Localization.LtrValue(heldLogin),
+                               Localization.LtrValue(If(server, "").Trim()))
     End Function
 
     ''' <summary>OnSignInClicked :548-650 in the order of 7.1 Save steps 1-5. mode is "password" or "code"; secret is converted only

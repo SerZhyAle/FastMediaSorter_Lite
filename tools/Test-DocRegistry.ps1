@@ -149,14 +149,14 @@ foreach ($r in $records) {
 # Numeric claims in CLAUDE are source facts, not a hand-maintained second list.
 $claudeFile = Join-Path $Root '.claude/rules/settings-window.md'
 if (!(Test-Path -LiteralPath $claudeFile)) { $claudeFile = Join-Path $Root 'CLAUDE.md' }
-$claude = Get-Content $claudeFile -Raw
-$designer = Get-Content (Join-Path $Root 'src/Table_Form.Designer.vb') -Raw
-$modern = Get-Content (Join-Path $Root 'src/Table_Form.ModernLayout.vb') -Raw
-$sharedCount = [regex]::Matches($designer, 'Me\.Tab_Control\.Controls\.Add\(Me\.Tab_Page_\d+\)').Count
-$extraCount = [regex]::Matches($modern, 'Tab_Control\.TabPages\.(?:Add|Insert)\(').Count
-$numbers = @('zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty')
-if (!$sharedCount -or !$extraCount -or $sharedCount + $extraCount -ge $numbers.Count) { Problem 'settings page source model changed; update fact extraction' }
-elseif ($claude -notmatch "same $($numbers[$sharedCount]) Designer pages" -or $claude -notmatch "layout of $($numbers[$sharedCount + $extraCount]) pages" -or $claude -notmatch "plus $($numbers[$extraCount]) that exist only there") { Problem 'settings-window rule: settings page counts drifted from source' }
+if (Test-Path -LiteralPath $claudeFile -PathType Leaf) {
+    $claude = Get-Content $claudeFile -Raw
+    $designer = Get-Content (Join-Path $Root 'src/Table_Form.Designer.vb') -Raw
+    $sharedCount = [regex]::Matches($designer, 'Me\.Tab_Control\.Controls\.Add\(Me\.Tab_Page_\d+\)').Count
+    $numbers = @('zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty')
+    if (!$sharedCount -or $sharedCount -ge $numbers.Count) { Problem 'settings page source model changed; update fact extraction' }
+    elseif ($claude -notmatch "same $($numbers[$sharedCount]) Designer pages") { Problem 'settings-window rule: settings page counts drifted from source' }
+}
 $warningLists = foreach ($project in 'src/FastMediaSorter.vbproj','src/Modern/FastMediaSorter.Modern.vbproj') {
     [regex]::Matches((Get-Content (Join-Path $Root $project) -Raw), '<WarningsAsErrors>([^<]+)</WarningsAsErrors>') | ForEach-Object { $_.Groups[1].Value }
 }

@@ -65,29 +65,6 @@ Public Class LiveProducerSurfaceTests
     End Sub
 
     <Fact>
-    Public Sub The_window_starts_nothing_by_existing()
-        ' Constructing the Live broadcast window opens no listener, no process and no device (safety
-        ' rule 1: a broadcast starts only by the user's act inside the window). On an STA worker,
-        ' like every form-construction test in this suite.
-        Dim failure As Exception = Nothing
-        Dim worker As New Thread(
-            Sub()
-                Try
-                    Using form As New Live_Broadcast_Form()
-                        Assert.False(LiveBroadcastHost.Controller().State.Running)
-                    End Using
-                Catch ex As Exception
-                    failure = ex
-                End Try
-            End Sub)
-        worker.SetApartmentState(ApartmentState.STA)
-        worker.IsBackground = True
-        worker.Start()
-        Assert.True(worker.Join(15000), "the window construction test did not terminate")
-        If failure IsNot Nothing Then Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw()
-    End Sub
-
-    <Fact>
     Public Sub The_vocabulary_is_never_the_Share_Managers_broadcasts_page()
         ' 172's vocabulary rule: "Live broadcast", never the Share Manager's "Broadcasts for
         ' StreamsPlayer" (016, 159). The two string keys must stay distinct in the tables.

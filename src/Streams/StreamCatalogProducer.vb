@@ -82,12 +82,29 @@ Namespace Streams
             Dim parseResult = M3uPlaylistReader.ReadPath(inputPath)
             report.TotalEntriesFound = parseResult.TotalEntriesFound
             report.Refusals.AddRange(parseResult.Refusals)
+            report.Skipped.AddRange(parseResult.Skipped)
 
-            ' 2. Deduplicate on channel identity key (03 §2.5 row identity fold)
+            ' 2. Two-step deduplication (USER-PLAYLIST 0.14 sections 10 and 11, STREAM-BANK 03 §2.5):
+            '    Step 2a - exact normalized URL key pass (later exact occurrences count as skipped).
+            '    Step 2b - STREAM-BANK channel identity fold (http/https and trailing-slash twins count as folded).
             Dim canonicalRows As New List(Of StreamCatalogRow)()
+            Dim exactMap As New Dictionary(Of String, StreamCatalogRow)(StringComparer.Ordinal)
             Dim identityMap As New Dictionary(Of String, StreamCatalogRow)(StringComparer.Ordinal)
 
             For Each candidate In parseResult.Rows
+                Dim exactKey = candidate.ExactUrlKey
+                If String.IsNullOrEmpty(exactKey) Then
+                    exactKey = StreamIdentity.GetExactUrlKey(candidate.Url)
+                End If
+
+                If exactMap.ContainsKey(exactKey) Then
+                    Dim existingExact = exactMap(exactKey)
+                    report.Skipped.Add(New StreamRefusal(candidate.SourceFile, candidate.SourceLine, candidate.Name, candidate.Url,
+                                                         "Skipped duplicate stream URL", False, existingExact.Url))
+                    Continue For
+                End If
+                exactMap(exactKey) = candidate
+
                 Dim key = candidate.NormalizedIdentity
                 If String.IsNullOrEmpty(key) Then
                     key = StreamIdentity.GetIdentityKey(candidate.Url)

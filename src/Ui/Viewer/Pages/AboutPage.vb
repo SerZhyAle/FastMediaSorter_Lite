@@ -82,6 +82,7 @@ Friend NotInheritable Class AboutPage
             New InfoSetting("about_version", Localization.T("Версия")) With {
                 .Value = Function() RunningVersion(),
                 .IsData = True},
+            LinkRow("about_author", Localization.T("Автор"), Localization.LtrValue(AboutAuthor.Line)),
             Info("about_updates", Localization.T("Обновления"),
                  Function() Localization.TF("Установлена версия {0}. Программа сама не проверяет обновления и ничего не скачивает: новые версии выходят на странице релизов GitHub, в winget и в Microsoft Store.", RunningVersion())))
     End Function

@@ -70,7 +70,7 @@ Friend NotInheritable Class AskSpecs
 
     ''' <summary>The standing "replace" policy is about to overwrite something - asked once a session. The default
     ''' is the way out.</summary>
-    Friend Shared Function ReplacePolicyWarning(fileName As String) As AskSpec
+    Friend Shared Function ReplacePolicyWarning(fileName As String, Optional questionId As String = Nothing) As AskSpec
         Return New AskSpec(
             Localization.T("Совпадение имён"),
             Localization.TF("В настройках выбрано «заменять»: файл {0} в папке назначения будет перезаписан. Продолжить? Это предупреждение показывается один раз за сеанс.", fileName),
@@ -78,7 +78,7 @@ Friend NotInheritable Class AskSpecs
             New List(Of AskButton) From {
                 New AskButton(Localization.T("Заменить"), destructive:=True, role:=ButtonGlyphRole.Caution, glyphId:="action.replace"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
-            defaultIndex:=1, cancelIndex:=1)
+            defaultIndex:=1, cancelIndex:=1) With {.Id = questionId}
     End Function
 
     Friend Const ImportReplace As Integer = 0
@@ -97,7 +97,8 @@ Friend NotInheritable Class AskSpecs
                 New AskButton(Localization.T("Объединить"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.import"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=ImportCancel, cancelIndex:=ImportCancel,
-            detail:=Localization.T("Заменить - взять все настройки из файла. Объединить - взять только то, что отличается от значений по умолчанию."))
+            detail:=Localization.T("Заменить - взять все настройки из файла. Объединить - взять только то, что отличается от значений по умолчанию.")) With {
+            .Id = "ask-settings-import"}
     End Function
 
     Friend Const ConflictSwap As Integer = 0
@@ -260,6 +261,30 @@ Friend NotInheritable Class AskSpecs
             defaultIndex:=1, cancelIndex:=1)
     End Function
 
+    ''' <summary>21-D2 Q8: put every mouse gesture back to its factory action. Cancel is the safe default.</summary>
+    Friend Shared Function ResetGestureActions() As AskSpec
+        Return New AskSpec(
+            Localization.T("Жесты мыши"),
+            Localization.T("Вернуть действия всех жестов к значениям по умолчанию?"),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1)
+    End Function
+
+    ''' <summary>21-F Q9: clear the shown recent list (files or folders). Cancel is the safe default.</summary>
+    Friend Shared Function ClearRecentList(Optional folders As Boolean = False) As AskSpec
+        Return New AskSpec(
+            Localization.T("История"),
+            Localization.T("Очистить весь список?"),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1)
+    End Function
+
     Friend Const ProfileResetExecute As Integer = 0
     Friend Const ProfileResetCancel As Integer = 1
 
@@ -273,7 +298,8 @@ Friend NotInheritable Class AskSpecs
                 New AskButton(Localization.T("Сбросить и закрыть"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=ProfileResetCancel, cancelIndex:=ProfileResetCancel,
-            detail:=Localization.T("Программа закроется, а настройки вернутся к умолчаниям при следующем запуске. Получатели (клавиши 0-9 и Delete), вид, видео, OCR и положение окон будут сброшены. Язык, тема, пароли, список ресурсов и история останутся. Прежние значения сохранятся в файл."))
+            detail:=Localization.T("Программа закроется, а настройки вернутся к умолчаниям при следующем запуске. Получатели (клавиши 0-9 и Delete), вид, видео, OCR и положение окон будут сброшены. Язык, тема, пароли, список ресурсов и история останутся. Прежние значения сохранятся в файл.")) With {
+            .Id = "ask-profile-reset-confirm"}
     End Function
 
     Friend Const HtmlHistoryClearExecute As Integer = 0
@@ -290,7 +316,92 @@ Friend NotInheritable Class AskSpecs
                 New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=HtmlHistoryClearCancel, cancelIndex:=HtmlHistoryClearCancel,
-            detail:=Localization.T("Удаляются только записи программы. Сами документы и общие настройки не изменятся."))
+            detail:=Localization.T("Удаляются только записи программы. Сами документы и общие настройки не изменятся.")) With {
+            .Id = "ask-html-history-clear"}
+    End Function
+
+    ''' <summary>21-C1 Q1: clear remembered reading positions across documents. Bookmarks and appearance stay.</summary>
+    Friend Shared Function ClearReadingHistory() As AskSpec
+        Return New AskSpec(
+            Localization.T("Очистить историю чтения"),
+            Localization.T("Удалить запомненные позиции чтения?"),
+            AskIcon.Warning,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Удаляет запомненные позиции чтения. Закладки и оформление документов не меняются.")) With {
+            .Id = "ask-clear-reading-history"}
+    End Function
+
+    ''' <summary>21-C1 Q2: reset PDF settings to defaults except full PDF reading.</summary>
+    Friend Shared Function ResetPdfSettings() As AskSpec
+        Return New AskSpec(
+            Localization.T("Сбросить оформление"),
+            Localization.T("Вернуть настройки PDF к значениям по умолчанию?"),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Возвращает все значения этой страницы, кроме полного чтения, к исходным. Закладки и позиции чтения остаются.")) With {
+            .Id = "ask-reset-pdf-settings"}
+    End Function
+
+    ''' <summary>21-C2 Q3: reset EPUB settings to defaults except full EPUB reading.</summary>
+    Friend Shared Function ResetEpubSettings() As AskSpec
+        Return New AskSpec(
+            Localization.T("Сбросить оформление"),
+            Localization.T("Вернуть настройки EPUB к значениям по умолчанию?"),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Возвращает все значения этой страницы, кроме полного чтения, к исходным. Закладки и позиции чтения остаются.")) With {
+            .Id = "ask-reset-epub-settings"}
+    End Function
+
+    ''' <summary>21-C2 Q4: clear remembered text file positions and encodings.</summary>
+    Friend Shared Function ClearTextHistory() As AskSpec
+        Return New AskSpec(
+            Localization.T("Очистить историю текстовых файлов"),
+            Localization.T("Удалить запомненные позиции и кодировки текстовых файлов?"),
+            AskIcon.Warning,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Удаляет запомненные позиции и кодировки. Сами файлы и общие настройки не меняются.")) With {
+            .Id = "ask-clear-text-history"}
+    End Function
+
+    ''' <summary>21-C3 Q5: reset HTML appearance settings and per-page appearance overrides.</summary>
+    Friend Shared Function ResetHtmlAppearance() As AskSpec
+        Return New AskSpec(
+            Localization.T("Сбросить оформление HTML-страниц"),
+            Localization.T("Вернуть оформление HTML-страниц к значениям по умолчанию?"),
+            AskIcon.Question,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Возвращает оформление HTML к значениям по умолчанию и убирает оформление отдельных страниц. Позиции чтения остаются.")) With {
+            .Id = "ask-reset-html-appearance"}
+    End Function
+
+    ''' <summary>21-C3 Q7: delete every finished doc-html-translate page except the active job.</summary>
+    Friend Shared Function ClearConverterPages() As AskSpec
+        Return New AskSpec(
+            Localization.T("Очистить готовые страницы"),
+            Localization.T("Удалить все готовые страницы?"),
+            AskIcon.Warning,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=1, cancelIndex:=1,
+            detail:=Localization.T("Удаляет все готовые страницы doc-html-translate, кроме той, что делается сейчас. Исходные документы не меняются.")) With {
+            .Id = "ask-clear-converter-pages"}
     End Function
 
     ''' <summary>The index of "Close anyway" in <see cref="CloseWithUnfinishedFileOperations"/>.</summary>
@@ -341,7 +452,8 @@ Friend NotInheritable Class AskSpecs
             End Function
         Return New PromptSpec(Localization.T("Переименование файла"), Localization.T("Введите новое имя файла:"),
                               nameWithoutExtension, Localization.T("Переименовать"), validator,
-                              hint:=Localization.TF("Расширение {0} сохранится.", If(String.IsNullOrEmpty(extension), "-", extension)))
+                              hint:=Localization.TF("Расширение {0} сохранится.", If(String.IsNullOrEmpty(extension), "-", extension))) With {
+            .Id = "prompt-rename-file"}
     End Function
 
     ''' <summary>Go to a file by its number. The range is the validator's business, so a mistyped number keeps the
@@ -358,21 +470,34 @@ Friend NotInheritable Class AskSpecs
             End Function
         Return New PromptSpec(Localization.T("Перейти к файлу"), Localization.T("Введите номер файла:"),
                               currentNumber.ToString(Globalization.CultureInfo.InvariantCulture), Localization.T("Перейти"), validator,
-                              hint:=Localization.TF("От 1 до {0}", total))
+                              hint:=Localization.TF("От 1 до {0}", total)) With {
+            .Id = "prompt-jump-number"}
     End Function
 
     ''' <summary>Open a URL. The instruction and the example addresses have their own room; Cancel and an empty
-    ''' string are different answers (an empty one is refused with a reason, Cancel returns Nothing).</summary>
+    ''' string are different answers (an empty one is refused with a reason, Cancel returns Nothing). Local paths and
+    ''' unsupported schemes are refused inline here rather than in a follow-up box (slice 22-C2d).</summary>
     Friend Shared Function OpenUrlPrompt(lastUrl As String) As PromptSpec
         Dim validator As Func(Of String, String) =
             Function(text As String) As String
                 If String.IsNullOrWhiteSpace(text) Then Return Localization.T("Введите адрес")
+                Dim trimmed As String = text.Trim()
+                Dim liveRes As LiveBroadcastReadResult = LiveBroadcastLinkReader.ReadLink(trimmed)
+                If liveRes.Status = LiveReadStatus.Ok AndAlso liveRes.Descriptor IsNot Nothing Then Return Nothing
+                If Not MediaUrl.IsRemote(trimmed) Then
+                    If MediaUrl.LooksLikeLocalPath(trimmed) Then
+                        Return Localization.T("Это обычный путь, а не URL. Откройте его кнопкой ""Выбрать файл.."".")
+                    End If
+                    Return Localization.TF("Не понимаю эту схему адреса. Поддерживаются: " & vbLf & "{0}",
+                                           String.Join(", ", MediaUrl.Remote_Media_Schemes))
+                End If
                 Return Nothing
             End Function
         Dim examples As String = "smb://server/share/movie.mkv" & vbLf & "http://server/video.mp4" & vbLf & "sftp://user@server/path/movie.mkv" & vbLf & vbLf &
                                  Localization.T("Обычные сетевые папки (\\сервер\шара\..) открываются кнопкой «Выбрать файл..» как есть.")
         Return New PromptSpec(Localization.T("Открыть URL"), Localization.T("Адрес видеопотока или файла на сервере:"),
-                              lastUrl, Localization.T("Открыть"), validator, hint:=examples, selectAll:=True)
+                              lastUrl, Localization.T("Открыть"), validator, hint:=examples, selectAll:=True) With {
+            .Id = "prompt-open-url"}
     End Function
 
     Friend Const DocumentConvertBrowser As Integer = 0
@@ -380,6 +505,18 @@ Friend NotInheritable Class AskSpecs
     Friend Const DocumentConvertLocal As Integer = 2
     Friend Const DocumentConvertPaid As Integer = 3
     Friend Const DocumentConvertCancel As Integer = 4
+
+    ''' <summary>Shared detail block for both the legacy DocumentConvertPanel and the kit doc-convert D5 (22-H2).</summary>
+    Friend Shared Function DocumentConvertDetail(converterVersion As String, opensInViewer As Boolean,
+                                                 recognitionForced As Boolean, scopeNote As String) As String
+        Return Localization.TF("Программа: {0}", converterVersion) & Environment.NewLine &
+            If(String.IsNullOrEmpty(scopeNote), "", scopeNote & Environment.NewLine) &
+            If(opensInViewer, Localization.T("Страница откроется в просмотрщике поверх документа."),
+               Localization.T("Страница откроется в браузере; перевести её можно командой браузера «Перевести».")) & " " &
+            Localization.T("«Только преобразовать» не переводит текст. «Перевести через Ollama» переводит его локальной моделью Ollama, «Перевести через Google» - платной службой Google; обе настраиваются в doc-html-translate.") & " " &
+            If(recognitionForced, Localization.T("Распознавание текста запрашивается для всех страниц, исходный файл не изменяется."),
+               Localization.T("Распознавание текста запрашивается для сканов, исходный файл не изменяется."))
+    End Function
 
     ''' <summary>276 T-2: the job panel of the document command. Names the source and the converter that will run,
     ''' offers the modes the producer supports; the remembered mode is the default and Escape cancels. The paid mode asks
@@ -404,13 +541,7 @@ Friend NotInheritable Class AskSpecs
                 New AskButton(Localization.T("Перевести через Google"), glyphId:="action.translate"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=defaultIndex, cancelIndex:=DocumentConvertCancel,
-            detail:=Localization.TF("Программа: {0}", converterVersion) & Environment.NewLine &
-                If(String.IsNullOrEmpty(scopeNote), "", scopeNote & Environment.NewLine) &
-                If(opensInViewer, Localization.T("Страница откроется в просмотрщике поверх документа."),
-                   Localization.T("Страница откроется в браузере; перевести её можно командой браузера «Перевести».")) & " " &
-                Localization.T("«Только преобразовать» не переводит текст. «Перевести через Ollama» переводит его локальной моделью Ollama, «Перевести через Google» - платной службой Google; обе настраиваются в doc-html-translate.") & " " &
-                If(recognitionForced, Localization.T("Распознавание текста запрашивается для всех страниц, исходный файл не изменяется."),
-                   Localization.T("Распознавание текста запрашивается для сканов, исходный файл не изменяется.")))
+            detail:=DocumentConvertDetail(converterVersion, opensInViewer, recognitionForced, scopeNote))
     End Function
 
     Friend Const DocumentPaidSend As Integer = 0
@@ -512,6 +643,207 @@ Friend NotInheritable Class AskSpecs
             detail:=Localization.T("Страницы, открытые в браузере, сами не удаляются. Очистка удалит все готовые страницы doc-html-translate; исходные документы не меняются."))
     End Function
 
+    ''' <summary>q.slow-transfer (structure/v-dialogs.md 1.5.1, decision V2): one spec for the batch and the file
+    ''' manager. «Отмена» is the default and the answer of Esc: the transfer costs traffic.</summary>
+    Friend Const SlowTransferGo As Integer = 0
+
+    Friend Shared Function SlowTransfer(bytesText As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Продолжить"), role:=ButtonGlyphRole.Affirmative),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Ресурсы"),
+                           Localization.TF("Будет передано {0} через медленный или тарифицируемый ресурс. Между разными серверами файл сначала скачивается, затем загружается; проверка также расходует трафик. Продолжить?", bytesText),
+                           AskIcon.Warning, buttons, defaultIndex:=1, cancelIndex:=1) With {.Id = "q.slow-transfer"}
+    End Function
+
+    ''' <summary>q.epub-link / q.html-external-link: confirm opening an external link in the system program.</summary>
+    Friend Const ExternalLinkOpen As Integer = 0
+
+    Friend Shared Function ExternalLink(address As String, Optional questionId As String = "q.html-external-link") As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Открыть"), role:=ButtonGlyphRole.Affirmative, glyphId:="nav.open-external"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Внешняя ссылка"),
+                           Localization.T("Открыть ссылку во внешней программе?"),
+                           AskIcon.Question, buttons, defaultIndex:=0, cancelIndex:=1,
+                           detail:=Localization.LtrValue(address)) With {.Id = questionId}
+    End Function
+
+    ''' <summary>q.html-external-resources (Q-D2): session-only origin approval. «Отмена» is the safe default.</summary>
+    Friend Const ExternalResourcesAllow As Integer = 0
+
+    Friend Shared Function ExternalResources(origins As IReadOnlyList(Of String)) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Разрешить"), role:=ButtonGlyphRole.Affirmative),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Внешние ресурсы страницы"),
+                           Localization.T("Страница загрузит картинки, стили и шрифты с этих адресов:"),
+                           AskIcon.Question, buttons, defaultIndex:=1, cancelIndex:=1,
+                           detail:=Localization.T("Эти серверы увидят адреса ресурсов и ваш IP-адрес. Скрипты по-прежнему не выполняются. Разрешение действует до закрытия страницы."),
+                           items:=origins) With {.Id = "q.html-external-resources"}
+    End Function
+
+    ''' <summary>q.browser-translate-install: install doc-html-translate via winget or open its Store page.</summary>
+    Friend Const BrowserTranslateInstallWinget As Integer = 0
+    Friend Const BrowserTranslateInstallStore As Integer = 1
+
+    Friend Shared Function BrowserTranslateInstall() As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Установить"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.install"),
+            New AskButton(Localization.T("Открыть страницу"), role:=ButtonGlyphRole.Neutral, glyphId:="nav.open-external", isOther:=True),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Dim detail As String = Localization.T("Установить через winget.") & Environment.NewLine &
+                               Localization.T("Открыть страницу в магазине приложений.")
+        Return New AskSpec(Localization.T("Перевод в браузере"),
+                           Localization.T("Установить бесплатный перевод изображения в браузере (doc-html-translate)?"),
+                           AskIcon.Question, buttons, defaultIndex:=0, cancelIndex:=2, detail:=detail) With {
+            .Id = "q.browser-translate-install"}
+    End Function
+
+    ''' <summary>q.assoc-image-done / q.assoc-video-done: registered formats as the details list (G28).</summary>
+    Friend Shared Function AssociationsDone(formats As IReadOnlyList(Of String), Optional questionId As String = "q.assoc-image-done") As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("ОК"), role:=ButtonGlyphRole.Affirmative)}
+        Return New AskSpec(Localization.T("Регистрация завершена"),
+                           Localization.TF("Успешно зарегистрировано {0} форматов:", formats.Count.ToString(Globalization.CultureInfo.CurrentCulture)),
+                           AskIcon.Info, buttons, defaultIndex:=0, cancelIndex:=0,
+                           detail:=Localization.T("Изменения применены для текущего пользователя."), items:=formats) With {
+            .Id = questionId}
+    End Function
+
+    ''' <summary>q.ocr-packs: offer to download missing OCR language packs.</summary>
+    Friend Const OcrPacksDownload As Integer = 0
+
+    Friend Shared Function OcrPacks(codesDescription As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Скачать"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.download"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Языковые пакеты OCR"),
+                           Localization.TF("Для распознавания нужны языковые пакеты OCR: {0}. Скачать их сейчас?", codesDescription),
+                           AskIcon.Question, buttons, defaultIndex:=0, cancelIndex:=1) With {.Id = "q.ocr-packs"}
+    End Function
+
+    ''' <summary>q.streams-done: stream catalog created; offer to open its folder.</summary>
+    Friend Const StreamsDoneOpenFolder As Integer = 0
+
+    Friend Shared Function StreamsDone(message As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Открыть папку"), role:=ButtonGlyphRole.Affirmative, glyphId:="nav.open-external"),
+            New AskButton(Localization.T("Закрыть"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Каталог потоков создан"), message,
+                           AskIcon.Info, buttons, defaultIndex:=0, cancelIndex:=1,
+                           detail:=Localization.T("Открыть папку с каталогом?")) With {.Id = "q.streams-done"}
+    End Function
+
+    ''' <summary>q.resource-pin-new: trust an unknown server's key fingerprint. «Отмена» is the safe default.</summary>
+    Friend Const TrustAccept As Integer = 0
+
+    Friend Shared Function TrustNewServer(host As String, fingerprint As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Доверять"), role:=ButtonGlyphRole.Affirmative),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Новый сервер"),
+                           Localization.TF("Этот сервер программе ещё незнаком: {0}. Сверьте отпечаток его ключа с тем, который вам дал владелец сервера (в Share Manager он показан рядом с адресом). Доверять этому серверу и запомнить его ключ?", host),
+                           AskIcon.Question, buttons, defaultIndex:=1, cancelIndex:=1,
+                           detail:=Localization.TF("Отпечаток ключа: {0}", Localization.LtrValue(fingerprint))) With {
+            .Id = "q.resource-pin-new"}
+    End Function
+
+    ''' <summary>q.resource-cert / q.connect-trust: trust an untrusted TLS certificate. «Отмена» is the safe default.</summary>
+    Friend Shared Function TrustCertificate(title As String, question As String, Optional questionId As String = "q.resource-cert") As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Доверять"), role:=ButtonGlyphRole.Affirmative),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(title, question, AskIcon.Question, buttons, defaultIndex:=1, cancelIndex:=1) With {
+            .Id = questionId}
+    End Function
+
+    ''' <summary>q.secure-translate: confirm sending text from a sealed container to a non-local translator.</summary>
+    Friend Const SecureTranslateSend As Integer = 0
+
+    Friend Shared Function SecureTranslate(providerHost As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Отправить"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.confirm"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Защищённый файл"),
+                           Localization.TF("Текст защищённого файла будет отправлен переводчику на {0}. Продолжить?", providerHost),
+                           AskIcon.Warning, buttons, defaultIndex:=1, cancelIndex:=1) With {.Id = "q.secure-translate"}
+    End Function
+
+    ''' <summary>q.share-missing (structure/v-dialogs.md 1.7): the component is not installed; the one way on is
+    ''' the full installer's page. «Открыть страницу загрузки» is the default (declining loses nothing).</summary>
+    Friend Const ShareComponentMissingDownload As Integer = 0
+
+    Friend Shared Function ShareComponentMissing(reason As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Открыть страницу загрузки"), role:=ButtonGlyphRole.Affirmative, glyphId:="nav.open-external"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Общий доступ"),
+                           Localization.TF("Компонент общего доступа не установлен ({0}).", reason),
+                           AskIcon.Info, buttons, defaultIndex:=0, cancelIndex:=1,
+                           detail:=Localization.T("Он входит в полный установщик: запустите его поверх текущей версии - настройки сохранятся.")) With {
+            .Id = "q.share-missing"}
+    End Function
+
+    ''' <summary>q.runtime-install (structure/v-dialogs.md 1.5.2): a title that names the act, never the product.</summary>
+    Friend Const RuntimeInstallDownload As Integer = 0
+
+    Friend Shared Function RuntimeInstall(prompt As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Скачать"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.download"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Загрузка компонента"), prompt, AskIcon.Question, buttons,
+                           defaultIndex:=0, cancelIndex:=1) With {.Id = "q.runtime-install"}
+    End Function
+
+    ''' <summary>q.runtime-vc: offer to open the Microsoft VC++ runtime download page.</summary>
+    Friend Const RuntimeVcInstallGo As Integer = 0
+
+    Friend Shared Function RuntimeVcInstall(prompt As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Установить"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.install"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Установка компонента Windows"), prompt, AskIcon.Info, buttons,
+                           defaultIndex:=0, cancelIndex:=1) With {.Id = "q.runtime-vc"}
+    End Function
+
+    ''' <summary>q.html-insecure (Q-D2): opening an unencrypted HTTP page is destructive-styled; «Отмена» is default.</summary>
+    Friend Const InsecureConnectionOpen As Integer = 0
+
+    Friend Shared Function InsecureConnection(warning As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Открыть всё равно"), destructive:=True, glyphId:="nav.open-external"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Незащищённое соединение"), warning, AskIcon.Warning, buttons,
+                           defaultIndex:=1, cancelIndex:=1) With {.Id = "q.html-insecure"}
+    End Function
+
+    ''' <summary>q.remove-resource (21-G1 Q10): confirm removing a saved resource. «Отмена» is default.</summary>
+    Friend Const RemoveResourceDelete As Integer = 0
+
+    Friend Shared Function RemoveResource(displayName As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Удалить"), destructive:=True, glyphId:="action.delete"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Ресурсы"),
+                           Localization.TF("Удалить ресурс «{0}»? Сохранённый для него пароль тоже будет удалён. Файлы на сервере не затрагиваются.",
+                                           If(displayName, String.Empty)),
+                           AskIcon.Warning, buttons, defaultIndex:=1, cancelIndex:=1) With {.Id = "q.remove-resource"}
+    End Function
+
+    ''' <summary>q.forget-server-key (21-H Q11): deliberate re-pin of an SFTP server key. «Отмена» is default.</summary>
+    Friend Const ForgetServerKeyConfirm As Integer = 0
+
+    Friend Shared Function ForgetServerKey(fingerprint As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Забыть ключ сервера"), destructive:=True, glyphId:="action.remove"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Забыть ключ сервера"),
+                           Localization.TF("Сейчас запомнен ключ:{0}{1}{0}{0}Если сервер переустановили, это нормально. Если нет - кто-то может выдавать себя за него. Забыть ключ и доверять новому при следующем подключении?",
+                                           vbLf, Localization.LtrValue(If(fingerprint, String.Empty))),
+                           AskIcon.Warning, buttons, defaultIndex:=1, cancelIndex:=1) With {.Id = "q.forget-server-key"}
+    End Function
+
     ''' <summary>Every call-site question that has a fixed shape, for the test that walks them all.</summary>
     Friend Shared Function All() As IReadOnlyList(Of AskSpec)
         Dim none As New AskFileFacts(1024, New Date(2026, 1, 2, 3, 4, 5))
@@ -521,6 +853,8 @@ Friend NotInheritable Class AskSpecs
             SettingsImport("1"),
             HotkeyConflict("Ctrl+K", "Action"),
             ResetHotkeys(),
+            ResetGestureActions(),
+            ClearRecentList(False),
             ProfileResetConfirm(),
             EditorUnsavedClose(),
             TextEditUnsaved("note.txt"),
@@ -529,6 +863,12 @@ Friend NotInheritable Class AskSpecs
             TextEditUnencodable("Windows-1251", New String() {"U+5B57"}, 1),
             TextDraftFound("note.txt", "14:32"),
             HtmlHistoryClear(),
+            ClearReadingHistory(),
+            ResetPdfSettings(),
+            ResetEpubSettings(),
+            ClearTextHistory(),
+            ResetHtmlAppearance(),
+            ClearConverterPages(),
             DocumentConvertPanel("book.epub", "doc-html-translate 1.0", DocHtmlJobArguments.ModeBrowser),
             DocumentConvertPanel("book.epub", "doc-html-translate 1.0", DocHtmlJobArguments.ModeLocal, opensInViewer:=True, recognitionForced:=True),
             DocumentConvertPanel("notes.txt", "doc-html-translate 1.0", DocHtmlJobArguments.ModePaid, scopeNote:="selection"),
@@ -537,7 +877,23 @@ Friend NotInheritable Class AskSpecs
             DocumentConverterMissing(False, ""),
             DocumentJobRunning("book.epub"),
             DocumentResultsFull(1100, 1024),
-            CloseWithUnfinishedFileOperations(2)}
+            CloseWithUnfinishedFileOperations(2),
+            SlowTransfer("120 MB"),
+            ExternalLink("https://example.org/page", "q.html-external-link"),
+            ExternalResources(New String() {"https://cdn.example.org"}),
+            BrowserTranslateInstall(),
+            AssociationsDone(New String() {".jpg", ".png"}, "q.assoc-image-done"),
+            OcrPacks("eng, rus"),
+            StreamsDone("Created."),
+            TrustNewServer("nas.local", "SHA256:sample-fingerprint"),
+            TrustCertificate("Certificate", "Trust this certificate?", "q.resource-cert"),
+            SecureTranslate("translator.example.org"),
+            ShareComponentMissing(ProductNames.ShareManager),
+            RuntimeInstall("Download FFmpeg?"),
+            RuntimeVcInstall("Install VC++ runtime?"),
+            InsecureConnection("HTTP connection warning."),
+            RemoveResource("NAS Photos"),
+            ForgetServerKey("SHA256:sample-fingerprint")}
     End Function
 
 End Class

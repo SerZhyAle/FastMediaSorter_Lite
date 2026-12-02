@@ -17,6 +17,7 @@ Namespace Lists
         Private ReadOnly _label As TextBlock
         Private ReadOnly _action As ContentControl
         Private _tone As Tone
+        Private _caption As String = ""   ' the label draws marked values as runs and cannot report it back
         Private _command As KitCommand
         Private _commandContext As Func(Of CommandContext)
 
@@ -52,12 +53,13 @@ Namespace Lists
 
         Friend Property Text As String
             Get
-                Return _label.Text
+                Return _caption
             End Get
             Set(value As String)
                 Dim caption = If(value, "")
-                Dim changed As Boolean = Not String.Equals(_label.Text, caption, StringComparison.Ordinal)
-                _label.Text = caption
+                Dim changed As Boolean = Not String.Equals(_caption, caption, StringComparison.Ordinal)
+                _caption = caption
+                KitBidi.SetText(_label, caption)
                 Visibility = If(String.IsNullOrEmpty(value), Visibility.Collapsed, Visibility.Visible)
                 AutomationProperties.SetName(Me, caption)
                 If changed AndAlso Visibility = Visibility.Visible Then

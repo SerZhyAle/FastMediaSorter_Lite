@@ -70,6 +70,10 @@ Namespace Dialogs
             _revealAction?.Invoke(groupId)
         End Sub
 
+        Public Sub Refresh() Implements IEditorSession.Refresh
+            _refreshAction?.Invoke()
+        End Sub
+
         Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IEditorSession.Notify, IPageSession.Notify
             _dialog?.ShowLine(text, tone)
         End Sub

@@ -129,41 +129,6 @@ Public Class ExchangeBrowserSurfaceTests
         InLanguage("uk", Sub() Assert.DoesNotContain("Нижче", ExchangeAdminText.BrowserNoFingerprintNotice()))
     End Sub
 
-    Private Shared Function AllControls(root As Control) As List(Of Control)
-        Dim all As New List(Of Control)()
-        For Each child As Control In root.Controls
-            all.Add(child)
-            all.AddRange(AllControls(child))
-        Next
-        Return all
-    End Function
-
-    <Theory>
-    <InlineData("", False)>
-    <InlineData("AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99", True)>
-    Public Sub The_browser_dialog_shows_the_fingerprint_box_only_when_there_is_a_fingerprint(hex As String, expectBox As Boolean)
-        ExchangeTestSupport.OnUi(
-            Sub()
-                Dim saved As String = Localization.CurrentCode
-                Try
-                    Localization.CurrentCode = "en"
-                    Using form As New Exchange_Admin_Browser_Form("https://exch.example.com:22022/#admin", hex)
-                        Dim controls As List(Of Control) = AllControls(form)
-                        Dim boxes As TextBox() = controls.OfType(Of TextBox)().ToArray()
-                        Dim labels As String() = controls.OfType(Of Label)().Select(Function(l) l.Text).ToArray()
-                        ' the URL box is always there; the fingerprint box (and its caption) only with a fingerprint
-                        Assert.Equal(If(expectBox, 2, 1), boxes.Length)
-                        Assert.Equal(expectBox, boxes.Any(Function(b) b.Text = hex))
-                        Assert.False(boxes.Any(Function(b) b.Text.Length = 0), "an empty box is never shown")
-                        Assert.Equal(expectBox, labels.Any(Function(t) t.Contains("SHA-256")))
-                        Assert.Contains(If(expectBox, WarningEn, ExchangeAdminText.BrowserNoFingerprintNotice()), labels)
-                    End Using
-                Finally
-                    Localization.CurrentCode = saved
-                End Try
-            End Sub)
-    End Sub
-
     ' ---- the sign-in link (page-served-by-the-server 4, item AE) ---------------------------------------------------
 
     Private Shared Function WithWeb(Optional webDir As String = "C:\web") As ExchangeProcess.InspectReport
@@ -237,68 +202,6 @@ Public Class ExchangeBrowserSurfaceTests
         Dim report As New ExchangeProcess.InspectReport With {.WebDir = "C:\web", .AdminOn = False, .Listen = "", .PublicEndpoint = ""}
         Dim text As String = "FMSEXCH1:x=203.0.113.7%3A22022"
         Assert.Equal("https://203.0.113.7:22022/#" & text, ExchangeProcess.BrowserSignInUrl(report, text))
-    End Sub
-
-    ' ---- the connection-string window ------------------------------------------------------------------------------
-
-    Private Shared Function Made(text As String) As Func(Of String, String, ExchangeProcess.ConnectionStringResult)
-        Return Function(name, login) New ExchangeProcess.ConnectionStringResult With {.Outcome = ExchangeProcess.ConnectionStringOutcome.Made, .Text = text}
-    End Function
-
-    Private Shared Sub WaitForString(form As Exchange_Connection_String_Form)
-        Dim until As DateTime = DateTime.UtcNow.AddSeconds(10)
-        While form.CurrentText.Length = 0 AndAlso DateTime.UtcNow < until
-            Application.DoEvents()
-            Thread.Sleep(10)
-        End While
-        Assert.True(form.CurrentText.Length > 0, "the string was not made in time")
-        Application.DoEvents()
-    End Sub
-
-    Private Shared Function LinkButtons(form As Exchange_Connection_String_Form) As Button()
-        Dim caption As String = ExchangeConnectionStringText.CopySignInLinkButton()
-        Return AllControls(form).OfType(Of Button)().Where(Function(b) b.Text = caption).ToArray()
-    End Function
-
-    <Fact>
-    Public Sub The_window_offers_the_sign_in_link_beside_the_string_when_the_server_serves_the_client()
-        ExchangeTestSupport.OnUi(
-            Sub()
-                Dim text As String = "FMSEXCH1:x=203.0.113.7%3A22022&n=Home+NAS"
-                Dim report As ExchangeProcess.InspectReport = WithWeb()
-                Using form As New Exchange_Connection_String_Form(Made(text), Function(s As String) ExchangeProcess.BrowserSignInUrl(report, s))
-                    form.Show()
-                    WaitForString(form)
-                    Assert.Equal("https://203.0.113.7:22022/#" & text, form.CurrentSignInLink)
-                    Dim buttons As Button() = LinkButtons(form)
-                    Assert.Single(buttons)
-                    Assert.True(buttons(0).Visible)
-                    Assert.True(buttons(0).Enabled)
-                    form.Close()
-                End Using
-            End Sub)
-    End Sub
-
-    <Theory>
-    <InlineData(False)>
-    <InlineData(True)>
-    Public Sub The_window_hides_the_sign_in_link_when_there_is_none(withBuilder As Boolean)
-        ExchangeTestSupport.OnUi(
-            Sub()
-                Dim text As String = "FMSEXCH1:x=203.0.113.7%3A22022"
-                ' a builder that finds no web client (the report names no directory) is the same as no builder at all
-                Dim report As ExchangeProcess.InspectReport = WithWeb("")
-                Dim builder As Func(Of String, String) = If(withBuilder, Function(s As String) ExchangeProcess.BrowserSignInUrl(report, s), Nothing)
-                Using form As New Exchange_Connection_String_Form(Made(text), builder)
-                    form.Show()
-                    WaitForString(form)
-                    Assert.Equal("", form.CurrentSignInLink)
-                    For Each b As Button In LinkButtons(form)
-                        Assert.False(b.Visible)
-                    Next
-                    form.Close()
-                End Using
-            End Sub)
     End Sub
 
 End Class

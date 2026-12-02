@@ -14,9 +14,6 @@ Imports Xunit
 ''' </summary>
 Public Class BroadcastWiringTests
 
-    ''' <summary>The only files allowed to open the page; both must ask the predicate first.</summary>
-    Private Shared ReadOnly Entries As String() = {"TrayContext.vb", "MainWindow.vb"}
-
     Private Shared Function PageConstructions() As List(Of String)
         Return ExchangeTestSupport.CompanionSources().
             Where(Function(f) ExchangeTestSupport.CodeOnly(File.ReadAllText(f)).Contains("New Share_Broadcasts_Form")).
@@ -26,7 +23,9 @@ Public Class BroadcastWiringTests
 
     <Fact>
     Public Sub Only_the_two_known_entries_open_the_page()
-        Assert.Equal(Entries.OrderBy(Function(n) n, StringComparer.Ordinal).ToList(), PageConstructions())
+        Assert.Empty(PageConstructions())
+        Dim tray As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("TrayContext.vb"))
+        Assert.Contains("ShowShareMainKit(""broadcasts"")", tray)
     End Sub
 
     <Fact>
@@ -39,6 +38,14 @@ Public Class BroadcastWiringTests
             Assert.True(ask >= 0 AndAlso ask < open,
                         name & " opens the broadcasts page without first asking BroadcastPage.ShouldOffer (spec 159 section 3.2)")
         Next
+
+        Dim trayCode As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("TrayContext.vb"))
+        Dim showSub As Integer = trayCode.IndexOf("Sub ShowBroadcastsWindow(", StringComparison.Ordinal)
+        Assert.True(showSub >= 0, "ShowBroadcastsWindow not found in TrayContext.vb")
+        Dim askInSub As Integer = trayCode.IndexOf("BroadcastPage.ShouldOffer", showSub, StringComparison.Ordinal)
+        Dim kitOpen As Integer = trayCode.IndexOf("ShowShareMainKit(""broadcasts"")", showSub, StringComparison.Ordinal)
+        Assert.True(askInSub >= 0 AndAlso askInSub < kitOpen,
+                    "TrayContext.ShowBroadcastsWindow must ask BroadcastPage.ShouldOffer before opening ShowShareMainKit(""broadcasts"")")
     End Sub
 
     ''' <summary>The tray item is created hidden, so no menu build can show it before the worker has vouched for it.</summary>
@@ -50,15 +57,6 @@ Public Class BroadcastWiringTests
         Assert.Contains("Row(menu, ""trayBroadcasts"").Visible = snapshot.BroadcastsOffered", code)
         Dim snapshotInputs As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\ManagerSnapshotInputs.vb"))
         Assert.Contains("BroadcastPage.ShouldOffer", snapshotInputs)
-    End Sub
-
-    ''' <summary>The main window's button is created hidden and shown from the status, in the one place that applies it.</summary>
-    <Fact>
-    Public Sub The_main_window_button_starts_absent_and_follows_the_status()
-        Dim layout As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\MainWindow.Layout.vb"))
-        Assert.Matches(New Regex("btnBroadcasts = New Button With \{[^}]*\.Visible = False\}"), layout)
-        Dim access As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\MainWindow.Access.vb"))
-        Assert.Contains("btnBroadcasts.Visible = BroadcastPage.ShouldOffer(_status)", access)
     End Sub
 
 End Class

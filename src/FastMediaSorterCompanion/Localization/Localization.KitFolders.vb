@@ -27,7 +27,7 @@ Partial Public NotInheritable Class Localization
         Add("да", "yes", "так", "ja", "sì", "sí", "oui", "sim", "نعم", "हाँ", "হ্যাঁ", "ہاں", "是")
         Add("нет", "no", "ні", "nein", "no", "no", "non", "não", "لا", "नहीं", "না", "نہیں", "否")
         ' Part 11-E1: the phone-code intake sentences with the viewer's name as {0} (PhoneIntakeText; finding F-11 - the
-        ' old keys spell the name; they stay for the old intake form until part 11-E2).
+        ' old keys spell the name; the old intake form and PhoneCodeHandOver keep them).
         Add("Передача в {0}..", "Handing over to {0}..", "Передача до {0}..", "Übergabe an {0}..", "Trasferimento a {0}..", "Entregando a {0}..", "Remise à {0}..", "Entregando ao {0}..", "جارٍ الإرسال إلى {0}..", "{0} को भेजा जा रहा है..", "{0}-এ পাঠানো হচ্ছে..", "{0} کو بھیجا جا رہا ہے..", "正在传递给 {0}..")
         Add("Код передан: подтвердите добавление в окне {0}.",
             "The code was handed over: confirm adding it in the {0} window.",
@@ -95,5 +95,1203 @@ Partial Public NotInheritable Class Localization
             "পাসওয়ার্ড কোডে অন্তর্ভুক্ত নয়। এটি «ফোন থেকে অ্যাক্সেস» গ্রুপের বোতাম দিয়ে কপি করুন।",
             "پاس ورڈ کوڈ میں شامل نہیں ہے۔ اسے «فون سے رسائی» گروپ کے بٹن سے کاپی کریں۔",
             "代码中不含密码。请使用「手机访问」组中的按钮复制密码。")
+
+        ' Part 11-C: the gate content of the folders page and the server-enable job (FoldersGate).
+        Add("Включить", "Turn on", "Увімкнути", "Einschalten", "Attiva", "Activar", "Activer", "Ativar",
+            "تشغيل", "चालू करें", "চালু করুন", "آن کریں", "开启")
+        Add("Включение общего доступа",
+            "Turning on sharing",
+            "Увімкнення спільного доступу",
+            "Freigabe wird eingeschaltet",
+            "Attivazione della condivisione",
+            "Activación del uso compartido",
+            "Activation du partage",
+            "Ativação do compartilhamento",
+            "تشغيل المشاركة",
+            "साझाकरण चालू किया जा रहा है",
+            "শেয়ার চালু করা হচ্ছে",
+            "شیئرنگ آن ہو رہی ہے",
+            "开启共享")
+        Add("Что произойдёт",
+            "What will happen",
+            "Що відбудеться",
+            "Was passiert",
+            "Cosa succede",
+            "Qué ocurrirá",
+            "Ce qui va se passer",
+            "O que vai acontecer",
+            "ماذا سيحدث",
+            "क्या होगा",
+            "কী ঘটবে",
+            "کیا ہوگا",
+            "将发生什么")
+        Add("Программа запустит небольшой фоновый SFTP-сервер и добавит одно разрешение в брандмауэре Windows для него. Windows один раз спросит подтверждения администратора. Пока раздача включена, отмеченные папки доступны по сети для чтения, а папки с разрешённой записью - и для записи. Если не отмечено «Только локальная сеть», программа также просит роутер открыть порт (UPnP/NAT-PMP) и проверяет через внешний сервис check-host.net, виден ли он из интернета.",
+            "The program starts a small background SFTP server and adds one Windows Firewall permission for it. Windows asks for administrator confirmation once. While sharing is on, the ticked folders can be read over the network, and the ones opened for writing can be written too. Unless «LAN only» is ticked, the program also asks the router to open a port (UPnP/NAT-PMP) and checks through the external service check-host.net whether that port is visible from the internet.",
+            "Програма запустить невеликий фоновий SFTP-сервер і додасть для нього один дозвіл у брандмауері Windows. Windows один раз запитає підтвердження адміністратора. Поки роздача ввімкнена, позначені теки доступні мережею для читання, а теки з дозволеним записом - і для запису. Якщо не позначено «Лише локальна мережа», програма також просить роутер відкрити порт (UPnP/NAT-PMP) і перевіряє через зовнішній сервіс check-host.net, чи видно його з інтернету.",
+            "Das Programm startet einen kleinen SFTP-Server im Hintergrund und fügt dafür eine Ausnahme in der Windows-Firewall hinzu. Windows fragt einmal nach der Bestätigung durch den Administrator. Solange die Freigabe läuft, sind die markierten Ordner im Netzwerk lesbar, und Ordner mit erlaubtem Schreibzugriff auch beschreibbar. Ist «Nur lokales Netzwerk» nicht markiert, bittet das Programm außerdem den Router, einen Port zu öffnen (UPnP/NAT-PMP), und prüft über den externen Dienst check-host.net, ob dieser aus dem Internet sichtbar ist.",
+            "Il programma avvia un piccolo server SFTP in background e aggiunge per esso un'autorizzazione in Windows Firewall. Windows chiede una volta la conferma dell'amministratore. Finché la condivisione è attiva, le cartelle selezionate sono leggibili in rete e quelle con scrittura consentita anche scrivibili. Se «Solo rete locale» non è selezionato, il programma chiede anche al router di aprire una porta (UPnP/NAT-PMP) e verifica tramite il servizio esterno check-host.net se è visibile da Internet.",
+            "El programa inicia un pequeño servidor SFTP en segundo plano y añade para él un permiso en el Firewall de Windows. Windows pide una vez la confirmación de administrador. Mientras se comparte, las carpetas marcadas se pueden leer por la red y las que tienen la escritura permitida también se pueden escribir. Si «Solo red local» no está marcado, el programa además pide al router que abra un puerto (UPnP/NAT-PMP) y comprueba con el servicio externo check-host.net si ese puerto es visible desde internet.",
+            "Le programme démarre un petit serveur SFTP en arrière-plan et ajoute pour lui une autorisation dans le Pare-feu Windows. Windows demande une fois la confirmation de l'administrateur. Tant que le partage est actif, les dossiers cochés sont lisibles sur le réseau, et ceux ouverts en écriture sont aussi modifiables. Si «Réseau local uniquement» n'est pas coché, le programme demande aussi au routeur d'ouvrir un port (UPnP/NAT-PMP) et vérifie via le service externe check-host.net s'il est visible depuis Internet.",
+            "O programa inicia um pequeno servidor SFTP em segundo plano e adiciona para ele uma permissão no Firewall do Windows. O Windows pede uma vez a confirmação de administrador. Enquanto o compartilhamento está ativo, as pastas marcadas podem ser lidas pela rede, e as com gravação permitida também podem ser gravadas. Se «Apenas rede local» não estiver marcado, o programa também pede ao roteador para abrir uma porta (UPnP/NAT-PMP) e verifica pelo serviço externo check-host.net se ela é visível da internet.",
+            "سيشغّل البرنامج خادم SFTP صغيرًا في الخلفية ويضيف له إذنًا واحدًا في جدار حماية Windows. سيطلب Windows تأكيد المسؤول مرة واحدة. ما دامت المشاركة قيد التشغيل، تكون المجلدات المحددة قابلة للقراءة عبر الشبكة، والمجلدات المسموح فيها بالكتابة قابلة للكتابة أيضًا. إذا لم يُحدَّد «الشبكة المحلية فقط»، يطلب البرنامج أيضًا من الموجّه فتح منفذ (UPnP/NAT-PMP) ويتحقق عبر الخدمة الخارجية check-host.net مما إذا كان المنفذ مرئيًا من الإنترنت.",
+            "प्रोग्राम एक छोटा पृष्ठभूमि SFTP सर्वर शुरू करेगा और उसके लिए Windows फ़ायरवॉल में एक अनुमति जोड़ेगा। Windows एक बार व्यवस्थापक की पुष्टि माँगेगा। जब तक साझाकरण चालू है, चिह्नित फ़ोल्डर नेटवर्क पर पढ़े जा सकते हैं, और जिनमें लिखने की अनुमति है उनमें लिखा भी जा सकता है। यदि «केवल स्थानीय नेटवर्क» चिह्नित नहीं है, तो प्रोग्राम राउटर से पोर्ट खोलने (UPnP/NAT-PMP) का अनुरोध भी करता है और बाहरी सेवा check-host.net से जाँचता है कि वह इंटरनेट से दिखाई देता है या नहीं।",
+            "প্রোগ্রামটি একটি ছোট পটভূমি SFTP সার্ভার চালু করবে এবং সেটির জন্য Windows ফায়ারওয়ালে একটি অনুমতি যোগ করবে। Windows একবার প্রশাসকের নিশ্চিতকরণ চাইবে। শেয়ার চালু থাকা অবস্থায় চিহ্নিত ফোল্ডারগুলি নেটওয়ার্কে পড়া যায়, আর যেগুলিতে লেখার অনুমতি আছে সেগুলিতে লেখাও যায়। «শুধু স্থানীয় নেটওয়ার্ক» চিহ্নিত না থাকলে প্রোগ্রাম রাউটারকে একটি পোর্ট খুলতেও বলে (UPnP/NAT-PMP) এবং বাহ্যিক পরিষেবা check-host.net দিয়ে যাচাই করে সেটি ইন্টারনেট থেকে দেখা যায় কি না।",
+            "پروگرام ایک چھوٹا پس منظر SFTP سرور شروع کرے گا اور اس کے لیے Windows فائر وال میں ایک اجازت شامل کرے گا۔ Windows ایک بار ایڈمنسٹریٹر کی تصدیق مانگے گا۔ جب تک شیئرنگ چل رہی ہے، نشان زد فولڈر نیٹ ورک پر پڑھے جا سکتے ہیں، اور جن میں لکھنے کی اجازت ہے ان میں لکھا بھی جا سکتا ہے۔ اگر «صرف مقامی نیٹ ورک» منتخب نہیں ہے تو پروگرام راؤٹر سے پورٹ کھولنے (UPnP/NAT-PMP) کی درخواست بھی کرتا ہے اور بیرونی سروس check-host.net سے جانچتا ہے کہ آیا وہ انٹرنیٹ سے نظر آتا ہے۔",
+            "程序将启动一个小型后台 SFTP 服务器，并在 Windows 防火墙中为它添加一条许可规则。Windows 会请求一次管理员确认。共享开启期间，已勾选的文件夹可以通过网络读取，允许写入的文件夹也可以写入。如果未勾选「仅局域网」，程序还会请求路由器开放一个端口（UPnP/NAT-PMP），并通过外部服务 check-host.net 检查该端口是否能从互联网访问。")
+        Add("Как это забрать",
+            "How to take it back",
+            "Як це забрати назад",
+            "Wie man es zurücknimmt",
+            "Come annullarlo",
+            "Cómo retirarlo",
+            "Comment revenir en arrière",
+            "Como desfazer",
+            "كيفية التراجع",
+            "इसे वापस कैसे लें",
+            "কীভাবে ফিরিয়ে নেবেন",
+            "اسے واپس کیسے لیں",
+            "如何收回")
+        Add("Выключить функции сервера можно в любой момент: Настройки - «Сеть и Wi-Fi» - «Выключить функции сервера..». Список папок и пароль сохранятся.",
+            "You can switch server features off at any time: Settings - «Network and Wi-Fi» - «Switch off server features..». The folder list and the password are kept.",
+            "Вимкнути функції сервера можна будь-коли: Налаштування - «Мережа та Wi-Fi» - «Вимкнути функції сервера..». Список тек і пароль збережуться.",
+            "Die Serverfunktionen lassen sich jederzeit ausschalten: Einstellungen - «Netzwerk und WLAN» - «Serverfunktionen ausschalten..». Ordnerliste und Kennwort bleiben erhalten.",
+            "Puoi disattivare le funzioni server in qualsiasi momento: Impostazioni - «Rete e Wi-Fi» - «Disattiva le funzioni server..». L'elenco delle cartelle e la password restano.",
+            "Puede desactivar las funciones de servidor en cualquier momento: Configuración - «Red y Wi-Fi» - «Desactivar las funciones de servidor..». La lista de carpetas y la contraseña se conservan.",
+            "Vous pouvez désactiver les fonctions serveur à tout moment : Paramètres - «Réseau et Wi-Fi» - «Désactiver les fonctions serveur..». La liste des dossiers et le mot de passe sont conservés.",
+            "É possível desligar as funções de servidor a qualquer momento: Configurações - «Rede e Wi-Fi» - «Desligar as funções de servidor..». A lista de pastas e a senha são mantidas.",
+            "يمكنك إيقاف وظائف الخادم في أي وقت: الإعدادات - «الشبكة و Wi-Fi» - «إيقاف وظائف الخادم..». تبقى قائمة المجلدات وكلمة المرور.",
+            "सर्वर सुविधाएँ कभी भी बंद की जा सकती हैं: सेटिंग्स - «नेटवर्क और Wi-Fi» - «सर्वर सुविधाएँ बंद करें..»। फ़ोल्डर सूची और पासवर्ड बने रहेंगे।",
+            "সার্ভার বৈশিষ্ট্য যেকোনো সময় বন্ধ করা যায়: সেটিংস - «নেটওয়ার্ক ও Wi-Fi» - «সার্ভার বৈশিষ্ট্য বন্ধ করুন..»। ফোল্ডারের তালিকা ও পাসওয়ার্ড থেকে যাবে।",
+            "سرور کی خصوصیات کسی بھی وقت بند کی جا سکتی ہیں: ترتیبات - «نیٹ ورک اور Wi-Fi» - «سرور کی خصوصیات بند کریں..»۔ فولڈرز کی فہرست اور پاس ورڈ برقرار رہیں گے۔",
+            "可以随时关闭服务器功能：设置 - 「网络和 Wi-Fi」 - 「关闭服务器功能..」。文件夹列表和密码会保留。")
+
+        ' ---- 11-D2: the page «Папки» ----
+        Add("Папки", "Folders", "Теки", "Ordner", "Cartelle", "Carpetas", "Dossiers", "Pastas", "المجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
+        Add("Папки этого ПК, которые телефон видит по сети. Отмеченная папка раздаётся; без отметки она остаётся в списке, но телефон её не видит.",
+            "The folders of this PC that the phone sees over the network. A ticked folder is shared; without the tick it stays in the list, but the phone does not see it.",
+            "Теки цього ПК, які телефон бачить мережею. Позначена тека роздається; без позначки вона лишається у списку, але телефон її не бачить.",
+            "Die Ordner dieses PCs, die das Telefon im Netzwerk sieht. Ein angehakter Ordner ist freigegeben; ohne Haken bleibt er in der Liste, aber das Telefon sieht ihn nicht.",
+            "Le cartelle di questo PC che il telefono vede in rete. Una cartella selezionata è condivisa; senza la spunta resta nell'elenco, ma il telefono non la vede.",
+            "Las carpetas de este PC que el teléfono ve por la red. Una carpeta marcada se comparte; sin la marca sigue en la lista, pero el teléfono no la ve.",
+            "Les dossiers de ce PC que le téléphone voit sur le réseau. Un dossier coché est partagé ; sans la coche il reste dans la liste, mais le téléphone ne le voit pas.",
+            "As pastas deste PC que o celular vê pela rede. Uma pasta marcada é compartilhada; sem a marca ela continua na lista, mas o celular não a vê.",
+            "مجلدات هذا الكمبيوتر التي يراها الهاتف عبر الشبكة. المجلد المحدد تتم مشاركته؛ وبدون التحديد يبقى في القائمة لكن الهاتف لا يراه.",
+            "इस PC के वे फ़ोल्डर जिन्हें फ़ोन नेटवर्क पर देखता है। चिह्नित फ़ोल्डर साझा होता है; चिह्न के बिना वह सूची में रहता है, पर फ़ोन उसे नहीं देखता।",
+            "এই PC-র যেসব ফোল্ডার ফোন নেটওয়ার্কে দেখে। টিক দেওয়া ফোল্ডার শেয়ার হয়; টিক ছাড়া সেটি তালিকায় থাকে, কিন্তু ফোন সেটি দেখে না।",
+            "اس PC کے وہ فولڈرز جنہیں فون نیٹ ورک پر دیکھتا ہے۔ نشان زدہ فولڈر شیئر ہوتا ہے؛ نشان کے بغیر وہ فہرست میں رہتا ہے، لیکن فون اسے نہیں دیکھتا۔",
+            "手机通过网络看到的本机文件夹。勾选的文件夹会被共享；取消勾选后它仍在列表中，但手机看不到它。")
+        Add("папки", "folders", "теки", "Ordner", "cartelle", "carpetas", "dossiers", "pastas", "مجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
+        Add("ресурсы", "resources", "ресурси", "Ressourcen", "risorse", "recursos", "ressources", "recursos", "موارد", "संसाधन", "রিসোর্স", "وسائل", "资源")
+        Add("раздача", "sharing", "роздавання", "Freigabe", "condivisione", "uso compartido", "partage", "compartilhamento", "مشاركة", "साझाकरण", "শেয়ারিং", "اشتراک", "共享")
+        Add("общий доступ", "shared access", "спільний доступ", "gemeinsamer Zugriff", "accesso condiviso", "acceso compartido", "accès partagé", "acesso compartilhado", "وصول مشترك", "साझा पहुँच", "শেয়ার করা অ্যাক্সেস", "مشترکہ رسائی", "共享访问")
+        Add("пароль", "password", "пароль", "Kennwort", "password", "contraseña", "mot de passe", "senha", "كلمة المرور", "पासवर्ड", "পাসওয়ার্ড", "پاس ورڈ", "密码")
+        Add("Папок для раздачи пока нет.", "There are no folders to share yet.", "Тек для роздавання ще немає.", "Noch keine Ordner zum Freigeben.",
+            "Non ci sono ancora cartelle da condividere.", "Todavía no hay carpetas para compartir.", "Aucun dossier à partager pour le moment.",
+            "Ainda não há pastas para compartilhar.", "لا توجد مجلدات للمشاركة بعد.", "अभी साझा करने के लिए कोई फ़ोल्डर नहीं है।",
+            "শেয়ার করার মতো কোনো ফোল্ডার এখনও নেই।", "شیئر کرنے کے لیے ابھی کوئی فولڈر نہیں ہے۔", "还没有要共享的文件夹。")
+        Add("Откройте папки этого ПК на телефоне - по Wi-Fi или через интернет. Добавьте папку, отметьте её галочкой и включите общий доступ.",
+            "Open the folders of this PC on your phone - over Wi-Fi or the internet. Add a folder, tick it and switch sharing on.",
+            "Відкрийте теки цього ПК на телефоні - через Wi-Fi або інтернет. Додайте теку, позначте її та ввімкніть спільний доступ.",
+            "Öffnen Sie die Ordner dieses PCs auf dem Telefon - per WLAN oder über das Internet. Ordner hinzufügen, anhaken und die Freigabe einschalten.",
+            "Apri le cartelle di questo PC sul telefono - via Wi-Fi o tramite Internet. Aggiungi una cartella, selezionala e attiva la condivisione.",
+            "Abra las carpetas de este PC en el teléfono: por Wi-Fi o por internet. Añada una carpeta, márquela y active el uso compartido.",
+            "Ouvrez les dossiers de ce PC sur votre téléphone - en Wi-Fi ou par internet. Ajoutez un dossier, cochez-le et activez le partage.",
+            "Abra as pastas deste PC no celular - por Wi-Fi ou pela internet. Adicione uma pasta, marque-a e ative o compartilhamento.",
+            "افتح مجلدات هذا الكمبيوتر على هاتفك - عبر Wi-Fi أو الإنترنت. أضف مجلدًا وحدده ثم شغّل المشاركة.",
+            "इस PC के फ़ोल्डर अपने फ़ोन पर खोलें - Wi-Fi या इंटरनेट से। फ़ोल्डर जोड़ें, उसे चिह्नित करें और साझाकरण चालू करें।",
+            "এই PC-র ফোল্ডারগুলি ফোনে খুলুন - Wi-Fi বা ইন্টারনেটের মাধ্যমে। একটি ফোল্ডার যোগ করুন, টিক দিন এবং শেয়ারিং চালু করুন।",
+            "اس PC کے فولڈرز اپنے فون پر کھولیں - Wi-Fi یا انٹرنیٹ کے ذریعے۔ فولڈر شامل کریں، اس پر نشان لگائیں اور اشتراک آن کریں۔",
+            "在手机上打开本机的文件夹 - 通过 Wi-Fi 或互联网。添加文件夹，勾选它，然后开启共享。")
+        Add("Название на телефоне", "Name on the phone", "Назва на телефоні", "Name auf dem Telefon", "Nome sul telefono", "Nombre en el teléfono",
+            "Nom sur le téléphone", "Nome no celular", "الاسم على الهاتف", "फ़ोन पर नाम", "ফোনে নাম", "فون پر نام", "手机上的名称")
+        Add("Доступ", "Access", "Доступ", "Zugriff", "Accesso", "Acceso", "Accès", "Acesso", "الوصول", "पहुँच", "অ্যাক্সেস", "رسائی", "访问")
+        Add("Редактировать..", "Edit..", "Редагувати..", "Bearbeiten..", "Modifica..", "Editar..", "Modifier..", "Editar..", "تحرير..", "संपादित करें..", "সম্পাদনা করুন..", "ترمیم کریں..", "编辑..")
+        Add("Код с телефона..", "Code from the phone..", "Код з телефону..", "Code vom Telefon..", "Codice dal telefono..", "Código del teléfono..",
+            "Code du téléphone..", "Código do celular..", "رمز من الهاتف..", "फ़ोन से कोड..", "ফোন থেকে কোড..", "فون سے کوڈ..", "来自手机的代码..")
+        Add("Доступ извне..", "Access from outside..", "Доступ ззовні..", "Zugriff von außen..", "Accesso dall'esterno..", "Acceso desde fuera..",
+            "Accès depuis l'extérieur..", "Acesso externo..", "الوصول من الخارج..", "बाहर से पहुँच..", "বাইরে থেকে অ্যাক্সেস..", "باہر سے رسائی..", "外部访问..")
+        Add("Включает SFTP-сервер для отмеченных папок и выключает его. Телефоны подключаются, пока он включён. Чтобы включить, отметьте хотя бы одну папку в списке.",
+            "Switches the SFTP server for the ticked folders on and off. Phones connect while it is on. To switch it on, tick at least one folder in the list.",
+            "Вмикає та вимикає SFTP-сервер для позначених тек. Телефони підключаються, доки він увімкнений. Щоб увімкнути, позначте принаймні одну теку в списку.",
+            "Schaltet den SFTP-Server für die angehakten Ordner ein und aus. Telefone verbinden sich, solange er läuft. Zum Einschalten mindestens einen Ordner in der Liste anhaken.",
+            "Attiva e disattiva il server SFTP per le cartelle selezionate. I telefoni si connettono finché è attivo. Per attivarlo, seleziona almeno una cartella nell'elenco.",
+            "Enciende y apaga el servidor SFTP de las carpetas marcadas. Los teléfonos se conectan mientras está encendido. Para encenderlo, marque al menos una carpeta de la lista.",
+            "Active et désactive le serveur SFTP des dossiers cochés. Les téléphones se connectent tant qu'il est actif. Pour l'activer, cochez au moins un dossier dans la liste.",
+            "Liga e desliga o servidor SFTP das pastas marcadas. Os celulares se conectam enquanto ele está ligado. Para ligar, marque ao menos uma pasta na lista.",
+            "يشغّل خادم SFTP للمجلدات المحددة ويوقفه. تتصل الهواتف ما دام يعمل. لتشغيله حدد مجلدًا واحدًا على الأقل في القائمة.",
+            "चिह्नित फ़ोल्डरों के लिए SFTP सर्वर चालू और बंद करता है। जब तक वह चालू है, फ़ोन जुड़ते हैं। चालू करने के लिए सूची में कम से कम एक फ़ोल्डर चिह्नित करें।",
+            "টিক দেওয়া ফোল্ডারের জন্য SFTP সার্ভার চালু ও বন্ধ করে। এটি চালু থাকাকালীন ফোন সংযোগ করে। চালু করতে তালিকায় অন্তত একটি ফোল্ডারে টিক দিন।",
+            "نشان زدہ فولڈرز کے لیے SFTP سرور آن اور آف کرتا ہے۔ جب تک وہ آن ہے، فون جڑتے ہیں۔ آن کرنے کے لیے فہرست میں کم از کم ایک فولڈر پر نشان لگائیں۔",
+            "为勾选的文件夹开启或关闭 SFTP 服务器。服务器开启时手机可以连接。要开启它，请在列表中至少勾选一个文件夹。")
+        Add("Телефоны перестанут её видеть, а её настройки (PIN, фильтры, папка назначения) будут удалены.",
+            "Phones will stop seeing it, and its settings (PIN, filters, destination folder) will be deleted.",
+            "Телефони перестануть її бачити, а її налаштування (PIN, фільтри, тека призначення) буде видалено.",
+            "Telefone sehen ihn dann nicht mehr, und seine Einstellungen (PIN, Filter, Zielordner) werden gelöscht.",
+            "I telefoni non la vedranno più e le sue impostazioni (PIN, filtri, cartella di destinazione) saranno eliminate.",
+            "Los teléfonos dejarán de verla y se eliminarán sus ajustes (PIN, filtros, carpeta de destino).",
+            "Les téléphones ne le verront plus et ses réglages (PIN, filtres, dossier de destination) seront supprimés.",
+            "Os celulares deixarão de vê-la e as configurações dela (PIN, filtros, pasta de destino) serão excluídas.",
+            "لن تراه الهواتف بعد الآن، وستُحذف إعداداته (PIN وعوامل التصفية ومجلد الوجهة).",
+            "फ़ोन इसे देखना बंद कर देंगे और इसकी सेटिंग्स (PIN, फ़िल्टर, गंतव्य फ़ोल्डर) हटा दी जाएँगी।",
+            "ফোনগুলি এটি আর দেখবে না এবং এর সেটিংস (PIN, ফিল্টার, গন্তব্য ফোল্ডার) মুছে যাবে।",
+            "فون اسے دیکھنا بند کر دیں گے اور اس کی ترتیبات (PIN، فلٹرز، منزل فولڈر) حذف کر دی جائیں گی۔",
+            "手机将看不到它，其设置（PIN、筛选条件、目标文件夹）也会被删除。")
+        Add("Убрать папку из раздачи?", "Remove the folder from sharing?", "Прибрати теку з роздавання?", "Ordner aus der Freigabe entfernen?",
+            "Rimuovere la cartella dalla condivisione?", "¿Quitar la carpeta del uso compartido?", "Retirer le dossier du partage ?",
+            "Remover a pasta do compartilhamento?", "هل تريد إزالة المجلد من المشاركة؟", "फ़ोल्डर को साझाकरण से हटाएँ?",
+            "শেয়ারিং থেকে ফোল্ডারটি সরাবেন?", "فولڈر کو اشتراک سے ہٹائیں؟", "要从共享中移除该文件夹吗？")
+        Add("Убрать папку «{0}» из раздачи?", "Remove the folder «{0}» from sharing?", "Прибрати теку «{0}» з роздачі?",
+            "Den Ordner «{0}» aus der Freigabe entfernen?", "Rimuovere la cartella «{0}» dalla condivisione?",
+            "¿Quitar la carpeta «{0}» del uso compartido?", "Retirer le dossier «{0}» du partage ?",
+            "Remover a pasta «{0}» do compartilhamento?", "إزالة المجلد «{0}» من المشاركة؟", "फ़ोल्डर «{0}» को साझा करने से हटाएँ?",
+            "ফোল্ডার «{0}» শেয়ার থেকে সরাবেন?", "فولڈر «{0}» کو شیئرنگ سے ہٹائیں؟", "要将文件夹「{0}」从共享中移除吗？")
+        Add("Остановить раздачу?", "Stop sharing?", "Зупинити роздавання?", "Freigabe beenden?", "Interrompere la condivisione?",
+            "¿Detener el uso compartido?", "Arrêter le partage ?", "Parar o compartilhamento?", "هل تريد إيقاف المشاركة؟", "साझाकरण रोकें?",
+            "শেয়ারিং বন্ধ করবেন?", "اشتراک روکیں؟", "要停止共享吗？")
+        Add("Снять отметку", "Untick", "Зняти позначку", "Haken entfernen", "Deseleziona", "Quitar la marca", "Décocher", "Desmarcar",
+            "إلغاء التحديد", "चिह्न हटाएँ", "টিক সরান", "نشان ہٹائیں", "取消勾选")
+
+        ' ---- 11-D2: the details pane and the dialog `resource-params` ----
+        Add("Папка на этом ПК", "Folder on this PC", "Тека на цьому ПК", "Ordner auf diesem PC", "Cartella su questo PC", "Carpeta en este PC",
+            "Dossier sur ce PC", "Pasta neste PC", "المجلد على هذا الكمبيوتر", "इस PC पर फ़ोल्डर", "এই PC-র ফোল্ডার", "اس PC پر فولڈر", "本机上的文件夹")
+        Add("Тип ресурса", "Resource type", "Тип ресурсу", "Ressourcentyp", "Tipo di risorsa", "Tipo de recurso", "Type de ressource",
+            "Tipo de recurso", "نوع المورد", "संसाधन का प्रकार", "রিসোর্সের ধরন", "وسیلے کی قسم", "资源类型")
+        Add("Сканирование", "Scanning", "Сканування", "Durchsuchen", "Scansione", "Exploración", "Analyse", "Varredura",
+            "الفحص", "स्कैन", "স্ক্যান", "اسکین", "扫描")
+        Add("не задан", "not set", "не задано", "nicht festgelegt", "non impostato", "no definido", "non défini", "não definido",
+            "غير معيّن", "सेट नहीं", "সেট করা নেই", "مقرر نہیں", "未设置")
+        Add("Слайд-шоу", "Slideshow", "Слайд-шоу", "Diashow", "Slideshow", "Pase de diapositivas", "Diaporama", "Apresentação", "عرض الشرائح", "स्लाइडशो", "স্লাইডশো", "سلائیڈ شو", "幻灯片")
+        Add("Доступ службы", "Service access", "Доступ служби", "Dienstzugriff", "Accesso del servizio", "Acceso del servicio",
+            "Accès du service", "Acesso do serviço", "وصول الخدمة", "सेवा की पहुँच", "পরিষেবার অ্যাক্সেস", "سروس کی رسائی", "服务访问权限")
+        Add("Дать доступ службе..", "Grant the service access..", "Надати службі доступ..", "Dem Dienst Zugriff geben..", "Concedi l'accesso al servizio..",
+            "Dar acceso al servicio..", "Donner l'accès au service..", "Conceder acesso ao serviço..", "منح الخدمة حق الوصول..",
+            "सेवा को पहुँच दें..", "পরিষেবাকে অ্যাক্সেস দিন..", "سروس کو رسائی دیں..", "授予服务访问权限..")
+        Add("Папка «{0}» добавлена.", "Folder «{0}» added.", "Теку «{0}» додано.", "Ordner «{0}» hinzugefügt.", "Cartella «{0}» aggiunta.",
+            "Carpeta «{0}» añadida.", "Dossier «{0}» ajouté.", "Pasta «{0}» adicionada.", "تمت إضافة المجلد «{0}».",
+            "फ़ोल्डर «{0}» जोड़ा गया।", "ফোল্ডার «{0}» যোগ করা হয়েছে।", "فولڈر «{0}» شامل ہو گیا۔", "已添加文件夹「{0}」。")
+        Add("Папка недоступна службе", "The service cannot reach the folder", "Тека недоступна службі", "Der Dienst erreicht den Ordner nicht",
+            "Il servizio non può accedere alla cartella", "El servicio no puede acceder a la carpeta", "Le service n'a pas accès au dossier",
+            "O serviço não acessa a pasta", "المجلد غير متاح للخدمة", "सेवा इस फ़ोल्डर तक नहीं पहुँच सकती",
+            "পরিষেবা ফোল্ডারটি অ্যাক্সেস করতে পারে না", "سروس فولڈر تک رسائی نہیں رکھتی", "服务无法访问该文件夹")
+        Add("Добавить", "Add", "Додати", "Hinzufügen", "Aggiungi", "Añadir", "Ajouter", "Adicionar", "إضافة", "जोड़ें", "যোগ করুন", "شامل کریں", "添加")
+        Add("Папка, которую увидит телефон.", "The folder the phone will see.", "Тека, яку побачить телефон.", "Der Ordner, den das Telefon sehen wird.",
+            "La cartella che il telefono vedrà.", "La carpeta que verá el teléfono.", "Le dossier que le téléphone verra.",
+            "A pasta que o celular verá.", "المجلد الذي سيراه الهاتف.", "वह फ़ोल्डर जिसे फ़ोन देखेगा।", "যে ফোল্ডারটি ফোন দেখবে।",
+            "وہ فولڈر جسے فون دیکھے گا۔", "手机将看到的文件夹。")
+        Add("Путь нельзя изменить: чтобы раздать другую папку, добавьте её и уберите эту.",
+            "The path cannot be changed: to share another folder, add it and remove this one.",
+            "Шлях змінити не можна: щоб роздати іншу теку, додайте її та приберіть цю.",
+            "Der Pfad lässt sich nicht ändern: Um einen anderen Ordner freizugeben, fügen Sie ihn hinzu und entfernen diesen.",
+            "Il percorso non si può cambiare: per condividere un'altra cartella, aggiungila e rimuovi questa.",
+            "La ruta no se puede cambiar: para compartir otra carpeta, añádala y quite esta.",
+            "Le chemin ne peut pas être modifié : pour partager un autre dossier, ajoutez-le et retirez celui-ci.",
+            "O caminho não pode ser alterado: para compartilhar outra pasta, adicione-a e remova esta.",
+            "لا يمكن تغيير المسار: لمشاركة مجلد آخر أضفه وأزل هذا المجلد.",
+            "पथ बदला नहीं जा सकता: दूसरा फ़ोल्डर साझा करने के लिए उसे जोड़ें और इसे हटाएँ।",
+            "পথ বদলানো যায় না: অন্য ফোল্ডার শেয়ার করতে সেটি যোগ করুন এবং এটি সরান।",
+            "راستہ تبدیل نہیں ہو سکتا: دوسرا فولڈر شیئر کرنے کے لیے اسے شامل کریں اور اسے ہٹا دیں۔",
+            "路径无法更改：要共享其他文件夹，请添加它并移除此文件夹。")
+        Add("Заметка к ресурсу; уходит телефону в коде подключения и в файле .fmscfg.",
+            "A note on the resource; it goes to the phone in the connection code and in the .fmscfg file.",
+            "Нотатка до ресурсу; передається телефону в коді підключення та у файлі .fmscfg.",
+            "Eine Notiz zur Ressource; sie geht mit dem Verbindungscode und der Datei .fmscfg an das Telefon.",
+            "Una nota sulla risorsa; arriva al telefono nel codice di connessione e nel file .fmscfg.",
+            "Una nota del recurso; llega al teléfono en el código de conexión y en el archivo .fmscfg.",
+            "Une note sur la ressource ; elle est transmise au téléphone dans le code de connexion et dans le fichier .fmscfg.",
+            "Uma nota do recurso; vai para o celular no código de conexão e no arquivo .fmscfg.",
+            "ملاحظة على المورد؛ تصل إلى الهاتف ضمن رمز الاتصال وملف .fmscfg.",
+            "संसाधन पर टिप्पणी; यह कनेक्शन कोड और .fmscfg फ़ाइल में फ़ोन तक जाती है।",
+            "রিসোর্সের নোট; এটি সংযোগ কোড ও .fmscfg ফাইলে ফোনে যায়।",
+            "وسیلے پر نوٹ؛ یہ کنکشن کوڈ اور .fmscfg فائل میں فون تک جاتا ہے۔",
+            "资源备注；它会随连接代码和 .fmscfg 文件发送到手机。")
+        Add("Вложенные папки показываются отдельными элементами списка.", "Nested folders are shown as separate list items.",
+            "Вкладені теки показуються окремими елементами списку.", "Unterordner erscheinen als eigene Listeneinträge.",
+            "Le sottocartelle compaiono come elementi separati dell'elenco.", "Las subcarpetas aparecen como elementos separados de la lista.",
+            "Les sous-dossiers apparaissent comme des éléments distincts de la liste.", "As subpastas aparecem como itens separados da lista.",
+            "تظهر المجلدات الفرعية كعناصر منفصلة في القائمة.", "भीतरी फ़ोल्डर सूची में अलग प्रविष्टियों के रूप में दिखते हैं।",
+            "ভিতরের ফোল্ডারগুলি তালিকায় আলাদা আইটেম হিসেবে দেখা যায়।", "اندرونی فولڈرز فہرست میں الگ اندراجات کے طور پر دکھائے جاتے ہیں۔",
+            "子文件夹作为单独的列表项显示。")
+        Add("Что показывать", "What to show", "Що показувати", "Was angezeigt wird", "Cosa mostrare", "Qué mostrar", "Ce qu'il faut afficher",
+            "O que mostrar", "ما الذي يُعرض", "क्या दिखाएँ", "কী দেখাবে", "کیا دکھایا جائے", "显示内容")
+        Add("Телефон видит файлы и во вложенных папках.", "The phone sees the files in nested folders too.", "Телефон бачить файли й у вкладених теках.",
+            "Das Telefon sieht auch die Dateien in Unterordnern.", "Il telefono vede anche i file nelle sottocartelle.",
+            "El teléfono ve también los archivos de las subcarpetas.", "Le téléphone voit aussi les fichiers des sous-dossiers.",
+            "O celular também vê os arquivos das subpastas.", "يرى الهاتف الملفات في المجلدات الفرعية أيضًا.",
+            "फ़ोन भीतरी फ़ोल्डरों की फ़ाइलें भी देखता है।", "ফোন ভিতরের ফোল্ডারের ফাইলও দেখে।", "فون اندرونی فولڈرز کی فائلیں بھی دیکھتا ہے۔",
+            "手机也能看到子文件夹中的文件。")
+        Add("Файлы с атрибутом «скрытый» тоже видны телефону.", "Files with the «hidden» attribute are visible to the phone too.",
+            "Файли з атрибутом «прихований» теж видно телефону.", "Auch Dateien mit dem Attribut «versteckt» sind für das Telefon sichtbar.",
+            "Anche i file con l'attributo «nascosto» sono visibili al telefono.", "Los archivos con el atributo «oculto» también son visibles para el teléfono.",
+            "Les fichiers ayant l'attribut «caché» sont eux aussi visibles par le téléphone.",
+            "Os arquivos com o atributo «oculto» também ficam visíveis para o celular.", "الملفات ذات السمة «مخفي» تظهر للهاتف أيضًا.",
+            "«छिपी» विशेषता वाली फ़ाइलें भी फ़ोन को दिखती हैं।", "«লুকানো» অ্যাট্রিবিউটের ফাইলও ফোনে দেখা যায়।",
+            "«پوشیدہ» وصف والی فائلیں بھی فون کو نظر آتی ہیں۔", "带有「隐藏」属性的文件手机也能看到。")
+        Add("Телефон видит любые файлы папки, а не только изображения, видео и другие медиа.",
+            "The phone sees every file of the folder, not only images, video and other media.",
+            "Телефон бачить будь-які файли теки, а не лише зображення, відео та інші медіа.",
+            "Das Telefon sieht alle Dateien des Ordners, nicht nur Bilder, Videos und andere Medien.",
+            "Il telefono vede tutti i file della cartella, non solo immagini, video e altri contenuti multimediali.",
+            "El teléfono ve todos los archivos de la carpeta, no solo imágenes, vídeos y otros contenidos multimedia.",
+            "Le téléphone voit tous les fichiers du dossier, pas seulement les images, les vidéos et les autres médias.",
+            "O celular vê todos os arquivos da pasta, não só imagens, vídeos e outras mídias.",
+            "يرى الهاتف كل ملفات المجلد، لا الصور والفيديو والوسائط الأخرى فقط.",
+            "फ़ोन फ़ोल्डर की हर फ़ाइल देखता है, केवल चित्र, वीडियो और अन्य मीडिया ही नहीं।",
+            "ফোন ফোল্ডারের সব ফাইল দেখে, শুধু ছবি, ভিডিও ও অন্যান্য মিডিয়া নয়।",
+            "فون فولڈر کی ہر فائل دیکھتا ہے، صرف تصاویر، ویڈیو اور دیگر میڈیا نہیں۔",
+            "手机能看到文件夹中的所有文件，而不仅是图片、视频和其他媒体。")
+        Add("Слайд-шоу, секунд", "Slideshow, seconds", "Слайд-шоу, секунд", "Diashow, Sekunden", "Slideshow, secondi",
+            "Pase de diapositivas, segundos", "Diaporama, secondes", "Apresentação, segundos", "عرض الشرائح، بالثواني",
+            "स्लाइडशो, सेकंड", "স্লাইডশো, সেকেন্ড", "سلائیڈ شو، سیکنڈ", "幻灯片（秒）")
+        Add("Как часто листать фото в слайд-шоу на телефоне.", "How often the slideshow on the phone moves to the next photo.",
+            "Як часто гортати фото в слайд-шоу на телефоні.", "Wie oft die Diashow auf dem Telefon zum nächsten Foto wechselt.",
+            "Ogni quanto lo slideshow sul telefono passa alla foto successiva.", "Cada cuánto pasa de foto el pase de diapositivas en el teléfono.",
+            "À quelle fréquence le diaporama du téléphone passe à la photo suivante.", "De quanto em quanto tempo a apresentação no celular troca de foto.",
+            "عدد مرات الانتقال بين الصور في عرض الشرائح على الهاتف.", "फ़ोन के स्लाइडशो में फ़ोटो कितनी देर में बदलें।",
+            "ফোনের স্লাইডশোতে কত পরপর ছবি বদলাবে।", "فون کے سلائیڈ شو میں تصویر کتنی دیر بعد بدلے۔", "手机上幻灯片切换照片的间隔。")
+        Add("с", "s", "с", "s", "s", "s", "s", "s", "ث", "से", "সে", "سیکنڈ", "秒")
+        Add("Доступ телефона к папке", "Phone access to the folder", "Доступ телефону до теки", "Zugriff des Telefons auf den Ordner",
+            "Accesso del telefono alla cartella", "Acceso del teléfono a la carpeta", "Accès du téléphone au dossier",
+            "Acesso do celular à pasta", "وصول الهاتف إلى المجلد", "फ़ोल्डर तक फ़ोन की पहुँच", "ফোল্ডারে ফোনের অ্যাক্সেস",
+            "فولڈر تک فون کی رسائی", "手机对文件夹的访问权限")
+        Add("PIN для ресурса", "PIN for the resource", "PIN для ресурсу", "PIN für die Ressource", "PIN per la risorsa", "PIN del recurso",
+            "PIN de la ressource", "PIN do recurso", "رمز PIN للمورد", "संसाधन का PIN", "রিসোর্সের PIN", "وسیلے کا PIN", "资源 PIN")
+        Add("Если PIN задан, приложение на телефоне попросит его при открытии ресурса. PIN попадает в код подключения и в файл .fmscfg открытым текстом: он только заранее настраивает замок на телефоне.",
+            "If a PIN is set, the phone app asks for it when the resource is opened. The PIN goes into the connection code and the .fmscfg file as plain text: it only sets up the lock on the phone in advance.",
+            "Якщо PIN задано, застосунок на телефоні запитає його під час відкриття ресурсу. PIN потрапляє в код підключення та у файл .fmscfg відкритим текстом: він лише заздалегідь налаштовує замок на телефоні.",
+            "Ist eine PIN festgelegt, fragt die App auf dem Telefon beim Öffnen der Ressource danach. Die PIN steht im Verbindungscode und in der Datei .fmscfg im Klartext: Sie richtet nur die Sperre auf dem Telefon vorab ein.",
+            "Se è impostato un PIN, l'app sul telefono lo chiede all'apertura della risorsa. Il PIN finisce in chiaro nel codice di connessione e nel file .fmscfg: serve solo a preimpostare il blocco sul telefono.",
+            "Si se define un PIN, la aplicación del teléfono lo pide al abrir el recurso. El PIN va en texto sin cifrar en el código de conexión y en el archivo .fmscfg: solo configura de antemano el bloqueo en el teléfono.",
+            "Si un PIN est défini, l'application du téléphone le demande à l'ouverture de la ressource. Le PIN figure en clair dans le code de connexion et dans le fichier .fmscfg : il ne fait que préconfigurer le verrou sur le téléphone.",
+            "Se houver um PIN, o aplicativo no celular o pede ao abrir o recurso. O PIN vai em texto puro no código de conexão e no arquivo .fmscfg: ele apenas configura antecipadamente o bloqueio no celular.",
+            "إذا عُيّن رمز PIN فسيطلبه تطبيق الهاتف عند فتح المورد. يُكتب رمز PIN في رمز الاتصال وملف .fmscfg كنص واضح: فهو يهيئ القفل على الهاتف مسبقًا فقط.",
+            "PIN सेट हो तो फ़ोन का ऐप संसाधन खोलते समय उसे माँगता है। PIN कनेक्शन कोड और .fmscfg फ़ाइल में सादे पाठ में जाता है: यह केवल फ़ोन पर ताला पहले से तय करता है।",
+            "PIN সেট থাকলে ফোনের অ্যাপ রিসোর্স খোলার সময় সেটি চায়। PIN সংযোগ কোড ও .fmscfg ফাইলে সাধারণ লেখায় যায়: এটি শুধু আগে থেকে ফোনে লক ঠিক করে দেয়।",
+            "اگر PIN مقرر ہو تو فون کی ایپ وسیلہ کھولتے وقت اسے مانگتی ہے۔ PIN کنکشن کوڈ اور .fmscfg فائل میں سادہ متن میں جاتا ہے: یہ صرف فون پر تالا پہلے سے ترتیب دیتا ہے۔",
+            "设置 PIN 后，手机应用在打开资源时会要求输入。PIN 以明文写入连接代码和 .fmscfg 文件：它只是预先在手机上设置锁定。")
+        Add("Точный набор типов", "Exact set of types", "Точний набір типів", "Genaue Typauswahl", "Insieme esatto di tipi",
+            "Conjunto exacto de tipos", "Sélection précise des types", "Conjunto exato de tipos", "مجموعة الأنواع بدقة",
+            "प्रकारों का सटीक समूह", "ধরনের নির্দিষ্ট সেট", "اقسام کا درست مجموعہ", "精确的类型组合")
+        Add("Укажите папку.", "Choose a folder.", "Укажіть теку.", "Geben Sie einen Ordner an.", "Indica una cartella.", "Indique una carpeta.",
+            "Indiquez un dossier.", "Informe uma pasta.", "حدد مجلدًا.", "कोई फ़ोल्डर बताएँ।", "একটি ফোল্ডার দিন।", "ایک فولڈر بتائیں۔", "请指定文件夹。")
+        Add("Не удалось сохранить ресурс.", "The resource could not be saved.", "Не вдалося зберегти ресурс.", "Die Ressource konnte nicht gespeichert werden.", "Impossibile salvare la risorsa.", "No se pudo guardar el recurso.", "Impossible d'enregistrer la ressource.", "Não foi possível salvar o recurso.", "تعذّر حفظ المورد.", "संसाधन सहेजा नहीं जा सका।", "রিসোর্স সংরক্ষণ করা যায়নি।", "وسیلہ محفوظ نہیں ہو سکا۔", "无法保存资源。")
+        Add("Телефон может добавлять, переименовывать и удалять файлы.", "The phone can add, rename and delete files.",
+            "Телефон може додавати, перейменовувати та видаляти файли.", "Das Telefon kann Dateien hinzufügen, umbenennen und löschen.",
+            "Il telefono può aggiungere, rinominare ed eliminare file.", "El teléfono puede añadir, renombrar y eliminar archivos.",
+            "Le téléphone peut ajouter, renommer et supprimer des fichiers.", "O celular pode adicionar, renomear e excluir arquivos.",
+            "يمكن للهاتف إضافة الملفات وإعادة تسميتها وحذفها.", "फ़ोन फ़ाइलें जोड़, नाम बदल और हटा सकता है।",
+            "ফোন ফাইল যোগ, নাম বদল ও মুছতে পারে।", "فون فائلیں شامل، ان کا نام تبدیل اور حذف کر سکتا ہے۔", "手机可以添加、重命名和删除文件。")
+        Add("Только чтение - сервер запрещает изменения", "Read only - the server forbids changes", "Лише читання - сервер забороняє зміни",
+            "Nur lesen - der Server verbietet Änderungen", "Sola lettura - il server vieta le modifiche", "Solo lectura: el servidor prohíbe los cambios",
+            "Lecture seule - le serveur interdit les modifications", "Somente leitura - o servidor proíbe alterações",
+            "للقراءة فقط - يمنع الخادم أي تغيير", "केवल पढ़ना - सर्वर बदलाव रोकता है", "শুধু পড়া - সার্ভার পরিবর্তন নিষেধ করে",
+            "صرف پڑھنا - سرور تبدیلی سے روکتا ہے", "只读 - 服务器禁止更改")
+        Add("Папка-получатель", "Destination folder", "Тека-отримувач", "Zielordner", "Cartella di destinazione", "Carpeta de destino",
+            "Dossier de destination", "Pasta de destino", "مجلد الوجهة", "गंतव्य फ़ोल्डर", "গন্তব্য ফোল্ডার", "منزل فولڈر", "目标文件夹")
+        Add("В неё можно копировать и переносить с телефона. Папка станет доступна на запись; ресурс попадёт в список получателей. Цвет метки выберет приложение.",
+            "Files can be copied and moved into it from the phone. The folder becomes writable; the resource joins the list of destinations. The app picks the label colour.",
+            "У неї можна копіювати та переносити з телефону. Тека стане доступною для запису; ресурс потрапить до списку отримувачів. Колір мітки вибере застосунок.",
+            "Vom Telefon aus lässt sich hineinkopieren und hineinverschieben. Der Ordner wird beschreibbar; die Ressource kommt in die Liste der Ziele. Die Farbe der Markierung wählt die App.",
+            "Dal telefono vi si può copiare e spostare. La cartella diventa scrivibile; la risorsa entra nell'elenco delle destinazioni. Il colore dell'etichetta lo sceglie l'app.",
+            "Desde el teléfono se puede copiar y mover a ella. La carpeta admitirá escritura; el recurso entra en la lista de destinos. La aplicación elige el color de la etiqueta.",
+            "On peut y copier et y déplacer des fichiers depuis le téléphone. Le dossier devient accessible en écriture ; la ressource rejoint la liste des destinations. L'application choisit la couleur du repère.",
+            "É possível copiar e mover arquivos para ela pelo celular. A pasta passa a aceitar gravação; o recurso entra na lista de destinos. O aplicativo escolhe a cor da etiqueta.",
+            "يمكن النسخ والنقل إليه من الهاتف. يصبح المجلد قابلًا للكتابة؛ وينضم المورد إلى قائمة الوجهات. يختار التطبيق لون العلامة.",
+            "फ़ोन से इसमें कॉपी और स्थानांतरण किया जा सकता है। फ़ोल्डर लिखने योग्य हो जाएगा; संसाधन गंतव्यों की सूची में जुड़ेगा। लेबल का रंग ऐप चुनेगा।",
+            "ফোন থেকে এতে কপি ও সরানো যায়। ফোল্ডারটি লেখার যোগ্য হবে; রিসোর্সটি গন্তব্য তালিকায় যাবে। লেবেলের রং অ্যাপ বেছে নেবে।",
+            "فون سے اس میں کاپی اور منتقلی ہو سکتی ہے۔ فولڈر میں لکھا جا سکے گا؛ وسیلہ منزلوں کی فہرست میں شامل ہوگا۔ لیبل کا رنگ ایپ چنے گی۔",
+            "可以从手机向其中复制和移动文件。该文件夹将可写入；资源会加入目标列表。标记颜色由应用选择。")
+        Add("Раздача работает - папок: {0}, порт {1}", "Sharing is on - folders: {0}, port {1}", "Роздавання працює - тек: {0}, порт {1}",
+            "Freigabe läuft - Ordner: {0}, Port {1}", "Condivisione attiva - cartelle: {0}, porta {1}",
+            "Uso compartido activo - carpetas: {0}, puerto {1}", "Partage actif - dossiers : {0}, port {1}",
+            "Compartilhamento ativo - pastas: {0}, porta {1}", "المشاركة تعمل - المجلدات: {0}، المنفذ {1}",
+            "साझाकरण चालू है - फ़ोल्डर: {0}, पोर्ट {1}", "শেয়ারিং চালু আছে - ফোল্ডার: {0}, পোর্ট {1}",
+            "اشتراک چل رہا ہے - فولڈرز: {0}، پورٹ {1}", "共享正在运行 - 文件夹：{0}，端口 {1}")
+
+        ' Part 11-F2: the titles and the affirmative answers of the firewall repair question (FirewallRepair).
+        Add("Восстановить службу раздачи?", "Repair the sharing service?", "Відновити службу роздачі?",
+            "Freigabedienst reparieren?", "Ripristinare il servizio di condivisione?", "¿Reparar el servicio de uso compartido?",
+            "Réparer le service de partage ?", "Reparar o serviço de compartilhamento?", "هل تريد إصلاح خدمة المشاركة؟",
+            "साझाकरण सेवा ठीक करें?", "শেয়ারিং পরিষেবা মেরামত করবেন?", "شیئرنگ سروس کی مرمت کریں؟", "要修复共享服务吗？")
+        Add("Открыть порт в брандмауэре?", "Open the port in the firewall?", "Відкрити порт у брандмауері?",
+            "Port in der Firewall öffnen?", "Aprire la porta nel firewall?", "¿Abrir el puerto en el firewall?",
+            "Ouvrir le port dans le pare-feu ?", "Abrir a porta no firewall?", "هل تريد فتح المنفذ في جدار الحماية؟",
+            "फ़ायरवॉल में पोर्ट खोलें?", "ফায়ারওয়ালে পোর্ট খুলবেন?", "فائر وال میں پورٹ کھولیں؟", "要在防火墙中开放端口吗？")
+        Add("Восстановить", "Repair", "Відновити", "Reparieren", "Ripristina", "Reparar", "Réparer", "Reparar",
+            "إصلاح", "ठीक करें", "মেরামত করুন", "مرمت کریں", "修复")
+        Add("Открыть порт", "Open the port", "Відкрити порт", "Port öffnen", "Apri la porta", "Abrir el puerto",
+            "Ouvrir le port", "Abrir a porta", "فتح المنفذ", "पोर्ट खोलें", "পোর্ট খুলুন", "پورٹ کھولیں", "开放端口")
+
+        ' Part 11-F1: the rows of the page «Доступ из интернета» (InternetAccessModel, InternetProbe).
+        Add("{0}, автоматически (UPnP)", "{0}, automatically (UPnP)", "{0}, автоматично (UPnP)", "{0}, automatisch (UPnP)",
+            "{0}, automaticamente (UPnP)", "{0}, automáticamente (UPnP)", "{0}, automatiquement (UPnP)",
+            "{0}, automaticamente (UPnP)", "{0}، تلقائيًا (UPnP)", "{0}, अपने-आप (UPnP)", "{0}, স্বয়ংক্রিয়ভাবে (UPnP)",
+            "{0}، خودکار (UPnP)", "{0}，自动（UPnP）")
+        Add("{0}, вручную на роутере", "{0}, manually on the router", "{0}, вручну на роутері", "{0}, manuell am Router",
+            "{0}, manualmente sul router", "{0}, manualmente en el router", "{0}, manuellement sur le routeur",
+            "{0}, manualmente no roteador", "{0}، يدويًا على الموجّه", "{0}, राउटर पर हाथ से", "{0}, রাউটারে হাতে",
+            "{0}، روٹر پر دستی طور پر", "{0}，在路由器上手动设置")
+        Add("Порт {0} открыт в брандмауэре Windows", "Port {0} is open in Windows Firewall",
+            "Порт {0} відкрито в брандмауері Windows", "Port {0} ist in der Windows-Firewall offen",
+            "La porta {0} è aperta in Windows Firewall", "El puerto {0} está abierto en el Firewall de Windows",
+            "Le port {0} est ouvert dans le pare-feu Windows", "A porta {0} está aberta no Firewall do Windows",
+            "المنفذ {0} مفتوح في جدار حماية Windows", "पोर्ट {0} Windows फ़ायरवॉल में खुला है",
+            "পোর্ট {0} Windows ফায়ারওয়ালে খোলা আছে", "پورٹ {0} Windows فائر وال میں کھلا ہے", "端口 {0} 已在 Windows 防火墙中开放")
+        Add("Брандмауэр Windows закрывает порт {0} - телефоны не подключатся.",
+            "Windows Firewall blocks port {0} - phones cannot connect.",
+            "Брандмауер Windows закриває порт {0} - телефони не підключаться.",
+            "Die Windows-Firewall blockiert Port {0} - Telefone können sich nicht verbinden.",
+            "Windows Firewall blocca la porta {0}: i telefoni non potranno collegarsi.",
+            "El Firewall de Windows bloquea el puerto {0}: los teléfonos no podrán conectarse.",
+            "Le pare-feu Windows bloque le port {0} - les téléphones ne pourront pas se connecter.",
+            "O Firewall do Windows bloqueia a porta {0} - os celulares não conseguirão se conectar.",
+            "جدار حماية Windows يحظر المنفذ {0} - لن تتمكن الهواتف من الاتصال.",
+            "Windows फ़ायरवॉल पोर्ट {0} को रोक रहा है - फ़ोन कनेक्ट नहीं हो पाएँगे।",
+            "Windows ফায়ারওয়াল পোর্ট {0} আটকে রেখেছে - ফোন সংযুক্ত হতে পারবে না।",
+            "Windows فائر وال پورٹ {0} کو روک رہا ہے - فون منسلک نہیں ہو سکیں گے۔",
+            "Windows 防火墙阻止了端口 {0} - 手机无法连接。")
+        Add("Проверить брандмауэр Windows не удалось - проверьте подключение с телефона.",
+            "Windows Firewall could not be checked - test the connection from the phone.",
+            "Перевірити брандмауер Windows не вдалося - перевірте підключення з телефону.",
+            "Die Windows-Firewall konnte nicht geprüft werden - testen Sie die Verbindung vom Telefon aus.",
+            "Non è stato possibile verificare Windows Firewall: prova la connessione dal telefono.",
+            "No se pudo comprobar el Firewall de Windows: pruebe la conexión desde el teléfono.",
+            "Impossible de vérifier le pare-feu Windows - testez la connexion depuis le téléphone.",
+            "Não foi possível verificar o Firewall do Windows - teste a conexão pelo celular.",
+            "تعذّر التحقق من جدار حماية Windows - اختبر الاتصال من الهاتف.",
+            "Windows फ़ायरवॉल की जाँच नहीं हो सकी - फ़ोन से कनेक्शन जाँचें।",
+            "Windows ফায়ারওয়াল যাচাই করা যায়নি - ফোন থেকে সংযোগ পরীক্ষা করুন।",
+            "Windows فائر وال کی جانچ نہیں ہو سکی - فون سے کنکشن جانچیں۔",
+            "无法检查 Windows 防火墙 - 请用手机测试连接。")
+        Add("не проверялось", "not checked", "не перевірялося", "nicht geprüft", "non verificato", "sin comprobar",
+            "non vérifié", "não verificado", "لم يتم التحقق", "जाँचा नहीं गया", "যাচাই করা হয়নি", "جانچ نہیں ہوئی", "未检查")
+        Add("ещё не проверялось", "not checked yet", "ще не перевірялося", "noch nicht geprüft", "non ancora verificato",
+            "aún sin comprobar", "pas encore vérifié", "ainda não verificado", "لم يتم التحقق بعد", "अभी तक जाँचा नहीं गया",
+            "এখনও যাচাই করা হয়নি", "ابھی تک جانچ نہیں ہوئی", "尚未检查")
+        Add("{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}, {1:t}",
+            "{0}، {1:t}", "{0}, {1:t}", "{0}, {1:t}", "{0}، {1:t}", "{0}，{1:t}")
+
+        ' Part 11-F1: the sentences of the old window re-worded for the page, which has other controls (structure 7.4; the
+        ' old keys stay for the old window).
+        Add("Дальше: нажмите «Открыть порт..» в строке «Брандмауэр Windows» ниже - программа откроет порт в брандмауэре Windows (Windows попросит подтверждения).",
+            "Next: press 'Open the port..' in the 'Windows Firewall' row below - the program opens the port in Windows Firewall (Windows asks for confirmation).",
+            "Далі: натисніть «Відкрити порт..» у рядку «Брандмауер Windows» нижче - програма відкриє порт у брандмауері Windows (Windows попросить підтвердження).",
+            "Weiter: unten in der Zeile «Windows-Firewall» auf «Port öffnen..» klicken - das Programm öffnet den Port in der Windows-Firewall (Windows fragt nach einer Bestätigung).",
+            "Avanti: premi «Apri la porta..» nella riga «Windows Firewall» qui sotto: il programma apre la porta in Windows Firewall (Windows chiederà una conferma).",
+            "Siguiente: pulse «Abrir el puerto..» en la fila «Firewall de Windows» de abajo; el programa abrirá el puerto en el Firewall de Windows (Windows pedirá confirmación).",
+            "Ensuite : cliquez sur « Ouvrir le port.. » à la ligne « Pare-feu Windows » ci-dessous - le programme ouvre le port dans le pare-feu Windows (Windows demande une confirmation).",
+            "Próximo passo: clique em «Abrir a porta..» na linha «Firewall do Windows» abaixo - o programa abre a porta no Firewall do Windows (o Windows pedirá confirmação).",
+            "التالي: اضغط «فتح المنفذ..» في صف «جدار حماية Windows» بالأسفل - سيفتح البرنامج المنفذ في جدار حماية Windows (سيطلب Windows التأكيد).",
+            "आगे: नीचे «Windows फ़ायरवॉल» पंक्ति में «पोर्ट खोलें..» दबाएँ - प्रोग्राम Windows फ़ायरवॉल में पोर्ट खोलेगा (Windows पुष्टि माँगेगा)।",
+            "এরপর: নিচের «Windows ফায়ারওয়াল» সারিতে «পোর্ট খুলুন..» চাপুন - প্রোগ্রামটি Windows ফায়ারওয়ালে পোর্ট খুলবে (Windows নিশ্চিতকরণ চাইবে)।",
+            "اگلا: نیچے «Windows فائر وال» قطار میں «پورٹ کھولیں..» دبائیں - پروگرام Windows فائر وال میں پورٹ کھول دے گا (Windows تصدیق مانگے گا)۔",
+            "下一步：在下方「Windows 防火墙」一行点击「打开端口..」，程序将在 Windows 防火墙中打开该端口（Windows 会要求确认）。")
+        Add("Дальше: создайте код подключения на странице «Подключение телефона» - телефон прочитает его и дома, и в дороге.",
+            "Next: create a connection code on the 'Phone connection' page - the phone can use it at home and away.",
+            "Далі: створіть код підключення на сторінці «Підключення телефону» - телефон прочитає його і вдома, і в дорозі.",
+            "Weiter: Erstellen Sie auf der Seite «Telefonverbindung» einen Verbindungscode - das Telefon kann ihn zu Hause und unterwegs nutzen.",
+            "Avanti: crea un codice di connessione nella pagina «Connessione del telefono»: il telefono lo usa a casa e fuori casa.",
+            "Siguiente: cree un código de conexión en la página «Conexión del teléfono»; el teléfono puede usarlo en casa y fuera.",
+            "Ensuite : créez un code de connexion à la page « Connexion du téléphone » - le téléphone peut l'utiliser à la maison comme à l'extérieur.",
+            "Próximo passo: crie um código de conexão na página «Conexão do telefone» - o celular o usa em casa e fora.",
+            "التالي: أنشئ رمز اتصال في صفحة «اتصال الهاتف» - يستطيع الهاتف استخدامه في المنزل وخارجه.",
+            "आगे: «फ़ोन कनेक्शन» पृष्ठ पर कनेक्शन कोड बनाएँ - फ़ोन उसे घर पर और बाहर दोनों जगह उपयोग कर सकता है।",
+            "এরপর: «ফোন সংযোগ» পৃষ্ঠায় একটি সংযোগ কোড তৈরি করুন - ফোন সেটি বাড়িতে ও বাইরে দুই জায়গাতেই ব্যবহার করতে পারবে।",
+            "اگلا: «فون کنکشن» صفحے پر کنکشن کوڈ بنائیں - فون اسے گھر پر اور باہر دونوں جگہ استعمال کر سکتا ہے۔",
+            "下一步：在「手机连接」页面生成连接码，手机在家中和外出时都能使用。")
+        Add("Дальше: создайте код для домашней сети на странице «Подключение телефона». Настройка роутера здесь не поможет.",
+            "Next: create a code for your home network on the 'Phone connection' page. Configuring the router will not help here.",
+            "Далі: створіть код для домашньої мережі на сторінці «Підключення телефону». Налаштування роутера тут не допоможе.",
+            "Weiter: Erstellen Sie auf der Seite «Telefonverbindung» einen Code für Ihr Heimnetz. Eine Router-Einrichtung hilft hier nicht.",
+            "Avanti: crea un codice per la rete di casa nella pagina «Connessione del telefono». Configurare il router qui non serve.",
+            "Siguiente: cree un código para su red doméstica en la página «Conexión del teléfono». Configurar el router no ayudará aquí.",
+            "Ensuite : créez un code pour votre réseau domestique à la page « Connexion du téléphone ». Configurer le routeur n'y changera rien.",
+            "Próximo passo: crie um código para a sua rede doméstica na página «Conexão do telefone». Configurar o roteador não ajuda aqui.",
+            "التالي: أنشئ رمزًا لشبكتك المنزلية في صفحة «اتصال الهاتف». لن يفيد ضبط الموجّه هنا.",
+            "आगे: «फ़ोन कनेक्शन» पृष्ठ पर घर के नेटवर्क के लिए कोड बनाएँ। राउटर सेट करने से यहाँ मदद नहीं मिलेगी।",
+            "এরপর: «ফোন সংযোগ» পৃষ্ঠায় বাড়ির নেটওয়ার্কের জন্য একটি কোড তৈরি করুন। এখানে রাউটার কনফিগার করে লাভ হবে না।",
+            "اگلا: «فون کنکشن» صفحے پر گھریلو نیٹ ورک کے لیے کوڈ بنائیں۔ یہاں روٹر سیٹ کرنے سے فائدہ نہیں ہوگا۔",
+            "下一步：在「手机连接」页面生成用于家庭网络的连接码。此处配置路由器没有作用。")
+        Add("Дальше - на выбор. Только дома: создайте код на странице «Подключение телефона» и покажите QR-код телефону. Из любой сети: нажмите «Проверить доступ снаружи» или проверьте с телефона по мобильной сети.",
+            "Next, your choice. Home only: create a code on the 'Phone connection' page and show the QR code to the phone. From any network: press 'Test access from outside', or check from the phone on mobile data.",
+            "Далі - на вибір. Лише вдома: створіть код на сторінці «Підключення телефону» й покажіть QR-код телефону. З будь-якої мережі: натисніть «Перевірити доступ ззовні» або перевірте з телефона через мобільну мережу.",
+            "Weiter - Ihre Wahl. Nur zu Hause: auf der Seite «Telefonverbindung» einen Code erstellen und den QR-Code dem Telefon zeigen. Aus jedem Netz: auf «Zugriff von außen testen» klicken oder vom Telefon über Mobilfunk prüfen.",
+            "Poi, a scelta. Solo a casa: crea un codice nella pagina «Connessione del telefono» e mostra il codice QR al telefono. Da qualsiasi rete: premi «Verifica l'accesso dall'esterno», oppure verifica dal telefono in rete mobile.",
+            "Ahora, a su elección. Solo en casa: cree un código en la página «Conexión del teléfono» y muestre el código QR al teléfono. Desde cualquier red: pulse «Comprobar el acceso desde fuera» o compruébelo desde el teléfono con datos móviles.",
+            "Ensuite, au choix. À la maison seulement : créez un code à la page « Connexion du téléphone » et montrez le code QR au téléphone. Depuis n'importe quel réseau : cliquez sur « Tester l'accès de l'extérieur », ou vérifiez depuis le téléphone en données mobiles.",
+            "A seguir, você escolhe. Só em casa: crie um código na página «Conexão do telefone» e mostre o código QR ao celular. A partir de qualquer rede: clique em «Testar o acesso de fora» ou confirme no celular com dados móveis.",
+            "التالي، والخيار لك. في المنزل فقط: أنشئ رمزًا في صفحة «اتصال الهاتف» وأظهر رمز QR للهاتف. من أي شبكة: اضغط «اختبار الوصول من الخارج» أو تحقّق من الهاتف عبر بيانات الجوال.",
+            "आगे, आपकी पसंद। केवल घर पर: «फ़ोन कनेक्शन» पृष्ठ पर कोड बनाएँ और QR कोड फ़ोन को दिखाएँ। किसी भी नेटवर्क से: «बाहर से पहुँच जाँचें» दबाएँ, या मोबाइल डेटा पर फ़ोन से जाँचें।",
+            "এরপর, আপনার পছন্দ। শুধু বাড়িতে: «ফোন সংযোগ» পৃষ্ঠায় একটি কোড তৈরি করুন এবং QR কোডটি ফোনকে দেখান। যেকোনো নেটওয়ার্ক থেকে: «বাইরে থেকে অ্যাক্সেস পরীক্ষা করুন» চাপুন, বা মোবাইল ডেটায় ফোন থেকে যাচাই করুন।",
+            "اگلا، آپ کی مرضی۔ صرف گھر پر: «فون کنکشن» صفحے پر کوڈ بنائیں اور QR کوڈ فون کو دکھائیں۔ کسی بھی نیٹ ورک سے: «باہر سے رسائی جانچیں» دبائیں، یا موبائل ڈیٹا پر فون سے جانچیں۔",
+            "下一步，任您选择。仅在家中使用：在「手机连接」页面生成连接码，把二维码给手机扫描。从任意网络使用：点击「从外部检查访问」，或用手机通过移动数据验证。")
+        Add("Дальше - на выбор. Только дома: создайте код на странице «Подключение телефона» и покажите QR-код телефону, больше ничего не нужно. Из любой сети: следующий шаг - настроить роутер (группа «Настройка роутера» ниже).",
+            "Next, your choice. Home only: create a code on the 'Phone connection' page and show the QR code to the phone - nothing else is needed. From any network: the next step is to set up the router (the 'Router setup' group below).",
+            "Далі - на вибір. Лише вдома: створіть код на сторінці «Підключення телефону» й покажіть QR-код телефону, більше нічого не потрібно. З будь-якої мережі: наступний крок - налаштувати роутер (група «Налаштування роутера» нижче).",
+            "Weiter - Ihre Wahl. Nur zu Hause: auf der Seite «Telefonverbindung» einen Code erstellen und den QR-Code dem Telefon zeigen, mehr ist nicht nötig. Aus jedem Netz: der nächste Schritt ist die Router-Einrichtung (Gruppe «Router einrichten» unten).",
+            "Poi, a scelta. Solo a casa: crea un codice nella pagina «Connessione del telefono» e mostra il codice QR al telefono, non serve altro. Da qualsiasi rete: il passo successivo è configurare il router (gruppo «Configurazione del router» qui sotto).",
+            "Ahora, a su elección. Solo en casa: cree un código en la página «Conexión del teléfono» y muestre el código QR al teléfono; no hace falta nada más. Desde cualquier red: el siguiente paso es configurar el router (grupo «Configuración del router» más abajo).",
+            "Ensuite, au choix. À la maison seulement : créez un code à la page « Connexion du téléphone » et montrez le code QR au téléphone, rien d'autre n'est nécessaire. Depuis n'importe quel réseau : l'étape suivante est la configuration du routeur (groupe « Configuration du routeur » ci-dessous).",
+            "A seguir, você escolhe. Só em casa: crie um código na página «Conexão do telefone» e mostre o código QR ao celular - nada mais é preciso. A partir de qualquer rede: o próximo passo é configurar o roteador (grupo «Configuração do roteador» abaixo).",
+            "التالي، والخيار لك. في المنزل فقط: أنشئ رمزًا في صفحة «اتصال الهاتف» وأظهر رمز QR للهاتف، ولا يلزم شيء آخر. من أي شبكة: الخطوة التالية هي ضبط الموجّه (مجموعة «إعداد الموجّه» بالأسفل).",
+            "आगे, आपकी पसंद। केवल घर पर: «फ़ोन कनेक्शन» पृष्ठ पर कोड बनाएँ और QR कोड फ़ोन को दिखाएँ - और कुछ नहीं चाहिए। किसी भी नेटवर्क से: अगला कदम है राउटर सेट करना (नीचे «राउटर सेटअप» समूह)।",
+            "এরপর, আপনার পছন্দ। শুধু বাড়িতে: «ফোন সংযোগ» পৃষ্ঠায় একটি কোড তৈরি করুন এবং QR কোডটি ফোনকে দেখান - আর কিছুই লাগবে না। যেকোনো নেটওয়ার্ক থেকে: পরের ধাপ হলো রাউটার সেট করা (নিচের «রাউটার সেটআপ» গ্রুপ)।",
+            "اگلا، آپ کی مرضی۔ صرف گھر پر: «فون کنکشن» صفحے پر کوڈ بنائیں اور QR کوڈ فون کو دکھائیں - اور کچھ درکار نہیں۔ کسی بھی نیٹ ورک سے: اگلا قدم روٹر سیٹ کرنا ہے (نیچے «روٹر کی ترتیب» گروپ)۔",
+            "下一步，任您选择。仅在家中使用：在「手机连接」页面生成连接码，把二维码给手机扫描，无需其他设置。从任意网络使用：下一步是配置路由器（下方「路由器设置」分组）。")
+        Add("Проверка идёт с этого же ПК, поэтому она не окончательная: многие роутеры не пускают запрос на свой внешний адрес изнутри домашней сети. Надёжный способ - открыть QR-код на телефоне, выключив на нём Wi-Fi и оставив мобильный интернет. Если и так подключиться не удаётся, настройте проброс порта - группа «Настройка роутера» ниже.",
+            "The test runs from this same PC, so it is not conclusive: many routers refuse a request to their own external address from inside the home network. The reliable way is to open the QR code on the phone with its Wi-Fi off and mobile data on. If it still cannot connect, set up port forwarding - the 'Router setup' group below.",
+            "Перевірка йде з цього ж ПК, тому вона не остаточна: багато роутерів не пускають запит на свою зовнішню адресу зсередини домашньої мережі. Надійний спосіб - відкрити QR-код на телефоні, вимкнувши на ньому Wi-Fi і залишивши мобільний інтернет. Якщо й так підключитися не вдається, налаштуйте проброс порту - група «Налаштування роутера» нижче.",
+            "Der Test läuft von diesem PC aus und ist deshalb nicht endgültig: Viele Router lassen eine Anfrage an ihre eigene externe Adresse aus dem Heimnetz heraus nicht zu. Zuverlässig ist es, den QR-Code auf dem Telefon zu öffnen - dort WLAN aus, mobile Daten an. Klappt es auch dann nicht, richten Sie die Portweiterleitung ein - Gruppe «Router einrichten» unten.",
+            "La verifica parte da questo stesso PC, quindi non è definitiva: molti router rifiutano dall'interno della rete di casa una richiesta al proprio indirizzo esterno. Il modo affidabile è aprire il codice QR sul telefono con il Wi-Fi spento e la rete mobile attiva. Se anche così non si collega, configura l'inoltro della porta - gruppo «Configurazione del router» qui sotto.",
+            "La comprobación se hace desde este mismo PC, por lo que no es concluyente: muchos routers rechazan desde la red doméstica una petición a su propia dirección externa. Lo fiable es abrir el código QR en el teléfono con el Wi-Fi apagado y los datos móviles activos. Si aun así no conecta, configure la redirección de puerto - grupo «Configuración del router» más abajo.",
+            "Le test part de ce même PC, il n'est donc pas concluant : beaucoup de routeurs refusent, depuis le réseau domestique, une requête vers leur propre adresse externe. La méthode fiable est d'ouvrir le code QR sur le téléphone, Wi-Fi coupé et données mobiles activées. Si la connexion échoue encore, configurez la redirection de port - groupe « Configuration du routeur » ci-dessous.",
+            "O teste parte deste mesmo PC, por isso não é conclusivo: muitos roteadores recusam, a partir da rede doméstica, uma solicitação ao seu próprio endereço externo. A forma confiável é abrir o código QR no celular com o Wi-Fi desligado e os dados móveis ligados. Se mesmo assim não conectar, configure o encaminhamento de porta - grupo «Configuração do roteador» abaixo.",
+            "يجري الاختبار من هذا الحاسوب نفسه، لذا فهو غير حاسم: كثير من الموجّهات ترفض من داخل الشبكة المنزلية أي طلب إلى عنوانها الخارجي. الطريقة الموثوقة هي فتح رمز QR على الهاتف مع إيقاف Wi-Fi وتشغيل بيانات الجوال. وإذا لم يتصل حتى حينها، فاضبط إعادة توجيه المنفذ - مجموعة «إعداد الموجّه» بالأسفل.",
+            "जाँच इसी पीसी से चलती है, इसलिए यह अंतिम नहीं है: कई राउटर घरेलू नेटवर्क के भीतर से अपने ही बाहरी पते पर आया अनुरोध नहीं मानते। भरोसेमंद तरीका यह है कि फ़ोन पर Wi-Fi बंद करके और मोबाइल डेटा चालू रखकर QR कोड खोलें। तब भी न जुड़े, तो पोर्ट फ़ॉरवर्डिंग सेट करें - नीचे «राउटर सेटअप» समूह।",
+            "পরীক্ষাটি এই পিসি থেকেই চলে, তাই এটি চূড়ান্ত নয়: অনেক রাউটার বাড়ির নেটওয়ার্কের ভেতর থেকে নিজের বাহ্যিক ঠিকানায় আসা অনুরোধ গ্রহণ করে না। নির্ভরযোগ্য উপায় হলো ফোনের Wi-Fi বন্ধ রেখে ও মোবাইল ডেটা চালু রেখে QR কোডটি খোলা। তাতেও সংযোগ না হলে পোর্ট ফরওয়ার্ডিং সেট করুন - নিচের «রাউটার সেটআপ» গ্রুপ।",
+            "جانچ اسی پی سی سے چلتی ہے، اس لیے یہ حتمی نہیں: بہت سے روٹر گھریلو نیٹ ورک کے اندر سے اپنے ہی بیرونی پتے پر آنے والی درخواست قبول نہیں کرتے۔ قابلِ اعتماد طریقہ یہ ہے کہ فون پر Wi-Fi بند اور موبائل ڈیٹا آن کر کے QR کوڈ کھولیں۔ اگر پھر بھی رابطہ نہ ہو تو پورٹ فارورڈنگ ترتیب دیں - نیچے «روٹر کی ترتیب» گروپ۔",
+            "该测试从本机发起，因此结论并不确定：许多路由器不允许家庭网络内部访问其自身的外部地址。可靠的做法是在手机上关闭 Wi-Fi、开启移动数据后再打开二维码。若仍无法连接，请设置端口转发 - 下方「路由器设置」分组。")
+        Add("Внешний адрес уже добавлен в QR-код и файл .fmscfg. Чтобы он заработал, пробросьте порт на роутере:" & vbCrLf &
+            "1. Откройте роутер: {0} (кнопка «Открыть настройки роутера»)." & vbCrLf &
+            "2. Войдите (логин и пароль обычно на наклейке снизу роутера)." & vbCrLf &
+            "3. Найдите раздел «Проброс портов» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Добавьте правило: внешний порт {1} -> {2}:{3}, протокол TCP." & vbCrLf &
+            "5. Сохраните правило - и заново отсканируйте QR-код (или сохраните .fmscfg) на телефоне.",
+            "The external address is already in the QR code and .fmscfg file. To make it work, forward the port on your router:" & vbCrLf &
+            "1. Open the router: {0} (the ""Open router settings"" button)." & vbCrLf &
+            "2. Sign in (login and password are usually on a sticker under the router)." & vbCrLf &
+            "3. Find the ""Port Forwarding"" section (Virtual Server / NAT)." & vbCrLf &
+            "4. Add a rule: external port {1} -> {2}:{3}, protocol TCP." & vbCrLf &
+            "5. Save the rule - then rescan the QR code (or save the .fmscfg) on the phone.",
+            "Зовнішню адресу вже додано до QR-коду й файлу .fmscfg. Щоб вона запрацювала, пробросьте порт на роутері:" & vbCrLf &
+            "1. Відкрийте роутер: {0} (кнопка «Відкрити налаштування роутера»)." & vbCrLf &
+            "2. Увійдіть (логін і пароль зазвичай на наклейці знизу роутера)." & vbCrLf &
+            "3. Знайдіть розділ «Проброс портів» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Додайте правило: зовнішній порт {1} -> {2}:{3}, протокол TCP." & vbCrLf &
+            "5. Збережіть правило - і знову відскануйте QR-код (або збережіть .fmscfg) на телефоні.",
+            "Die externe Adresse steht bereits im QR-Code und in der .fmscfg-Datei. Damit sie funktioniert, leiten Sie den Port im Router weiter:" & vbCrLf &
+            "1. Router öffnen: {0} (Schaltfläche «Router-Einstellungen öffnen»)." & vbCrLf &
+            "2. Anmelden (Benutzername und Kennwort stehen meist auf einem Aufkleber an der Router-Unterseite)." & vbCrLf &
+            "3. Den Bereich «Portweiterleitung» (Port Forwarding / Virtual Server) suchen." & vbCrLf &
+            "4. Regel hinzufügen: externer Port {1} -> {2}:{3}, Protokoll TCP." & vbCrLf &
+            "5. Regel speichern - und den QR-Code am Telefon erneut scannen (oder .fmscfg neu speichern).",
+            "L'indirizzo esterno è già nel codice QR e nel file .fmscfg. Perché funzioni, inoltra la porta sul router:" & vbCrLf &
+            "1. Apri il router: {0} (pulsante «Apri le impostazioni del router»)." & vbCrLf &
+            "2. Accedi (nome utente e password di solito sono sull'etichetta sotto il router)." & vbCrLf &
+            "3. Cerca la sezione «Port Forwarding» (Virtual Server / NAT)." & vbCrLf &
+            "4. Aggiungi una regola: porta esterna {1} -> {2}:{3}, protocollo TCP." & vbCrLf &
+            "5. Salva la regola, poi riscansiona il codice QR (o risalva il .fmscfg) sul telefono.",
+            "La dirección externa ya está en el código QR y en el archivo .fmscfg. Para que funcione, redirige el puerto en el router:" & vbCrLf &
+            "1. Abre el router: {0} (botón «Abrir la configuración del router»)." & vbCrLf &
+            "2. Inicia sesión (el usuario y la contraseña suelen estar en una pegatina bajo el router)." & vbCrLf &
+            "3. Busca la sección «Redirección de puertos» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Añade una regla: puerto externo {1} -> {2}:{3}, protocolo TCP." & vbCrLf &
+            "5. Guarda la regla y vuelve a escanear el código QR (o guarda el .fmscfg) en el teléfono.",
+            "L'adresse externe est déjà dans le code QR et le fichier .fmscfg. Pour qu'elle fonctionne, redirigez le port sur votre routeur :" & vbCrLf &
+            "1. Ouvrez le routeur : {0} (bouton « Ouvrir les réglages du routeur »)." & vbCrLf &
+            "2. Connectez-vous (identifiant et mot de passe sont souvent sur une étiquette sous le routeur)." & vbCrLf &
+            "3. Trouvez la section « Redirection de ports » (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Ajoutez une règle : port externe {1} -> {2}:{3}, protocole TCP." & vbCrLf &
+            "5. Enregistrez la règle, puis rescannez le code QR (ou réenregistrez le .fmscfg) sur le téléphone.",
+            "O endereço externo já está no código QR e no arquivo .fmscfg. Para funcionar, encaminhe a porta no roteador:" & vbCrLf &
+            "1. Abra o roteador: {0} (botão «Abrir as configurações do roteador»)." & vbCrLf &
+            "2. Faça login (usuário e senha geralmente estão em uma etiqueta embaixo do roteador)." & vbCrLf &
+            "3. Procure a seção «Encaminhamento de portas» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. Adicione uma regra: porta externa {1} -> {2}:{3}, protocolo TCP." & vbCrLf &
+            "5. Salve a regra e escaneie o código QR de novo (ou salve o .fmscfg) no celular.",
+            "العنوان الخارجي موجود بالفعل في رمز QR وملف " & ChrW(&H200E) & ".fmscfg" & ChrW(&H200E) & ". ولكي يعمل، أعد توجيه المنفذ في الموجّه:" & vbCrLf &
+            "1. افتح الموجّه: {0} (زر «فتح إعدادات الموجّه»)." & vbCrLf &
+            "2. سجّل الدخول (اسم المستخدم وكلمة المرور عادةً على ملصق أسفل الموجّه)." & vbCrLf &
+            "3. ابحث عن قسم «إعادة توجيه المنافذ» (Port Forwarding / Virtual Server)." & vbCrLf &
+            "4. أضف قاعدة: المنفذ الخارجي {1} -> {2}:{3}، البروتوكول TCP." & vbCrLf &
+            "5. احفظ القاعدة، ثم أعد مسح رمز QR (أو احفظ " & ChrW(&H200E) & ".fmscfg" & ChrW(&H200E) & ") على الهاتف.",
+            "बाहरी पता पहले से ही QR कोड और .fmscfg फ़ाइल में है। इसे काम करने के लिए राउटर पर पोर्ट फ़ॉरवर्ड करें:" & vbCrLf &
+            "1. राउटर खोलें: {0} («राउटर की सेटिंग खोलें» बटन)।" & vbCrLf &
+            "2. साइन इन करें (उपयोगकर्ता नाम और पासवर्ड आमतौर पर राउटर के नीचे स्टिकर पर होते हैं)।" & vbCrLf &
+            "3. «पोर्ट फ़ॉरवर्डिंग» अनुभाग खोजें (Port Forwarding / Virtual Server)।" & vbCrLf &
+            "4. नियम जोड़ें: बाहरी पोर्ट {1} -> {2}:{3}, प्रोटोकॉल TCP।" & vbCrLf &
+            "5. नियम सहेजें - फिर फ़ोन पर QR कोड दोबारा स्कैन करें (या .fmscfg फिर से सहेजें)।",
+            "বাহ্যিক ঠিকানাটি ইতিমধ্যেই QR কোড ও .fmscfg ফাইলে আছে। এটি কাজ করাতে রাউটারে পোর্ট ফরওয়ার্ড করুন:" & vbCrLf &
+            "1. রাউটার খুলুন: {0} («রাউটারের সেটিংস খুলুন» বোতাম)।" & vbCrLf &
+            "2. সাইন ইন করুন (ব্যবহারকারীর নাম ও পাসওয়ার্ড সাধারণত রাউটারের নিচের স্টিকারে থাকে)।" & vbCrLf &
+            "3. «পোর্ট ফরওয়ার্ডিং» বিভাগ খুঁজুন (Port Forwarding / Virtual Server)।" & vbCrLf &
+            "4. একটি নিয়ম যোগ করুন: বাহ্যিক পোর্ট {1} -> {2}:{3}, প্রোটোকল TCP।" & vbCrLf &
+            "5. নিয়মটি সংরক্ষণ করুন - তারপর ফোনে QR কোড আবার স্ক্যান করুন (বা .fmscfg আবার সংরক্ষণ করুন)।",
+            "بیرونی پتہ پہلے ہی QR کوڈ اور " & ChrW(&H200E) & ".fmscfg" & ChrW(&H200E) & " فائل میں موجود ہے۔ اسے کام کرنے کے لیے روٹر پر پورٹ فارورڈ کریں:" & vbCrLf &
+            "1. روٹر کھولیں: {0} («روٹر کی ترتیبات کھولیں» بٹن)۔" & vbCrLf &
+            "2. سائن اِن کریں (صارف نام اور پاس ورڈ عام طور پر روٹر کے نیچے اسٹیکر پر ہوتے ہیں)۔" & vbCrLf &
+            "3. «پورٹ فارورڈنگ» سیکشن تلاش کریں (Port Forwarding / Virtual Server)۔" & vbCrLf &
+            "4. ایک قاعدہ شامل کریں: بیرونی پورٹ {1} -> {2}:{3}، پروٹوکول TCP۔" & vbCrLf &
+            "5. قاعدہ محفوظ کریں - پھر فون پر QR کوڈ دوبارہ اسکین کریں (یا " & ChrW(&H200E) & ".fmscfg" & ChrW(&H200E) & " دوبارہ محفوظ کریں)۔",
+            "外部地址已包含在二维码和 .fmscfg 文件中。要使其生效，请在路由器上转发端口：" & vbCrLf &
+            "1. 打开路由器：{0}（「打开路由器设置」按钮）。" & vbCrLf &
+            "2. 登录（用户名和密码通常在路由器底部的标签上）。" & vbCrLf &
+            "3. 找到「端口转发」板块（Port Forwarding / Virtual Server）。" & vbCrLf &
+            "4. 添加规则：外部端口 {1} -> {2}:{3}，协议 TCP。" & vbCrLf &
+            "5. 保存规则 - 然后在手机上重新扫描二维码（或重新保存 .fmscfg）。")
+        ' Part 11-G1: the words of the disks page - the head row, the autostart sentences of the details pane and
+        ' the line handed to the overview page (DiskText). The counts follow a colon or stand alone, so no plural form.
+        Add("Дисков в раздаче пока нет.", "No disks are shared yet.", "Дисків у роздачі поки немає.", "Noch keine Datenträger freigegeben.", "Non ci sono ancora dischi condivisi.", "Todavía no hay discos compartidos.", "Aucun disque n'est encore partagé.", "Ainda não há discos compartilhados.", "لا توجد أقراص مشاركة بعد.", "अभी कोई डिस्क साझा नहीं है।", "এখনও কোনো ডিস্ক শেয়ার করা হয়নি।", "ابھی کوئی ڈسک شیئر نہیں کی گئی۔", "尚无共享的磁盘。")
+        Add("Дисков в раздаче: {0}, открытых нет.", "Shared disks: {0}, none open.", "Дисків у роздачі: {0}, відкритих немає.", "Freigegebene Datenträger: {0}, keiner geöffnet.", "Dischi condivisi: {0}, nessuno aperto.", "Discos compartidos: {0}, ninguno abierto.", "Disques partagés : {0}, aucun ouvert.", "Discos compartilhados: {0}, nenhum aberto.", "الأقراص المشاركة: {0}، ولا يوجد قرص مفتوح.", "साझा डिस्क: {0}, कोई खुली नहीं।", "শেয়ার করা ডিস্ক: {0}, কোনোটি খোলা নেই।", "شیئر کی گئی ڈسکیں: {0}، کوئی کھلی نہیں۔", "共享的磁盘：{0}，均未打开。")
+        Add("Дисков в раздаче: {0}, открыто: {1}.", "Shared disks: {0}, open: {1}.", "Дисків у роздачі: {0}, відкрито: {1}.", "Freigegebene Datenträger: {0}, geöffnet: {1}.", "Dischi condivisi: {0}, aperti: {1}.", "Discos compartidos: {0}, abiertos: {1}.", "Disques partagés : {0}, ouverts : {1}.", "Discos compartilhados: {0}, abertos: {1}.", "الأقراص المشاركة: {0}، المفتوحة: {1}.", "साझा डिस्क: {0}, खुली: {1}।", "শেয়ার করা ডিস্ক: {0}, খোলা: {1}।", "شیئر کی گئی ڈسکیں: {0}، کھلی: {1}۔", "共享的磁盘：{0}，已打开：{1}。")
+        Add("Не поддерживается этой версией сервера", "Not supported by this server version", "Не підтримується цією версією сервера", "Von dieser Serverversion nicht unterstützt", "Non supportato da questa versione del server", "No es compatible con esta versión del servidor", "Non pris en charge par cette version du serveur", "Sem suporte nesta versão do servidor", "غير مدعوم في إصدار الخادم هذا", "सर्वर का यह संस्करण इसका समर्थन नहीं करता", "সার্ভারের এই সংস্করণে সমর্থিত নয়", "سرور کا یہ ورژن اس کی سہولت نہیں دیتا", "此服务器版本不支持")
+        Add("Да - диск открывается вместе с сервером", "Yes - the disk opens together with the server", "Так - диск відкривається разом із сервером", "Ja - der Datenträger wird zusammen mit dem Server geöffnet", "Sì - il disco si apre insieme al server", "Sí - el disco se abre junto con el servidor", "Oui - le disque s'ouvre avec le serveur", "Sim - o disco é aberto junto com o servidor", "نعم - يُفتح القرص مع الخادم", "हाँ - डिस्क सर्वर के साथ खुलती है", "হ্যাঁ - সার্ভারের সাথে ডিস্ক খোলে", "ہاں - ڈسک سرور کے ساتھ کھلتی ہے", "是 - 磁盘随服务器一起打开")
+        Add("Диски FileDO: {0} в раздаче, открыто {1}", "FileDO disks: {0} shared, {1} open", "Диски FileDO: {0} у роздачі, відкрито {1}", "FileDO-Datenträger: {0} freigegeben, {1} geöffnet", "Dischi FileDO: {0} condivisi, aperti {1}", "Discos FileDO: {0} compartidos, abiertos {1}", "Disques FileDO : {0} partagés, ouverts {1}", "Discos FileDO: {0} compartilhados, abertos {1}", "أقراص FileDO: المشاركة {0}، المفتوحة {1}", "FileDO डिस्क: साझा {0}, खुली {1}", "FileDO ডিস্ক: শেয়ার করা {0}, খোলা {1}", "FileDO ڈسکیں: شیئر کی گئی {0}، کھلی {1}", "FileDO 磁盘：共享 {0}，已打开 {1}")
+
+        ' ---- 11-D3: folder proposal dialog ----
+        Add("Открыть папку на телефоне?", "Open the folder on the phone?", "Відкрити теку на телефоні?", "Ordner auf dem Telefon öffnen?",
+            "Aprire la cartella sul telefono?", "¿Abrir la carpeta en el teléfono?", "Ouvrir le dossier sur le téléphone ?",
+            "Abrir a pasta no celular?", "هل تريد فتح المجلد على الهاتف؟", "फ़ोल्डर फ़ोन पर खोलें?",
+            "ফোনে ফোল্ডারটি খুলবেন?", "فون پر فولڈر کھولیں؟", "要在手机上打开该文件夹吗？")
+        Add("Другая программа просит открыть папку на телефоне:",
+            "Another program asks to open a folder on the phone:",
+            "Інша програма просить відкрити теку на телефоні:",
+            "Ein anderes Programm möchte einen Ordner auf dem Telefon öffnen:",
+            "Un altro programma chiede di aprire una cartella sul telefono:",
+            "Otro programa pide abrir una carpeta en el teléfono:",
+            "Un autre programme demande d'ouvrir un dossier sur le téléphone :",
+            "Outro programa pede para abrir uma pasta no celular:",
+            "يطلب برنامج آخر فتح مجلد على الهاتف:",
+            "एक अन्य प्रोग्राम फ़ोन पर फ़ोल्डर खोलने का अनुरोध कर रहा है:",
+            "অন্য একটি প্রোগ্রাম ফোনে একটি ফোল্ডার খোলার অনুরোধ করছে:",
+            "ایک دوسرا پروگرام فون پر فولڈر کھولنے کی درخواست کر رہا ہے:",
+            "另一个程序请求在手机上打开文件夹：")
+        Add("Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?",
+            "Phones with access to this computer will be able to view its files. Open the folder?",
+            "Телефони з доступом до цього комп'ютера зможуть переглядати її файли. Відкрити теку?",
+            "Telefone mit Zugriff auf diesen Computer können ihre Dateien ansehen. Ordner öffnen?",
+            "I telefoni con accesso a questo computer potranno vederne i file. Aprire la cartella?",
+            "Los teléfonos con acceso a este equipo podrán ver sus archivos. ¿Abrir la carpeta?",
+            "Les téléphones ayant accès à cet ordinateur pourront voir ses fichiers. Ouvrir le dossier ?",
+            "Os celulares com acesso a este computador poderão ver os arquivos dela. Abrir a pasta?",
+            "ستتمكن الهواتف التي لديها وصول إلى هذا الكمبيوتر من عرض ملفاته. هل تريد فتح المجلد؟",
+            "इस कंप्यूटर तक पहुँच वाले फ़ोन इसकी फ़ाइलें देख सकेंगे। फ़ोल्डर खोलें?",
+            "এই কম্পিউটারে অ্যাক্সেস থাকা ফোনগুলি এর ফাইল দেখতে পারবে। ফোল্ডার খুলবেন?",
+            "اس کمپیوٹر تک رسائی رکھنے والے فون اس کی فائلیں دیکھ سکیں گے۔ فولڈر کھولیں؟",
+            "可访问此电脑的手机将能查看其中的文件。要打开该文件夹吗？")
+        Add("Открыть папку", "Open the folder", "Відкрити теку", "Ordner öffnen", "Apri cartella", "Abrir la carpeta",
+            "Ouvrir le dossier", "Abrir a pasta", "فتح المجلد", "फ़ोल्डर खोलें", "ফোল্ডার খুলুন", "فولڈر کھولیں", "打开文件夹")
+
+        ' ---- 11-E3: page «Подключение телефона» ----
+        Add("Подключение телефона", "Phone connection", "Підключення телефону", "Telefonverbindung", "Connessione del telefono",
+            "Conexión del teléfono", "Connexion du téléphone", "Conexão do celular", "اتصال الهاتف", "फ़ोन कनेक्शन",
+            "ফোন সংযোগ", "فون کنکشن", "连接手机")
+        Add("Всё, что нужно телефону, чтобы подключиться: адрес, логин, пароль, код и QR-код. Здесь же принимается код, показанный телефоном.",
+            "Everything the phone needs to connect: address, login, password, connection code and QR code. A code shown by the phone is received here too.",
+            "Усе, що потрібно телефону для підключення: адреса, логін, пароль, код і QR-код. Тут же приймається код, показаний телефоном.",
+            "Alles, was das Telefon zum Verbinden braucht: Adresse, Benutzername, Kennwort, Verbindungscode und QR-Code. Hier wird auch ein vom Telefon gezeigter Code entgegengenommen.",
+            "Tutto ciò che serve al telefono per connettersi: indirizzo, nome utente, password, codice e codice QR. Qui si riceve anche il codice mostrato dal telefono.",
+            "Todo lo que necesita el teléfono para conectarse: dirección, usuario, contraseña, código y código QR. Aquí también se recibe el código mostrado por el teléfono.",
+            "Tout ce dont le téléphone a besoin pour se connecter : adresse, identifiant, mot de passe, code et code QR. Le code affiché par le téléphone est aussi reçu ici.",
+            "Tudo de que o celular precisa para se conectar: endereço, login, senha, código e código QR. O código mostrado pelo celular também é recebido aqui.",
+            "كل ما يحتاجه الهاتف للاتصال: العنوان، واسم الدخول، وكلمة المرور، ورمز الاتصال ورمز QR. وهنا أيضًا يُستقبل الرمز المعروض على الهاتف.",
+            "फ़ोन को जुड़ने के लिए जो कुछ चाहिए: पता, लॉगिन, पासवर्ड, कोड और QR कोड। फ़ोन पर दिखाया गया कोड भी यहीं लिया जाता है।",
+            "ফোন সংযোগের জন্য যা দরকার: ঠিকানা, লগইন, পাসওয়ার্ড, কোড ও QR কোড। ফোনে দেখানো কোডও এখানেই নেওয়া হয়।",
+            "فون کو جڑنے کے لیے جو کچھ درکار ہے: پتہ، لاگ اِن، پاس ورڈ، کوڈ اور QR کوڈ۔ فون پر دکھایا گیا کوڈ بھی یہیں لیا جاتا ہے۔",
+            "手机连接所需的全部信息：地址、登录名、密码、连接码和二维码。这里也可以接收手机显示的连接码。")
+        Add("телефон", "phone", "телефон", "Telefon", "telefono", "teléfono", "téléphone", "celular", "هاتف", "फ़ोन", "ফোন", "فون", "手机")
+        Add("код", "code", "код", "Code", "codice", "código", "code", "código", "رمز", "कोड", "কোড", "کوڈ", "代码")
+        Add("логин", "login", "логін", "Benutzername", "accesso", "usuario", "identifiant", "login", "اسم الدخول", "लॉगिन", "লগইন", "لاگ ان", "登录名")
+        Add("адрес", "address", "адреса", "Adresse", "indirizzo", "dirección", "adresse", "endereço", "عنوان", "पता", "ঠিকানা", "پتہ", "地址")
+        Add("камера", "camera", "камера", "Kamera", "fotocamera", "cámara", "caméra", "câmera", "كاميرا", "कैमरा", "ক্যামেরা", "کیمرہ", "摄像头")
+        Add("автозапуск", "autostart", "автозапуск", "Autostart", "avvio automatico", "inicio automático", "démarrage automatique", "início automático", "بدء تلقائي", "ऑटोस्टार्ट", "অটোস্টার্ট", "آٹو اسٹارٹ", "自动启动")
+        Add("Создать код подключения", "Create connection code", "Створити код підключення", "Verbindungscode erstellen",
+            "Crea codice di connessione", "Crear código de conexión", "Créer un code de connexion", "Criar código de conexão",
+            "إنشاء رمز اتصال", "कनेक्शन कोड बनाएँ", "সংযোগ কোড তৈরি করুন", "کنکشن کوڈ بنائیں", "生成连接码")
+        Add("Через интернет", "Over the internet", "Через інтернет", "Über das Internet", "Via Internet", "Por internet",
+            "Par internet", "Pela internet", "عبر الإنترنت", "इंटरनेट से", "ইন্টারনেটের মাধ্যমে", "انٹرنیٹ کے ذریعے", "通过互联网")
+        Add("Адрес для телефона вне вашей сети Wi-Fi. Обычно для него нужен проброс порта на роутере: страница «Доступ из интернета».",
+            "Address for the phone outside your Wi-Fi network. It usually needs port forwarding on the router: the «Internet access» page.",
+            "Адреса для телефону поза вашою мережею Wi-Fi. Зазвичай для неї потрібен проброс порту на роутері: сторінка «Доступ з інтернету».",
+            "Adresse für das Telefon außerhalb Ihres WLANs. Dafür ist meist eine Portweiterleitung am Router nötig: Seite «Internetzugang».",
+            "Indirizzo per il telefono fuori dalla tua rete Wi-Fi. Di solito richiede l'inoltro della porta sul router: pagina «Accesso da Internet».",
+            "Dirección para el teléfono fuera de su red Wi-Fi. Suele requerir redirección de puerto en el router: página «Acceso desde internet».",
+            "Adresse pour le téléphone hors de votre réseau Wi-Fi. Elle nécessite en général une redirection de port sur le routeur : page « Accès depuis Internet ».",
+            "Endereço para o celular fora da sua rede Wi-Fi. Em geral precisa de encaminhamento de porta no roteador: página «Acesso pela internet».",
+            "عنوان للهاتف خارج شبكة Wi-Fi الخاصة بك. يحتاج عادةً إلى إعادة توجيه المنفذ على الموجّه: صفحة «الوصول من الإنترنت».",
+            "आपके Wi-Fi नेटवर्क के बाहर फ़ोन का पता। इसके लिए आम तौर पर राउटर पर पोर्ट फ़ॉरवर्डिंग चाहिए: पृष्ठ «इंटरनेट से पहुँच»।",
+            "আপনার Wi-Fi নেটওয়ার্কের বাইরে ফোনের ঠিকানা। এর জন্য সাধারণত রাউটারে পোর্ট ফরওয়ার্ডিং দরকার: «ইন্টারনেট থেকে অ্যাক্সেস» পৃষ্ঠা।",
+            "آپ کے Wi-Fi نیٹ ورک سے باہر فون کا پتہ۔ اس کے لیے عموماً روٹر پر پورٹ فارورڈنگ درکار ہوتی ہے: صفحہ «انٹرنیٹ سے رسائی»۔",
+            "手机在家庭 Wi-Fi 之外使用的地址。通常需要在路由器上设置端口转发：请参阅「互联网访问」页面。")
+        Add("Дома (Wi-Fi)", "At home (Wi-Fi)", "Удома (Wi-Fi)", "Zu Hause (WLAN)", "A casa (Wi-Fi)", "En casa (Wi-Fi)",
+            "À la maison (Wi-Fi)", "Em casa (Wi-Fi)", "في المنزل (Wi-Fi)", "घर पर (Wi-Fi)", "বাড়িতে (Wi-Fi)", "گھر پر (Wi-Fi)", "家中（Wi-Fi）")
+        Add("Адрес для телефона в той же сети Wi-Fi. Работает без настройки роутера.",
+            "Address for the phone on the same Wi-Fi network. Works without configuring the router.",
+            "Адреса для телефону в тій самій мережі Wi-Fi. Працює без налаштування роутера.",
+            "Adresse für das Telefon im selben WLAN. Funktioniert ohne Router-Einrichtung.",
+            "Indirizzo per il telefono nella stessa rete Wi-Fi. Funziona senza configurare il router.",
+            "Dirección para el teléfono en la misma red Wi-Fi. Funciona sin configurar el router.",
+            "Adresse pour le téléphone sur le même réseau Wi-Fi. Fonctionne sans configurer le routeur.",
+            "Endereço para o celular na mesma rede Wi-Fi. Funciona sem configurar o roteador.",
+            "عنوان للهاتف على شبكة Wi-Fi نفسها. يعمل من دون إعداد الموجّه.",
+            "उसी Wi-Fi नेटवर्क पर फ़ोन का पता। राउटर सेट किए बिना काम करता है।",
+            "একই Wi-Fi নেটওয়ার্কে ফোনের ঠিকানা। রাউটার সেটআপ ছাড়াই কাজ করে।",
+            "اسی Wi-Fi نیٹ ورک پر فون کا پتہ۔ روٹر ترتیب دیے بغیر کام کرتا ہے۔",
+            "同一 Wi-Fi 网络下手机使用的地址。无需配置路由器即可使用。")
+        Add("Работает там, где провайдер телефона поддерживает IPv6.",
+            "Works where the phone's provider supports IPv6.",
+            "Працює там, де провайдер телефону підтримує IPv6.",
+            "Funktioniert dort, wo der Anbieter des Telefons IPv6 unterstützt.",
+            "Funziona dove l'operatore del telefono supporta IPv6.",
+            "Funciona donde el proveedor del teléfono admite IPv6.",
+            "Fonctionne là où l'opérateur du téléphone prend en charge IPv6.",
+            "Funciona onde a operadora do celular oferece suporte a IPv6.",
+            "يعمل حيث يدعم مزوّد خدمة الهاتف IPv6.",
+            "वहाँ काम करता है जहाँ फ़ोन का प्रदाता IPv6 का समर्थन करता है।",
+            "যেখানে ফোনের প্রোভাইডার IPv6 সমর্থন করে সেখানে কাজ করে।",
+            "وہاں کام کرتا ہے جہاں فون کا فراہم کنندہ IPv6 کی سہولت دیتا ہے۔",
+            "在手机运营商支持 IPv6 的网络中可用。")
+        Add("Ключ узла", "Host key", "Ключ вузла", "Hostschlüssel", "Chiave host", "Clave del equipo",
+            "Clé de l'hôte", "Chave do host", "مفتاح المضيف", "होस्ट कुंजी", "হোস্ট কী", "ہوسٹ کلید", "主机密钥")
+        Add("Отпечаток ключа этого ПК. Телефон запоминает его при первом подключении и предупредит, если он изменится.",
+            "Fingerprint of this PC's key. The phone remembers it on first connection and warns if it changes.",
+            "Відбиток ключа цього ПК. Телефон запам'ятовує його при першому підключенні й попередить, якщо він зміниться.",
+            "Fingerabdruck des Schlüssels dieses PCs. Das Telefon merkt ihn sich beim ersten Verbinden und warnt bei einer Änderung.",
+            "Impronta della chiave di questo PC. Il telefono la memorizza alla prima connessione e avvisa se cambia.",
+            "Huella de la clave de este PC. El teléfono la recuerda en la primera conexión y avisará si cambia.",
+            "Empreinte de la clé de ce PC. Le téléphone la mémorise à la première connexion et avertit si elle change.",
+            "Impressão digital da chave deste PC. O celular a memoriza na primeira conexão e avisa se mudar.",
+            "بصمة مفتاح هذا الكمبيوتر. يحفظها الهاتف عند أول اتصال وينبّهك إذا تغيّرت.",
+            "इस PC की कुंजी का फ़िंगरप्रिंट। फ़ोन पहली बार जुड़ने पर इसे याद रखता है और बदलने पर चेतावनी देता है।",
+            "এই PC-র কী-এর ফিঙ্গারপ্রিন্ট। প্রথম সংযোগে ফোন এটি মনে রাখে এবং বদলালে সতর্ক করে।",
+            "اس PC کی کلید کا فنگر پرنٹ۔ فون پہلی بار جڑنے پر اسے یاد رکھتا ہے اور بدلنے پر خبردار کرتا ہے۔",
+            "本机密钥的指纹。手机会在首次连接时记住它，并在变更时发出警告。")
+        Add("Имя пользователя для подключения телефона.", "User name for the phone connection.", "Ім'я користувача для підключення телефону.",
+            "Benutzername für die Telefonverbindung.", "Nome utente per la connessione del telefono.", "Nombre de usuario para conectar el teléfono.",
+            "Nom d'utilisateur pour la connexion du téléphone.", "Nome de usuário para a conexão do celular.", "اسم المستخدم لاتصال الهاتف.",
+            "फ़ोन कनेक्शन के लिए उपयोगकर्ता नाम।", "ফোন সংযোগের জন্য ব্যবহারকারীর নাম।", "فون کنکشن کے لیے صارف کا نام۔", "供手机连接的用户名。")
+        Add("Пароль для подключения телефона. Он не показывается на экране; кнопка «Копировать» кладёт его в буфер обмена, откуда Windows его не сохраняет в историю.",
+            "Password for the phone connection. It is not shown on screen; «Copy» places it on the clipboard without saving it to Windows clipboard history.",
+            "Пароль для підключення телефону. Він не показується на екрані; кнопка «Копіювати» кладе його в буфер обміну без збереження в історію Windows.",
+            "Kennwort für die Telefonverbindung. Es wird nicht auf dem Bildschirm angezeigt; «Kopieren» legt es in die Zwischenablage, ohne es im Windows-Verlauf zu speichern.",
+            "Password per la connessione del telefono. Non viene mostrata sullo schermo; «Copia» la mette negli appunti senza salvarla nella cronologia di Windows.",
+            "Contraseña para conectar el teléfono. No se muestra en pantalla; «Copiar» la pone en el portapapeles sin guardarla en el historial de Windows.",
+            "Mot de passe pour la connexion du téléphone. Il n'est pas affiché à l'écran ; « Copier » le place dans le presse-papiers sans l'enregistrer dans l'historique Windows.",
+            "Senha para a conexão do celular. Ela não aparece na tela; «Copiar» a coloca na área de transferência sem salvá-la no histórico do Windows.",
+            "كلمة المرور لاتصال الهاتف. لا تُعرض على الشاشة؛ يضعها زر «نسخ» في الحافظة من دون حفظها في سجل Windows.",
+            "फ़ोन कनेक्शन का पासवर्ड। यह स्क्रीन पर नहीं दिखता; «कॉपी करें» इसे क्लिपबोर्ड में रखता है जहाँ Windows इसे इतिहास में नहीं सहेजता।",
+            "ফোন সংযোগের পাসওয়ার্ড। এটি পর্দায় দেখানো হয় না; «কপি করুন» এটি ক্লিপবোর্ডে রাখে এবং Windows ইতিহাসে সংরক্ষণ করে না।",
+            "فون کنکشن کا پاس ورڈ۔ یہ اسکرین پر نہیں دکھایا جاتا؛ «کاپی کریں» اسے کلپ بورڈ میں رکھتا ہے اور Windows اسے تاریخ میں محفوظ نہیں کرتا۔",
+            "供手机连接的密码。它不会显示在屏幕上；点击「复制」会将其放入剪贴板，且 Windows 不会将其保存到剪贴板历史记录。")
+        Add("Код и QR для телефона", "Code and QR for the phone", "Код і QR для телефону", "Code und QR für das Telefon",
+            "Codice e QR per il telefono", "Código y QR para el teléfono", "Code et QR pour le téléphone", "Código e QR para o celular",
+            "الرمز ورمز QR للهاتف", "फ़ोन के लिए कोड और QR", "ফোনের জন্য কোড ও QR", "فون کے لیے کوڈ اور QR", "手机连接码与二维码")
+        Add("Папки в коде", "Folders in the code", "Теки в коді", "Ordner im Code", "Cartelle nel codice", "Carpetas en el código",
+            "Dossiers dans le code", "Pastas no código", "المجلدات في الرمز", "कोड में फ़ोल्डर", "কোডে থাকা ফোল্ডার", "کوڈ میں فولڈرز", "代码中的文件夹")
+        Add("В код входят папки, отмеченные на странице «Папки». Параметры каждой папки (PIN, фильтры, запись) берутся из её настроек.",
+            "The code includes the folders ticked on the «Folders» page. Each folder's options (PIN, filters, writing) come from its settings.",
+            "До коду входять теки, позначені на сторінці «Теки». Параметри кожної теки (PIN, фільтри, запис) беруться з її налаштувань.",
+            "Der Code enthält die auf der Seite «Ordner» angehakten Ordner. Die Optionen jedes Ordners (PIN, Filter, Schreiben) stammen aus seinen Einstellungen.",
+            "Il codice include le cartelle selezionate nella pagina «Cartelle». I parametri di ogni cartella (PIN, filtri, scrittura) provengono dalle sue impostazioni.",
+            "El código incluye las carpetas marcadas en la página «Carpetas». Los parámetros de cada carpeta (PIN, filtros, escritura) se toman de sus ajustes.",
+            "Le code inclut les dossiers cochés sur la page « Dossiers ». Les paramètres de chaque dossier (PIN, filtres, écriture) proviennent de ses réglages.",
+            "O código inclui as pastas marcadas na página «Pastas». Os parâmetros de cada pasta (PIN, filtros, gravação) vêm das configurações dela.",
+            "يتضمن الرمز المجلدات المحددة في صفحة «المجلدات». وتُؤخذ إعدادات كل مجلد (PIN وعوامل التصفية والكتابة) من خياراته.",
+            "कोड में «फ़ोल्डर» पृष्ठ पर चिह्नित फ़ोल्डर शामिल होते हैं। हर फ़ोल्डर की सेटिंग्स (PIN, फ़िल्टर, लेखन) उसके विकल्पों से ली जाती हैं।",
+            "কোডে «ফোল্ডার» পৃষ্ঠায় টিক দেওয়া ফোল্ডারগুলি থাকে। প্রতিটি ফোল্ডারের সেটিংস (PIN, ফিল্টার, লেখা) তার নিজস্ব বিকল্প থেকে নেওয়া হয়।",
+            "کوڈ میں «فولڈرز» صفحے پر نشان زدہ فولڈرز شامل ہوتے ہیں۔ ہر فولڈر کی ترتیبات (PIN، فلٹرز، لکھائی) اس کے اختیارات سے لی جاتی ہیں۔",
+            "连接码包含在「文件夹」页面勾选的文件夹。每个文件夹的参数（PIN、筛选条件、写入权限）均取自其自身设置。")
+        Add("Нет раздаваемых папок.", "No shared folders.", "Немає тек, що роздаються.", "Keine freigegebenen Ordner.",
+            "Nessuna cartella condivisa.", "No hay carpetas compartidas.", "Aucun dossier partagé.", "Nenhuma pasta compartilhada.",
+            "لا توجد مجلدات مشتركة.", "कोई साझा फ़ोल्डर नहीं है।", "কোনো শেয়ার করা ফোল্ডার নেই।", "کوئی شیئر کردہ فولڈر نہیں ہے۔", "没有正在共享的文件夹。")
+        Add("Все раздаваемые папки: {0}.", "All shared folders: {0}.", "Усі теки в роздачі: {0}.", "Alle freigegebenen Ordner: {0}.",
+            "Tutte le cartelle condivise: {0}.", "Todas las carpetas compartidas: {0}.", "Tous les dossiers partagés : {0}.",
+            "Todas as pastas compartilhadas: {0}.", "جميع المجلدات المشتركة: {0}.", "सभी साझा फ़ोल्डर: {0}।",
+            "সব শেয়ার করা ফোল্ডার: {0}।", "تمام شیئر کردہ فولڈرز: {0}۔", "所有正在共享的文件夹：{0}。")
+        Add("Относится только к этому коду: телефон будет подключаться по локальной сети. Сам сервер это не выключает - доступ из интернета для всей раздачи закрывается отдельно: Настройки - «Сеть и Wi-Fi».",
+            "Applies only to this code: the phone will connect over the local network. The server itself is not changed - internet access for the whole share is switched off separately: Settings - «Network and Wi-Fi».",
+            "Стосується лише цього коду: телефон підключатиметься локальною мережею. Сам сервер це не вимикає - доступ з інтернету для всієї роздачі закривається окремо: Налаштування - «Мережа та Wi-Fi».",
+            "Gilt nur für diesen Code: Das Telefon verbindet sich über das lokale Netzwerk. Der Server selbst bleibt unverändert - der Internetzugang für die gesamte Freigabe wird separat abgeschaltet: Einstellungen - «Netzwerk und WLAN».",
+            "Vale solo per questo codice: il telefono si collegherà sulla rete locale. Il server non cambia: l'accesso da Internet per l'intera condivisione si chiude a parte in Impostazioni - «Rete e Wi-Fi».",
+            "Solo se aplica a este código: el teléfono se conectará por la red local. No cambia el servidor: el acceso desde internet de todo el uso compartido se cierra aparte en Configuración - «Red y Wi-Fi».",
+            "S'applique uniquement à ce code : le téléphone se connectera via le réseau local. Cela ne modifie pas le serveur ; l'accès Internet de tout le partage se coupe à part : Paramètres - « Réseau et Wi-Fi ».",
+            "Vale apenas para este código: o celular vai se conectar pela rede local. Isso não desliga o servidor - o acesso pela internet de todo o compartilhamento é fechado à parte: Configurações - «Rede e Wi-Fi».",
+            "ينطبق على هذا الرمز فقط: سيتصل الهاتف عبر الشبكة المحلية. ولا يوقف الخادم نفسه - يُغلق الوصول من الإنترنت للمشاركة كلها بشكل منفصل: الإعدادات - «الشبكة و Wi-Fi».",
+            "केवल इस कोड पर लागू होता है: फ़ोन स्थानीय नेटवर्क से जुड़ेगा। इससे सर्वर बंद नहीं होता - पूरे साझाकरण के लिए इंटरनेट पहुँच अलग से बंद होती है: सेटिंग्स - «नेटवर्क और Wi-Fi»।",
+            "শুধু এই কোডের জন্য প্রযোজ্য: ফোন স্থানীয় নেটওয়ার্ক দিয়ে সংযুক্ত হবে। এতে সার্ভার বন্ধ হয় না - পুরো শেয়ারিংয়ের ইন্টারনেট অ্যাক্সেস আলাদাভাবে বন্ধ করতে হয়: সেটিংস - «নেটওয়ার্ক ও Wi-Fi»।",
+            "صرف اس کوڈ پر لاگو ہوتا ہے: فون مقامی نیٹ ورک سے جڑے گا۔ اس سے سرور بند نہیں ہوتا - پوری شیئرنگ کے لیے انٹرنیٹ رسائی الگ سے بند کی جاتی ہے: ترتیبات - «نیٹ ورک اور Wi-Fi»۔",
+            "仅对此代码生效：手机将通过局域网连接。这不会关闭服务器本身 - 整个共享的互联网访问请在设置 - 「网络和 Wi-Fi」中单独关闭。")
+        Add("QR-код", "QR code", "QR-код", "QR-Code", "Codice QR", "Código QR", "Code QR", "Código QR", "رمز QR", "QR कोड", "QR কোড", "QR کوڈ", "二维码")
+        Add("Увеличить", "Enlarge", "Збільшити", "Vergrößern", "Ingrandisci", "Ampliar", "Agrandir", "Ampliar", "تكبير", "बड़ा करें", "বড় করুন", "بڑا کریں", "放大")
+        Add("Файл с теми же данными, что в QR-коде. Откройте его в приложении для Android.",
+            "A file with the same data as the QR code. Open it in the Android app.",
+            "Файл із тими самими даними, що в QR-коді. Відкрийте його в застосунку для Android.",
+            "Eine Datei mit denselben Daten wie im QR-Code. Öffnen Sie sie in der Android-App.",
+            "Un file con gli stessi dati del codice QR. Aprilo nell'app per Android.",
+            "Un archivo con los mismos datos que el código QR. Ábralo en la aplicación para Android.",
+            "Un fichier contenant les mêmes données que le code QR. Ouvrez-le dans l'application Android.",
+            "Um arquivo com os mesmos dados do código QR. Abra-o no aplicativo para Android.",
+            "ملف يحمل البيانات نفسها الموجودة في رمز QR. افتحه في تطبيق Android.",
+            "QR कोड जैसे ही डेटा वाली फ़ाइल। इसे Android ऐप में खोलें।",
+            "QR কোডের মতোই ডেটা থাকা একটি ফাইল। এটি Android অ্যাপে খুলুন।",
+            "QR کوڈ جیسا ہی ڈیٹا رکھنے والی فائل۔ اسے Android ایپ میں کھولیں۔",
+            "包含与二维码相同数据的文件。请在 Android 应用中打开它。")
+        Add("Откроет почтовую программу с файлом .fmscfg во вложении. Файл открывает доступ к папкам: не пересылайте его и удалите после импорта.",
+            "Opens the mail client with the .fmscfg file attached. The file grants access to the folders: do not forward it and delete it after import.",
+            "Відкриє поштову програму з файлом .fmscfg у вкладенні. Файл відкриває доступ до тек: не пересилайте його й видаліть після імпорту.",
+            "Öffnet das E-Mail-Programm mit der Datei .fmscfg als Anhang. Die Datei gewährt Zugriff auf die Ordner: nicht weiterleiten und nach dem Import löschen.",
+            "Apre il programma di posta con il file .fmscfg allegato. Il file dà accesso alle cartelle: non inoltrarlo ed eliminalo dopo l'importazione.",
+            "Abre el cliente de correo con el archivo .fmscfg adjunto. El archivo da acceso a las carpetas: no lo reenvíe y bórrelo tras importarlo.",
+            "Ouvre le client de messagerie avec le fichier .fmscfg en pièce jointe. Ce fichier ouvre l'accès aux dossiers : ne le transférez pas et supprimez-le après import.",
+            "Abre o programa de e-mail com o arquivo .fmscfg em anexo. O arquivo abre acesso às pastas: não o encaminhe e exclua-o após importar.",
+            "يفتح برنامج البريد مع إرفاق ملف .fmscfg. يمنح الملف الوصول إلى المجلدات: لا تعِد إرساله واحذفه بعد الاستيراد.",
+            ".fmscfg फ़ाइल को संलग्न करके मेल प्रोग्राम खोलेगा। यह फ़ाइल फ़ोल्डरों तक पहुँच देती है: इसे आगे न भेजें और आयात के बाद हटा दें।",
+            ".fmscfg ফাইল সংযুক্ত করে মেইল প্রোগ্রাম খুলবে। এই ফাইলটি ফোল্ডারগুলির অ্যাক্সেস দেয়: এটি ফরওয়ার্ড করবেন না এবং ইমপোর্টের পর মুছে ফেলুন।",
+            ChrW(&H200E) & ".fmscfg فائل منسلک کر کے میل پروگرام کھولے گا۔ یہ فائل فولڈرز تک رسائی دیتی ہے: اسے آگے نہ بھیجیں اور امپورٹ کے بعد حذف کر دیں۔",
+            "将打开邮件程序并附上 .fmscfg 文件。该文件包含文件夹访问权限：请勿转发，并在导入后删除。")
+        Add("Код ещё не создан.", "No code has been created yet.", "Код ще не створено.", "Es wurde noch kein Code erstellt.",
+            "Il codice non è ancora stato creato.", "Aún no se ha creado ningún código.", "Aucun code n'a encore été créé.",
+            "Nenhum código foi criado ainda.", "لم يُنشأ رمز بعد.", "अभी तक कोई कोड नहीं बनाया गया है।",
+            "এখনও কোনো কোড তৈরি করা হয়নি।", "ابھی تک کوئی کوڈ نہیں بنایا گیا۔", "尚未生成连接码。")
+        Add("Код с телефона", "Code from the phone", "Код із телефону", "Code vom Telefon", "Codice dal telefono",
+            "Código del teléfono", "Code du téléphone", "Código do celular", "رمز من الهاتف", "फ़ोन से कोड",
+            "ফোন থেকে কোড", "فون سے کوڈ", "来自手机的代码")
+        Add("Вставьте код, показанный телефоном. Код добавит папку телефона в список ресурсов {0} на этом компьютере.",
+            "Paste the code shown by the phone. The code adds the phone's folder to the {0} resource list on this computer.",
+            "Вставте код, показаний телефоном. Код додасть теку телефону до списку ресурсів {0} на цьому комп'ютері.",
+            "Fügen Sie den vom Telefon gezeigten Code ein. Der Code fügt den Ordner des Telefons der Ressourcenliste von {0} auf diesem Computer hinzu.",
+            "Incolla il codice mostrato dal telefono. Il codice aggiunge la cartella del telefono all'elenco risorse di {0} su questo computer.",
+            "Pegue el código mostrado por el teléfono. El código añade la carpeta del teléfono a la lista de recursos de {0} en este equipo.",
+            "Collez le code affiché par le téléphone. Le code ajoute le dossier du téléphone à la liste des ressources de {0} sur cet ordinateur.",
+            "Cole o código mostrado pelo celular. O código adiciona a pasta do celular à lista de recursos do {0} neste computador.",
+            "الصق الرمز المعروض على الهاتف. سيضيف الرمز مجلد الهاتف إلى قائمة موارد {0} على هذا الكمبيوتر.",
+            "फ़ोन पर दिखाया गया कोड पेस्ट करें। यह कोड इस कंप्यूटर पर {0} की संसाधन सूची में फ़ोन का फ़ोल्डर जोड़ देगा।",
+            "ফোনে দেখানো কোডটি পেস্ট করুন। কোডটি এই কম্পিউটারে {0}-এর রিসোর্স তালিকায় ফোনের ফোল্ডার যোগ করবে।",
+            "فون پر دکھایا گیا کوڈ پیسٹ کریں۔ یہ کوڈ اس کمپیوٹر پر {0} کی وسائل کی فہرست میں فون کا فولڈر شامل کر دے گا۔",
+            "粘贴手机显示的代码。该代码会将手机文件夹添加到本机 {0} 的资源列表中。")
+        Add("Файл настроек или снимок экрана с QR-кодом телефона.",
+            "Settings file or screenshot with the phone's QR code.",
+            "Файл налаштувань або знімок екрана з QR-кодом телефону.",
+            "Einstellungsdatei oder Bildschirmfoto mit dem QR-Code des Telefons.",
+            "File di impostazioni o schermata con il codice QR del telefono.",
+            "Archivo de configuración o captura de pantalla con el código QR del teléfono.",
+            "Fichier de paramètres ou capture d'écran avec le code QR du téléphone.",
+            "Arquivo de configurações ou captura de tela com o código QR do celular.",
+            "ملف إعدادات أو لقطة شاشة تحتوي على رمز QR للهاتف.",
+            "फ़ोन के QR कोड वाली सेटिंग्स फ़ाइल या स्क्रीनशॉट।",
+            "ফোনের QR কোডসহ সেটিংস ফাইল বা স্ক্রিনশট।",
+            "فون کے QR کوڈ والی ترتیبات کی فائل یا اسکرین شاٹ۔",
+            "包含手机二维码的配置文件或屏幕截图。")
+        Add("Берёт код или снимок QR-кода из буфера обмена.",
+            "Reads a code or a QR-code screenshot from the clipboard.",
+            "Бере код або знімок QR-коду з буфера обміну.",
+            "Liest einen Code oder ein QR-Code-Bild aus der Zwischenablage.",
+            "Prende un codice o una schermata con codice QR dagli appunti.",
+            "Toma un código o una captura de código QR del portapapeles.",
+            "Récupère un code ou une image de code QR depuis le presse-papiers.",
+            "Pega um código ou uma captura de código QR da área de transferência.",
+            "يأخذ رمزًا أو لقطة رمز QR من الحافظة.",
+            "क्लिपबोर्ड से कोड या QR कोड की तस्वीर लेता है।",
+            "ক্লিপবোর্ড থেকে কোড বা QR কোডের ছবি নেয়।",
+            "کلپ بورڈ سے کوڈ یا QR کوڈ کی تصویر لیتا ہے۔",
+            "从剪贴板读取连接码或二维码截图。")
+        Add("Камера этого ПК считывает QR-код с экрана телефона.",
+            "This PC's camera reads the QR code from the phone screen.",
+            "Камера цього ПК зчитує QR-код з екрана телефону.",
+            "Die Kamera dieses PCs liest den QR-Code vom Telefonbildschirm.",
+            "La fotocamera di questo PC legge il codice QR dallo schermo del telefono.",
+            "La cámara de este PC lee el código QR de la pantalla del teléfono.",
+            "La caméra de ce PC lit le code QR sur l'écran du téléphone.",
+            "A câmera deste PC lê o código QR da tela do celular.",
+            "تقرأ كاميرا هذا الكمبيوتر رمز QR من شاشة الهاتف.",
+            "इस PC का कैमरा फ़ोन की स्क्रीन से QR कोड पढ़ता है।",
+            "এই PC-র ক্যামেরা ফোনের স্ক্রিন থেকে QR কোড পড়ে।",
+            "اس PC کا کیمرہ فون کی اسکرین سے QR کوڈ پڑھتا ہے۔",
+            "使用本机摄像头扫描手机屏幕上的二维码。")
+
+        ' ---- 11-F3: page «Доступ из интернета» ----
+        Add("Виден ли общий доступ снаружи вашей сети и что сделать, чтобы телефон подключался из любой сети.",
+            "Whether sharing is reachable from outside your network and what to do so the phone connects from any network.",
+            "Чи видно спільний доступ ззовні вашої мережі та що зробити, щоб телефон підключався з будь-якої мережі.",
+            "Ob die Freigabe von außerhalb Ihres Netzes erreichbar ist und was zu tun ist, damit das Telefon aus jedem Netz verbindet.",
+            "Se la condivisione è visibile dall'esterno della rete e cosa fare affinché il telefono si colleghi da qualsiasi rete.",
+            "Si el uso compartido es visible desde fuera de su red y qué hacer para que el teléfono se conecte desde cualquier red.",
+            "Indique si le partage est visible depuis l'extérieur de votre réseau et comment permettre au téléphone de se connecter depuis n'importe quel réseau.",
+            "Se o compartilhamento está visível fora da sua rede e o que fazer para o celular conectar de qualquer rede.",
+            "ما إذا كانت المشاركة مرئية من خارج شبكتك وما الذي ينبغي فعله ليتصل الهاتف من أي شبكة.",
+            "क्या साझाकरण आपके नेटवर्क के बाहर से दिखाई देता है और किसी भी नेटवर्क से फ़ोन जोड़ने के लिए क्या करें।",
+            "আপনার নেটওয়ার্কের বাইরে থেকে শেয়ার দেখা যায় কি না এবং যেকোনো নেটওয়ার্ক থেকে ফোন সংযোগ করতে কী করবেন।",
+            "آیا شیئرنگ آپ کے نیٹ ورک سے باہر نظر آتی ہے اور کسی بھی نیٹ ورک سے فون جوڑنے کے لیے کیا کریں۔",
+            "查看共享是否可从外部网络访问，以及如何让手机从任意网络进行连接。")
+        Add("интернет", "internet", "інтернет", "Internet", "internet", "internet", "internet", "internet", "إنترنت", "इंटरनेट", "ইন্টারনেট", "انٹرنیٹ", "互联网")
+        Add("роутер", "router", "роутер", "Router", "router", "router", "routeur", "roteador", "موجه", "राउटर", "রাউটার", "روٹر", "路由器")
+        Add("проброс порта", "port forwarding", "проброс порту", "Portweiterleitung", "inoltro porta", "redirección de puerto",
+            "redirection de port", "encaminhamento de porta", "إعادة توجيه المنفذ", "पोर्ट फ़ॉरवर्डिंग", "পোর্ট ফরওয়ার্ডিং", "پورٹ فارورڈنگ", "端口转发")
+        Add("брандмауэр", "firewall", "брандмауер", "Firewall", "firewall", "firewall", "pare-feu", "firewall", "جدار الحماية", "फ़ायरवॉल", "ফায়ারওয়াল", "فائر وال", "防火墙")
+        Add("проверка", "check", "перевірка", "Prüfung", "verifica", "comprobación", "vérification", "verificação", "تحقق", "जाँच", "যাচাই", "جانچ", "检查")
+        Add("Проверить доступ снаружи", "Test access from outside", "Перевірити доступ ззовні", "Zugriff von außen testen",
+            "Verifica accesso dall'esterno", "Comprobar acceso desde fuera", "Tester l'accès de l'extérieur", "Testar acesso de fora",
+            "اختبار الوصول من الخارج", "बाहर से पहुँच जाँचें", "বাইরে থেকে অ্যাক্সেস পরীক্ষা করুন", "باہر سے رسائی جانچیں", "从外部测试访问")
+        Add("Адрес из интернета", "Internet address", "Адреса з інтернету", "Internetadresse", "Indirizzo Internet",
+            "Dirección de internet", "Adresse Internet", "Endereço pela internet", "عنوان الإنترنت", "इंटरनेट पता",
+            "ইন্টারনেট ঠিকানা", "انٹرنیٹ پتہ", "互联网地址")
+        Add("Этот адрес телефон использует вне вашей сети Wi-Fi. Он уже есть в QR-коде и файле .fmscfg.",
+            "The phone uses this address outside your Wi-Fi network. It is already in the QR code and .fmscfg file.",
+            "Цю адресу телефон використовує поза вашою мережею Wi-Fi. Вона вже є в QR-коді та файлі .fmscfg.",
+            "Diese Adresse nutzt das Telefon außerhalb Ihres WLANs. Sie steht bereits im QR-Code und in der .fmscfg-Datei.",
+            "Il telefono usa questo indirizzo fuori dalla tua rete Wi-Fi. È già nel codice QR e nel file .fmscfg.",
+            "El teléfono usa esta dirección fuera de su red Wi-Fi. Ya está en el código QR y en el archivo .fmscfg.",
+            "Le téléphone utilise cette adresse hors de votre réseau Wi-Fi. Elle figure déjà dans le code QR et le fichier .fmscfg.",
+            "O celular usa este endereço fora da sua rede Wi-Fi. Ele já está no código QR e no arquivo .fmscfg.",
+            "يستخدم الهاتف هذا العنوان خارج شبكة Wi-Fi الخاصة بك. وهو موجود بالفعل في رمز QR وملف .fmscfg.",
+            "फ़ोन आपके Wi-Fi नेटवर्क के बाहर इस पते का उपयोग करता है। यह पहले से QR कोड और .fmscfg फ़ाइल में है।",
+            "আপনার Wi-Fi নেটওয়ার্কের বাইরে ফোন এই ঠিকানা ব্যবহার করে। এটি ইতিমধ্যেই QR কোড ও .fmscfg ফাইলে আছে।",
+            "فون آپ کے Wi-Fi نیٹ ورک سے باہر اس پتے کو استعمال کرتا ہے۔ یہ پہلے ہی QR کوڈ اور .fmscfg فائل میں موجود ہے۔",
+            "手机在家庭 Wi-Fi 之外使用此地址。它已包含在二维码和 .fmscfg 文件中。")
+        Add("Порт и способ проброса", "Port and forwarding method", "Порт і спосіб пробросу", "Port und Weiterleitung",
+            "Porta e metodo di inoltro", "Puerto y método de redirección", "Port et méthode de redirection", "Porta e modo de encaminhamento",
+            "المنفذ وطريقة التوجيه", "पोर्ट और फ़ॉरवर्डिंग तरीका", "পোর্ট ও ফরওয়ার্ডিং পদ্ধতি", "پورٹ اور فارورڈنگ طریقہ", "端口与转发方式")
+        Add("Порт, который телефон использует снаружи. «Автоматически» значит, что роутер открыл его по запросу программы; точный результат подтверждает только проверка снаружи.",
+            "The port the phone uses from outside. «Automatically» means the router opened it on the program's request; only an outside test confirms it really works.",
+            "Порт, який телефон використовує ззовні. «Автоматично» означає, що роутер відкрив його за запитом програми; точний результат підтверджує лише перевірка ззовні.",
+            "Der Port, den das Telefon von außen nutzt. «Automatisch» bedeutet, dass der Router ihn auf Anfrage geöffnet hat; sicher bestätigt dies nur ein Test von außen.",
+            "La porta usata dal telefono dall'esterno. «Automaticamente» significa che il router l'ha aperta su richiesta del programma; solo una verifica dall'esterno lo conferma.",
+            "El puerto que usa el teléfono desde fuera. «Automáticamente» indica que el router lo abrió a petición del programa; solo la prueba externa lo confirma.",
+            "Le port utilisé par le téléphone depuis l'extérieur. « Automatiquement » signifie que le routeur l'a ouvert à la demande du programme ; seul un test externe le confirme.",
+            "A porta que o celular usa de fora. «Automaticamente» indica que o roteador a abriu a pedido do programa; só o teste externo confirma o resultado.",
+            "المنفذ الذي يستخدمه الهاتف من الخارج. «تلقائيًا» يعني أن الموجّه فتحه بطلب من البرنامج؛ ولا يؤكد النتيجة إلا الاختبار من الخارج.",
+            "बाहर से फ़ोन द्वारा उपयोग किया जाने वाला पोर्ट। «अपने-आप» का अर्थ है कि राउटर ने प्रोग्राम के अनुरोध पर इसे खोला; पक्की पुष्टि केवल बाहरी जाँच से होती है।",
+            "বাইরে থেকে ফোন যে পোর্ট ব্যবহার করে। «স্বয়ংক্রিয়ভাবে» মানে প্রোগ্রামের অনুরোধে রাউটার এটি খুলেছে; সঠিক ফল কেবল বাইরের পরীক্ষাতেই নিশ্চিত হয়।",
+            "وہ پورٹ جو فون باہر سے استعمال کرتا ہے۔ «خودکار» کا مطلب ہے کہ روٹر نے پروگرام کی درخواست پر اسے کھولا؛ درست تصدیق صرف بیرونی جانچ سے ہوتی ہے۔",
+            "手机从外部使用的端口。「自动」表示路由器按程序请求打开了它；只有外部测试才能确认实际可用。")
+        Add("Правило брандмауэра, которое пропускает телефоны к серверу. Если оно закрыто, телефон не подключится ни из дома, ни из интернета.",
+            "Firewall rule that lets phones reach the server. If it is closed, the phone cannot connect at home or over the internet.",
+            "Правило брандмауера, яке пропускає телефони до сервера. Якщо воно закрите, телефон не підключиться ні вдома, ні з інтернету.",
+            "Firewall-Regel, die Telefone zum Server durchlässt. Ist sie gesperrt, kann sich das Telefon weder zu Hause noch über das Internet verbinden.",
+            "Regola del firewall che lascia passare i telefoni verso il server. Se è chiusa, il telefono non si collega né da casa né da Internet.",
+            "Regla del firewall que deja pasar los teléfonos al servidor. Si está cerrada, el teléfono no se conectará ni en casa ni por internet.",
+            "Règle du pare-feu autorisant les téléphones à joindre le serveur. Si elle est fermée, le téléphone ne se connectera ni à la maison ni par Internet.",
+            "Regra do firewall que deixa os celulares chegarem ao servidor. Se estiver fechada, o celular não se conecta nem em casa nem pela internet.",
+            "قاعدة جدار الحماية التي تسمح للهواتف بالوصول إلى الخادم. وإذا كانت مغلقة فلن يتصل الهاتف لا من المنزل ولا من الإنترنت.",
+            "फ़ायरवॉल नियम जो फ़ोनों को सर्वर तक आने देता है। यदि यह बंद है, तो फ़ोन न घर से जुड़ेगा न इंटरनेट से।",
+            "ফায়ারওয়াল নিয়ম যা ফোনগুলিকে সার্ভারে পৌঁছাতে দেয়। এটি বন্ধ থাকলে ফোন বাড়ি বা ইন্টারনেট কোথাও থেকে সংযুক্ত হবে না।",
+            "فائر وال کا قاعدہ جو فون کو سرور تک آنے دیتا ہے۔ اگر یہ بند ہو تو فون نہ گھر سے جڑے گا اور نہ انٹرنیٹ سے۔",
+            "允许手机访问服务器的防火墙规则。如果该规则被阻止，手机无论在家中还是互联网上都无法连接。")
+        Add("Последняя проверка", "Last test", "Остання перевірка", "Letzter Test", "Ultima verifica", "Última comprobación",
+            "Dernier test", "Último teste", "آخر اختبار", "पिछली जाँच", "শেষ পরীক্ষা", "آخری جانچ", "上次测试")
+        Add("Настройка роутера", "Router setup", "Налаштування роутера", "Router einrichten", "Configurazione del router",
+            "Configuración del router", "Configuration du routeur", "Configuração do roteador", "إعداد الموجّه", "राउटर सेटअप",
+            "রাউটার সেটআপ", "روٹر کی ترتیب", "路由器设置")
+        Add("Роутер", "Router", "Роутер", "Router", "Router", "Router", "Routeur", "Roteador", "الموجّه", "राउटर", "রাউটার", "روٹر", "路由器")
+        Add("Страница настроек вашего роутера. Там задаётся проброс порта.",
+            "Your router's settings page. Port forwarding is configured there.",
+            "Сторінка налаштувань вашого роутера. Там задається проброс порту.",
+            "Die Einstellungsseite Ihres Routers. Dort wird die Portweiterleitung eingerichtet.",
+            "La pagina delle impostazioni del router. Lì si configura l'inoltro della porta.",
+            "Página de configuración de su router. Allí se configura la redirección de puerto.",
+            "Page de réglages de votre routeur. C'est là que se configure la redirection de port.",
+            "Página de configurações do seu roteador. É lá que o encaminhamento de porta é configurado.",
+            "صفحة إعدادات الموجّه الخاص بك. هناك تُضبط إعادة توجيه المنفذ.",
+            "आपके राउटर का सेटिंग्स पृष्ठ। पोर्ट फ़ॉरवर्डिंग वहीं सेट होती है।",
+            "আপনার রাউটারের সেটিংস পৃষ্ঠা। সেখানেই পোর্ট ফরওয়ার্ডিং সেট করা হয়।",
+            "آپ کے روٹر کا ترتیبات کا صفحہ۔ پورٹ فارورڈنگ وہیں ترتیب دی جاتی ہے۔",
+            "路由器的设置页面。端口转发在此处配置。")
+        Add("не определён", "not detected", "не визначено", "nicht erkannt", "non rilevato", "no detectado",
+            "non détecté", "não detectado", "غير محدد", "पता नहीं चला", "শনাক্ত হয়নি", "شناخت نہیں ہوئی", "未检测到")
+        Add("Открыть настройки роутера", "Open router settings", "Відкрити налаштування роутера", "Router-Einstellungen öffnen",
+            "Apri impostazioni del router", "Abrir configuración del router", "Ouvrir les réglages du routeur", "Abrir configurações do roteador",
+            "فتح إعدادات الموجّه", "राउटर सेटिंग्स खोलें", "রাউটার সেটিংস খুলুন", "روٹر ترتیبات کھولیں", "打开路由器设置")
+        Add("Что сделать на роутере", "What to do on the router", "Що зробити на роутері", "Was am Router zu tun ist",
+            "Cosa fare sul router", "Qué hacer en el router", "Que faire sur le routeur", "O que fazer no roteador",
+            "ما يجب فعله في الموجّه", "राउटर पर क्या करें", "রাউটারে কী করবেন", "روٹر پر کیا کریں", "路由器操作步骤")
+        Add("О безопасности", "About security", "Про безпеку", "Zur Sicherheit", "Informazioni sulla sicurezza",
+            "Sobre seguridad", "À propos de la sécurité", "Sobre segurança", "حول الأمان", "सुरक्षा के बारे में",
+            "নিরাপত্তা সম্পর্কে", "سلامتی کے بارے میں", "安全提示")
+        Add("Подробная инструкция", "Detailed guide", "Докладна інструкція", "Ausführliche Anleitung", "Guida dettagliata",
+            "Guía detallada", "Guide détaillé", "Guia detalhado", "دليل مفصل", "विस्तृत मार्गदर्शिका",
+            "বিস্তারিত নির্দেশিকা", "تفصیلی رہنمائی", "详细指南")
+        Add("Страница с вашими значениями и моделью роутера - откроется в браузере.",
+            "A page with your values and router model - opens in the browser.",
+            "Сторінка з вашими значеннями та моделлю роутера - відкриється в браузері.",
+            "Eine Seite mit Ihren Werten und Ihrem Routermodell - öffnet sich im Browser.",
+            "Una pagina con i tuoi valori e il modello del router: si apre nel browser.",
+            "Una página con sus valores y modelo de router; se abre en el navegador.",
+            "Une page avec vos valeurs et le modèle de votre routeur - s'ouvre dans le navigateur.",
+            "Uma página com seus valores e modelo do roteador - abre no navegador.",
+            "صفحة بقيمك وطراز الموجّه الخاص بك - تُفتح في المتصفح.",
+            "आपके मानों और राउटर मॉडल वाला पृष्ठ - ब्राउज़र में खुलेगा।",
+            "আপনার মান ও রাউটারের মডেলসহ একটি পৃষ্ঠা - ব্রাউজারে খুলবে।",
+            "آپ کی قدروں اور روٹر ماڈل والا صفحہ - براؤزر میں کھلے گا۔",
+            "包含您的参数和路由器型号的说明页面 - 将在浏览器中打开。")
+        Add("Портал", "Portal", "Портал", "Portal", "Portale", "Portal", "Portail", "Portal", "البوابة", "पोर्टल", "পোর্টাল", "پورٹل", "门户")
+        Add("Описание доступа из дома и из других сетей на сайте.",
+            "Guide to access at home and from other networks on the website.",
+            "Опис доступу з дому та з інших мереж на сайті.",
+            "Beschreibung des Zugriffs zu Hause und aus anderen Netzen auf der Website.",
+            "Descrizione dell'accesso da casa e da altre reti sul sito.",
+            "Descripción del acceso desde casa y otras redes en el sitio web.",
+            "Présentation de l'accès à la maison et depuis d'autres réseaux sur le site.",
+            "Descrição do acesso em casa e de outras redes no site.",
+            "وصف الوصول من المنزل ومن الشبكات الأخرى على الموقع.",
+            "वेबसाइट पर घर और अन्य नेटवर्क से पहुँच का विवरण।",
+            "ওয়েবসাইটে বাড়ি ও অন্যান্য নেটওয়ার্ক থেকে অ্যাক্সেসের বিবরণ।",
+            "ویب سائٹ پر گھر اور دیگر نیٹ ورکس سے رسائی کی تفصیل۔",
+            "网站上关于家庭网络和外部网络访问的说明。")
+        Add("Открыть порт в брандмауэре", "Open port in the firewall", "Відкрити порт у брандмауері", "Port in der Firewall öffnen",
+            "Apri porta nel firewall", "Abrir puerto en el firewall", "Ouvrir le port dans le pare-feu", "Abrir porta no firewall",
+            "فتح المنفذ في جدار الحماية", "फ़ायरवॉल में पोर्ट खोलें", "ফায়ারওয়ালে পোর্ট খুলুন", "فائر وال میں پورٹ کھولیں", "在防火墙中开放端口")
+
+        ' ---- 11-G3: page «Диски FileDO», D5 disk-options, D6 mounted-disk ----
+        Add("Диски FileDO", "FileDO Disks", "Диски FileDO", "FileDO-Datenträger", "Dischi FileDO", "Discos FileDO",
+            "Disques FileDO", "Discos FileDO", "أقراص FileDO", "FileDO डिस्क", "FileDO ডিস্ক", "FileDO ڈسکیں", "FileDO 磁盘")
+        Add("Виртуальные диски FileDO (.fdd), которые телефон видит рядом с папками: подключить, открыть, закрыть, убрать, включить автозапуск.",
+            "Virtual FileDO disks (.fdd) that the phone sees beside folders: attach, open, close, remove, enable autostart.",
+            "Віртуальні диски FileDO (.fdd), які телефон бачить поруч із теками: підключити, відкрити, закрити, прибрати, увімкнути автозапуск.",
+            "Virtuelle FileDO-Datenträger (.fdd), die das Telefon neben den Ordnern sieht: einbinden, öffnen, schließen, entfernen, Autostart einschalten.",
+            "Dischi virtuali FileDO (.fdd) che il telefono vede accanto alle cartelle: collega, apri, chiudi, rimuovi, attiva avvio automatico.",
+            "Discos virtuales FileDO (.fdd) que el teléfono ve junto a las carpetas: conectar, abrir, cerrar, quitar, activar inicio automático.",
+            "Disques virtuels FileDO (.fdd) que le téléphone voit à côté des dossiers : connecter, ouvrir, fermer, retirer, activer le démarrage automatique.",
+            "Discos virtuais FileDO (.fdd) que o celular vê ao lado das pastas: conectar, abrir, fechar, remover, ativar início automático.",
+            "أقراص FileDO الافتراضية (.fdd) التي يراها الهاتف إلى جانب المجلدات: توصيل وفتح وإغلاق وإزالة وتشغيل تلقائي.",
+            "वर्चुअल FileDO डिस्क (.fdd) जिन्हें फ़ोन फ़ोल्डरों के साथ देखता है: जोड़ें, खोलें, बंद करें, हटाएँ, ऑटोस्टार्ट चालू करें।",
+            "ভার্চুয়াল FileDO ডিস্ক (.fdd) যা ফোন ফোল্ডারের পাশে দেখে: যুক্ত করুন, খুলুন, বন্ধ করুন, সরান, অটোস্টার্ট চালু করুন।",
+            "ورچوئل FileDO ڈسکیں (.fdd) جنہیں فون فولڈرز کے ساتھ دیکھتا ہے: جوڑیں، کھولیں، بند کریں، ہٹائیں، آٹو اسٹارٹ آن کریں۔",
+            "手机在文件夹旁看到的 FileDO 虚拟磁盘（.fdd）：连接、打开、关闭、移除及开启自动启动。")
+        Add("диск", "disk", "диск", "Datenträger", "disco", "disco", "disque", "disco", "قرص", "डिस्क", "ডিস্ক", "ڈسک", "磁盘")
+        Add("виртуальный диск", "virtual disk", "віртуальний диск", "virtueller Datenträger", "disco virtuale", "disco virtual",
+            "disque virtuel", "disco virtual", "قرص افتراضي", "वर्चुअल डिस्क", "ভার্চুয়াল ডিস্ক", "ورچوئل ڈسک", "虚拟磁盘")
+        Add("монтирование", "mounting", "монтування", "Einbinden", "montaggio", "montaje", "montage", "montagem",
+            "توصيل", "माउंटिंग", "মাউন্টিং", "ماؤنٹنگ", "挂载")
+        Add("буква диска", "drive letter", "літера диска", "Laufwerksbuchstabe", "lettera di unità", "letra de unidad",
+            "lettre de lecteur", "letra da unidade", "حرف محرك الأقراص", "ड्राइव अक्षर", "ড্রাইভ অক্ষর", "ڈرائیو حرف", "盘符")
+        Add("Подключите файл .fdd - телефон увидит его как отдельный ресурс рядом с папками.",
+            "Attach a .fdd file - the phone will see it as a separate resource beside the folders.",
+            "Підключіть файл .fdd - телефон побачить його як окремий ресурс поруч із теками.",
+            "Binden Sie eine .fdd-Datei ein - das Telefon sieht sie als eigene Ressource neben den Ordnern.",
+            "Collega un file .fdd: il telefono lo vedrà come risorsa separata accanto alle cartelle.",
+            "Conecte un archivo .fdd: el teléfono lo verá como un recurso independiente junto a las carpetas.",
+            "Connectez un fichier .fdd - le téléphone le verra comme une ressource distincte à côté des dossiers.",
+            "Conecte um arquivo .fdd - o celular o verá como um recurso separado ao lado das pastas.",
+            "قم بتوصيل ملف .fdd - سيراه الهاتف كمورد منفصل إلى جانب المجلدات.",
+            "एक .fdd फ़ाइल जोड़ें - फ़ोन इसे फ़ोल्डरों के साथ अलग संसाधन के रूप में देखेगा।",
+            "একটি .fdd ফাইল যুক্ত করুন - ফোন এটিকে ফোল্ডারের পাশে আলাদা রিসোর্স হিসেবে দেখবে।",
+            "ایک .fdd فائل جوڑیں - فون اسے فولڈرز کے ساتھ الگ وسیلے کے طور پر دیکھے گا۔",
+            "连接一个 .fdd 文件 - 手机会将其作为独立资源显示在文件夹旁边。")
+        Add("Включить автозапуск..", "Enable autostart..", "Увімкнути автозапуск..", "Autostart einschalten..",
+            "Attiva avvio automatico..", "Activar inicio automático..", "Activer le démarrage automatique..", "Ativar início automático..",
+            "تشغيل البدء التلقائي..", "ऑटोस्टार्ट चालू करें..", "অটোস্টার্ট চালু করুন..", "آٹو اسٹارٹ آن کریں..", "启用自动启动..")
+        Add("Отключить автозапуск", "Disable autostart", "Вимкнути автозапуск", "Autostart ausschalten",
+            "Disattiva avvio automatico", "Desactivar inicio automático", "Désactiver le démarrage automatique", "Desativar início automático",
+            "إيقاف البدء التلقائي", "ऑटोस्टार्ट बंद करें", "অটোস্টার্ট বন্ধ করুন", "آٹو اسٹارٹ بند کریں", "禁用自动启动")
+        Add("Диски FileDO (.fdd) раздаются по SFTP рядом с папками. Телефон видит только открытый диск: у закрытого диска нет файлов.",
+            "FileDO disks (.fdd) are shared over SFTP beside folders. The phone sees only an open disk: a closed disk has no files.",
+            "Диски FileDO (.fdd) роздаються через SFTP поруч із теками. Телефон бачить лише відкритий диск: у закритого диска немає файлів.",
+            "FileDO-Datenträger (.fdd) werden per SFTP neben Ordnern freigegeben. Das Telefon sieht nur einen geöffneten Datenträger: Ein geschlossener hat keine Dateien.",
+            "I dischi FileDO (.fdd) sono condivisi via SFTP accanto alle cartelle. Il telefono vede solo un disco aperto: un disco chiuso non ha file.",
+            "Los discos FileDO (.fdd) se comparten por SFTP junto a las carpetas. El teléfono solo ve un disco abierto: un disco cerrado no tiene archivos.",
+            "Les disques FileDO (.fdd) sont partagés en SFTP à côté des dossiers. Le téléphone ne voit qu'un disque ouvert : un disque fermé n'a aucun fichier.",
+            "Os discos FileDO (.fdd) são compartilhados por SFTP ao lado das pastas. O celular só vê um disco aberto: um disco fechado não tem arquivos.",
+            "تُشارك أقراص FileDO (.fdd) عبر SFTP إلى جانب المجلدات. يرى الهاتف القرص المفتوح فقط: فالقرس المغلق بلا ملفات.",
+            "FileDO डिस्क (.fdd) फ़ोल्डरों के साथ SFTP पर साझा होती हैं। फ़ोन केवल खुली डिस्क देखता है: बंद डिस्क में कोई फ़ाइल नहीं दिखती।",
+            "FileDO ডিস্ক (.fdd) ফোল্ডারের পাশে SFTP-তে শেয়ার হয়। ফোন শুধু খোলা ডিস্ক দেখে: বন্ধ ডিস্কে কোনো ফাইল থাকে না।",
+            "FileDO ڈسکیں (.fdd) فولڈرز کے ساتھ SFTP پر شیئر ہوتی ہیں۔ فون صرف کھلی ڈسک دیکھتا ہے: بند ڈسک میں کوئی فائل نہیں ہوتی۔",
+            "FileDO 磁盘（.fdd）与文件夹一起通过 SFTP 共享。手机只能看到已打开的磁盘：已关闭的磁盘不显示任何文件。")
+        Add("Как это работает", "How it works", "Як це працює", "So funktioniert es", "Come funziona", "Cómo funciona",
+            "Comment cela fonctionne", "Como funciona", "كيف يعمل", "यह कैसे काम करता है", "এটি কীভাবে কাজ করে", "یہ کیسے کام کرتا ہے", "工作原理")
+        Add("Менеджер дисков FileDO", "FileDO Disk Manager", "Менеджер дисків FileDO", "FileDO-Datenträgermanager",
+            "Gestione dischi FileDO", "Administrador de discos FileDO", "Gestionnaire de disques FileDO", "Gerenciador de discos FileDO",
+            "مدير أقراص FileDO", "FileDO डिस्क प्रबंधक", "FileDO ডিস্ক ম্যানেজার", "FileDO ڈسک منیجر", "FileDO 磁盘管理器")
+        Add("Закрыть диск?", "Close the disk?", "Закрити диск?", "Datenträger schließen?", "Chiudere il disco?",
+            "¿Cerrar el disco?", "Fermer le disque ?", "Fechar o disco?", "هل تريد إغلاق القرص؟", "डिस्क बंद करें?",
+            "ডিস্ক বন্ধ করবেন?", "ڈسک بند کریں؟", "要关闭磁盘吗？")
+        Add("Принудительно закрыть диск?", "Force-close the disk?", "Примусово закрити диск?", "Datenträger zwangsweise schließen?",
+            "Forzare la chiusura del disco?", "¿Forzar el cierre del disco?", "Forcer la fermeture du disque ?", "Forçar o fechamento do disco?",
+            "هل تريد إغلاق القرص قسرًا؟", "डिस्क को ज़बरदस्ती बंद करें?", "জোর করে ডিস্ক বন্ধ করবেন?", "ڈسک کو زبردستی بند کریں؟", "要强制关闭磁盘吗？")
+        Add("Принудительно закрыть", "Force close", "Примусово закрити", "Zwangsweise schließen", "Forza chiusura",
+            "Forzar cierre", "Forcer la fermeture", "Forçar fechamento", "إغلاق قسري", "ज़बरदस्ती बंद करें",
+            "জোর করে বন্ধ করুন", "زبردستی بند کریں", "强制关闭")
+        Add("Убрать диск из раздачи?", "Remove the disk from sharing?", "Прибрати диск із роздачі?", "Datenträger aus der Freigabe entfernen?",
+            "Rimuovere il disco dalla condivisione?", "¿Quitar el disco del uso compartido?", "Retirer le disque du partage ?", "Remover o disco do compartilhamento?",
+            "هل تريد إزالة القرص من المشاركة؟", "डिस्क को साझाकरण से हटाएँ?", "শেয়ারিং থেকে ডিস্ক সরাবেন?", "ڈسک کو شیئرنگ سے ہٹائیں؟", "要从共享中移除磁盘吗？")
+        Add("Включить автозапуск диска?", "Enable disk autostart?", "Увімкнути автозапуск диска?", "Datenträger-Autostart einschalten?",
+            "Attivare l'avvio automatico del disco?", "¿Activar el inicio automático del disco?", "Activer le démarrage automatique du disque ?", "Ativar o início automático do disco?",
+            "هل تريد تشغيل البدء التلقائي للقرص؟", "डिस्क का ऑटोस्टार्ट चालू करें?", "ডিস্কের অটোস্টার্ট চালু করবেন?", "ڈسک کا آٹو اسٹارٹ آن کریں؟", "要启用磁盘自动启动吗？")
+        Add("Отключить автозапуск диска?", "Disable disk autostart?", "Вимкнути автозапуск диска?", "Datenträger-Autostart ausschalten?",
+            "Disattivare l'avvio automatico del disco?", "¿Desactivar el inicio automático del disco?", "Désactiver le démarrage automatique du disque ?", "Desativar o início automático do disco?",
+            "هل تريد إيقاف البدء التلقائي للقرص؟", "डिस्क का ऑटोस्टार्ट बंद करें?", "ডিস্কের অটোস্টার্ট বন্ধ করবেন?", "ڈسک کا آٹو اسٹارٹ بند کریں؟", "要禁用磁盘自动启动吗？")
+        Add("Отключить", "Disable", "Вимкнути", "Ausschalten", "Disattiva", "Desactivar", "Désactiver", "Desativar",
+            "إيقاف", "बंद करें", "বন্ধ করুন", "بند کریں", "禁用")
+        Add("Эта версия сервера не поддерживает автозапуск дисков.",
+            "This server version does not support disk autostart.",
+            "Ця версія сервера не підтримує автозапуск дисків.",
+            "Diese Serverversion unterstützt keinen Datenträger-Autostart.",
+            "Questa versione del server non supporta l'avvio automatico dei dischi.",
+            "Esta versión del servidor no admite el inicio automático de discos.",
+            "Cette version du serveur ne prend pas en charge le démarrage automatique des disques.",
+            "Esta versão do servidor não suporta início automático de discos.",
+            "إصدار الخادم هذا لا يدعم البدء التلقائي للأقراص.",
+            "सर्वर का यह संस्करण डिस्क ऑटोस्टार्ट का समर्थन नहीं करता।",
+            "সার্ভারের এই সংস্করণে ডিস্ক অটোস্টার্ট সমর্থিত নয়।",
+            "سرور کا یہ ورژن ڈسک آٹو اسٹارٹ کی سہولت نہیں دیتا۔",
+            "此服务器版本不支持磁盘自动启动。")
+        Add("Автозапуск этого диска уже включён.",
+            "Autostart for this disk is already enabled.",
+            "Автозапуск цього диска вже ввімкнено.",
+            "Der Autostart für diesen Datenträger ist bereits eingeschaltet.",
+            "L'avvio automatico per questo disco è già attivo.",
+            "El inicio automático de este disco ya está activado.",
+            "Le démarrage automatique de ce disque est déjà activé.",
+            "O início automático deste disco já está ativado.",
+            "البدء التلقائي لهذا القرص مفعّل بالفعل.",
+            "इस डिस्क का ऑटोस्टार्ट पहले से चालू है।",
+            "এই ডিস্কের অটোস্টার্ট ইতিমধ্যেই চালু আছে।",
+            "اس ڈسک کا آٹو اسٹارٹ پہلے ہی آن ہے۔",
+            "此磁盘已启用自动启动。")
+        Add("Автозапуск этого диска не включён.",
+            "Autostart for this disk is not enabled.",
+            "Автозапуск цього диска не ввімкнено.",
+            "Der Autostart für diesen Datenträger ist nicht eingeschaltet.",
+            "L'avvio automatico per questo disco non è attivo.",
+            "El inicio automático de este disco no está activado.",
+            "Le démarrage automatique de ce disque n'est pas activé.",
+            "O início automático deste disco não está ativado.",
+            "البدء التلقائي لهذا القرص غير مفعّل.",
+            "इस डिस्क का ऑटोस्टार्ट चालू नहीं है।",
+            "এই ডিস্কের অটোস্টার্ট চালু নয়।",
+            "اس ڈسک کا آٹو اسٹارٹ آن نہیں ہے۔",
+            "此磁盘未启用自动启动。")
+        Add("Файл .fdd", ".fdd file", "Файл .fdd", ".fdd-Datei", "File .fdd", "Archivo .fdd", "Fichier .fdd", "Arquivo .fdd",
+            "ملف .fdd", ".fdd फ़ाइल", ".fdd ফাইল", ChrW(&H200E) & ".fdd فائل", ".fdd 文件")
+        Add("Смонтирован как", "Mounted as", "Змонтовано як", "Eingebunden als", "Montato come", "Montado como",
+            "Monté en tant que", "Montado como", "مُوصَّل كـ", "माउंट किया गया", "মাউন্ট করা আছে", "ماؤنٹ کردہ", "挂载为")
+        Add("Открытых файлов", "Open files", "Відкритих файлів", "Geöffnete Dateien", "File aperti", "Archivos abiertos",
+            "Fichiers ouverts", "Arquivos abertos", "الملفات المفتوحة", "खुली फ़ाइलें", "খোলা ফাইল", "کھلی فائلیں", "打开的文件数")
+        Add("Шифрование", "Encryption", "Шифрування", "Verschlüsselung", "Crittografia", "Cifrado", "Chiffrement", "Criptografia",
+            "التشفير", "एन्क्रिप्शन", "এনক্রিপশন", "انکرپشن", "加密")
+        Add("Сообщение диска", "Disk message", "Повідомлення диска", "Datenträgermeldung", "Messaggio del disco", "Mensaje del disco",
+            "Message du disque", "Mensagem do disco", "رسالة القرص", "डिस्क संदेश", "ডিস্ক বার্তা", "ڈسک پیغام", "磁盘消息")
+        Add("Диск открыт в FileDO", "Disk is open in FileDO", "Диск відкрито у FileDO", "Datenträger ist in FileDO geöffnet",
+            "Il disco è aperto in FileDO", "El disco está abierto en FileDO", "Le disque est ouvert dans FileDO", "O disco está aberto no FileDO",
+            "القرص مفتوح في FileDO", "डिस्क FileDO में खुली है", "ডিস্কটি FileDO-তে খোলা আছে", "ڈسک FileDO میں کھلی ہے", "磁盘已在 FileDO 中打开")
+        Add("Сохраните изменения и закройте диск в FileDO - тогда его можно подключить здесь.",
+            "Save your changes and close the disk in FileDO - then you can attach it here.",
+            "Збережіть зміни й закрийте диск у FileDO - тоді його можна підключити тут.",
+            "Speichern Sie Änderungen und schließen Sie den Datenträger in FileDO - dann lässt er sich hier einbinden.",
+            "Salva le modifiche e chiudi il disco in FileDO: poi potrai collegarlo qui.",
+            "Guarde los cambios y cierre el disco en FileDO; después podrá conectarlo aquí.",
+            "Enregistrez vos modifications et fermez le disque dans FileDO - vous pourrez ensuite le connecter ici.",
+            "Salve as alterações e feche o disco no FileDO - depois você poderá conectá-lo aqui.",
+            "احفظ التغييرات وأغلق القرص في FileDO - عندها يمكنك توصيله هنا.",
+            "बदलाव सहेजें और FileDO में डिस्क बंद करें - फिर आप इसे यहाँ जोड़ सकते हैं।",
+            "পরিবর্তন সংরক্ষণ করে FileDO-তে ডিস্কটি বন্ধ করুন - তারপর এখানে যুক্ত করতে পারবেন।",
+            "تبدیلیاں محفوظ کریں اور FileDO میں ڈسک بند کریں - پھر آپ اسے یہاں جوڑ سکتے ہیں۔",
+            "请先在 FileDO 中保存更改并关闭磁盘，然后即可在此处连接。")
+        Add("Открыть диск", "Open disk", "Відкрити диск", "Datenträger öffnen", "Apri disco", "Abrir disco",
+            "Ouvrir le disque", "Abrir disco", "فتح القرص", "डिस्क खोलें", "ডিস্ক খুলুন", "ڈسک کھولیں", "打开磁盘")
+        Add("Автозапуск диска", "Disk autostart", "Автозапуск диска", "Datenträger-Autostart", "Avvio automatico del disco",
+            "Inicio automático del disco", "Démarrage automatique du disque", "Início automático do disco", "البدء التلقائي للقرص",
+            "डिस्क ऑटोस्टार्ट", "ডিস্ক অটোস্টার্ট", "ڈسک آٹو اسٹارٹ", "磁盘自动启动")
+        Add("Включить автозапуск", "Enable autostart", "Увімкнути автозапуск", "Autostart einschalten",
+            "Attiva avvio automatico", "Activar inicio automático", "Activer le démarrage automatique", "Ativar início automático",
+            "تشغيل البدء التلقائي", "ऑटोस्टार्ट चालू करें", "অটোস্টার্ট চালু করুন", "آٹو اسٹارٹ آن کریں", "启用自动启动")
+        Add("Файл виртуального диска FileDO.", "FileDO virtual disk file.", "Файл віртуального диска FileDO.", "Datei des virtuellen FileDO-Datenträgers.",
+            "File del disco virtuale FileDO.", "Archivo de disco virtual FileDO.", "Fichier de disque virtuel FileDO.", "Arquivo de disco virtual FileDO.",
+            "ملف قرص FileDO الافتراضي.", "FileDO वर्चुअल डिस्क फ़ाइल।", "FileDO ভার্চুয়াল ডিস্ক ফাইল।", "FileDO ورچوئل ڈسک فائل۔", "FileDO 虚拟磁盘文件。")
+        Add("Как диск называется в приложении на телефоне. Пусто = имя файла.",
+            "How the disk is named in the phone app. Empty = file name.",
+            "Як диск називається в застосунку на телефоні. Порожньо = ім'я файлу.",
+            "Wie der Datenträger in der Telefon-App heißt. Leer = Dateiname.",
+            "Come si chiama il disco nell'app del telefono. Vuoto = nome del file.",
+            "Cómo se llama el disco en la aplicación del teléfono. Vacío = nombre del archivo.",
+            "Nom du disque dans l'application du téléphone. Vide = nom du fichier.",
+            "Como o disco aparece no aplicativo do celular. Vazio = nome do arquivo.",
+            "كيف يظهر اسم القرص في تطبيق الهاتف. فارغ = اسم الملف.",
+            "फ़ोन ऐप में डिस्क का नाम। खाली = फ़ाइल का नाम।",
+            "ফোনের অ্যাপে ডিস্কের নাম। খালি = ফাইলের নাম।",
+            "فون ایپ میں ڈسک کا نام۔ خالی = فائل کا نام۔",
+            "磁盘在手机应用中的显示名称。留空 = 使用文件名。")
+        Add("Телефон сможет только смотреть файлы диска, не менять их.",
+            "The phone can only view files on the disk, not change them.",
+            "Телефон зможе лише переглядати файли диска, без змін.",
+            "Das Telefon kann die Dateien auf dem Datenträger nur ansehen, nicht ändern.",
+            "Il telefono potrà solo vedere i file del disco, senza modificarli.",
+            "El teléfono solo podrá ver los archivos del disco, sin cambiarlos.",
+            "Le téléphone pourra uniquement consulter les fichiers du disque, sans les modifier.",
+            "O celular poderá apenas ver os arquivos do disco, sem alterá-los.",
+            "سيتمكن الهاتف من عرض ملفات القرص فقط من دون تعديلها.",
+            "फ़ोन डिस्क की फ़ाइलें केवल देख सकेगा, बदल नहीं सकेगा।",
+            "ফোন শুধু ডিস্কের ফাইল দেখতে পারবে, পরিবর্তন করতে পারবে না।",
+            "فون صرف ڈسک کی فائلیں دیکھ سکے گا، تبدیل نہیں کر سکے گا۔",
+            "手机只能查看磁盘上的文件，无法更改它们。")
+        Add("Диск сразу откроется, и телефон увидит его файлы. Без этого диск попадёт в список закрытым.",
+            "The disk opens at once and the phone sees its files. Without this, the disk is added closed.",
+            "Диск одразу відкриється, і телефон побачить його файли. Без цього диск потрапить до списку закритим.",
+            "Der Datenträger wird sofort geöffnet und das Telefon sieht seine Dateien. Sonst erscheint er geschlossen in der Liste.",
+            "Il disco si apre subito e il telefono ne vede i file. Senza questa opzione il disco entra nell'elenco chiuso.",
+            "El disco se abrirá de inmediato y el teléfono verá sus archivos. Sin esto, el disco aparecerá cerrado en la lista.",
+            "Le disque s'ouvre aussitôt et le téléphone voit ses fichiers. Sinon, le disque est ajouté fermé à la liste.",
+            "O disco abre na hora e o celular vê os arquivos dele. Sem isso, o disco entra na lista fechado.",
+            "سيُفتح القرص فورًا ويرى الهاتف ملفاته. ومن دون ذلك يُضاف القرص مغلقًا في القائمة.",
+            "डिस्क तुरंत खुल जाएगी और फ़ोन इसकी फ़ाइलें देख सकेगा। इसके बिना डिस्क बंद अवस्था में सूची में जुड़ेगी।",
+            "ডিস্কটি সাথে সাথে খুলবে এবং ফোন এর ফাইল দেখবে। এটি ছাড়া ডিস্কটি বন্ধ অবস্থায় তালিকায় যোগ হবে।",
+            "ڈسک فوراً کھل جائے گی اور فون اس کی فائلیں دیکھ سکے گا۔ اس کے بغیر ڈسک بند حالت میں فہرست میں شامل ہوگی۔",
+            "磁盘会立即打开，手机随即可以看到其中的文件。不勾选时磁盘将以关闭状态加入列表。")
+        Add("Нужен только для зашифрованного диска. Пароль не сохраняется; исключение - включённый автозапуск: тогда он хранится в защищённом хранилище Windows на этом ПК.",
+            "Only needed for an encrypted disk. The password is not saved; exception - when autostart is enabled, it is stored in Windows protected storage on this PC.",
+            "Потрібен лише для зашифрованого диска. Пароль не зберігається; виняток - увімкнений автозапуск: тоді він зберігається в захищеному сховищі Windows на цьому ПК.",
+            "Nur für einen verschlüsselten Datenträger nötig. Das Kennwort wird nicht gespeichert; Ausnahme: bei eingeschaltetem Autostart liegt es im geschützten Windows-Speicher dieses PCs.",
+            "Serve solo per un disco crittografato. La password non viene salvata; eccezione: con l'avvio automatico attivo viene salvata nell'archivio protetto di Windows su questo PC.",
+            "Solo se necesita para un disco cifrado. La contraseña no se guarda; excepción: con el inicio automático activo se guarda en el almacén protegido de Windows de este PC.",
+            "Nécessaire uniquement pour un disque chiffré. Le mot de passe n'est pas conservé ; exception : si le démarrage automatique est activé, il est stocké dans le coffre protégé Windows de ce PC.",
+            "Necessário apenas para um disco criptografado. A senha não é salva; exceção: com o início automático ativado, ela fica no armazenamento protegido do Windows neste PC.",
+            "مطلوب للقرص المشفّر فقط. لا تُحفظ كلمة المرور؛ والاستثناء هو تفعيل البدء التلقائي، فعندها تُحفظ في التخزين المحمي لنظام Windows على هذا الكمبيوتر.",
+            "केवल एन्क्रिप्ट की गई डिस्क के लिए आवश्यक। पासवर्ड सहेजा नहीं जाता; अपवाद - ऑटोस्टार्ट चालू होने पर यह इस PC के Windows सुरक्षित संग्रहण में रखा जाता है।",
+            "শুধু এনক্রিপ্ট করা ডিস্কের জন্য দরকার। পাসওয়ার্ড সংরক্ষণ করা হয় না; ব্যতিক্রম - অটোস্টার্ট চালু থাকলে এটি এই PC-র Windows সুরক্ষিত স্টোরেজে রাখা হয়।",
+            "صرف انکرپٹڈ ڈسک کے لیے درکار ہے۔ پاس ورڈ محفوظ نہیں ہوتا؛ استثنا یہ ہے کہ آٹو اسٹارٹ آن ہونے پر یہ اس PC کے Windows محفوظ اسٹوریج میں رکھا جاتا ہے۔",
+            "仅加密磁盘需要。密码不会被保存；例外情况是开启自动启动时，密码将保存在本机 Windows 受保护存储中。")
+        Add("Буква нужна, чтобы открыть диск и в Проводнике этого ПК. Она действует только в текущем сеансе Windows.",
+            "A drive letter lets you open the disk in Explorer on this PC too. It lasts only for the current Windows session.",
+            "Літера потрібна, щоб відкривати диск і в Провіднику цього ПК. Вона діє лише в поточному сеансі Windows.",
+            "Ein Buchstabe öffnet den Datenträger auch im Explorer dieses PCs. Er gilt nur in der aktuellen Windows-Sitzung.",
+            "La lettera serve per aprire il disco anche in Esplora file su questo PC. Vale solo nella sessione corrente di Windows.",
+            "La letra sirve para abrir el disco también en el Explorador de este PC. Solo dura la sesión actual de Windows.",
+            "Une lettre permet d'ouvrir aussi le disque dans l'Explorateur de ce PC. Elle ne vaut que pour la session Windows en cours.",
+            "A letra serve para abrir o disco também no Explorador deste PC. Ela vale apenas na sessão atual do Windows.",
+            "يلزم حرف المحرك لفتح القرص أيضًا في مستكشف الملفات على هذا الكمبيوتر. ويسري في جلسة Windows الحالية فقط.",
+            "इस PC के एक्सप्लोरर में भी डिस्क खोलने के लिए अक्षर चाहिए। यह केवल वर्तमान Windows सत्र में मान्य रहता है।",
+            "এই PC-র এক্সপ্লোরারেও ডিস্ক খুলতে একটি অক্ষর দরকার। এটি শুধু বর্তমান Windows সেশনে কাজ করে।",
+            "اس PC کے ایکسپلورر میں بھی ڈسک کھولنے کے لیے حرف درکار ہوتا ہے۔ یہ صرف موجودہ Windows سیشن میں کارآمد رہتا ہے۔",
+            "分配盘符后也可在本机资源管理器中打开该磁盘。盘符仅在当前 Windows 会话中有效。")
+        Add("Если диск открыт в FileDO", "If the disk is open in FileDO", "Якщо диск відкрито у FileDO", "Wenn der Datenträger in FileDO offen ist",
+            "Se il disco è aperto in FileDO", "Si el disco está abierto en FileDO", "Si le disque est ouvert dans FileDO", "Se o disco estiver aberto no FileDO",
+            "إذا كان القرص مفتوحًا في FileDO", "यदि डिस्क FileDO में खुली है", "ডিস্কটি FileDO-তে খোলা থাকলে", "اگر ڈسک FileDO میں کھلی ہو", "如果磁盘已在 FileDO 中打开")
+        Add("Диск не открылся", "The disk did not open", "Диск не відкрився", "Datenträger konnte nicht geöffnet werden",
+            "Il disco non si è aperto", "El disco no se abrió", "Le disque ne s'est pas ouvert", "O disco não abriu",
+            "لم يُفتح القرص", "डिस्क नहीं खुली", "ডিস্ক খোলেনি", "ڈسک نہیں کھلی", "磁盘未打开")
+        Add("Смонтированный диск", "Mounted disk", "Змонтований диск", "Eingebundener Datenträger", "Disco montato",
+            "Disco montado", "Disque monté", "Disco montado", "قرص موصَّل", "माउंट की गई डिस्क", "মাউন্ট করা ডিস্ক", "ماؤنٹ شدہ ڈسک", "已挂载的磁盘")
+        Add("Выберите диск, который уже смонтирован в Windows, например .fdd, открытый в FileDO. Его корень добавится в список папок.",
+            "Choose a drive already mounted in Windows, for example a .fdd opened in FileDO. Its root will be added to the folder list.",
+            "Виберіть диск, уже змонтований у Windows, наприклад .fdd, відкритий у FileDO. Його корінь додасться до списку тек.",
+            "Wählen Sie ein bereits in Windows eingebundenes Laufwerk, z. B. eine in FileDO geöffnete .fdd-Datei. Sein Stammverzeichnis wird der Ordnerliste hinzugefügt.",
+            "Scegli un'unità già montata in Windows, ad esempio un .fdd aperto in FileDO. La sua radice verrà aggiunta all'elenco delle cartelle.",
+            "Elija una unidad ya montada en Windows, por ejemplo un .fdd abierto en FileDO. Su raíz se añadirá a la lista de carpetas.",
+            "Choisissez un lecteur déjà monté dans Windows, par exemple un .fdd ouvert dans FileDO. Sa racine sera ajoutée à la liste des dossiers.",
+            "Escolha uma unidade já montada no Windows, por exemplo um .fdd aberto no FileDO. A raiz dela será adicionada à lista de pastas.",
+            "اختر محرك أقراص موصَّلًا بالفعل في Windows، مثل .fdd مفتوح في FileDO. سيُضاف جذره إلى قائمة المجلدات.",
+            "Windows में पहले से माउंट की गई ड्राइव चुनें, जैसे FileDO में खुली .fdd। इसका रूट फ़ोल्डर सूची में जुड़ जाएगा।",
+            "Windows-এ আগে থেকেই মাউন্ট করা একটি ড্রাইভ বেছে নিন, যেমন FileDO-তে খোলা .fdd। এর রুট ফোল্ডার তালিকায় যোগ হবে।",
+            "Windows میں پہلے سے ماؤنٹ شدہ ڈرائیو منتخب کریں، مثلاً FileDO میں کھلی .fdd۔ اس کی روٹ فولڈرز کی فہرست میں شامل ہو جائے گی۔",
+            "选择一个已在 Windows 中挂载的驱动器，例如已在 FileDO 中打开的 .fdd。其根目录将添加到文件夹列表中。")
+        Add("Диск", "Drive", "Диск", "Laufwerk", "Unità", "Unidad", "Lecteur", "Unidade", "محرك الأقراص", "ड्राइव", "ড্রাইভ", "ڈرائیو", "驱动器")
+        Add("Метка тома", "Volume label", "Мітка тому", "Volumebezeichnung", "Etichetta volume", "Etiqueta de volumen",
+            "Nom de volume", "Rótulo do volume", "تسمية وحدة التخزين", "वॉल्यूम लेबल", "ভলিউম লেবেল", "والیوم لیبل", "卷标")
+        Add("Нет готовых дисков.", "No ready drives.", "Немає готових дисків.", "Keine bereiten Laufwerke.",
+            "Nessuna unità pronta.", "No hay unidades listas.", "Aucun lecteur prêt.", "Nenhuma unidade pronta.",
+            "لا توجد محركات أقراص جاهزة.", "कोई तैयार ड्राइव नहीं है।", "কোনো প্রস্তুত ড্রাইভ নেই।", "کوئی تیار ڈرائیو نہیں ہے۔", "没有就绪的驱动器。")
+        Add("Укажите файл .fdd.", "Choose a .fdd file.", "Укажіть файл .fdd.", "Geben Sie eine .fdd-Datei an.",
+            "Indica un file .fdd.", "Indique un archivo .fdd.", "Indiquez un fichier .fdd.", "Informe um arquivo .fdd.",
+            "حدد ملف .fdd.", "एक .fdd फ़ाइल बताएँ।", "একটি .fdd ফাইল দিন।", "ایک .fdd فائل بتائیں۔", "请指定 .fdd 文件。")
+
+        ' ---- 11-H: access preflight D1 titles ----
+        Add("Доступ службы к папкам", "Service access to folders", "Доступ служби до тек", "Dienstzugriff auf Ordner",
+            "Accesso del servizio alle cartelle", "Acceso del servicio a las carpetas", "Accès du service aux dossiers",
+            "Acesso do serviço às pastas", "وصول الخدمة إلى المجلدات", "फ़ोल्डरों तक सेवा की पहुँच", "ফোল্ডারে পরিষেবার অ্যাক্সেস",
+            "فولڈرز تک سروس کی رسائی", "服务的文件夹访问权限")
+        Add("Доступ службы к подпапкам", "Service access to subfolders", "Доступ служби до підтек", "Dienstzugriff auf Unterordner",
+            "Accesso del servizio alle sottocartelle", "Acceso del servicio a las subcarpetas", "Accès du service aux sous-dossiers",
+            "Acesso do serviço às subpastas", "وصول الخدمة إلى المجلدات الفرعية", "उपफ़ोल्डरों तक सेवा की पहुँच", "সাবফোল্ডারে পরিষেবার অ্যাক্সেস",
+            "ذیلی فولڈرز تک سروس کی رسائی", "服务的子文件夹访问权限")
+        Add("Снять PIN", "Remove PIN", "Зняти PIN", "PIN entfernen", "Rimuovi PIN", "Quitar PIN",
+            "Supprimer le PIN", "Remover PIN", "إزالة PIN", "PIN हटाएँ", "PIN সরান", "PIN ہٹائیں", "移除 PIN")
     End Sub
 End Class

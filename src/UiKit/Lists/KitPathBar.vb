@@ -262,6 +262,7 @@ Namespace Controls
                 If _spec.Siblings IsNot Nothing Then
                     Dim dropBtn As New Button With {
                         .Content = ChrW(&H25B8),
+                        .MinWidth = m.TargetMin,
                         .MinHeight = m.ControlHeight,
                         .Padding = New Thickness(2, 0, 2, 0)
                     }

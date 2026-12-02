@@ -74,6 +74,10 @@ static class Program
         // The override is a Friend test seam; reflection avoids widening the production API for this scene.
         var settings = typeof(Manager.CompanionGlobals).GetProperty("SettingsAppNameOverride", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
         var prior = settings.GetValue(null);
+        const BindingFlags StaticFlags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        var viewerApp = typeof(fmsl.Main_Form).Assembly.GetType("fmsl.Common_Module", true).GetField("App_name", StaticFlags);
+        var priorViewerApp = viewerApp.GetValue(null);
+        var viewerLanguage = fmsl.Localization.CurrentCode;
         var exchangeProcess = typeof(Manager.MainWindow).Assembly.GetType("FastMediaSorterCompanion.ExchangeProcess");
         var componentOverride = exchangeProcess.GetField("ExeDirectoryOverride", BindingFlags.Static | BindingFlags.NonPublic);
         var priorComponent = componentOverride.GetValue(null);
@@ -85,6 +89,7 @@ static class Program
         try
         {
             settings.SetValue(null, scratch);
+            viewerApp.SetValue(null, scratch);
             componentOverride.SetValue(null, component);
             Manager.ButtonGlyphs.AssetOpener = Manager.CompanionAssets.OpenBundledAsset;
             fmsl.ButtonGlyphs.AssetOpener = name => typeof(fmsl.Main_Form).Assembly.GetManifestResourceStream("FmsPayload" + name);
@@ -128,9 +133,11 @@ static class Program
         finally
         {
             settings.SetValue(null, prior);
+            viewerApp.SetValue(null, priorViewerApp);
             componentOverride.SetValue(null, priorComponent);
             Manager.Localization.CurrentCode = language;
-            try { Interaction.DeleteSetting(scratch); } catch { }
+            fmsl.Localization.CurrentCode = viewerLanguage;
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\VB and VBA Program Settings\" + scratch, false); } catch { }
         }
     }
 }

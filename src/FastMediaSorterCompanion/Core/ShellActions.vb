@@ -42,6 +42,16 @@ Friend Module ShellActions
     ''' <summary>Optional hook raised after server features are enabled via elevation (used by the proposal queue).</summary>
     Friend Property OnServerFeaturesEnabled As Action
 
+    ''' <summary>Spec 10-G1 alias for <see cref="OnServerFeaturesEnabled"/>.</summary>
+    Friend Property AfterServerFeaturesEnabled As Action
+        Get
+            Return OnServerFeaturesEnabled
+        End Get
+        Set(value As Action)
+            OnServerFeaturesEnabled = value
+        End Set
+    End Property
+
     ''' <summary>Optional hook to confirm port repair in a host without WinForms dependency in Core.</summary>
     Friend Property ConfirmPortRepair As Func(Of IntPtr, String, Boolean)
 
@@ -192,10 +202,7 @@ Friend Module ShellActions
                 Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
 
             Case ShellAction.StopLive
-                Dim live As LiveProducerState = LiveBroadcastHost.CurrentState()
-                If live IsNot Nothing AndAlso live.Running Then
-                    LiveBroadcastHost.Controller().Stop()
-                End If
+                LiveBroadcastHost.StopOnAir()
                 Await ManagerSnapshotService.Instance.RefreshLocalAsync(ct).ConfigureAwait(False)
 
             Case ShellAction.WorkerDetails
@@ -220,7 +227,7 @@ Friend Module ShellActions
                 session?.OpenWindow("scheduled-manager", "scheduled")
 
             Case ShellAction.ScheduledJournal
-                session?.OpenWindow("scheduled-manager", "scheduled-history")
+                session?.OpenWindow("scheduled-history", "scheduled-history")
 
             Case ShellAction.OpenFolders
                 session?.Navigate("folders", Nothing)

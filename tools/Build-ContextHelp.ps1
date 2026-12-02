@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Generates offline HTML context help pages from authored copy and existing real captures for all 13 locales.
 
@@ -365,7 +365,8 @@ foreach ($locale in $locales) {
                 $detail + '</details>'
             }) -join "`n"
             # A Manager window points at the Manager's settings; a viewer window at the viewer's own Settings.
-            if ($surface.type -like 'FastMediaSorterCompanion.*' -or $pageKey -eq 'live-broadcast') {
+            $shareManagerWindows = @('share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server')
+            if ($surface.type -like 'FastMediaSorterCompanion.*' -or $surface.window -in $shareManagerWindows -or $pageKey -eq 'live-broadcast') {
                 $relatedSettings = '<p><a href="share-settings.html">{0}</a> · <a href="sftp-settings.html">{1}</a> · <a href="exchange-server-settings.html">{2}</a></p>' -f
                     [System.Net.WebUtility]::HtmlEncode($settingsHelp.'share-settings'.$locale.title),
                     [System.Net.WebUtility]::HtmlEncode($settingsHelp.'sftp-settings'.$locale.title),

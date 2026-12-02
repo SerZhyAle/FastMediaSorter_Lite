@@ -349,9 +349,15 @@ Friend Module OptionalRuntimeManager
 
         If Not IsRuntimeInstalled(kind) Then
             Dim confirmText As String = GetInstallPrompt(kind)
+#If Not NETFRAMEWORK Then
+            If AskDialogs.Choose(owner, AskSpecs.RuntimeInstall(confirmText)) <> AskSpecs.RuntimeInstallDownload Then
+                Return False
+            End If
+#Else
             If ViewerBox.Show(owner, confirmText, ProductNames.Full, MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
                 Return False
             End If
+#End If
 
 #If NETFRAMEWORK Then
             Dim installError As String = Await InstallRuntimePackageAsync(kind).ConfigureAwait(True)
@@ -380,7 +386,13 @@ Friend Module OptionalRuntimeManager
             ' the viewer. Microsoft's installer asks for its own rights when the user runs it.
             AppFileLogger.WriteLine("Runtime " & kind.ToString() & " needs the VC++ runtime: " & reason)
             Dim vcUrl As String = If(Environment.Is64BitProcess, VcRedistX64Url, VcRedistX86Url)
-            If ViewerBox.Show(owner, GetVcPrompt(kind), ProductNames.Full, MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes Then
+            Dim openVcPage As Boolean
+#If Not NETFRAMEWORK Then
+            openVcPage = AskDialogs.Choose(owner, AskSpecs.RuntimeVcInstall(GetVcPrompt(kind))) = AskSpecs.RuntimeVcInstallGo
+#Else
+            openVcPage = ViewerBox.Show(owner, GetVcPrompt(kind), ProductNames.Full, MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes
+#End If
+            If openVcPage Then
                 Try
                     Process.Start(New ProcessStartInfo(vcUrl) With {.UseShellExecute = True})
                 Catch ex As Exception
@@ -396,10 +408,10 @@ Friend Module OptionalRuntimeManager
         ' Installed and still not loading: the loader's own words go to the log, the user
         ' reads what it means and where the details are (APP-BEHAVIOUR rule 6).
         AppFileLogger.WriteLine("Runtime " & kind.ToString() & " not ready: " & reason)
-        ViewerBox.Show(owner,
+        ViewerBox.ShowNamed(owner, "AS-OK", "q.runtime-broken",
                         Localization.TF("Компонент «{0}» установлен, но не загружается.", GetRuntimeName(kind)) &
                         Environment.NewLine & Environment.NewLine & FailureText.Sentence(FailureText.FailureCause.Unknown),
-                        ProductNames.Full, MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        Localization.T("Загрузка компонента"), MessageBoxButtons.OK, MessageBoxIcon.Warning)
 #End If
         Return False
     End Function
@@ -420,6 +432,7 @@ Friend Module OptionalRuntimeManager
                     Return True
                 End Function).ConfigureAwait(True)
             If run.Succeeded Then Return True
+            If run.FailureShown Then Return False
             If run.Cancelled Then
                 DownloadMessages.ShowCancelled(owner, what)
                 Return False
@@ -797,9 +810,9 @@ Friend Module OptionalRuntimeManager
     Private Sub ShowRuntimeError(owner As IWin32Window, title As String, details As String)
         Dim prefix As String = Localization.TF("Не удалось подготовить {0}.", title)
 
-        ViewerBox.Show(owner,
+        ViewerBox.ShowNamed(owner, "AS-OK", "q.runtime-fail",
                         prefix & Environment.NewLine & Environment.NewLine & details,
-                        ProductNames.Full,
+                        Localization.T("Загрузка компонента"),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning)
     End Sub

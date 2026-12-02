@@ -11,9 +11,10 @@
 
     It runs the built bin\Release programs and touches the owner's profile in exactly three
     ways, each put back in a finally block: the viewer it starts is stopped again (only a process it
-    started itself, by id, never one found by name); the registry value AllowAppCommands under
-    HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter is borrowed for S7 and restored
-    (or removed when it was absent); and files go only under -WorkDir.
+    started itself, by id, never one found by name); the whole registry key
+    HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter is exported before any program
+    starts (refusing if export fails when the key exists) and restored whole in finally (or deleted
+    if it was absent); and files go only under -WorkDir.
 
     Scenes (Viewer = FastMediaSorter_LITE.exe, Manager = FastMediaSorterCompanion.exe):
       S1  C1   "commands --json" of each program exits 0, is whole JSON that names its exe and carries a
@@ -161,15 +162,31 @@ function Run-Scene([string]$Id, [scriptblock]$Body) {
     }
 }
 
-# --- registry value borrowed by S7, put back in finally ---------------------------------------
-$regPath = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
-$regName = 'AllowAppCommands'
-$priorItem = Get-ItemProperty -Path $regPath -Name $regName -ErrorAction SilentlyContinue
-$hadValue = $null -ne $priorItem
-$priorValue = if ($hadValue) { [string]$priorItem.$regName } else { '' }
+# --- whole registry key exported before run, put back in finally ------------------------------
+$regKey    = 'HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
+$regPath   = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
+$regName   = 'AllowAppCommands'
+$regExisted = Test-Path -LiteralPath $regPath
+$regBackup = Join-Path $WorkDir 'settings-before.reg'
+if (Test-Path -LiteralPath $regBackup) { Remove-Item -LiteralPath $regBackup -Force }
+if ($regExisted) {
+    & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -lt 10) {
+        Exit-Verdict $check 2 'the settings key could not be exported, so it cannot be restored - nothing was started'
+    }
+}
 function Set-Allow([string]$Value) {
-    if (-not (Test-Path -Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
-    Set-ItemProperty -Path $regPath -Name $regName -Value $Value -Type String
+    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+    Set-ItemProperty -LiteralPath $regPath -Name $regName -Value $Value -Type String
+}
+function Restore-Registry {
+    if ($regExisted) {
+        if (Test-Path -LiteralPath $regPath) { & reg.exe delete $regKey /f 2>&1 | Out-Null }
+        & reg.exe import $regBackup 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
+    } elseif (Test-Path -LiteralPath $regPath) {
+        & reg.exe delete $regKey /f 2>&1 | Out-Null
+    }
 }
 
 try {
@@ -320,8 +337,7 @@ try {
     }
 } finally {
     Stop-Started
-    if ($hadValue) { Set-ItemProperty -Path $regPath -Name $regName -Value $priorValue -Type String }
-    elseif (Test-Path -Path $regPath) { Remove-ItemProperty -Path $regPath -Name $regName -ErrorAction SilentlyContinue }
+    Restore-Registry
 }
 
 # --- verdict ----------------------------------------------------------------------------------

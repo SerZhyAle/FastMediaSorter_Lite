@@ -25,6 +25,8 @@ Namespace Host
         ReadOnly Property Profile As KitProfile
         Event ScaleChanged As EventHandler
         ReadOnly Property Parts As IInstalledParts
+        ''' <summary>Raised after the installed parts or a feature gate changed; open windows rebuild.</summary>
+        Event PartsChanged As EventHandler
         Function OpenAsset(logicalName As String) As System.IO.Stream
         Function HelpExists(surfaceId As String, anchor As String) As Boolean
         Sub OpenHelp(surfaceId As String, anchor As String)

@@ -2,6 +2,7 @@
 Option Strict On
 
 Imports System.Collections.Generic
+Imports System.Globalization
 Imports System.IO
 Imports System.Linq
 Imports Xunit
@@ -301,6 +302,54 @@ Public Class FolderLiveListTests
         Assert.Contains("StopFolderWatcher()", one_File)
 
         Assert.Contains("StopFolderWatcher()", ReadSource("Main_Form.Lifecycle.vb"))
+    End Sub
+
+    ' ----------------------------------------------- MEDIA-VIEWER 1.0 rule 1 ----
+
+    <Fact>
+    Public Sub MediaViewer_rule1_name_sort_uses_interface_language_not_windows_regional_format_and_ignores_case()
+        Dim savedCulture As CultureInfo = CultureInfo.CurrentCulture
+        Dim savedLanguage As String = Localization.CurrentCode
+        Try
+            ' In Swedish (sv-SE) "ä" sorts after "z"; in German ("de") and English ("en") "ä" sorts with "a" before "z".
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE")
+            Localization.CurrentCode = "de"
+
+            Dim scanNames As String() = {"z.jpg", "ä.jpg", "b.jpg"}
+            Dim initialScanOrder As List(Of String) = scanNames.OrderBy(Function(n) n, FolderLiveList.NameSortComparer()).ToList()
+            Assert.Equal(New List(Of String) From {"ä.jpg", "b.jpg", "z.jpg"}, initialScanOrder)
+
+            Dim rows As New List(Of String) From {Folder & "b.jpg", Folder & "z.jpg"}
+            FolderLiveList.Apply(rows, 0, {Fact("ä.jpg", 10, 0)}, Nothing, LiveSortKind.NameAscending, Nothing)
+            Assert.Equal(New List(Of String) From {Folder & "ä.jpg", Folder & "b.jpg", Folder & "z.jpg"}, rows)
+
+            ' Case-only differences tie under NameSortComparer and retain scan order in both directions.
+            Dim caseTies As String() = {"b.jpg", "Alpha.jpg", "alpha.jpg", "ALPHA.jpg", "a.jpg"}
+            Dim ascTies As List(Of String) = caseTies.OrderBy(Function(n) n, FolderLiveList.NameSortComparer()).ToList()
+            Assert.Equal(New List(Of String) From {"a.jpg", "Alpha.jpg", "alpha.jpg", "ALPHA.jpg", "b.jpg"}, ascTies)
+
+            Dim descTies As List(Of String) = caseTies.OrderByDescending(Function(n) n, FolderLiveList.NameSortComparer()).ToList()
+            Assert.Equal(New List(Of String) From {"b.jpg", "Alpha.jpg", "alpha.jpg", "ALPHA.jpg", "a.jpg"}, descTies)
+
+            Dim liveTies As New List(Of String) From {Folder & "a.jpg", Folder & "sub1\Alpha.jpg", Folder & "b.jpg"}
+            FolderLiveList.Apply(liveTies, 0, {Fact("sub2\alpha.jpg", 10, 0)}, Nothing, LiveSortKind.NameAscending, Nothing)
+            Assert.Equal(New List(Of String) From {Folder & "a.jpg", Folder & "sub1\Alpha.jpg", Folder & "sub2\alpha.jpg", Folder & "b.jpg"}, liveTies)
+        Finally
+            Localization.CurrentCode = savedLanguage
+            CultureInfo.CurrentCulture = savedCulture
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub MediaViewer_rule1_GetFiles_wires_NameSortComparer_on_mainline_and_keeps_net48_seam()
+        Dim scanning As String = ReadSource("Main_Form.FileScanning.vb")
+        Dim start As Integer = scanning.IndexOf("Select Case sort_Label", StringComparison.Ordinal)
+        Dim body As String = scanning.Substring(start, scanning.IndexOf("End Select", start, StringComparison.Ordinal) - start)
+
+        Assert.Contains("file_Entry_List.OrderBy(Function(f) f.FileName, FolderLiveList.NameSortComparer())", body)
+        Assert.Contains("file_Entry_List.OrderByDescending(Function(f) f.FileName, FolderLiveList.NameSortComparer())", body)
+        Assert.Contains("file_Entry_List.OrderBy(Function(f) f.FileName)", body)
+        Assert.Contains("file_Entry_List.OrderByDescending(Function(f) f.FileName)", body)
     End Sub
 
 End Class

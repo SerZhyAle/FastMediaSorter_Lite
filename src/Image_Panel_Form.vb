@@ -1,4 +1,5 @@
-﻿Imports System.ComponentModel
+﻿#If NETFRAMEWORK Then
+Imports System.ComponentModel
 Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.IO
@@ -8,36 +9,6 @@ Imports System.Windows.Forms
 
 Partial Public Class Image_Panel_Form
     Inherits Form
-#If Not NETFRAMEWORK Then
-    Implements IThemeAware
-
-    ' DECLARED OUTSIDE THE THEME (spec 060 rule 10, APP-STYLE rule 5): the thumbnail panel is
-    ' content-coloured - it takes the main window's background scheme (UpdateBackgroundColor),
-    ' because it is a strip of the same pictures. Its menus and dialogs follow the theme.
-    Private ReadOnly Property ThemesItself As Boolean Implements IThemeAware.ThemesItself
-        Get
-            Return True
-        End Get
-    End Property
-
-    Private Sub ApplyTheme(palette As ThemePalette) Implements IThemeAware.ApplyTheme
-        ' The picture grid remains content-colored; command/status chrome follows the app.
-        If toolbar IsNot Nothing Then
-            ThemeApplier.ApplyTree(toolbar, palette)
-            toolbar.BackColor = palette.SurfaceWindow
-            toolbar.ForeColor = palette.TextPrimary
-        End If
-        If strip IsNot Nothing Then
-            ThemeApplier.ApplyTree(strip, palette)
-            strip.BackColor = palette.SurfaceWindow
-            strip.ForeColor = palette.TextPrimary
-        End If
-        ThemeApplier.ApplyNativeTree(Me, palette.IsDark)
-        ThemeApplier.ApplyTitleBar(Me, palette.IsDark)
-    End Sub
-#End If
-
-#If NETFRAMEWORK Then
     ' ----------------------------------------------------------------------------------
     ' THE x86 FALLBACK PANEL, verbatim. Everything from here to the matching #End If is the
     ' panel as it was before 004/005: a PictureBox per file, its own sort, its own move/copy/
@@ -1225,5 +1196,5 @@ ViewerBox.Show(confirmMsg, Localization.T("Подтверждение"), Message
             toolTip = Nothing
         End If
     End Sub
-#End If
 End Class
+#End If

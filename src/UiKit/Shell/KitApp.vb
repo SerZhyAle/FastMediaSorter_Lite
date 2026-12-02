@@ -22,7 +22,8 @@ Namespace Shell
         End Sub
 
         ''' <summary>Creates the one System.Windows.Application of the process on first call (ShutdownMode
-        ''' OnExplicitShutdown; Run() is never called), merges the five dictionaries, attaches LiveSwitch.
+        ''' OnExplicitShutdown; Run() is never called), merges the three dictionaries (metrics, theme colours,
+        ''' Themes/Generic.xaml), attaches LiveSwitch.
         ''' A later call with another host or catalog throws InvalidOperationException.</summary>
         Public Shared Sub Ensure(host As IKitHost, catalog As KitCatalog)
             ' D-3: hardware rendering, no render-mode line (SPIKE_S2_REPORT.md)
@@ -47,13 +48,25 @@ Namespace Shell
 
             ApplyBaseDictionaries(app, host)
             Glyphs.GlyphCatalog.Current = New Glyphs.GlyphCatalog(host)
+            RegisterPageBodies()
+
+            _liveSwitch = New LiveSwitch(host, app.Resources)
+            _liveSwitch.Attach()
+        End Sub
+
+        ''' <summary>Registers the body factory of every page content type that lives outside PageHost. A
+        ''' factory that is registered only from a static constructor (ListPageBody, KitList) exists only
+        ''' after something touches that class, so a window whose first page is a ListPage opened empty
+        ''' ("No page body factory registered for ListPage"); registering here makes the order irrelevant.</summary>
+        Private Shared Sub RegisterPageBodies()
             If Not PageHost.HasBody(GetType(Model.SettingsPage)) Then
                 PageHost.RegisterBody(GetType(Model.SettingsPage),
                                       Function(p, c, s, h) Rows.SettingsPageBody.Create(p, DirectCast(c, Model.SettingsPage), s, h))
             End If
-
-            _liveSwitch = New LiveSwitch(host, app.Resources)
-            _liveSwitch.Attach()
+            If Not PageHost.HasBody(GetType(Model.ListPage)) Then
+                PageHost.RegisterBody(GetType(Model.ListPage),
+                                      Function(p, c, s, h) Lists.ListPageBody.Create(p, DirectCast(c, Model.ListPage), s, h))
+            End If
         End Sub
 
         Friend Shared Sub ApplyBaseDictionaries(app As Application, host As IKitHost)
@@ -61,9 +74,10 @@ Namespace Shell
             merged.Clear()
             merged.Add(Theme.MetricResources.Build(host.Metrics()))
             merged.Add(Theme.ThemeResources.Build(host.Palette()))
-            merged.Add(New ResourceDictionary With {.Source = New Uri("/Fms.UiKit;component/Templates/Rows.xaml", UriKind.Relative)})
-            merged.Add(New ResourceDictionary With {.Source = New Uri("/Fms.UiKit;component/Templates/Lists.xaml", UriKind.Relative)})
-            merged.Add(New ResourceDictionary With {.Source = New Uri("/Fms.UiKit;component/Templates/Dialogs.xaml", UriKind.Relative)})
+            ' The theme dictionary does not publish its keys to application-level lookup, so the named styles
+            ' that templates and code ask for resolve only when it is merged here. It merges Rows, Lists and
+            ' Dialogs itself.
+            merged.Add(New ResourceDictionary With {.Source = New Uri("/Fms.UiKit;component/Themes/Generic.xaml", UriKind.Relative)})
         End Sub
 
         Friend Shared Sub EnsureForTest(host As IKitHost, catalog As KitCatalog)
@@ -82,14 +96,39 @@ Namespace Shell
             End If
             ApplyBaseDictionaries(app, host)
             Glyphs.GlyphCatalog.Current = New Glyphs.GlyphCatalog(host)
-            If Not PageHost.HasBody(GetType(Model.SettingsPage)) Then
-                PageHost.RegisterBody(GetType(Model.SettingsPage),
-                                      Function(p, c, s, h) Rows.SettingsPageBody.Create(p, DirectCast(c, Model.SettingsPage), s, h))
-            End If
+            RegisterPageBodies()
 
             _liveSwitch = New LiveSwitch(host, app.Resources)
             _liveSwitch.Attach()
         End Sub
+
+        ''' <summary>Temporarily overrides KitApp.Host while building or preparing a CustomPage under a scene host.</summary>
+        Friend Shared Function UseHost(host As IKitHost) As IDisposable
+            If host Is Nothing OrElse Object.ReferenceEquals(_host, host) Then Return New NoopHostScope()
+            Dim previous As IKitHost = _host
+            _host = host
+            Return New RestoreHostScope(previous)
+        End Function
+
+        Private NotInheritable Class NoopHostScope
+            Implements IDisposable
+            Public Sub Dispose() Implements IDisposable.Dispose
+            End Sub
+        End Class
+
+        Private NotInheritable Class RestoreHostScope
+            Implements IDisposable
+            Private ReadOnly _previous As IKitHost
+            Private _restored As Boolean
+            Public Sub New(previous As IKitHost)
+                _previous = previous
+            End Sub
+            Public Sub Dispose() Implements IDisposable.Dispose
+                If _restored Then Return
+                _restored = True
+                _host = _previous
+            End Sub
+        End Class
 
         Public Shared ReadOnly Property Host As IKitHost
             Get
@@ -176,12 +215,18 @@ Namespace Shell
 
             Dim existing As KitWindow = FindWindow(spec.Id)
             If existing IsNot Nothing Then
+                Dim wasHidden As Boolean = existing.IsHiddenToTray
+                existing.ShowFromTray()
                 If existing.WindowState = WindowState.Minimized Then
                     SystemCommands.RestoreWindow(existing)
                     If existing.WindowState = WindowState.Minimized Then
                         existing.WindowState = WindowState.Normal
                     End If
                 End If
+                If ownerHandle <> IntPtr.Zero Then
+                    existing.Topmost = ShellNative.IsTopmost(ownerHandle)
+                End If
+                If wasHidden Then existing.Placer.ClampToWorkArea()   ' the monitors may have changed meanwhile
                 existing.Activate()
                 If Not String.IsNullOrEmpty(pageId) Then
                     existing.Navigate(pageId, rowId)
@@ -192,6 +237,7 @@ Namespace Shell
             Dim w As New KitWindow(spec, _host)
             If ownerHandle <> IntPtr.Zero Then
                 w.OwnerHandle = ownerHandle
+                If ShellNative.IsTopmost(ownerHandle) Then w.Topmost = True
             End If
             If Not String.IsNullOrEmpty(pageId) Then
                 w.Navigate(pageId, rowId)
@@ -217,10 +263,24 @@ Namespace Shell
             Dim w As New KitWindow(spec, _host)
             If ownerHandle <> IntPtr.Zero Then
                 w.OwnerHandle = ownerHandle
+                If ShellNative.IsTopmost(ownerHandle) Then w.Topmost = True
             End If
             w.ShowDialog()
             Return w.ModalResult
         End Function
+
+        ''' <summary>Mirrors an owner's TopMost z-order band onto every open kit window it owns.</summary>
+        Public Shared Sub SyncTopMost(ownerHandle As IntPtr, topMost As Boolean)
+            If ownerHandle = IntPtr.Zero Then Return
+            For Each w As KitWindow In _openWindows.ToArray()
+                If w.OwnerHandle = ownerHandle Then
+                    Try
+                        w.Topmost = topMost
+                    Catch
+                    End Try
+                End If
+            Next
+        End Sub
 
         ''' <summary>Closes every kit window owned by this handle, newest first. False = at least one stayed open.</summary>
         Public Shared Function CloseOwnedBy(ownerHandle As IntPtr) As Boolean
@@ -229,7 +289,7 @@ Namespace Shell
                 Dim w As KitWindow = list(i)
                 If w.OwnerHandle = ownerHandle Then
                     Try
-                        w.Close()
+                        w.CloseForOwner()
                     Catch
                     End Try
                 End If

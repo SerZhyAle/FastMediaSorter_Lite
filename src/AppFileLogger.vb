@@ -19,9 +19,14 @@ Friend Module AppFileLogger
     ''' this it grew for the life of the installation - a daily user sorting thousands of
     ''' files adds megabytes a day. Two files, capped: enough to investigate the last
     ''' incident, bounded on disk. (LogPackage caps only the COPY it puts in the
-    ''' send-to-author ZIP, never the file itself.)
+    ''' send-to-author ZIP, never the file itself.) The debug-logging build (build.ps1 -DebugLogging)
+    ''' keeps 64 MB, so a long load-study session with the full trace survives to the next start.
     ''' </summary>
+#If FMS_DEBUG_LOGGING Then
+    Friend Const Max_Log_Bytes As Long = 64L * 1024L * 1024L
+#Else
     Friend Const Max_Log_Bytes As Long = 8L * 1024L * 1024L
+#End If
 
     Private ReadOnly syncRoot As New Object()
 #If Not NETFRAMEWORK Then

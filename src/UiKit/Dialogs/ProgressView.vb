@@ -36,6 +36,16 @@ Namespace Dialogs
             Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
             _root = New StackPanel With {.Orientation = Orientation.Vertical}
 
+            If Not String.IsNullOrEmpty(spec.Subject) Then
+                Dim subjectTb As New TextBlock With {
+                    .TextWrapping = TextWrapping.Wrap,
+                    .Margin = New Thickness(0, 0, 0, m.Gap)
+                }
+                KitBidi.SetText(subjectTb, spec.Subject)
+                subjectTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                _root.Children.Add(subjectTb)
+            End If
+
             If spec.Stages IsNot Nothing AndAlso spec.Stages.Length > 0 Then
                 _stagesPanel = New StackPanel With {
                     .Orientation = Orientation.Vertical,
@@ -111,6 +121,9 @@ Namespace Dialogs
         Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
             Dim phase = _runner.Phase
             If String.Equals(answer.Id, "cancel", StringComparison.Ordinal) Then
+                If _runner.IsCommitted Then
+                    Return Task.FromResult(Of DialogOutcome)(Nothing)
+                End If
                 If phase = JobPhase.Running Then
                     _runner.Cancel()
                     Return Task.FromResult(Of DialogOutcome)(Nothing)
@@ -137,10 +150,22 @@ Namespace Dialogs
             _runTask = _runner.StartAsync()
         End Sub
 
+        ''' <summary>Draws the frame as a failed job leaves it, in a dialog that is never shown: no job starts.</summary>
+        Friend Function Pose(dialog As KitDialog, failure As JobResult) As Boolean
+            _dialog = dialog
+            Return _runner.Pose(failure)
+        End Function
+
         Friend ReadOnly Property IsJobActive As Boolean
             Get
                 Dim phase = _runner.Phase
                 Return phase = JobPhase.Running OrElse phase = JobPhase.Cancelling
+            End Get
+        End Property
+
+        Friend ReadOnly Property IsCommitted As Boolean
+            Get
+                Return _runner.IsCommitted
             End Get
         End Property
 
@@ -151,22 +176,25 @@ Namespace Dialogs
 
         Private Sub OnRunnerChanged(sender As Object, e As EventArgs)
             Dim phase = _runner.Phase
+            Dim committed = _runner.IsCommitted
             Dim frac = _runner.Fraction
-            If frac.HasValue Then
+            If committed Then
+                _progressBar.IsIndeterminate = (phase = JobPhase.Running OrElse phase = JobPhase.Cancelling)
+            ElseIf frac.HasValue Then
                 _progressBar.IsIndeterminate = False
                 _progressBar.Value = frac.Value
             Else
                 _progressBar.IsIndeterminate = (phase = JobPhase.Running OrElse phase = JobPhase.Cancelling)
             End If
 
-            _detailText.Text = If(_runner.Detail, "")
+            KitBidi.SetText(_detailText, If(_runner.Detail, ""))
             RenderStages(_runner.StageIndex, phase = JobPhase.Done)
 
             Select Case phase
                 Case JobPhase.Running
                     _dialog?.ShowLine("", Tone.Neutral)
                     UpdateAnswersForPhase(phase)
-                    _dialog?.Bar.SetAnswerEnabled("cancel", True)
+                    _dialog?.Bar.SetAnswerEnabled("cancel", Not committed)
 
                 Case JobPhase.Cancelling
                     UpdateAnswersForPhase(phase)
@@ -190,7 +218,7 @@ Namespace Dialogs
                     ElseIf res IsNot Nothing AndAlso res.Report IsNot Nothing AndAlso _dialog IsNot Nothing Then
                         _dialog.SwapView(res.Report, New ReportView(res.Report, _host))
                     Else
-                        If Not String.IsNullOrEmpty(res?.Text) Then _detailText.Text = res.Text
+                        If Not String.IsNullOrEmpty(res?.Text) Then KitBidi.SetText(_detailText, res.Text)
                         _progressBar.IsIndeterminate = False
                         _progressBar.Value = 1.0
                         UpdateAnswersForPhase(phase)
@@ -259,10 +287,10 @@ Namespace Dialogs
                 End If
 
                 Dim tb As New TextBlock With {
-                    .Text = _spec.Stages(i),
                     .FontWeight = If(isCurrent, FontWeights.SemiBold, FontWeights.Normal),
                     .VerticalAlignment = VerticalAlignment.Center
                 }
+                KitBidi.SetText(tb, _spec.Stages(i))
                 tb.SetResourceReference(TextBlock.ForegroundProperty, If(isCurrent OrElse isDone, "Theme.TextPrimary", "Theme.TextMuted"))
                 row.Children.Add(tb)
                 _stagesPanel.Children.Add(row)

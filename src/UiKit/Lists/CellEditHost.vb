@@ -58,7 +58,7 @@ Namespace Lists
 
         Friend ReadOnly Property ActiveError As String
             Get
-                Return If(_errorText?.Text, "")
+                Return KitBidi.ShownText(_errorText)
             End Get
         End Property
 
@@ -141,6 +141,7 @@ Namespace Lists
                         .SelectedValue = _currentValue,
                         .IsDropDownOpen = True
                     }
+                    _comboBox.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ComboBox")
                     AutomationProperties.SetName(_comboBox, If(col?.Header, columnId))
                     AddHandler _comboBox.SelectionChanged, AddressOf OnChoiceChanged
                     AddHandler _comboBox.PreviewKeyDown, AddressOf OnChoicePreviewKeyDown
@@ -283,7 +284,7 @@ Namespace Lists
 
         Private Sub ShowError(message As String)
             If _errorText Is Nothing Then Return
-            _errorText.Text = If(message, "")
+            KitBidi.SetText(_errorText, If(message, ""))
             _errorText.Visibility = If(String.IsNullOrEmpty(message), Visibility.Collapsed, Visibility.Visible)
         End Sub
 

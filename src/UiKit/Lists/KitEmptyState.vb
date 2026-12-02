@@ -119,20 +119,20 @@ Namespace Controls
             End If
 
             Dim titleTb As New TextBlock With {
-                .Text = If(st.Text, ""),
                 .TextWrapping = TextWrapping.Wrap,
                 .VerticalAlignment = VerticalAlignment.Center
             }
+            KitBidi.SetText(titleTb, If(st.Text, ""))
             titleTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
             titleRow.Children.Add(titleTb)
             panel.Children.Add(titleRow)
 
             If Not String.IsNullOrEmpty(st.Detail) Then
                 Dim detailTb As New TextBlock With {
-                    .Text = st.Detail,
                     .TextWrapping = TextWrapping.Wrap,
                     .Margin = New Thickness(0, m.GroupGap, 0, 0)
                 }
+                KitBidi.SetText(detailTb, st.Detail)
                 detailTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 panel.Children.Add(detailTb)
             End If

@@ -169,6 +169,18 @@ Namespace Rows
             OnValueChanged()
         End Sub
 
+        Friend Overrides Function Revalidate() As Boolean
+            ' An unaccepted typed path must keep refusing Save/Apply until it resolves or is reverted.
+            If IsEditing AndAlso _pathSetting.MustExist AndAlso Not String.IsNullOrWhiteSpace(_text) Then
+                Dim exists As Boolean = If(_pathSetting.PathKind = PathKind.Folder, Directory.Exists(_text), File.Exists(_text))
+                If Not exists Then
+                    Refuse(If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.PathNotFound, "Path not found"))
+                    Return False
+                End If
+            End If
+            Return MyBase.Revalidate()
+        End Function
+
         Private Sub CommitPath(candidate As String)
             If _pathSetting.MustExist AndAlso Not String.IsNullOrWhiteSpace(candidate) Then
                 Dim exists As Boolean = If(_pathSetting.PathKind = PathKind.Folder, Directory.Exists(candidate), File.Exists(candidate))
@@ -222,6 +234,7 @@ Namespace Rows
 
         Public ReadOnly Property ClearLabel As String
             Get
+                If Not String.IsNullOrEmpty(_secret.ClearCaption) Then Return _secret.ClearCaption
                 Return If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.Clear, "Clear")
             End Get
         End Property
@@ -342,9 +355,18 @@ Namespace Rows
                 If String.Equals(_disabledReason, value, StringComparison.Ordinal) Then Return
                 _disabledReason = value
                 RaiseEvent PropertyChanged(Me, New System.ComponentModel.PropertyChangedEventArgs(NameOf(DisabledReason)))
+                RaiseEvent PropertyChanged(Me, New System.ComponentModel.PropertyChangedEventArgs(NameOf(HelpText)))
                 RaiseEvent PropertyChanged(Me, New System.ComponentModel.PropertyChangedEventArgs(NameOf(IsEnabled)))
                 Command.RaiseCanExecuteChanged()
             End Set
+        End Property
+
+        ''' <summary>The disabled reason for AutomationProperties.HelpText, which rejects null. The tooltip
+        ''' stays on DisabledReason: an empty string would still open one.</summary>
+        Public ReadOnly Property HelpText As String
+            Get
+                Return If(_disabledReason, "")
+            End Get
         End Property
 
         Public ReadOnly Property IsEnabled As Boolean
@@ -363,6 +385,7 @@ Namespace Rows
         Implements IEditCommit
 
         Private _text As String = ""
+        Private _displayedText As String = ""
 
         Protected Sub New(setting As PickSettingBase, scope As RowScope)
             MyBase.New(setting, scope)
@@ -430,8 +453,15 @@ Namespace Rows
             End Get
         End Property
 
+        Protected ReadOnly Property DisplayedText As String
+            Get
+                Return _displayedText
+            End Get
+        End Property
+
         Protected Sub SetDisplayedText(text As String)
             Dim normalized As String = If(text, "")
+            _displayedText = normalized
             If Not String.Equals(_text, normalized, StringComparison.Ordinal) Then
                 _text = normalized
                 RaiseChanged(NameOf(Me.Text))
@@ -457,6 +487,7 @@ Namespace Rows
         Private ReadOnly _setting As PickSetting(Of T)
         Private ReadOnly _allPickers As New List(Of Tuple(Of ValuePicker(Of T), PickerModel))()
         Private _current As T
+        Private _unparsedText As String
 
         Public Sub New(setting As PickSetting(Of T), scope As RowScope)
             MyBase.New(setting, scope)
@@ -496,6 +527,7 @@ Namespace Rows
         End Sub
 
         Protected Overrides Sub ReadValue()
+            _unparsedText = Nothing
             Dim drafts As DraftSession = Scope.Drafts
             If drafts IsNot Nothing AndAlso drafts.IsDraft(Setting) Then
                 _current = drafts.Current(Of T)(Me)
@@ -520,6 +552,14 @@ Namespace Rows
         End Sub
 
         Friend Overrides Function Revalidate() As Boolean
+            If _unparsedText IsNot Nothing AndAlso String.Equals(_unparsedText, Text, StringComparison.Ordinal) Then
+                Refuse(UnrecognizedMessage())
+                Return False
+            End If
+            If CanType AndAlso IsEditing Then
+                CommitEdit()
+                If _unparsedText IsNot Nothing Then Return False
+            End If
             Dim check = _setting.Validate
             If check Is Nothing Then
                 ClearRefusal()
@@ -536,18 +576,27 @@ Namespace Rows
 
         Public Overrides Sub CommitEdit()
             If Not CanType OrElse Not IsEditing Then Return
+            If String.Equals(Text, DisplayedText, StringComparison.Ordinal) Then
+                _unparsedText = Nothing
+                IsEditing = False
+                Revalidate()
+                Return
+            End If
             Dim parsed As T = Nothing
             If Not String.IsNullOrEmpty(Text) Then
                 parsed = _setting.Parse.Invoke(Text)
                 If parsed Is Nothing Then
-                    Refuse(If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.ValueNotUnderstood, "Value not recognized"))
+                    _unparsedText = Text
+                    Refuse(UnrecognizedMessage())
                     Return
                 End If
             End If
+            _unparsedText = Nothing
             CommitPicked(parsed)
         End Sub
 
         Public Overrides Sub CancelEdit()
+            _unparsedText = Nothing
             ClearRefusal()
             ReadValue()
         End Sub
@@ -568,6 +617,7 @@ Namespace Rows
         End Function
 
         Private Sub CommitPicked(val As T)
+            _unparsedText = Nothing
             Dim drafts As DraftSession = Scope.Drafts
             If drafts IsNot Nothing AndAlso drafts.IsDraft(Setting) Then
                 drafts.SetPending(Me, val)
@@ -591,6 +641,10 @@ Namespace Rows
                 End Sub,
                 Sub() ReadValue())
         End Sub
+
+        Private Function UnrecognizedMessage() As String
+            Return If(Scope.Host.Strings IsNot Nothing, Scope.Host.Strings.ValueNotUnderstood, "Value not recognized")
+        End Function
 
     End Class
 

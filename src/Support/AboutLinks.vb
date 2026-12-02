@@ -25,6 +25,7 @@ Friend NotInheritable Class AboutLinks
             Case "exchange_portal" : Return ProductLinks.Url(ProductLinks.PortalHome, language)
             Case "related_portal" : Return ProductLinks.Url(ProductLinks.Portal, language)
             Case "doc_html_site" : Return ProductLinks.Url(ProductLinks.DocHtml, language)
+            Case "about_author" : Return ProductLinks.Url(ProductLinks.Author, language)
             Case "project_help" : Return ProductLinks.Url(ProductLinks.Help, language, "settings.about")
             Case "project_site" : Return ProductLinks.Url(ProductLinks.Site, language)
             Case "project_github" : Return ProductLinks.Url(ProductLinks.Repository, language)

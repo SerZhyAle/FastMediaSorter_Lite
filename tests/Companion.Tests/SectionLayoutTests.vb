@@ -82,30 +82,6 @@ Public Class SectionLayoutTests
 
     ' ------------------------------------------------------------------- tests ----
 
-    <Fact>
-    Public Sub No_section_title_overflows_its_header_in_any_language()
-        Dim overflow As New List(Of String)()
-
-        Using regular As New Font(UiFontFamily, UiFontSize)
-            Using bold As New Font(regular, FontStyle.Bold)
-                Dim budget As Integer = TitleBudget()
-                For Each ru As String In DiscoverSectionTitles()
-                    For index As Integer = 0 To Localization.Codes.Length - 1
-                        Dim text As String = Translate(ru, index)
-                        Dim needed As Integer = Measure(text, bold)
-                        If needed <= budget Then Continue For
-                        overflow.Add(String.Format("[{0}] needs {1} px, has {2} px - ""{3}""",
-                                                   Localization.Codes(index), needed, budget, text))
-                    Next
-                Next
-            End Using
-        End Using
-
-        Assert.True(overflow.Count = 0,
-                    "Section titles that do not fit their header (" & overflow.Count & "):" & vbLf &
-                    String.Join(vbLf, overflow))
-    End Sub
-
     ''' <summary>
     ''' The asymmetry the design rests on: a folded section shows "title - summary", and
     ''' when the row is too narrow the SUMMARY is what gives way. Ellipsizing the title
@@ -125,50 +101,7 @@ Public Class SectionLayoutTests
         Assert.Contains("EndEllipsis", summaryDraw.Value)
     End Sub
 
-    ''' <summary>
-    ''' A scan that found nothing passes as quietly as a clean one. This pins both halves:
-    ''' the three sections are really discovered, and the measurement can actually fail.
-    ''' </summary>
-    <Fact>
-    Public Sub The_scanner_actually_inspects_the_window()
-        Dim titles As List(Of String) = DiscoverSectionTitles()
-        Assert.True(titles.Count >= 3,
-                    "Only " & titles.Count & " section titles found - the scanner is missing call sites.")
-
-        Using regular As New Font(UiFontFamily, UiFontSize)
-            Using bold As New Font(regular, FontStyle.Bold)
-                Assert.True(Measure(New String("W"c, 120), bold) > TitleBudget(),
-                            "The measurement never exceeds the budget - it is not measuring anything.")
-            End Using
-        End Using
-    End Sub
-
-    ''' <summary>Each section's persisted key must be unique, or Share_ExpandedSections
-    ''' cannot tell two sections apart and one of them silently follows the other.</summary>
-    <Fact>
-    Public Sub Section_keys_are_unique()
-        Dim keys As List(Of String) = DiscoverSectionKeys()
-        Assert.Equal(keys.Count, keys.Distinct(StringComparer.OrdinalIgnoreCase).Count())
-    End Sub
-
     ' ----------------------------------------------------------------- scanning ----
-
-    ''' <summary>Every `New CollapsibleSection("key", Localization.T("Title"))` in the
-    ''' Companion sources - so a section added later is measured without touching this
-    ''' test.</summary>
-    Private Shared Function SectionSites() As MatchCollection
-        Dim layout As String = Path.Combine(CompanionSourceDir(), "Forms", "MainWindow.Layout.vb")
-        Return Regex.Matches(File.ReadAllText(layout),
-            "New CollapsibleSection\(\s*""(?<key>[^""]+)""\s*,\s*Localization\.T\(\s*""(?<title>[^""]+)""")
-    End Function
-
-    Private Shared Function DiscoverSectionTitles() As List(Of String)
-        Return SectionSites().Cast(Of Match)().Select(Function(m) m.Groups("title").Value).ToList()
-    End Function
-
-    Private Shared Function DiscoverSectionKeys() As List(Of String)
-        Return SectionSites().Cast(Of Match)().Select(Function(m) m.Groups("key").Value).ToList()
-    End Function
 
     Private Shared Function PaintBody() As String
         Dim src As String = Path.Combine(CompanionSourceDir(), "Forms", "CollapsibleSection.vb")

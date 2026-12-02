@@ -118,14 +118,14 @@ Friend NotInheritable Class StoragePage
 
     ''' <summary>D-sto-2: the limit's description, one space, the description of the old usage row.</summary>
     Private Shared Function Joined(limit As String, usage As String) As String
-        Return Localization.T(limit) & " " & Localization.T(usage)
+        Return limit & " " & usage
     End Function
 
     Private Shared Function Limit(ctx As ViewerPageContext, sizes As Sizes, id As String, caption As String, description As String,
                                   minimum As Integer, maximum As Integer, defaultValue As Integer, clearId As String,
                                   read As Func(Of ModernViewerPreferences, Integer),
                                   write As Action(Of ModernViewerPreferences, Integer)) As NumberSetting
-        Dim row As NumberSetting = PageRows.Number(ctx, id, Localization.T(caption), description, minimum, maximum, defaultValue,
+        Dim row As NumberSetting = PageRows.Number(ctx, id, caption, description, minimum, maximum, defaultValue,
                                                    "MB", read, write)
         row.Command = ClearCommand(ctx, sizes, clearId)
         Return row
@@ -134,30 +134,30 @@ Friend NotInheritable Class StoragePage
     Private Shared Function BasicGroup(ctx As ViewerPageContext, sizes As Sizes) As SettingGroup
         Dim editor As OcrSettingsEditor = OcrPage.OcrEditorFor(ctx)
 
-        Dim decode As NumberSetting = Limit(ctx, sizes, "decode_cache_limit", "Кэш декодирования",
-            Joined("Ускоряет повторное открытие анимаций и медленных форматов. 0 отключает кэш.",
-                   "Сколько места занимают сохранённые результаты декодирования. Очистка не меняет сами изображения - они декодируются заново."),
+        Dim decode As NumberSetting = Limit(ctx, sizes, "decode_cache_limit", Localization.T("Кэш декодирования"),
+            Joined(Localization.T("Ускоряет повторное открытие анимаций и медленных форматов. 0 отключает кэш."),
+                   Localization.T("Сколько места занимают сохранённые результаты декодирования. Очистка не меняет сами изображения - они декодируются заново.")),
             0, 8192, 512, StorageMeasurements.DecodeId,
             Function(p) p.DecodeCacheMaxMb, Sub(p, v) p.DecodeCacheMaxMb = v)
         decode.Key = "DecodeCacheMaxMb"
 
-        Dim thumbs As NumberSetting = Limit(ctx, sizes, "thumb_cache_limit", "Кэш миниатюр панели",
-            Joined("Ускоряет повторное открытие панели F3. 0 отключает кэш.",
-                   "Сколько места занимают сохранённые миниатюры. Очистка не удаляет исходные файлы - миниатюры строятся заново."),
+        Dim thumbs As NumberSetting = Limit(ctx, sizes, "thumb_cache_limit", Localization.T("Кэш миниатюр панели"),
+            Joined(Localization.T("Ускоряет повторное открытие панели F3; значение 0 отключает кэш миниатюр."),
+                   Localization.T("Сколько места занимают сохранённые миниатюры. Очистка не удаляет исходные файлы - миниатюры строятся заново.")),
             0, 4096, 256, StorageMeasurements.ThumbId,
             Function(p) p.PanelThumbCacheMb, Sub(p, v) p.PanelThumbCacheMb = v)
         thumbs.Key = "PanelThumbCacheMb"
 
-        Dim archive As NumberSetting = Limit(ctx, sizes, "archive_cache_limit", "Лимит кэша архивов",
-            Joined("Сколько места на диске может занимать временная распаковка одного открытого архива.",
-                   "Сколько места занимают временные копии записей открытых архивов. Очистка убирает только оставшиеся копии - открытый архив продолжит работать."),
+        Dim archive As NumberSetting = Limit(ctx, sizes, "archive_cache_limit", Localization.T("Лимит кэша архивов"),
+            Joined(Localization.T("Сколько места на диске может занимать временная распаковка одного открытого архива."),
+                   Localization.T("Сколько места занимают временные копии записей открытых архивов. Очистка убирает только оставшиеся копии - открытый архив продолжит работать.")),
             ModernViewerPreferences.ArchiveCacheMaxMbMin, ModernViewerPreferences.ArchiveCacheMaxMbMax, 2048, StorageMeasurements.ArchiveId,
             Function(p) p.ArchiveCacheMaxMb, Sub(p, v) p.ArchiveCacheMaxMb = v)
         archive.Key = "ArchiveCacheMaxMb"
 
-        Dim remote As NumberSetting = Limit(ctx, sizes, "remote_cache_limit", "Кэш сетевых ресурсов",
-            Joined("Ограничивает временные копии файлов сетевых ресурсов.",
-                   "Сколько места занимают временные копии файлов сетевых ресурсов. Очистка не прерывает активные подключения - копия загрузится заново при обращении."),
+        Dim remote As NumberSetting = Limit(ctx, sizes, "remote_cache_limit", Localization.T("Кэш сетевых ресурсов"),
+            Joined(Localization.T("Ограничивает временные копии файлов сетевых ресурсов."),
+                   Localization.T("Сколько места занимают временные копии файлов сетевых ресурсов. Очистка не прерывает активные подключения - копия загрузится заново при обращении.")),
             ModernViewerPreferences.RemoteCacheMaxMbMin, ModernViewerPreferences.RemoteCacheMaxMbMax, RemoteCacheStore.Default_Max_Mb,
             StorageMeasurements.RemoteId,
             Function(p) p.RemoteCacheMaxMb, Sub(p, v) p.RemoteCacheMaxMb = v)
@@ -171,8 +171,8 @@ Friend NotInheritable Class StoragePage
             .Write = Sub(v) editor.WriteDiskCache(v)}             ' WriteDiskCache marks the preferences dirty itself
 
         Dim ocrLimit As New NumberSetting("ocr_cache_limit", Localization.T("Максимальный размер OCR-кэша")) With {
-            .Description = Joined("0 отключает дисковый кэш; -1 снимает ограничение. При заполнении удаляются старые результаты.",
-                                  "Сколько места занимают сохранённые результаты распознавания и перевода. Очистка не меняет настройки OCR и не удаляет языковые данные - текст распознаётся заново."),
+            .Description = Joined(Localization.T("0 отключает дисковый кэш; -1 снимает ограничение. При заполнении удаляются старые результаты."),
+                                  Localization.T("Сколько места занимают сохранённые результаты распознавания и перевода. Очистка не меняет настройки OCR и не удаляет языковые данные - текст распознаётся заново.")),
             .Key = "OcrDiskCacheMaxMb",
             .Minimum = -1, .Maximum = 1024, .Increment = 1,
             .Unit = "MB",

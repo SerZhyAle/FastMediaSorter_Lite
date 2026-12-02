@@ -35,7 +35,8 @@ Namespace Dialogs
             _draft = If(spec.Draft, New DraftValues())
             _session = New EditorSession(Nothing, Me, _draft)
             _rows = New KitRows(spec.Groups, _session, If(host, Shell.KitApp.Host)) With {
-                .FrameDraft = _draft
+                .FrameDraft = _draft,
+                .GroupColumns = spec.Width = DialogWidth.Wide AndAlso spec.Flow = GroupFlow.Auto
             }
             EnsureDialogGroupsOpen()
 
@@ -115,14 +116,16 @@ Namespace Dialogs
 
             CancelPendingSave()
             _saveCts = New CancellationTokenSource()
+            Dim saveToken = _saveCts.Token
             Dim result As DraftResult = DraftResult.Applied
             Try
                 If _spec.Save IsNot Nothing Then
-                    result = Await _spec.Save.Invoke(_draft, _saveCts.Token)
+                    result = Await _spec.Save.Invoke(_draft, saveToken)
                 End If
             Catch ex As OperationCanceledException
                 Return Nothing
             End Try
+            If saveToken.IsCancellationRequested Then Return Nothing
 
             If result IsNot Nothing AndAlso Not result.IsApplied Then
                 ShowRefusal(result)
@@ -152,8 +155,8 @@ Namespace Dialogs
 
         Friend Sub RevealTarget(id As String)
             If String.IsNullOrEmpty(id) Then Return
-            _rows.Reveal(id)
             _rows.RefreshInPlace()
+            _rows.Reveal(id)
         End Sub
 
         Friend Sub RefreshRows()
@@ -239,11 +242,11 @@ Namespace Dialogs
             If result?.Issues Is Nothing OrElse result.Issues.Count = 0 Then Return
             Dim first = result.Issues(0)
             If Not String.IsNullOrEmpty(first.RowId) Then
+                ' The refused Save may have made the row visible: draw first, Reveal skips a hidden row.
+                _rows.RefreshInPlace()
                 _rows.Reveal(first.RowId)
-                _dialog?.ShowLine(first.Message, Tone.Danger)
-            Else
-                _dialog?.ShowLine(first.Message, Tone.Danger)
             End If
+            _dialog?.ShowLine(first.Message, Tone.Danger)
         End Sub
 
         Private Sub OnDraftChanged(sender As Object, e As EventArgs)
@@ -257,24 +260,31 @@ Namespace Dialogs
 
         Private Function BuildAnswers() As DialogAnswer()
             Dim isDestructive As Boolean = If(_spec.SaveIsDestructive?.Invoke(_draft), False)
+            Dim dynamicCaption As String = If(_spec.SaveCaptionFor IsNot Nothing, _spec.SaveCaptionFor.Invoke(_draft), Nothing)
+            Dim hasDynamicCaption As Boolean = Not String.IsNullOrEmpty(dynamicCaption)
             Dim baseAnswers = If(_spec.Answers IsNot Nothing AndAlso _spec.Answers.Length > 0,
                                  _spec.Answers,
                                  AnswerRules.Defaults(_spec, _host?.Strings))
-            If Not isDestructive Then Return baseAnswers
+            If Not isDestructive AndAlso Not hasDynamicCaption Then Return baseAnswers
 
             Dim adjusted(baseAnswers.Length - 1) As DialogAnswer
             For i As Integer = 0 To baseAnswers.Length - 1
                 Dim a = baseAnswers(i)
                 If a.Role = AnswerRole.Affirmative Then
-                    adjusted(i) = New DialogAnswer(a.Id, a.Caption, AnswerRole.Destructive) With {
+                    adjusted(i) = New DialogAnswer(a.Id, If(hasDynamicCaption, dynamicCaption, a.Caption),
+                                                   If(isDestructive, AnswerRole.Destructive, a.Role)) With {
                         .Glyph = a.Glyph,
                         .Elevated = a.Elevated,
-                        .IsDefault = False
+                        .Enabled = a.Enabled,
+                        .OnPress = a.OnPress,
+                        .IsDefault = If(isDestructive, False, a.IsDefault)
                     }
-                ElseIf a.Role = AnswerRole.Cancel Then
+                ElseIf isDestructive AndAlso a.Role = AnswerRole.Cancel Then
                     adjusted(i) = New DialogAnswer(a.Id, a.Caption, AnswerRole.Cancel) With {
                         .Glyph = a.Glyph,
                         .Elevated = a.Elevated,
+                        .Enabled = a.Enabled,
+                        .OnPress = a.OnPress,
                         .IsDefault = True
                     }
                 Else
@@ -287,7 +297,8 @@ Namespace Dialogs
         Private Shared Function AnswersDiffer(a As DialogAnswer(), b As DialogAnswer()) As Boolean
             If a.Length <> b.Length Then Return True
             For i As Integer = 0 To a.Length - 1
-                If a(i).Id <> b(i).Id OrElse a(i).Role <> b(i).Role OrElse a(i).IsDefault <> b(i).IsDefault Then Return True
+                If a(i).Id <> b(i).Id OrElse a(i).Role <> b(i).Role OrElse a(i).IsDefault <> b(i).IsDefault OrElse
+                   Not String.Equals(a(i).Caption, b(i).Caption, StringComparison.Ordinal) Then Return True
             Next
             Return False
         End Function
@@ -301,12 +312,14 @@ Namespace Dialogs
                 If cmd Is Nothing Then Continue For
                 Dim content As New StackPanel With {.Orientation = Orientation.Horizontal, .VerticalAlignment = VerticalAlignment.Center}
                 If Not String.IsNullOrEmpty(cmd.Glyph) Then
-                    content.Children.Add(New KitGlyph With {
+                    Dim glyph As New KitGlyph With {
                         .GlyphId = cmd.Glyph,
                         .Side = m.Glyph,
                         .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
-                    })
+                    }
+                    Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
+                    content.Children.Add(glyph)
                 End If
                 content.Children.Add(New AccessText With {
                     .Text = KitText.ToAccessText(cmd.Caption),

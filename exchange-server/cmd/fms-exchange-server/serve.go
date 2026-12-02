@@ -218,6 +218,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	logger.SetBanner(version)
 	audit.SetProduct("fms-exchange-server/" + version)
 	logger.State("start", logx.Text("version", version))
+	startLoadSampler(ctx, logger)
 	// counts only: how many notes the store holds and for how many accounts, never a note member
 	logger.Info("notes-open", logx.Int("records", noteStore.Count()), logx.Int("accounts", noteStore.Accounts()))
 	// counts only: the records of every stage, the stored packets and the bytes they hold; never a packetId

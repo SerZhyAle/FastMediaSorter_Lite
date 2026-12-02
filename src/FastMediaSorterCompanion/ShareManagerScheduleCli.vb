@@ -33,6 +33,57 @@ Friend Module ShareManagerScheduleCli
         Return Nothing
     End Function
 
+    ''' <summary>Checks component installation for parsed verbs, including <c>show --page</c> (spec 10-G2).</summary>
+    Friend Function CheckInstalled(requestId As String, parsed As ParsedCommand) As CommandResponse
+        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return Nothing
+        Dim verb As String = parsed.Spec.Name
+        Dim baseCheck As CommandResponse = CheckInstalled(requestId, verb)
+        If baseCheck IsNot Nothing Then Return baseCheck
+        Select Case verb
+            Case "show"
+                Dim page As String = parsed.Value("page")
+                If Not String.IsNullOrEmpty(page) Then
+                    Return CheckInstalledForPage(requestId, page, InstalledLandingFacts())
+                End If
+            Case "share add", "resource add"
+                If Not (InstallComponentSelection.Current.Sharing AndAlso WorkerProcess.IsAvailable()) Then
+                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                        Localization.T("Компонент недоступен. Проверьте установку приложения."))
+                End If
+        End Select
+        Return Nothing
+    End Function
+
+    ''' <summary>Pure installation check for <c>show --page &lt;pageId&gt;</c> (exit 11, reason <c>target-missing</c>).</summary>
+    Friend Function CheckInstalledForPage(requestId As String, pageId As String, facts As LandingFacts) As CommandResponse
+        If String.IsNullOrEmpty(pageId) Then Return Nothing
+        Dim installed As Boolean
+        Select Case pageId
+            Case "jump-scheduled"
+                installed = facts IsNot Nothing AndAlso facts.Installed IsNot Nothing AndAlso facts.Installed.Contains(ShareLanding.PartScheduling)
+            Case "jump-exchange"
+                installed = facts IsNot Nothing AndAlso (facts.LocalServer OrElse facts.RemoteGate)
+            Case "jump-main"
+                installed = True
+            Case Else
+                installed = ShareLanding.IsInstalled(pageId, facts)
+        End Select
+        If Not installed Then
+            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Localization.T("Компонент недоступен. Проверьте установку приложения."))
+        End If
+        Return Nothing
+    End Function
+
+    Private Function InstalledLandingFacts() As LandingFacts
+        Dim parts As New ManagerInstalledParts(Function() "", AddressOf ManagerInstalledParts.FileDoInstalled)
+        Return New LandingFacts With {
+            .Installed = parts.InstalledIds(),
+            .LocalServer = parts.Has("exchange-server"),
+            .RemoteGate = parts.Has("remote-admin")
+        }
+    End Function
+
     ''' <summary>Checks command-line options that are purely syntactic before starting or contacting the manager
     ''' (APP-COMMANDS rule 3: bad options fail fast with exit 10 without launching anything).</summary>
     Friend Function ValidateClientArguments(parsed As ParsedCommand, workingDir As String, ByRef badToken As String) As Boolean

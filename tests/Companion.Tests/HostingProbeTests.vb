@@ -88,4 +88,69 @@ Public Class HostingProbeTests
         End Try
     End Function
 
+    <Fact>
+    Public Sub ServiceCommands_Question_HasCancelDefaultAndElevatedSecondAnswerForEveryKind()
+        Dim st As WorkerStatus = StatusWith(
+            New ShareFolder With {.hostPath = "C:\a", .readOnly = False},
+            New ShareFolder With {.hostPath = "D:\b", .readOnly = True})
+        Dim probe As HostingProbe = HostingProbe.ForFixture(
+            ServerFeatures.ServerHostMode.SystemService,
+            ServiceControl.ServiceState.Running,
+            canSwitch:=False,
+            canManage:=True,
+            answering:=True,
+            status:=st)
+
+        For Each kind As ServiceCommandKind In [Enum].GetValues(GetType(ServiceCommandKind))
+            Dim dlg As Fms.UiKit.Model.QuestionDialog = ServiceCommands.Question(kind, probe, 2222)
+            Assert.NotNull(dlg)
+            Assert.Equal(2, dlg.Answers.Length)
+            Dim cancelAns = dlg.Answers(0)
+            Dim actAns = dlg.Answers(1)
+            Assert.Equal(Fms.UiKit.Model.AnswerRole.Cancel, cancelAns.Role)
+            Assert.True(cancelAns.IsDefault)
+            Assert.True(actAns.Elevated)
+            Assert.False(actAns.IsDefault)
+            If kind = ServiceCommandKind.Remove Then
+                Assert.Equal(Fms.UiKit.Model.AnswerRole.Destructive, actAns.Role)
+            Else
+                Assert.Equal(Fms.UiKit.Model.AnswerRole.Affirmative, actAns.Role)
+            End If
+        Next
+
+        Dim grantDlg As Fms.UiKit.Model.QuestionDialog = ServiceCommands.Question(ServiceCommandKind.Grant, probe, 0)
+        Assert.NotNull(grantDlg.Details)
+        Dim lines = grantDlg.Details.Invoke()
+        Assert.Equal(2, lines.Count)
+        Assert.Equal("C:\a", lines(0))
+        Assert.Equal(Localization.TF("{0} (только чтение)", "D:\b"), lines(1))
+    End Sub
+
+    Private Shared Function JobCanRetry(job As Fms.UiKit.Model.JobResult) As Boolean
+        Return CBool(GetType(Fms.UiKit.Model.JobResult).
+            GetProperty("CanRetry", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
+            GetValue(job))
+    End Function
+
+    Private Shared Function JobKindName(job As Fms.UiKit.Model.JobResult) As String
+        Return GetType(Fms.UiKit.Model.JobResult).
+            GetProperty("Kind", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
+            GetValue(job).ToString()
+    End Function
+
+    <Fact>
+    Public Sub ServiceCommands_JobOf_DisablesRetryOnlyWhenUnavailable()
+        Dim done = ServiceCommands.JobOf(ServiceControl.ManageResult.Succeeded)
+        Assert.Equal("Done", JobKindName(done))
+        Dim declined = ServiceCommands.JobOf(ServiceControl.ManageResult.Declined)
+        Assert.Equal("Failed", JobKindName(declined))
+        Assert.True(JobCanRetry(declined))
+        Dim failed = ServiceCommands.JobOf(ServiceControl.ManageResult.Failed)
+        Assert.Equal("Failed", JobKindName(failed))
+        Assert.True(JobCanRetry(failed))
+        Dim unavailable = ServiceCommands.JobOf(ServiceControl.ManageResult.Unavailable)
+        Assert.Equal("Failed", JobKindName(unavailable))
+        Assert.False(JobCanRetry(unavailable))
+    End Sub
+
 End Class

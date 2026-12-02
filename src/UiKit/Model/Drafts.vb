@@ -58,6 +58,10 @@ Namespace Model
             Return Nothing
         End Function
 
+        Public Sub SetValue(rowId As String, value As Object)
+            SetPending(rowId, value)
+        End Sub
+
         Public Event Changed As EventHandler
 
         Friend Sub Bind(rowId As String, read As Func(Of Object))

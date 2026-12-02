@@ -727,94 +727,45 @@ Partial Public Class Main_Form
     Friend Sub RequestSettingsWindowRestart()
         settings_Restart_Requested = True
     End Sub
-
-    ''' <summary>
-    ''' Rebuilds the settings window after a scale change. Hooked on FormClosed rather
-    ''' than done by the dialog itself, so it covers BOTH ways the window is opened - the
-    ''' modal F2 path and the modeless toolbar one - and runs off the closing stack.
-    ''' </summary>
-    Private Sub SettingsWindowClosed(sender As Object, e As FormClosedEventArgs)
-        ' Ticket 118: resources may have been changed in the Settings window's own page. The
-        ' reaction is the same one the manager dialog gets (13.4), applied whatever else the
-        ' close asks for - the window instance stays alive after ShowDialog, so its record
-        ' of what the user touched is still readable here.
-        Dim settingsWindow As Table_Form = TryCast(sender, Table_Form)
-        If settingsWindow IsNot Nothing AndAlso settingsWindow.ResourcesTouched Then
-            ApplyResourceChanges(settingsWindow.SettingsRemovedResourceIds)
-        End If
-        HandleResetCloseIfRequested()
-        If Not settings_Restart_Requested Then Return
-        settings_Restart_Requested = False
-        If IsDisposed OrElse Not IsHandleCreated Then Return
-
-        BeginInvoke(New MethodInvoker(
-            Sub()
-                Try
-                    ' ShowDialog does not dispose, and the old instance still carries the
-                    ' shell it built at the previous scale - a fresh one is the point.
-                    If Table_Form IsNot Nothing AndAlso Not Table_Form.IsDisposed Then Table_Form.Dispose()
-                Catch ex As Exception
-                    AppFileLogger.LogException("Main_Form dispose settings window", ex)
-                End Try
-                ShowSettingsWindow()
-            End Sub))
-    End Sub
 #End If
 
+#If NETFRAMEWORK Then
     ''' <summary>Recreate if a previous modeless Show(Me) (toolbar / btn_Move_Table)
-    ''' disposed the cached instance. The close hook is attached exactly once per
-    ''' instance, here, because BOTH entry points come through this method.</summary>
+    ''' disposed the cached instance.</summary>
     Friend Sub EnsureSettingsWindow()
-#If Not NETFRAMEWORK Then
-        ' Every way of opening the settings window comes through here first: this is the person's action for the
-        ' opt-in timing of WINDOWS-UI section 9 (0 unless FMS_UI_TIMING=1; the window reports at its Shown).
-        Dim opening As Long = UiTiming.Begin()
-#End If
         If Table_Form Is Nothing OrElse Table_Form.IsDisposed Then
             Table_Form = New Table_Form()
-#If Not NETFRAMEWORK Then
-            AddHandler Table_Form.FormClosed, AddressOf SettingsWindowClosed
-#End If
         End If
-#If Not NETFRAMEWORK Then
-        If opening <> 0 AndAlso Not Table_Form.Visible Then Table_Form.OpenTimingStarted = opening
-#End If
     End Sub
+#End If
 
     ''' <summary>F2 - the settings window.</summary>
     Private Sub ShowSettingsWindow()
 #If Not NETFRAMEWORK Then
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings(Nothing)
-            Return
-        End If
+        OpenSettings(Nothing)
+#Else
+        ShowOldSettingsWindow()
 #End If
+    End Sub
+
+#If NETFRAMEWORK Then
+    ''' <summary>The Table_Form settings window itself, with no look at the kit switch.</summary>
+    Private Sub ShowOldSettingsWindow()
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1630: F2")
         EnsureSettingsWindow()
         If Table_Form.Visible Then
             PinToViewerBand(Table_Form)
             If Table_Form.WindowState = FormWindowState.Minimized Then Table_Form.WindowState = FormWindowState.Normal
-#If NETFRAMEWORK Then
             Table_Form.Activate()
-#Else
-            Table_Form.ActivateModernSettingsOnOwnerMonitor()
-#End If
         Else
-#If Not NETFRAMEWORK Then
-            ' Before PrepareForDisplay, whose tooltips create the window handle: a handle created at the
-            ' wrong place is moved to the owner's monitor later, changes DPI and scales every control again.
-            Table_Form.PrepareShowBeside(Me)
-#End If
             Table_Form.PrepareForDisplay()
-#If Not NETFRAMEWORK Then
-            Table_Form.PrepareShowBeside(Me)
-#End If
             ' Modal is no protection: an owned window still has to be put
             ' into the pinned band by hand (Main_Form.WindowPinning.vb).
             PinToViewerBand(Table_Form)
             Table_Form.ShowDialog(Me)
         End If
     End Sub
+#End If
 
 #If Not NETFRAMEWORK Then
     ''' <summary>The recipients overlay's edit door (219 §4): opens the settings window already
@@ -824,47 +775,22 @@ Partial Public Class Main_Form
     ''' and not rewritten, so the next plain settings open lands where it always did. The overlay
     ''' keeps its pin, its position and its visibility through the open.</summary>
     Friend Sub ShowSettingsWindowAtRecipientsGrid()
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings("recipients", "recipients_table")
-            Return
-        End If
-        EnsureSettingsWindow()
-        Table_Form.RequestOpenAtRecipientsGrid()
-        ShowSettingsWindow()
+        OpenSettings("recipients", "recipients_table")
     End Sub
 
     Friend Sub ShowSettingsWindowAtFileManager()
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings("file-manager", "file_manager_view_mode")
-            Return
-        End If
-        EnsureSettingsWindow()
-        Table_Form.RequestOpenAtFileManager()
-        ShowSettingsWindow()
+        OpenSettings("file-manager", "file_manager_view_mode")
     End Sub
 
     ''' <summary>The "Open live broadcast" window's link (L0332): the settings window, standing on the automatic-accept row.</summary>
     Friend Sub ShowSettingsWindowAtLiveCast()
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings("file-types", "live_auto_cast")
-            Return
-        End If
-        EnsureSettingsWindow()
-        Table_Form.RequestOpenAtLiveCast()
-        ShowSettingsWindow()
+        OpenSettings("file-types", "live_auto_cast")
     End Sub
 
     ''' <summary>FMSWIN-0387 P4: the External control window's T1 actions ("Open the exchange settings", "Sign in again"): the settings
-    ''' window standing on the Server and resources page, at the group "external-control" under "My devices" (the exchange account of
-    ''' the viewer is kept there).</summary>
+    ''' window standing on the External control page.</summary>
     Friend Sub ShowSettingsWindowAtResources()
-        If KitSwitch.UseKit("settings") Then
-            OpenSettings("external-control")
-            Return
-        End If
-        EnsureSettingsWindow()
-        Table_Form.RequestOpenAtResources()
-        ShowSettingsWindow()
+        OpenSettings("external-control")
     End Sub
 #End If
 

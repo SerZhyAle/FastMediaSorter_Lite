@@ -332,20 +332,6 @@ Public Class PanelColourMeasurementTests
         sb.AppendLine("| Surface | How | Min | Median | Worst content |")
         sb.AppendLine("| --- | --- | --- | --- | --- |")
 
-        Dim toast As New List(Of Double)()
-        Dim toastMin As Double = Double.MaxValue
-        Dim toastWorst As String = ""
-        For i As Integer = 0 To CorpusRgb.Length - 1
-            Dim c As Double = PanelColourModel.ContrastRatio(PanelColourModel.Composite(NotifyToast.CardInk, 0.94R, CorpusColor(i)),
-                                                             PanelColourModel.Composite(NotifyToast.CardFill, 0.94R, CorpusColor(i)))
-            toast.Add(c)
-            If c < toastMin Then toastMin = c : toastWorst = CorpusNames(i)
-        Next
-        Dim toastFloor As Double = PanelColourModel.WholeWindowWorst(NotifyToast.CardFill, NotifyToast.CardInk, 0.94R)
-        sb.AppendLine(String.Format(Inv, "| Notify toast | card {0} / ink {1}, the whole window at 94 % | {2:0.00}:1 (grey ramp and primaries: {3:0.00}:1) | {4:0.00}:1 | {5} |",
-                                    Rgb(NotifyToast.CardFill), Rgb(NotifyToast.CardInk), toastMin, toastFloor, Median(toast), toastWorst))
-        If Math.Min(toastMin, toastFloor) < 4.5R Then failures.Add($"Other: toast {Math.Min(toastMin, toastFloor):0.00}:1")
-
         Dim audio As New List(Of Double)()
         Dim audioMin As Double = Double.MaxValue
         Dim audioWorst As String = ""

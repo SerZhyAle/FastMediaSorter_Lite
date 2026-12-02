@@ -123,7 +123,7 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
-        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, parsed.Spec.Name)
+        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, parsed)
         If unavailable IsNot Nothing Then
             exitCode = Emit(unavailable, wantsJson, resultPath)
             Return True

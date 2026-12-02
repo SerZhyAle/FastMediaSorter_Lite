@@ -73,7 +73,7 @@ Public NotInheritable Class KitAskFacts
     <Fact>
     Public Sub K4_SceneList_CoversAll()
         Dim scenes = Global.fmsl.AskScenes.All()
-        Assert.Equal(26, scenes.Length)
+        Assert.Equal(50, scenes.Length)
         Dim ids As New HashSet(Of String)(StringComparer.Ordinal)
         Dim questionCount As Integer = 0
         For Each sc As DialogScene In scenes

@@ -17,6 +17,8 @@ Namespace Fixtures
 
         Public Sub SetUiLanguage(code As String) Implements ISettingsViewerHost.SetUiLanguage
             Calls.Add("SetUiLanguage:" & code)
+            ' FMSWIN-0441: the real host switches the language, so the row reads back what it wrote (M17).
+            Localization.CurrentCode = code
         End Sub
 
         Public Function ResetChromePanelPlaces() As Boolean Implements ISettingsViewerHost.ResetChromePanelPlaces
@@ -144,6 +146,7 @@ Namespace Fixtures
 
         Public Sub SetOcrOverlayVisibility(visible As Boolean) Implements ISettingsViewerHost.SetOcrOverlayVisibility
             Calls.Add("SetOcrOverlayVisibility:" & visible.ToString())
+            OcrSettings.OverlayVisible = visible
         End Sub
 
         Public Sub MarkSettingsDirty() Implements ISettingsViewerHost.MarkSettingsDirty
@@ -189,6 +192,410 @@ Namespace Fixtures
             End SyncLock
         End Sub
 
+        ''' <summary>20-C2: recipients state, slot verdicts, resource catalog and picked folders.</summary>
+        Friend ReadOnly SlotVerdicts As New Dictionary(Of String, SlotVerdict)(StringComparer.OrdinalIgnoreCase)
+        Friend ReadOnly SlotLabels As New Dictionary(Of Integer, String)()
+        Friend DeleteLabel As String = "DEL"
+        Friend PickedSlotFolder As String
+        Friend Resources As New List(Of ResourceDescriptor)()
+        Friend ThrowOnResourceCatalog As Boolean
+        Friend PickedVideoFramesFolder As String
+
+        Public Sub ApplyRecipientsOverlay() Implements ISettingsViewerHost.ApplyRecipientsOverlay
+            Calls.Add("ApplyRecipientsOverlay")
+        End Sub
+
+        Public Sub ResetRecipientsOverlayPosition() Implements ISettingsViewerHost.ResetRecipientsOverlayPosition
+            Calls.Add("ResetRecipientsOverlayPosition")
+        End Sub
+
+        Public Sub DoKey(slot As Integer) Implements ISettingsViewerHost.DoKey
+            Calls.Add("DoKey:" & slot.ToString())
+        End Sub
+
+        Public Sub DoKeyAsCopy(slot As Integer) Implements ISettingsViewerHost.DoKeyAsCopy
+            Calls.Add("DoKeyAsCopy:" & slot.ToString())
+        End Sub
+
+        Public Function SlotKeyLabel(slot As Integer) As String Implements ISettingsViewerHost.SlotKeyLabel
+            Dim label As String = Nothing
+            If SlotLabels.TryGetValue(slot, label) Then Return label
+            Return If(slot = RecipientSlotStore.LastSlot, "0", slot.ToString())
+        End Function
+
+        Public Function DeleteKeyLabel() As String Implements ISettingsViewerHost.DeleteKeyLabel
+            Return DeleteLabel
+        End Function
+
+        Public Function CachedSlotVerdict(destination As String) As SlotVerdict Implements ISettingsViewerHost.CachedSlotVerdict
+            If String.IsNullOrEmpty(destination) Then Return Nothing
+            Dim verdict As SlotVerdict = Nothing
+            SlotVerdicts.TryGetValue(destination, verdict)
+            Return verdict
+        End Function
+
+        Public Sub RefreshSlotHealth(destination As String, onDone As Action) Implements ISettingsViewerHost.RefreshSlotHealth
+            Calls.Add("RefreshSlotHealth:" & If(destination, ""))
+            If onDone IsNot Nothing Then onDone.Invoke()
+        End Sub
+
+        Public Function SlotHealthNote(verdict As SlotVerdict) As String Implements ISettingsViewerHost.SlotHealthNote
+            If verdict Is Nothing Then Return String.Empty
+            Select Case verdict.State
+                Case SlotState.WillBeCreated : Return Localization.T("будет создан")
+                Case SlotState.Missing : Return Localization.T("не найден")
+                Case SlotState.Denied : Return Localization.T("нет доступа")
+                Case SlotState.Invalid : Return Localization.T("недопустимый путь")
+                Case SlotState.Unreachable : Return Localization.T("нет связи")
+                Case Else : Return String.Empty
+            End Select
+        End Function
+
+        Public Function PickSlotFolder(owner As IntPtr, slot As Integer, start As String) As String Implements ISettingsViewerHost.PickSlotFolder
+            Calls.Add("PickSlotFolder:" & slot.ToString())
+            Return PickedSlotFolder
+        End Function
+
+        Public Function ResourceCatalog() As IReadOnlyList(Of ResourceDescriptor) Implements ISettingsViewerHost.ResourceCatalog
+            If ThrowOnResourceCatalog Then Throw New InvalidOperationException("catalog read failed")
+            Return Resources.ToArray()
+        End Function
+
+        Public Function PickVideoFramesFolder(owner As IntPtr, start As String) As String Implements ISettingsViewerHost.PickVideoFramesFolder
+            Calls.Add("PickVideoFramesFolder:" & If(start, ""))
+            Return PickedVideoFramesFolder
+        End Function
+
+        Public Sub ReloadCustomHotkeys() Implements ISettingsViewerHost.ReloadCustomHotkeys
+            Calls.Add("ReloadCustomHotkeys")
+        End Sub
+
+        ''' <summary>21-E: extension groups, packaged mode and .fmsbcast Open With registration.</summary>
+        Friend ExtensionGroups As List(Of KeyValuePair(Of String, String())) = DefaultExtensionGroups()
+        Friend PackagedApp As Boolean
+        Friend LiveOpenWithRegistered As Boolean
+        Friend LiveOpenWithWriteResult As Boolean = True
+
+        Friend Shared Function DefaultExtensionGroups() As List(Of KeyValuePair(Of String, String()))
+            Return New List(Of KeyValuePair(Of String, String())) From {
+                New KeyValuePair(Of String, String())("Изображения", New String() {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}),
+                New KeyValuePair(Of String, String())("Видео", New String() {".mp4", ".mkv", ".mov", ".avi", ".webm"}),
+                New KeyValuePair(Of String, String())("Аудио", New String() {".mp3", ".wav", ".flac", ".ogg", ".m4a"}),
+                New KeyValuePair(Of String, String())("Документы", New String() {".pdf", ".epub", ".txt", ".md"}),
+                New KeyValuePair(Of String, String())("Архивы", New String() {".zip", ".cbz", ".rar"})}
+        End Function
+
+        Public Function SupportedExtensionGroups() As List(Of KeyValuePair(Of String, String())) Implements ISettingsViewerHost.SupportedExtensionGroups
+            Return ExtensionGroups
+        End Function
+
+        Public Function IsPackagedApp() As Boolean Implements ISettingsViewerHost.IsPackagedApp
+            Return PackagedApp
+        End Function
+
+        Public Sub AssociateAllImageFormats() Implements ISettingsViewerHost.AssociateAllImageFormats
+            Calls.Add("AssociateAllImageFormats")
+        End Sub
+
+        Public Sub AssociateAllVideoFormats() Implements ISettingsViewerHost.AssociateAllVideoFormats
+            Calls.Add("AssociateAllVideoFormats")
+        End Sub
+
+        Public Function IsLiveBroadcastOpenWithRegistered() As Boolean Implements ISettingsViewerHost.IsLiveBroadcastOpenWithRegistered
+            Calls.Add("IsLiveBroadcastOpenWithRegistered")
+            Return LiveOpenWithRegistered
+        End Function
+
+        Public Function SetLiveBroadcastOpenWith(register As Boolean) As Boolean Implements ISettingsViewerHost.SetLiveBroadcastOpenWith
+            Calls.Add("SetLiveBroadcastOpenWith:" & register.ToString())
+            If LiveOpenWithWriteResult Then LiveOpenWithRegistered = register
+            Return LiveOpenWithWriteResult
+        End Function
+
+        ''' <summary>21-F: recent files (newest last) and folders (newest first).</summary>
+        Friend RecentFiles As New List(Of String) From {"C:\Photos\2025\trip.jpg", "C:\Photos\2026\portrait.png"}
+        Friend RecentFolders As New List(Of String) From {"C:\Photos\2026", "D:\Archive\Videos"}
+
+        Public Function RecentFilesSnapshot() As List(Of String) Implements ISettingsViewerHost.RecentFilesSnapshot
+            Return New List(Of String)(RecentFiles)
+        End Function
+
+        Public Function RecentFoldersSnapshot() As List(Of String) Implements ISettingsViewerHost.RecentFoldersSnapshot
+            Return New List(Of String)(RecentFolders)
+        End Function
+
+        Public Sub ReplaceRecentHistory(files As List(Of String), folders As List(Of String)) Implements ISettingsViewerHost.ReplaceRecentHistory
+            Calls.Add("ReplaceRecentHistory:" & If(files, New List(Of String)()).Count.ToString() & "," & If(folders, New List(Of String)()).Count.ToString())
+            RecentFiles = New List(Of String)(If(files, New List(Of String)()))
+            RecentFolders = New List(Of String)(If(folders, New List(Of String)()))
+        End Sub
+
+        Public Sub OpenHistoryEntry(entry As String) Implements ISettingsViewerHost.OpenHistoryEntry
+            Calls.Add("OpenHistoryEntry:" & If(entry, ""))
+        End Sub
+
+        ''' <summary>21-C2 / 21-C3: EPUB host availability and doc-html-translate clear results.</summary>
+        Friend EpubHostAvailable As Boolean = True
+        Friend ClearDocumentResultsResult As (Removed As Integer, Kept As Integer) = (0, 0)
+
+        Public Function EpubReaderHostAvailable() As Boolean Implements ISettingsViewerHost.EpubReaderHostAvailable
+            Return EpubHostAvailable
+        End Function
+
+        Public Function ClearDocumentResultsAsync() As Task(Of (Removed As Integer, Kept As Integer)) Implements ISettingsViewerHost.ClearDocumentResultsAsync
+            Calls.Add("ClearDocumentResultsAsync")
+            Return Task.FromResult(ClearDocumentResultsResult)
+        End Function
+
+        ''' <summary>21-G1 / 20-E1 / 20-E2: resources, devices and external control fixtures (zero network/disk/registry).</summary>
+        Friend ShareInstalled As Boolean = True
+        Friend SharingInstalled As Boolean = True
+        Friend SchedulingInstalled As Boolean = True
+        Friend ShareCount As Integer = 1
+        Friend HasCamera As Boolean = False
+        Friend ExchangeEnabled As Boolean = True
+        Friend CustomResourceSource As ResourceListSource
+        Friend CustomDevicesBackend As IDevicesPageBackend
+        Friend CustomExternalControlPorts As ExternalControlPorts
+        Friend PickImportFileResult As String
+        Friend PhoneCodeResult As String
+
+        Public Function ShareComponentInstalled() As Boolean Implements ISettingsViewerHost.ShareComponentInstalled
+            Return ShareInstalled
+        End Function
+
+        Public Function SharingComponentInstalled() As Boolean Implements ISettingsViewerHost.SharingComponentInstalled
+            Return SharingInstalled
+        End Function
+
+        Public Function SchedulingComponentInstalled() As Boolean Implements ISettingsViewerHost.SchedulingComponentInstalled
+            Return SchedulingInstalled
+        End Function
+
+        Public Function LocalShareCount() As Integer Implements ISettingsViewerHost.LocalShareCount
+            Return ShareCount
+        End Function
+
+        Public Function CameraPresent() As Boolean Implements ISettingsViewerHost.CameraPresent
+            Return HasCamera
+        End Function
+
+        Public Sub OpenShareManagerWindow() Implements ISettingsViewerHost.OpenShareManagerWindow
+            Calls.Add("OpenShareManagerWindow")
+        End Sub
+
+        Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor) Implements ISettingsViewerHost.ConnectAndEnterResource
+            Calls.Add("ConnectAndEnterResource:" & If(descriptor?.Id, ""))
+        End Sub
+
+        Public Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String)) Implements ISettingsViewerHost.ApplyResourceChanges
+            Calls.Add("ApplyResourceChanges:" & If(removedIds Is Nothing, 0, removedIds.Count).ToString())
+        End Sub
+
+        Public Sub ActivateShareScanCamera() Implements ISettingsViewerHost.ActivateShareScanCamera
+            Calls.Add("ActivateShareScanCamera")
+        End Sub
+
+        Public Function CreateResourceListSource() As ResourceListSource Implements ISettingsViewerHost.CreateResourceListSource
+            If CustomResourceSource IsNot Nothing Then Return CustomResourceSource
+            Dim stored As String = ResourceRegistry.Serialize(New List(Of ResourceDescriptor) From {
+                New ResourceDescriptor With {
+                    .Id = "res-sftp-1", .Kind = ResourceKind.Sftp, .DisplayName = "NAS Photos",
+                    .Host = "nas.local", .Port = 22, .UserName = "alex", .RootPath = "/photos",
+                    .SecretHandle = "sec-1", .LastUsedUtc = New DateTime(2026, 11, 20, 10, 30, 0, DateTimeKind.Utc)},
+                New ResourceDescriptor With {
+                    .Id = "res-smb-1", .Kind = ResourceKind.Smb, .DisplayName = "Family Share",
+                    .RootPath = "\\server\family", .UserName = "guest", .ReadOnlyHint = True}})
+            Dim store As String = stored
+            Return New ResourceListSource(
+                readValue:=Function(k) store,
+                writeValue:=Sub(k, v) store = v,
+                managedShares:=Function() If(ShareInstalled AndAlso SharingInstalled,
+                    New ResourceDescriptor() {
+                        New ResourceDescriptor With {
+                            .Id = WorkerShares.ManagedIdPrefix & "local-1",
+                            .Kind = ResourceKind.Local,
+                            .DisplayName = "Shared Pictures",
+                            .RootPath = "C:\Shared\Pictures"}},
+                    Array.Empty(Of ResourceDescriptor)()),
+                shareInstalledProbe:=Function() ShareInstalled)
+        End Function
+
+        Public Sub ShowResourceExport(owner As IntPtr, descriptor As ResourceDescriptor, secrets As IResourceSecretStore) Implements ISettingsViewerHost.ShowResourceExport
+            Calls.Add("ShowResourceExport:" & If(descriptor?.Id, ""))
+        End Sub
+
+        Public Function PickResourceImportFile(owner As IntPtr) As String Implements ISettingsViewerHost.PickResourceImportFile
+            Calls.Add("PickResourceImportFile")
+            Return PickImportFileResult
+        End Function
+
+        Public Function ShowResourcePhoneCode(owner As IntPtr) As String Implements ISettingsViewerHost.ShowResourcePhoneCode
+            Calls.Add("ShowResourcePhoneCode")
+            Return PhoneCodeResult
+        End Function
+
+        Public Function RunConnectionDiagnosisAsync(owner As IntPtr, context As ConnectionDiagnosisContext) As Task Implements ISettingsViewerHost.RunConnectionDiagnosisAsync
+            Calls.Add("RunConnectionDiagnosisAsync:" & If(context?.Host, ""))
+            Return Task.CompletedTask
+        End Function
+
+        Public Function IsExchangeEnabled() As Boolean Implements ISettingsViewerHost.IsExchangeEnabled
+            Return ExchangeEnabled
+        End Function
+
+        Public Function CreateDevicesBackend() As IDevicesPageBackend Implements ISettingsViewerHost.CreateDevicesBackend
+            If CustomDevicesBackend IsNot Nothing Then Return CustomDevicesBackend
+            Return New FixtureDevicesBackend(empty:=False)
+        End Function
+
+        Public Function CreateExternalControlPorts() As ExternalControlPorts Implements ISettingsViewerHost.CreateExternalControlPorts
+            If CustomExternalControlPorts IsNot Nothing Then Return CustomExternalControlPorts
+            Return New ExternalControlPorts With {
+                .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, New InMemoryExchangeSettingsPort("1")),
+                .Entries = Function() Array.Empty(Of ExternalControlEntry)(),
+                .Verbs = Function() New RemoteControlVerbInfo() {
+                    New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)()),
+                    New RemoteControlVerbInfo("show", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+                .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+                .ReadLog = Function(n) New String() {
+                    RemoteControlLogWriter.Describe(New RemoteControlLogEntry(
+                        New DateTimeOffset(2026, 11, 28, 10, 15, 0, TimeSpan.Zero),
+                        "Phone", "dev-1", True, "show", "safe", Array.Empty(Of String)(), 0, 0, "done", Nothing, 0))},
+                .Pending = New ExternalControlPendingList()}
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class InMemoryExchangeSettingsPort
+        Implements IExchangeSettingsPort
+
+        Private _value As String
+
+        Friend Sub New(Optional initial As String = "")
+            _value = If(initial, "")
+        End Sub
+
+        Public Function GetValue(name As String) As String Implements IExchangeSettingsPort.GetValue
+            Return _value
+        End Function
+
+        Public Sub SetValue(name As String, value As String) Implements IExchangeSettingsPort.SetValue
+            _value = If(value, "")
+        End Sub
+
+        Public Sub DeleteValue(name As String) Implements IExchangeSettingsPort.DeleteValue
+            _value = ""
+        End Sub
+    End Class
+
+    Friend NotInheritable Class FixtureDevicesBackend
+        Implements IDevicesPageBackend
+
+        Private ReadOnly _empty As Boolean
+        Private _autoAttach As Boolean
+        Private ReadOnly _entry As New ExchangeEntry(
+            "entry-1", "exchange.example.org:443", "alex", "", ExchangeCertificateKind.CaSigned,
+            "pc-1", "Desktop", "Home Exchange", False)
+
+        Friend Sub New(empty As Boolean)
+            _empty = empty
+        End Sub
+
+        Public Function LoadRows() As IReadOnlyList(Of DeviceListRow) Implements IDevicesPageBackend.LoadRows
+            If _empty Then Return Array.Empty(Of DeviceListRow)()
+            Dim folder As New ExchangeDeviceRow(
+                "r-1", "Camera", "folder", True, True, True, ExchangeResourceState.Available)
+            Dim dev As New ExchangeDeviceGroup("phone-1", "Phone", True, New ExchangeDeviceRow() {folder})
+            Return New DeviceListRow() {
+                New DeviceListRow(DeviceRowKind.Folder, _entry.Id, dev, folder, Nothing, False,
+                                  _entry.Id & "|" & folder.ResourceId, folder.Name, dev.Name, String.Empty, False)}
+        End Function
+
+        Public Function GroupOrder() As String() Implements IDevicesPageBackend.GroupOrder
+            Return If(_empty, Array.Empty(Of String)(), New String() {_entry.Id})
+        End Function
+
+        Public Function GroupCaption(groupKey As String) As String Implements IDevicesPageBackend.GroupCaption
+            Return ExchangeEntryText.EntryHeader(_entry.DisplayName, _entry.Login, ExchangeEntryText.StateText(ExchangeAgentState.Online))
+        End Function
+
+        Public Function EntryOf(entryId As String) As ExchangeEntry Implements IDevicesPageBackend.EntryOf
+            If _empty OrElse Not String.Equals(entryId, _entry.Id, StringComparison.Ordinal) Then Return Nothing
+            Return _entry.WithAutoAttach(_autoAttach)
+        End Function
+
+        Public Function AgentStateOf(entryId As String) As ExchangeAgentState Implements IDevicesPageBackend.AgentStateOf
+            Return If(_empty, ExchangeAgentState.NotConfigured, ExchangeAgentState.Online)
+        End Function
+
+        Public Function MovedAddressOf(entryId As String) As String Implements IDevicesPageBackend.MovedAddressOf
+            Return String.Empty
+        End Function
+
+        Public Function NeedsPinEnrollment(entryId As String) As Boolean Implements IDevicesPageBackend.NeedsPinEnrollment
+            Return False
+        End Function
+
+        Public Function OffersSettings(entryId As String) As Boolean Implements IDevicesPageBackend.OffersSettings
+            Return Not _empty
+        End Function
+
+        Public Function SoleEntryId() As String Implements IDevicesPageBackend.SoleEntryId
+            Return If(_empty, Nothing, _entry.Id)
+        End Function
+
+        Public Function Subscribe(onChanged As Action) As IDisposable Implements IDevicesPageBackend.Subscribe
+            Return Nothing
+        End Function
+
+        Public Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ToggleRowAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function AddAccountAsync(session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AddAccountAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SignInAgainAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignInAgainAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function AttachAllAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AttachAllAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function DiagnoseAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.DiagnoseAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function UpdateAddressAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.UpdateAddressAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub HandOn(entryId As String, session As Fms.UiKit.Model.IPageSession) Implements IDevicesPageBackend.HandOn
+        End Sub
+
+        Public Function ChangePasswordAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ChangePasswordAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SaveStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function ReadStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ReadStandardAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SignOutAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignOutAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
+            _autoAttach = enabled
+            Return If(session Is Nothing, Task.CompletedTask, session.RefreshAsync())
+        End Function
     End Class
 
     ''' <summary>

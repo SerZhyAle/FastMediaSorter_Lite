@@ -2,6 +2,8 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows.Controls
+Imports System.Windows.Media
+Imports System.Windows.Media.Imaging
 Imports Fms.UiKit.Dialogs
 Imports Fms.UiKit.Lists
 Imports Fms.UiKit.Model
@@ -150,5 +152,111 @@ Public NotInheritable Class PickerWizardFacts
                 End Try
             End Sub)
     End Sub
+
+    <Fact>
+    Public Sub LivePreview_picker_starts_on_open_updates_frame_and_completes_with_picked_text()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim started As Integer = 0
+                Dim disposed As Integer = 0
+                Dim capturedSink As ILivePreviewSink = Nothing
+
+                Dim spec As New PickerDialog("fixture-live-preview", "Camera scan", PickerKind.LivePreview) With {
+                    .StatusText = "Point the camera",
+                    .PreviewName = "Camera preview",
+                    .StartPreview = Function(sink)
+                                        started += 1
+                                        capturedSink = sink
+                                        Return New CallbackDisposable(Sub() disposed += 1)
+                                    End Function
+                }
+
+                ' Probe body build never starts the live source.
+                Dim probeBody = KitDialogs.BuildBody(spec, host)
+                Assert.NotNull(probeBody)
+                Assert.Equal(0, started)
+
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Dim view = Assert.IsType(Of PickerView)(dlg.View)
+                    Assert.Equal(1, started)
+                    Assert.NotNull(capturedSink)
+                    Assert.Single(view.Answers)
+                    Assert.Equal("cancel", view.Answers(0).Id)
+                    Assert.True(view.Answers(0).IsDefault)
+                    Assert.Equal("Point the camera", view.LiveStatusText)
+
+                    Dim pixels As Byte() = {0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 255}
+                    Dim bmp = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr32, Nothing, pixels, 8)
+                    bmp.Freeze()
+                    capturedSink.SetFrame(bmp)
+                    capturedSink.SetStatus("Code received", Tone.Ok)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.Same(bmp, view.LiveImage.Source)
+                    Assert.Equal("Code received", view.LiveStatusText)
+
+                    capturedSink.Complete("fms://decoded-code")
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.False(dlg.IsLoaded)
+                    Assert.NotNull(dlg.Outcome)
+                    Assert.True(dlg.Outcome.IsAffirmative)
+                    Assert.Equal("fms://decoded-code", dlg.Outcome.Picked)
+                    Assert.Equal(1, disposed)
+                    Assert.Null(view.LiveImage.Source)
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub LivePreview_picker_cancel_disposes_preview_and_returns_cancel()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim disposed As Integer = 0
+                Dim spec As New PickerDialog("fixture-live-cancel", "Camera scan", PickerKind.LivePreview) With {
+                    .StatusText = "Point the camera",
+                    .StartPreview = Function(sink) New CallbackDisposable(Sub() disposed += 1)
+                }
+
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Dim t = dlg.PressAnswerForTestAsync("cancel")
+                    ListTestHost.WaitFor(t, dlg.Dispatcher)
+                    Assert.NotNull(t.Result)
+                    Assert.False(t.Result.IsAffirmative)
+                    Assert.Equal(AnswerRole.Cancel, t.Result.Role)
+                    Assert.Equal(1, disposed)
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    Private NotInheritable Class CallbackDisposable
+        Implements IDisposable
+
+        Private ReadOnly _onDispose As Action
+
+        Friend Sub New(onDispose As Action)
+            _onDispose = onDispose
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _onDispose?.Invoke()
+        End Sub
+    End Class
 
 End Class

@@ -1251,5 +1251,153 @@ Partial Public NotInheritable Class Localization
             "Fill space", "Заповнення місця", "Platz füllen", "Riempimento spazio",
             "Relleno de espacio", "Remplissage de l'espace", "Preenchimento de espaço", "ملء المساحة",
             "स्थान भरना", "জায়গা পূরণ", "جگہ بھرنا", "填充空间")
+        ' --- FMSWIN-0403 slice 14-B: window W2 and page `scheduled` (structure/sm-scheduled.md 9) ---
+        Add("Файловые операции, которые менеджер выполняет сам по расписанию: что запускается, когда и чем закончился последний запуск.",
+            "File operations the manager runs by itself on a schedule: what runs, when, and how the last run ended.", "Файлові операції, які менеджер виконує сам за розкладом: що запускається, коли і чим закінчився останній запуск.", "Dateivorgänge, die der Manager selbst nach Zeitplan ausführt: was läuft, wann und wie die letzte Ausführung endete.", "Operazioni sui file che il gestore esegue da solo secondo la pianificazione: cosa viene avviato, quando e come è terminata l'ultima esecuzione.",
+            "Operaciones de archivos que el gestor ejecuta por sí solo según la programación: qué se ejecuta, cuándo y cómo terminó la última ejecución.", "Opérations sur les fichiers que le gestionnaire exécute seul selon la planification : ce qui s'exécute, quand, et comment s'est terminée la dernière exécution.", "Operações de arquivos que o gerenciador executa sozinho conforme o agendamento: o que é executado, quando e como terminou a última execução.", "عمليات الملفات التي ينفذها المدير بنفسه وفق الجدول: ما الذي يعمل، ومتى، وكيف انتهى آخر تشغيل.",
+            "फ़ाइल ऑपरेशन जिन्हें प्रबंधक शेड्यूल के अनुसार खुद चलाता है: क्या चलता है, कब, और पिछला रन कैसे समाप्त हुआ।", "ফাইল অপারেশন যা ম্যানেজার নিজেই সময়সূচি অনুযায়ী চালায়: কী চলে, কখন, এবং শেষ রান কীভাবে শেষ হয়েছে।", "فائل آپریشنز جو مینیجر خود شیڈول کے مطابق چلاتا ہے: کیا چلتا ہے، کب، اور پچھلا رن کیسے ختم ہوا۔", "管理器按计划自行执行的文件操作：运行什么、何时运行，以及上次运行的结果。")
+        Add("Расписание на этом компьютере",
+            "Schedule on this computer", "Розклад на цьому комп'ютері", "Zeitplan auf diesem Computer", "Pianificazione su questo computer",
+            "Programación en este equipo", "Planification sur cet ordinateur", "Agendamento neste computador", "الجدولة على هذا الكمبيوتر",
+            "इस कंप्यूटर पर शेड्यूल", "এই কম্পিউটারে সময়সূচি", "اس کمپیوٹر پر شیڈول", "此计算机上的计划")
+        Add("Расписание не работает",
+            "The schedule is not working", "Розклад не працює", "Der Zeitplan funktioniert nicht", "La pianificazione non funziona",
+            "La programación no funciona", "La planification ne fonctionne pas", "O agendamento não está funcionando", "الجدولة لا تعمل",
+            "शेड्यूल काम नहीं कर रहा", "সময়সূচি কাজ করছে না", "شیڈول کام نہیں کر رہا", "计划未在运行")
+        Add("Автоматические запуски не выполняются, пока расписание не возобновлено. Запуск вручную остаётся доступным.",
+            "Automatic runs do not take place until the schedule is resumed. Running by hand stays available.", "Автоматичні запуски не виконуються, доки розклад не відновлено. Запуск вручну залишається доступним.", "Automatische Ausführungen finden erst statt, wenn der Zeitplan fortgesetzt wird. Manuelles Ausführen bleibt möglich.", "Le esecuzioni automatiche non avvengono finché la pianificazione non viene ripresa. L'avvio manuale resta disponibile.",
+            "Las ejecuciones automáticas no se realizan hasta que se reanude la programación. La ejecución manual sigue disponible.", "Les exécutions automatiques n'ont pas lieu tant que la planification n'est pas reprise. L'exécution manuelle reste possible.", "As execuções automáticas não acontecem até que o agendamento seja retomado. A execução manual continua disponível.", "لا تتم عمليات التشغيل التلقائية حتى تُستأنف الجدولة. يبقى التشغيل اليدوي متاحًا.",
+            "जब तक शेड्यूल फिर से शुरू नहीं होता, स्वचालित रन नहीं होते। हाथ से चलाना उपलब्ध रहता है।", "সময়সূচি আবার চালু না হওয়া পর্যন্ত স্বয়ংক্রিয় রান হয় না। হাতে চালানো উপলব্ধ থাকে।", "جب تک شیڈول دوبارہ شروع نہ ہو، خودکار رن نہیں ہوتے۔ ہاتھ سے چلانا دستیاب رہتا ہے۔", "在计划恢复之前不会自动运行。仍可手动运行。")
+        Add("Автозапуск менеджера",
+            "Manager autostart", "Автозапуск менеджера", "Autostart des Managers", "Avvio automatico del gestore",
+            "Inicio automático del gestor", "Démarrage automatique du gestionnaire", "Inicialização automática do gerenciador", "التشغيل التلقائي للمدير",
+            "प्रबंधक का स्वतः प्रारंभ", "ম্যানেজারের স্বয়ংক্রিয় চালু", "مینیجر کا خودکار آغاز", "管理器自动启动")
+        Add("Менеджер не запускается при входе в Windows, поэтому расписание работает только пока он открыт.",
+            "The manager does not start when you sign in to Windows, so the schedule works only while it is open.", "Менеджер не запускається під час входу в Windows, тому розклад працює лише поки він відкритий.", "Der Manager startet nicht bei der Anmeldung an Windows, daher läuft der Zeitplan nur, solange er geöffnet ist.", "Il gestore non si avvia all'accesso a Windows, quindi la pianificazione funziona solo mentre è aperto.",
+            "El gestor no se inicia al iniciar sesión en Windows, por lo que la programación solo funciona mientras está abierto.", "Le gestionnaire ne démarre pas à l'ouverture de session Windows : la planification ne fonctionne donc que tant qu'il est ouvert.", "O gerenciador não inicia quando você entra no Windows, então o agendamento só funciona enquanto ele está aberto.", "لا يبدأ المدير عند تسجيل الدخول إلى Windows، لذلك تعمل الجدولة فقط ما دام مفتوحًا.",
+            "Windows में साइन इन करने पर प्रबंधक शुरू नहीं होता, इसलिए शेड्यूल तभी काम करता है जब वह खुला हो।", "Windows-এ সাইন ইন করলে ম্যানেজার চালু হয় না, তাই সময়সূচি কেবল এটি খোলা থাকলেই কাজ করে।", "Windows میں سائن ان کرنے پر مینیجر شروع نہیں ہوتا، اس لیے شیڈول صرف اس وقت کام کرتا ہے جب وہ کھلا ہو۔", "登录 Windows 时管理器不会启动，因此只有在它打开时计划才会运行。")
+        Add("Последний сбой",
+            "Last failure", "Останній збій", "Letzter Fehler", "Ultimo errore",
+            "Último fallo", "Dernier échec", "Última falha", "آخر إخفاق",
+            "पिछली विफलता", "শেষ ব্যর্থতা", "آخری ناکامی", "上次失败")
+        Add("Нет операций, которые запускаются по расписанию.",
+            "No operation runs on a schedule.", "Немає операцій, які запускаються за розкладом.", "Kein Vorgang wird nach Zeitplan ausgeführt.", "Nessuna operazione viene avviata secondo la pianificazione.",
+            "Ninguna operación se ejecuta según la programación.", "Aucune opération ne s'exécute selon la planification.", "Nenhuma operação é executada pelo agendamento.", "لا توجد عمليات تعمل وفق الجدول.",
+            "कोई ऑपरेशन शेड्यूल पर नहीं चलता।", "কোনো অপারেশন সময়সূচি অনুযায়ী চলে না।", "کوئی آپریشن شیڈول پر نہیں چلتا۔", "没有按计划运行的操作。")
+        Add("О расписании",
+            "About the schedule", "Про розклад", "Über den Zeitplan", "Informazioni sulla pianificazione",
+            "Acerca de la programación", "À propos de la planification", "Sobre o agendamento", "حول الجدولة",
+            "शेड्यूल के बारे में", "সময়সূচি সম্পর্কে", "شیڈول کے بارے میں", "关于计划")
+        Add("Не удалось прочитать операции.",
+            "Could not read the operations.", "Не вдалося прочитати операції.", "Die Vorgänge konnten nicht gelesen werden.", "Impossibile leggere le operazioni.",
+            "No se pudieron leer las operaciones.", "Impossible de lire les opérations.", "Não foi possível ler as operações.", "تعذّرت قراءة العمليات.",
+            "ऑपरेशन पढ़े नहीं जा सके।", "অপারেশনগুলি পড়া যায়নি।", "آپریشنز پڑھے نہیں جا سکے۔", "无法读取操作。")
+        Add("Последние запуски",
+            "Recent runs", "Останні запуски", "Letzte Ausführungen", "Ultime esecuzioni",
+            "Últimas ejecuciones", "Dernières exécutions", "Últimas execuções", "آخر عمليات التشغيل",
+            "हाल के रन", "সাম্প্রতিক রান", "حالیہ رن", "最近运行")
+        Add("Запустить сейчас все включённые операции: {0}?",
+            "Run all enabled operations now: {0}?", "Запустити зараз усі увімкнені операції: {0}?", "Alle aktivierten Vorgänge jetzt ausführen: {0}?", "Avviare ora tutte le operazioni abilitate: {0}?",
+            "¿Ejecutar ahora todas las operaciones habilitadas: {0}?", "Exécuter maintenant toutes les opérations activées : {0} ?", "Executar agora todas as operações ativadas: {0}?", "هل تريد تشغيل كل العمليات المفعّلة الآن: {0}؟",
+            "सभी चालू ऑपरेशन अभी चलाएँ: {0}?", "সব চালু অপারেশন এখন চালাবেন: {0}?", "کیا تمام فعال آپریشنز ابھی چلائیں: {0}؟", "立即运行所有已启用的操作：{0}？")
+        ' --- FMSWIN-0403 slice 14-C: page `scheduled-history` (structure/sm-scheduled.md 9) ---
+        Add("Что выполнялось по расписанию и вручную, когда и чем закончилось.",
+            "What ran on a schedule and by hand, when, and how it ended.", "Що виконувалося за розкладом і вручну, коли і чим закінчилося.", "Was nach Zeitplan und manuell ausgeführt wurde, wann und mit welchem Ergebnis.", "Cosa è stato eseguito secondo la pianificazione e manualmente, quando e con quale esito.",
+            "Qué se ejecutó según la programación y manualmente, cuándo y cómo terminó.", "Ce qui s'est exécuté selon la planification et manuellement, quand, et comment cela s'est terminé.", "O que foi executado pelo agendamento e manualmente, quando e como terminou.", "ما الذي نُفِّذ وفق الجدول ويدويًا، ومتى، وكيف انتهى.",
+            "शेड्यूल पर और हाथ से क्या चला, कब, और कैसे समाप्त हुआ।", "সময়সূচি অনুযায়ী ও হাতে কী চলেছে, কখন, এবং কীভাবে শেষ হয়েছে।", "شیڈول پر اور ہاتھ سے کیا چلا، کب، اور کیسے ختم ہوا۔", "按计划和手动执行了什么、何时执行以及结果如何。")
+        Add("Файлов",
+            "Files", "Файлів", "Dateien", "File",
+            "Archivos", "Fichiers", "Arquivos", "الملفات",
+            "फ़ाइलें", "ফাইল", "فائلیں", "文件数")
+        Add("{0} / {1} / {2}",
+            "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}",
+            "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}",
+            "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}", "{0} / {1} / {2}")
+        Add("Все операции",
+            "All operations", "Усі операції", "Alle Vorgänge", "Tutte le operazioni",
+            "Todas las operaciones", "Toutes les opérations", "Todas as operações", "كل العمليات",
+            "सभी ऑपरेशन", "সব অপারেশন", "تمام آپریشنز", "所有操作")
+        Add("Корзина",
+            "Recycle Bin", "Кошик", "Papierkorb", "Cestino",
+            "Papelera de reciclaje", "Corbeille", "Lixeira", "سلة المحذوفات",
+            "रीसायकल बिन", "রিসাইকেল বিন", "ری سائیکل بن", "回收站")
+        Add("Не удалось прочитать журнал операций по расписанию.",
+            "Could not read the log of scheduled operations.", "Не вдалося прочитати журнал операцій за розкладом.", "Das Protokoll der geplanten Vorgänge konnte nicht gelesen werden.", "Impossibile leggere il registro delle operazioni pianificate.",
+            "No se pudo leer el registro de operaciones programadas.", "Impossible de lire le journal des opérations planifiées.", "Não foi possível ler o registro das operações agendadas.", "تعذّرت قراءة سجل العمليات المجدولة.",
+            "शेड्यूल किए गए ऑपरेशनों का लॉग पढ़ा नहीं जा सका।", "নির্ধারিত অপারেশনের লগ পড়া যায়নি।", "شیڈول شدہ آپریشنز کا لاگ پڑھا نہیں جا سکا۔", "无法读取计划操作日志。")
+        ' --- FMSWIN-0403 slice 14-D: D5 core groups (structure/sm-scheduled.md 9 rows 38-43, 45; interval minimum; Диск and {0} ({1}) exist) ---
+        Add("Что выполнять",
+            "What to run", "Що виконувати", "Was ausgeführt wird", "Cosa eseguire",
+            "Qué ejecutar", "Que faire", "O que executar", "ما الذي يُنفَّذ",
+            "क्या चलाना है", "কী চালাতে হবে", "کیا چلانا ہے", "执行内容")
+        Add("Итог удаления",
+            "Deletion outcome", "Підсумок видалення", "Ergebnis des Löschens", "Esito dell'eliminazione",
+            "Resultado de la eliminación", "Résultat de la suppression", "Resultado da exclusão", "نتيجة الحذف",
+            "हटाने का परिणाम", "মুছে ফেলার ফলাফল", "حذف کا نتیجہ", "删除结果")
+        Add("Заполнение свободного места",
+            "Fill free space", "Заповнення вільного місця", "Freien Speicherplatz füllen", "Riempimento dello spazio libero",
+            "Relleno del espacio libre", "Remplissage de l'espace libre", "Preenchimento do espaço livre", "ملء المساحة الحرة",
+            "खाली स्थान भरना", "খালি জায়গা পূরণ", "خالی جگہ بھرنا", "填充可用空间")
+        Add("Износ SSD",
+            "SSD wear", "Знос SSD", "SSD-Verschleiß", "Usura dell'SSD",
+            "Desgaste del SSD", "Usure du SSD", "Desgaste do SSD", "اهتراء SSD",
+            "SSD का घिसाव", "SSD-এর ক্ষয়", "ایس ایس ڈی کی فرسودگی", "SSD 磨损")
+        Add("Компонент FileDO",
+            "FileDO component", "Компонент FileDO", "FileDO-Komponente", "Componente FileDO",
+            "Componente FileDO", "Composant FileDO", "Componente FileDO", "مكوّن FileDO",
+            "FileDO घटक", "FileDO উপাদান", "جزو FileDO", "FileDO 组件")
+        Add("О копии",
+            "About the copies", "Про копії", "Über die Sicherungen", "Informazioni sulle copie",
+            "Acerca de las copias", "À propos des copies", "Sobre as cópias", "حول النسخ",
+            "प्रतियों के बारे में", "কপি সম্পর্কে", "کاپیوں کے بارے میں", "关于副本")
+        Add("Самый короткий интервал - {0} мин.",
+            "The shortest interval is {0} min.", "Найкоротший інтервал - {0} хв.", "Das kürzeste Intervall beträgt {0} Min.", "L'intervallo più breve è di {0} min.",
+            "El intervalo más corto es de {0} min.", "L'intervalle le plus court est de {0} min.", "O intervalo mais curto é de {0} min.", "أقصر فترة هي {0} د.",
+            "सबसे छोटा अंतराल {0} मिनट है।", "সবচেয়ে কম ব্যবধান {0} মিনিট।", "سب سے کم وقفہ {0} منٹ ہے۔", "最短间隔为 {0} 分钟。")
+        ' --- FMSWIN-0403 slice 14-E: D5 sides and preview (structure/sm-scheduled.md 9 rows 47-54, 56, 57) ---
+        Add("Ресурс-источник",
+            "Source resource", "Ресурс-джерело", "Quellressource", "Risorsa di origine",
+            "Recurso de origen", "Ressource source", "Recurso de origem", "المورد المصدر",
+            "स्रोत संसाधन", "উৎস রিসোর্স", "ماخذ وسیلہ", "源资源")
+        Add("Ресурс назначения",
+            "Destination resource", "Ресурс призначення", "Zielressource", "Risorsa di destinazione",
+            "Recurso de destino", "Ressource de destination", "Recurso de destino", "مورد الوجهة",
+            "गंतव्य संसाधन", "গন্তব্য রিসোর্স", "منزل وسیلہ", "目标资源")
+        Add("О ресурсе",
+            "About the resource", "Про ресурс", "Über die Ressource", "Informazioni sulla risorsa",
+            "Acerca del recurso", "À propos de la ressource", "Sobre o recurso", "حول المورد",
+            "संसाधन के बारे में", "রিসোর্স সম্পর্কে", "وسیلے کے بارے میں", "关于资源")
+        Add("Источник через Google Drive",
+            "Source through Google Drive", "Джерело через Google Drive", "Quelle über Google Drive", "Origine tramite Google Drive",
+            "Origen a través de Google Drive", "Source via Google Drive", "Origem pelo Google Drive", "المصدر عبر Google Drive",
+            "Google Drive के माध्यम से स्रोत", "Google Drive-এর মাধ্যমে উৎস", "Google Drive کے ذریعے ماخذ", "通过 Google Drive 的来源")
+        Add("Назначение через Google Drive",
+            "Destination through Google Drive", "Призначення через Google Drive", "Ziel über Google Drive", "Destinazione tramite Google Drive",
+            "Destino a través de Google Drive", "Destination via Google Drive", "Destino pelo Google Drive", "الوجهة عبر Google Drive",
+            "Google Drive के माध्यम से गंतव्य", "Google Drive-এর মাধ্যমে গন্তব্য", "Google Drive کے ذریعے منزل", "通过 Google Drive 的目标")
+        Add("Нет устройств, подключённых через Google Drive.",
+            "No devices are connected through Google Drive.", "Немає пристроїв, підключених через Google Drive.", "Über Google Drive ist kein Gerät verbunden.", "Nessun dispositivo è collegato tramite Google Drive.",
+            "No hay dispositivos conectados a través de Google Drive.", "Aucun appareil n'est connecté via Google Drive.", "Nenhum dispositivo está conectado pelo Google Drive.", "لا توجد أجهزة متصلة عبر Google Drive.",
+            "Google Drive के माध्यम से कोई डिवाइस कनेक्ट नहीं है।", "Google Drive-এর মাধ্যমে কোনো ডিভাইস সংযুক্ত নেই।", "Google Drive کے ذریعے کوئی آلہ منسلک نہیں ہے۔", "没有通过 Google Drive 连接的设备。")
+        Add("О передаче",
+            "About the transfer", "Про передавання", "Über die Übertragung", "Informazioni sul trasferimento",
+            "Acerca de la transferencia", "À propos du transfert", "Sobre a transferência", "حول النقل",
+            "स्थानांतरण के बारे में", "স্থানান্তর সম্পর্কে", "منتقلی کے بارے میں", "关于传输")
+        Add("Итог",
+            "Result", "Підсумок", "Ergebnis", "Esito",
+            "Resultado", "Résultat", "Resultado", "النتيجة",
+            "परिणाम", "ফলাফল", "نتیجہ", "结果")
+        Add("Считаем файлы..",
+            "Counting files..", "Рахуємо файли..", "Dateien werden gezählt..", "Conteggio dei file..",
+            "Contando archivos..", "Décompte des fichiers..", "Contando arquivos..", "جارٍ عدّ الملفات..",
+            "फ़ाइलें गिनी जा रही हैं..", "ফাইল গণনা করা হচ্ছে..", "فائلیں گنی جا رہی ہیں..", "正在统计文件..")
+        Add("Не удалось получить список.",
+            "Could not get the list.", "Не вдалося отримати список.", "Die Liste konnte nicht abgerufen werden.", "Impossibile ottenere l'elenco.",
+            "No se pudo obtener la lista.", "Impossible d'obtenir la liste.", "Não foi possível obter a lista.", "تعذّر الحصول على القائمة.",
+            "सूची प्राप्त नहीं हो सकी।", "তালিকা পাওয়া যায়নি।", "فہرست حاصل نہیں ہو سکی۔", "无法获取列表。")
+        Add("Для этого действия предпросмотр не предусмотрен.",
+            "Preview is not available for this action.", "Для цієї дії попередній перегляд не передбачено.", "Für diese Aktion ist keine Vorschau verfügbar.", "L'anteprima non è disponibile per questa azione.",
+            "La vista previa no está disponible para esta acción.", "L'aperçu n'est pas disponible pour cette action.", "A pré-visualização não está disponível para esta ação.", "المعاينة غير متاحة لهذا الإجراء.",
+            "इस क्रिया के लिए पूर्वावलोकन उपलब्ध नहीं है।", "এই কাজের জন্য প্রাকদর্শন উপলব্ধ নয়।", "اس کارروائی کے لیے پیش نظارہ دستیاب نہیں ہے۔", "此操作不支持预览。")
     End Sub
 End Class

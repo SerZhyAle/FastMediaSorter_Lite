@@ -5,6 +5,8 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.Runtime.CompilerServices
+Imports System.Security
+Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Documents
@@ -30,6 +32,7 @@ Namespace Probe
     Friend NotInheritable Class ProbeStage
         Implements IDisposable
 
+        Private Const MinDialogHeight As Double = 120.0
         Private ReadOnly _window As Window
         Private ReadOnly _prevMaskSecrets As Boolean
         Private _disposed As Boolean
@@ -76,6 +79,7 @@ Namespace Probe
 
         Friend Shared Function ForPage(spec As WindowSpec, pageId As String, scene As ProbeScene,
                                        host As SceneHost, options As ProbeOptions) As ProbeStage
+            ProbeTrail.Phase("ForPage " & pageId)
             ArgumentNullException.ThrowIfNull(spec)
             ArgumentNullException.ThrowIfNull(scene)
             ArgumentNullException.ThrowIfNull(host)
@@ -95,7 +99,12 @@ Namespace Probe
                 Dim targetPage As PageNode = FindPage(tree, pageId)
                 Dim contentSpec As Model.PageContent = Nothing
                 If targetPage IsNot Nothing AndAlso targetPage.Content IsNot Nothing Then
-                    contentSpec = targetPage.Content.Invoke()
+                    Try
+                        contentSpec = targetPage.Content.Invoke()
+                    Catch ex As Exception
+                        Throw New PageRenderException("page '" & pageId & "' failed to build: " & ex.GetType().Name &
+                                                      ": " & ex.Message, ex)
+                    End Try
                 End If
 
                 Dim state As String = If(scene.State, "default")
@@ -132,6 +141,7 @@ Namespace Probe
                 win = New KitWindow(spec, host)
                 If win.HasShell Then
                     win.Navigate(pageId, Nothing)
+                    RequirePage(win, spec, pageId)
                 End If
 
                 Dim bodyEl As FrameworkElement = If(DirectCast(win.View, FrameworkElement), TryCast(win.Content, FrameworkElement))
@@ -184,8 +194,26 @@ Namespace Probe
             End Try
         End Function
 
+        ''' <summary>Throws PageRenderException unless the window, after a navigation, shows a body for the asked page.
+        ''' A window swallows a page that throws while it is built, so every judge and capture asks here.</summary>
+        Friend Shared Sub RequirePage(win As KitWindow, spec As WindowSpec, pageId As String)
+            Dim failure As Exception = win.PageFailure
+            If failure IsNot Nothing Then
+                Throw New PageRenderException("page '" & pageId & "' failed to build: " & failure.GetType().Name &
+                                              ": " & failure.Message, failure)
+            End If
+            If win.Pages Is Nothing Then Return
+            If win.Pages.CurrentBody Is Nothing OrElse win.Pages.CurrentBody.Root Is Nothing Then
+                Throw New PageRenderException("page '" & pageId & "' has no body")
+            End If
+            If Not String.Equals(win.CurrentPageId, ShellRules.[Alias](pageId, spec.Aliases), StringComparison.Ordinal) Then
+                Throw New PageRenderException("page '" & pageId & "' did not open; the window shows '" & win.CurrentPageId & "'")
+            End If
+        End Sub
+
         Friend Shared Function ForDialog(spec As DialogSpec, scene As ProbeScene,
                                          host As SceneHost, options As ProbeOptions) As ProbeStage
+            ProbeTrail.Phase("ForDialog")
             ArgumentNullException.ThrowIfNull(spec)
             ArgumentNullException.ThrowIfNull(scene)
             ArgumentNullException.ThrowIfNull(host)
@@ -202,6 +230,8 @@ Namespace Probe
 
             Try
                 dlg = KitDialogs.Build(spec, host)
+                ' Posed before the content is measured: the failure line and the answers change its height.
+                Dim posed As Boolean = PoseFailure(dlg, spec)
                 Dim bodyEl As FrameworkElement = TryCast(dlg.Content, FrameworkElement)
                 dlg.Content = Nothing
                 If bodyEl Is Nothing Then
@@ -210,16 +240,8 @@ Namespace Probe
 
                 Dim m As KitMetrics = host.Metrics()
                 Dim targetW As Double = If(Not Double.IsNaN(dlg.Width) AndAlso dlg.Width > 0, dlg.Width, KitDialog.TargetWidth(spec.Width, m))
-                Dim targetH As Double
-                If Not Double.IsNaN(dlg.Height) AndAlso dlg.Height > 0 Then
-                    targetH = dlg.Height
-                Else
-                    Dim tempRoot As Border = BuildRoot(bodyEl, host, scene, targetW, Double.NaN)
-                    VisualTreeHelper.SetRootDpi(tempRoot, New DpiScale(scene.Dpi, scene.Dpi))
-                    tempRoot.Measure(New Size(targetW, Double.PositiveInfinity))
-                    targetH = Math.Max(120.0, Math.Ceiling(tempRoot.DesiredSize.Height))
-                    tempRoot.Child = Nothing
-                End If
+                Dim sizeToContent As Boolean = Double.IsNaN(dlg.Height) OrElse dlg.Height <= 0
+                Dim targetH As Double = If(sizeToContent, MinDialogHeight, dlg.Height)
 
                 Dim root As Border = BuildRoot(bodyEl, host, scene, targetW, targetH)
                 Dim stage As New ProbeStage(root, bodyEl, bodyEl, host, scene, targetW, targetH,
@@ -227,15 +249,20 @@ Namespace Probe
                                             prevMaskSecrets:=prevMask, windowId:="dialog", pageId:=spec.Id,
                                             isDialog:=True, contentSpec:=Nothing)
 
-                stage.Layout()
+                stage.LayoutCore(sizeToContent)
                 stage.WaitForLists()
-                stage.Layout()
+                targetH = stage.LayoutCore(sizeToContent)
 
                 Dim state As String = If(scene.State, "default")
-                Dim applied As Boolean = ApplyDialogState(stage, state, opts)
+                Dim applied As Boolean
+                If opts.AfterAnswer Then
+                    applied = ApplyAfterAnswer(dlg, state, opts.AnswerTimeout)
+                Else
+                    applied = posed OrElse ApplyDialogState(stage, state, opts)
+                End If
                 If applied AndAlso Not String.Equals(state, "default", StringComparison.Ordinal) Then
                     stage.WaitForLists()
-                    stage.Layout()
+                    targetH = stage.LayoutCore(sizeToContent)
                 End If
 
                 Return New ProbeStage(root, bodyEl, bodyEl, host, scene, targetW, targetH,
@@ -248,7 +275,7 @@ Namespace Probe
                 If dlg IsNot Nothing Then
                     Try
                         dlg.Content = Nothing
-                        dlg.Close()
+                        dlg.CloseForProbe()
                     Catch
                     End Try
                 End If
@@ -257,21 +284,75 @@ Namespace Probe
         End Function
 
         Friend Sub Layout()
+            LayoutCore(sizeToContent:=False)
+        End Sub
+
+        Private Function LayoutCore(sizeToContent As Boolean) As Double
+            ProbeTrail.Phase("LayoutCore")
             Dim dpiScale As New DpiScale(Scene.Dpi, Scene.Dpi)
             VisualTreeHelper.SetRootDpi(Root, dpiScale)
-            Dim sz As New Size(WidthUnits, HeightUnits)
             Root.Width = WidthUnits
-            Root.Height = HeightUnits
-            Root.Measure(sz)
-            Root.Arrange(New Rect(0.0, 0.0, sz.Width, sz.Height))
-            Root.UpdateLayout()
+            Root.Height = If(sizeToContent, Double.NaN, HeightUnits)
+            MeasureAndArrange(sizeToContent)
             DrainDispatcher(DispatcherPriority.Loaded)
             ' Re-apply target DPI after templates expand so newly created visuals use Scene.Dpi, not host monitor DPI
             VisualTreeHelper.SetRootDpi(Root, dpiScale)
             InvalidateMeasureTree(Root)
-            Root.Measure(sz)
-            Root.Arrange(New Rect(0.0, 0.0, sz.Width, sz.Height))
+            Dim height As Double = MeasureAndArrange(sizeToContent)
+            SettleDpi(dpiScale, sizeToContent)
+            ' A DPI correction or a scroll layout callback can change the desired size after the first arrange.
+            If sizeToContent Then height = MeasureAndArrange(sizeToContent)
+            Return height
+        End Function
+
+        Private Function MeasureAndArrange(sizeToContent As Boolean) As Double
+            ProbeTrail.Phase("Root.Measure")
+            Root.Measure(New Size(WidthUnits, If(sizeToContent, Double.PositiveInfinity, HeightUnits)))
+            Dim height As Double = HeightUnits
+            If sizeToContent Then
+                height = Math.Ceiling(Math.Max(MinDialogHeight, Root.DesiredSize.Height) * Scene.Dpi) / Scene.Dpi
+            End If
+            ProbeTrail.Phase("Root.Arrange")
+            Root.Arrange(New Rect(0.0, 0.0, WidthUnits, height))
+            ProbeTrail.Phase("Root.UpdateLayout")
             Root.UpdateLayout()
+            Return height
+        End Function
+
+        ''' <summary>A host process that is not per-monitor aware gives a visual created during layout the first scale
+        ''' the process ever used, not its parent's, so in a run over several scales it is rounded at the wrong one.
+        ''' Only a root takes a scale, so the root is given it again, and only the stray elements are laid out again:
+        ''' invalidating the whole tree makes a list rebuild its cells, which would be strays once more.</summary>
+        Private Sub SettleDpi(dpiScale As DpiScale, sizeToContent As Boolean)
+            For pass As Integer = 1 To 4
+                ProbeTrail.Phase("SettleDpi pass " & pass)
+                Dim strays As New List(Of UIElement)()
+                CollectStrays(Root, dpiScale, strays)
+                If strays.Count = 0 Then Return
+                VisualTreeHelper.SetRootDpi(Root, dpiScale)
+                For Each stray As UIElement In strays
+                    stray.InvalidateMeasure()
+                    stray.InvalidateArrange()
+                Next
+                If sizeToContent Then
+                    MeasureAndArrange(sizeToContent)
+                Else
+                    Root.UpdateLayout()
+                End If
+                DrainDispatcher(DispatcherPriority.Loaded)
+            Next
+        End Sub
+
+        ''' <summary>The elements at or under <paramref name="node"/> that carry another scale than the scene's.</summary>
+        Private Shared Sub CollectStrays(node As DependencyObject, dpiScale As DpiScale, strays As List(Of UIElement))
+            Dim element = TryCast(node, UIElement)
+            If element IsNot Nothing AndAlso Math.Abs(VisualTreeHelper.GetDpi(element).DpiScaleX - dpiScale.DpiScaleX) > 0.001 Then
+                strays.Add(element)
+            End If
+            Dim n As Integer = VisualTreeHelper.GetChildrenCount(node)
+            For i As Integer = 0 To n - 1
+                CollectStrays(VisualTreeHelper.GetChild(node, i), dpiScale, strays)
+            Next
         End Sub
 
         Private Shared Sub InvalidateMeasureTree(node As DependencyObject)
@@ -296,7 +377,12 @@ Namespace Probe
             If _window IsNot Nothing Then
                 Try
                     _window.Content = Nothing
-                    _window.Close()
+                    Dim dialog = TryCast(_window, KitDialog)
+                    If dialog Is Nothing Then
+                        _window.Close()
+                    Else
+                        dialog.CloseForProbe()
+                    End If
                 Catch
                 End Try
             End If
@@ -305,6 +391,7 @@ Namespace Probe
         End Sub
 
         Private Sub WaitForLists()
+            ProbeTrail.Phase("WaitForLists")
             Dim lists = FindAllVisuals(Of KitList)(PageBody)
             If lists.Count = 0 Then Return
             Dim deadline As Long = Environment.TickCount64 + 1500L
@@ -357,7 +444,9 @@ Namespace Probe
             If cp IsNot Nothing AndAlso cp.Scenes IsNot Nothing Then
                 For Each sc As ProbeSceneSpec In cp.Scenes
                     If sc IsNot Nothing AndAlso String.Equals(sc.State, state, StringComparison.Ordinal) Then
-                        sc.Prepare?.Invoke(stage.PageBody)
+                        Using KitApp.UseHost(stage.Host)
+                            sc.Prepare?.Invoke(stage.PageBody)
+                        End Using
                         Return True
                     End If
                 Next
@@ -372,6 +461,76 @@ Namespace Probe
             End If
 
             Return False
+        End Function
+
+        ''' <summary>Draws a progress dialog that declares <see cref="ProgressDialog.ProbeFailure"/> as its failed job
+        ''' leaves it. The job itself never starts here: it may raise an elevation prompt.</summary>
+        Private Shared Function PoseFailure(dlg As KitDialog, spec As DialogSpec) As Boolean
+            Dim progress As ProgressDialog = TryCast(spec, ProgressDialog)
+            If progress Is Nothing OrElse progress.ProbeFailure Is Nothing Then Return False
+            Dim view As ProgressView = TryCast(dlg.View, ProgressView)
+            Return view IsNot Nothing AndAlso view.Pose(dlg, progress.ProbeFailure)
+        End Function
+
+        Private Shared Function ApplyAfterAnswer(dlg As KitDialog, state As String, timeout As TimeSpan) As Boolean
+            If String.IsNullOrEmpty(state) OrElse state = "default" Then Return False
+
+            Const probeSecret As String = "probe-only-synthetic-secret-01"
+            Dim editor = TryCast(dlg.View, EditorView)
+            Dim secret = TryCast(dlg.View, SecretView)
+            If editor IsNot Nothing Then
+                Dim spec = DirectCast(dlg.Spec, EditorDialog)
+                For Each group In If(spec.Groups, Array.Empty(Of SettingGroup)())
+                    For Each row In If(group?.Rows, Array.Empty(Of SettingBase)()).OfType(Of SecretSetting)()
+                        Dim value As New SecureString()
+                        For Each character In probeSecret
+                            value.AppendChar(character)
+                        Next
+                        editor.Draft.SetSecret(row.Id, value)
+                    Next
+                Next
+            ElseIf secret IsNot Nothing Then
+                Dim spec = DirectCast(dlg.Spec, SecretDialog)
+                If spec.Check Is Nothing OrElse spec.MinLength > probeSecret.Length Then Return False
+                secret.SecretBox.Password = probeSecret
+                If secret.ConfirmSecretBox IsNot Nothing Then secret.ConfirmSecretBox.Password = probeSecret
+            Else
+                Return False
+            End If
+
+            dlg.View.Opened(dlg)
+            Dim answer = dlg.Bar.Answers.FirstOrDefault(
+                Function(candidate) candidate.Enabled AndAlso candidate.OnPress Is Nothing AndAlso
+                    (candidate.Role = AnswerRole.Affirmative OrElse candidate.Role = AnswerRole.Destructive))
+            If answer Is Nothing Then Return False
+
+            Dim dispatcher = dlg.Dispatcher
+            Dim operation = dispatcher.InvokeAsync(Of Task(Of DialogOutcome))(
+                Function() dlg.View.AnswerAsync(answer)).Task.Unwrap()
+            Dim frame As New DispatcherFrame()
+            Dim deadline As Long = Environment.TickCount64 + CLng(timeout.TotalMilliseconds)
+            Dim timer As New DispatcherTimer(DispatcherPriority.Background, dispatcher) With {
+                .Interval = TimeSpan.FromMilliseconds(10)
+            }
+            AddHandler timer.Tick,
+                Sub(sender, args)
+                    If operation.IsCompleted OrElse Environment.TickCount64 >= deadline Then frame.Continue = False
+                End Sub
+            timer.Start()
+            Try
+                Dispatcher.PushFrame(frame)
+            Finally
+                timer.Stop()
+            End Try
+            If Not operation.IsCompleted Then
+                Dim observer = operation.ContinueWith(Sub(failed)
+                                                          Dim observed = failed.Exception
+                                                      End Sub, TaskContinuationOptions.OnlyOnFaulted)
+                Throw New TimeoutException($"Scripted answer for dialog '{dlg.Spec.Id}' timed out.")
+            End If
+
+            Return operation.GetAwaiter().GetResult() Is Nothing AndAlso
+                If(secret IsNot Nothing, Not String.IsNullOrEmpty(secret.ErrorMessage), Not String.IsNullOrEmpty(dlg.LineText))
         End Function
 
         Private Shared Function ApplyDialogState(stage As ProbeStage, state As String, options As ProbeOptions) As Boolean
@@ -453,6 +612,7 @@ Namespace Probe
         End Function
 
         Friend Shared Sub DrainDispatcher(priority As DispatcherPriority)
+            ProbeTrail.Phase("DrainDispatcher " & priority.ToString())
             Dim frame As New DispatcherFrame()
             Dispatcher.CurrentDispatcher.BeginInvoke(priority, New Action(Sub() frame.Continue = False))
             Dispatcher.PushFrame(frame)

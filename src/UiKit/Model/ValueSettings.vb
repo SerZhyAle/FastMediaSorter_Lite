@@ -79,6 +79,7 @@ Namespace Model
         Public Property Maximum As Integer = 100
         Public Property TickEvery As Integer
         Public Property ValueText As Func(Of Integer, String)
+        Public Property Live As Boolean
     End Class
 
 End Namespace

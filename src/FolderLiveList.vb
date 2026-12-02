@@ -2,6 +2,7 @@
 Option Strict On
 
 Imports System.Collections.Generic
+Imports System.Globalization
 Imports System.IO
 Imports System.Linq
 Imports System.Runtime.InteropServices
@@ -99,21 +100,37 @@ Friend NotInheritable Class FolderLiveList
     End Function
 
     ''' <summary>
+    ''' Case-insensitive comparer for the active interface language (<c>Localization.CurrentCode</c>;
+    ''' <c>MEDIA-VIEWER</c> 1.0 rule 1). Shared by the initial folder scan (<c>GetFiles</c>) and the
+    ''' live folder refresh so both paths produce the same order regardless of the Windows regional
+    ''' format (<c>CultureInfo.CurrentCulture</c>).
+    ''' </summary>
+    Friend Shared Function NameSortComparer(Optional languageCode As String = Nothing) As StringComparer
+        Dim code As String = If(String.IsNullOrWhiteSpace(languageCode), Localization.CurrentCode, languageCode.Trim())
+        If String.Equals(code, "pt", StringComparison.OrdinalIgnoreCase) Then code = "pt-BR"
+        Try
+            Return StringComparer.Create(CultureInfo.GetCultureInfo(code), True)
+        Catch
+            Return StringComparer.OrdinalIgnoreCase
+        End Try
+    End Function
+
+    ''' <summary>
     ''' Does <paramref name="a"/> come before (&lt;0), tie with (0) or come after (&gt;0)
     ''' <paramref name="b"/> in the order <c>GetFiles</c> builds? The comparers are the ones its
-    ''' <c>OrderBy</c> calls use: the default string comparer (culture-aware - UseNls pins it to
-    ''' net48's) for "abc"/"xyz", the shell's natural comparer for the digit sorts. A missing fact
-    ''' in a size/time order answers "after": nothing better is known, and any consistent answer
-    ''' keeps the binary search terminating.
+    ''' <c>OrderBy</c> calls use: <see cref="NameSortComparer"/> (case-insensitive interface-language
+    ''' collation, <c>MEDIA-VIEWER</c> 1.0 rule 1) for "abc"/"xyz", the shell's natural comparer for
+    ''' the digit sorts. A missing fact in a size/time order answers "after": nothing better is known,
+    ''' and any consistent answer keeps the binary search terminating.
     ''' </summary>
     Friend Shared Function Compare(kind As LiveSortKind,
                                    a_Path As String, a_Fact As LiveFileFact,
                                    b_Path As String, b_Fact As LiveFileFact) As Integer
         Select Case kind
             Case LiveSortKind.NameAscending
-                Return String.Compare(Path.GetFileName(a_Path), Path.GetFileName(b_Path), StringComparison.CurrentCulture)
+                Return NameSortComparer().Compare(Path.GetFileName(a_Path), Path.GetFileName(b_Path))
             Case LiveSortKind.NameDescending
-                Return String.Compare(Path.GetFileName(b_Path), Path.GetFileName(a_Path), StringComparison.CurrentCulture)
+                Return NameSortComparer().Compare(Path.GetFileName(b_Path), Path.GetFileName(a_Path))
             Case LiveSortKind.NaturalAscending
                 Return StrCmpLogicalW(Path.GetFileName(a_Path), Path.GetFileName(b_Path))
             Case LiveSortKind.NaturalDescending

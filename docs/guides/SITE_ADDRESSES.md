@@ -3,7 +3,7 @@
 The product site is served by GitHub Pages from an artifact that holds only the files declared in
 [tools/site-served.json](../../tools/site-served.json), not from the repository root: `tools/Build-SiteArtifact.ps1`
 assembles it and `.github/workflows/pages.yml` deploys it (ticket L0207). This page is the local statement of three
-rules of the `SITE-STRUCTURE` contract (pointer: [docs/contracts/SITE-STRUCTURE.md](../contracts/SITE-STRUCTURE.md)):
+rules of the `SITE-STRUCTURE` contract (local contract pointer: `docs/contracts/SITE-STRUCTURE.md`):
 the not-found page (rule 15), the declared release-notes page (rule 2) and what happens to an address when a page
 moves or is retired (rule 8). It cites the contract by rule number and does not restate it.
 

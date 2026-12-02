@@ -19,7 +19,7 @@ Public Class RemoteControlJudgeTests
     <Fact>
     Public Sub Switch_IsOffByDefault_AndEveryRequestIsNotPermitted()
         Assert.False(RemoteControlSettings.Off.ListeningOn)
-        Dim off As RemoteControlSettings = RemoteControlSettings.Off.TickController(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone")
+        Dim off As RemoteControlSettings = RemoteControlSettings.Off.TickController(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone")
         AssertRefused(RemoteControlTestKit.Judge(off, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("status"))), RemoteControlRefusal.NotPermitted)
         ' the switch outranks everything, also a payload that would be malformed
         AssertRefused(RemoteControlTestKit.Judge(off, RemoteControlTestKit.Inbound("not json")), RemoteControlRefusal.NotPermitted)
@@ -35,7 +35,7 @@ Public Class RemoteControlJudgeTests
 
     <Fact>
     Public Sub R2_TickedWithDefaults_StatusRunsWithNobodyConfirming()
-        Dim grant As RemoteControlGrant = RemoteControlTestKit.Ticked().Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId)
+        Dim grant As RemoteControlGrant = RemoteControlTestKit.Ticked().Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId)
         Assert.True(grant.IsGranted(RemoteControlRisk.Safe))
         Assert.Equal(RemoteControlConsent.Always, grant.ConsentFor(RemoteControlRisk.Safe))
         Assert.False(grant.IsGranted(RemoteControlRisk.ReadsUserData))
@@ -54,8 +54,8 @@ Public Class RemoteControlJudgeTests
         AssertRefused(refused, RemoteControlRefusal.NotPermitted)
         Assert.True(refused.RecordInRing)
 
-        Dim granted As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlRisks.DefaultConsent(RemoteControlRisk.ReadsUserData)))
+        Dim granted As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlRisks.DefaultConsent(RemoteControlRisk.ReadsUserData)))
         Dim asks As RemoteControlDecision = RemoteControlTestKit.Judge(granted, read)
         Assert.Equal(RemoteControlDecisionKind.NeedConsent, asks.Kind)
         Assert.Equal("conformance read", asks.Verb.Name)
@@ -64,23 +64,23 @@ Public Class RemoteControlJudgeTests
     <Fact>
     Public Sub R2_ReadsUserDataClassOnAlways_RunsUnconfirmed()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Dim always As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Always))
+        Dim always As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Always))
         Assert.Equal(RemoteControlDecisionKind.Run, RemoteControlTestKit.Judge(always, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance read"))).Kind)
     End Sub
 
     <Fact>
     Public Sub SafeClass_CanBeSetToAsk_AndThenAsks()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Dim ask As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.Safe, RemoteControlConsent.Ask))
+        Dim ask As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.Safe, RemoteControlConsent.Ask))
         Assert.Equal(RemoteControlDecisionKind.NeedConsent, RemoteControlTestKit.Judge(ask, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("status"))).Kind)
     End Sub
 
     <Fact>
     Public Sub R3_ConfirmDevice_AsksUnderAClassGrantedAlways_AndRunsOnlyAfterAcceptance()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Assert.Equal(RemoteControlConsent.Always, settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).ConsentFor(RemoteControlRisk.Safe))
+        Assert.Equal(RemoteControlConsent.Always, settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).ConsentFor(RemoteControlRisk.Safe))
         Dim inbound As RemoteControlInbound = RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance confirm"))
         Dim decision As RemoteControlDecision = RemoteControlTestKit.Judge(settings, inbound)
         Assert.Equal(RemoteControlDecisionKind.NeedConsent, decision.Kind)
@@ -176,16 +176,16 @@ Public Class RemoteControlJudgeTests
     <Fact>
     Public Sub R10b_ARequestWaitingOnAnAsk_IsNotPermittedWhenItsTurnComesAfterTheControllerWasRevoked()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Dim granted As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Ask))
+        Dim granted As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Ask))
         Dim inbound As RemoteControlInbound = RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance read"))
 
         Dim asked As RemoteControlDecision = RemoteControlTestKit.Judge(granted, inbound)
         Assert.Equal(RemoteControlDecisionKind.NeedConsent, asked.Kind)
 
         ' the controller is revoked from the account while the confirmation is open: the directory change drops it and its grants
-        Dim afterChange As RemoteControlSettings = granted.Reconcile(RemoteControlTestKit.Entry, RemoteControlTestKit.DirectoryWithoutController())
-        Assert.Null(afterChange.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId))
+        Dim afterChange As RemoteControlSettings = granted.Reconcile(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.DirectoryWithoutController())
+        Assert.Null(afterChange.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
 
         ' the person accepts: the request reaches its turn after the removal
         Dim turn As RemoteControlDecision = RemoteControlTestKit.Judge(afterChange, inbound, consentGiven:=True)
@@ -211,18 +211,18 @@ Public Class RemoteControlJudgeTests
 
     <Fact>
     Public Sub Reconcile_DropsAControllerThatLostItsKeyOrE2e_AndKeepsTheOthers()
-        Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked().TickController(RemoteControlTestKit.Entry, "dev-2", "key-2", "Tablet")
+        Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked().TickController(RemoteControlTestKit.KitEntryId, "dev-2", "key-2", "Tablet")
         Dim changedKey As New List(Of RemoteControlDirectoryDevice) From {
             New RemoteControlDirectoryDevice(RemoteControlTestKit.ControllerId, "key-NEW", True),
             New RemoteControlDirectoryDevice("dev-2", "key-2", True)}
-        Dim after As RemoteControlSettings = settings.Reconcile(RemoteControlTestKit.Entry, changedKey)
-        Assert.Null(after.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId))
-        Assert.NotNull(after.Controller(RemoteControlTestKit.Entry, "dev-2"))
+        Dim after As RemoteControlSettings = settings.Reconcile(RemoteControlTestKit.KitEntryId, changedKey)
+        Assert.Null(after.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
+        Assert.NotNull(after.Controller(RemoteControlTestKit.KitEntryId, "dev-2"))
 
         Dim noE2e As New List(Of RemoteControlDirectoryDevice) From {
             New RemoteControlDirectoryDevice(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, False),
             New RemoteControlDirectoryDevice("dev-2", "key-2", True)}
-        Assert.Null(settings.Reconcile(RemoteControlTestKit.Entry, noE2e).Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId))
+        Assert.Null(settings.Reconcile(RemoteControlTestKit.KitEntryId, noE2e).Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
     End Sub
 
     <Fact>
@@ -235,10 +235,10 @@ Public Class RemoteControlJudgeTests
     <Fact>
     Public Sub TickingAController_AgainWithAnotherKey_StartsFromTheDefaults()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Dim widened As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.LeavesMachine, RemoteControlConsent.Always))
-        Assert.Same(widened, widened.TickController(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone"))
-        Dim rekeyed As RemoteControlGrant = widened.TickController(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId, "key-2", "Phone").Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId)
+        Dim widened As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.LeavesMachine, RemoteControlConsent.Always))
+        Assert.Same(widened, widened.TickController(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Phone"))
+        Dim rekeyed As RemoteControlGrant = widened.TickController(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId, "key-2", "Phone").Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId)
         Assert.Equal("key-2", rekeyed.KeyId)
         Assert.False(rekeyed.IsGranted(RemoteControlRisk.LeavesMachine))
     End Sub

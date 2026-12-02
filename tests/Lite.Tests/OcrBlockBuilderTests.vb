@@ -435,4 +435,152 @@ Public Class OcrBlockBuilderTests
         Assert.Empty(dropped)
     End Sub
 
+    ' --- OCR-PIPELINE 1.5 A: pipe repair after the translatability gate --------
+
+    Private Shared Function W(text As String, x As Integer, y As Integer, width As Integer, height As Integer) As OcrWord
+        Return New OcrWord With {
+            .Text = text,
+            .Box = New Rectangle(x, y, width, height),
+            .Confidence = 0.92F
+        }
+    End Function
+
+    Private Shared Function WordLine(top As Integer, ParamArray words As OcrWord()) As OcrLine
+        Dim wordList As New List(Of OcrWord)(words)
+        Dim box As Rectangle = wordList(0).Box
+        For i As Integer = 1 To wordList.Count - 1
+            box = Rectangle.Union(box, wordList(i).Box)
+        Next
+        Return New OcrLine With {
+            .Words = wordList,
+            .Box = box,
+            .Confidence = 0.92F,
+            .Text = OcrTextJoin.JoinLineWords(wordList)
+        }
+    End Function
+
+    <Fact>
+    Public Sub PipeRepair_IsolatedPipeToken_BecomesCapitalI_AndDoesNotMutateInput()
+        Dim line As OcrLine = WordLine(100,
+            W("|", 20, 100, 4, 20),
+            W("get", 34, 100, 36, 20),
+            W("up", 80, 100, 28, 20),
+            W("at", 118, 100, 24, 20),
+            W("seven", 152, 100, 64, 20))
+
+        Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(Lines(line), New Size(800, 600))
+
+        Assert.Single(blocks)
+        Assert.Equal("I get up at seven", blocks(0).SourceText)
+        ' Caller's input line and words are not mutated in place.
+        Assert.Equal("| get up at seven", line.Text)
+        Assert.Equal("|", line.Words(0).Text)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_LineWithoutWordBoxes_AndSingleColumnMargin_AreStillRepaired()
+        ' A token with no word box has nothing to distrust; a single column of line-initial "|"
+        ' misreads is one column, not a two-column grid, and is repaired on every line.
+        Dim marginLines As New List(Of OcrLine) From {
+            WordLine(100, W("|", 20, 100, 4, 20), W("walked", 34, 100, 70, 20), W("home", 114, 100, 56, 20)),
+            WordLine(132, W("|", 21, 132, 4, 20), W("opened", 35, 132, 72, 20), W("doors", 117, 132, 60, 20)),
+            L("| waited outside", 20, 164, 220, 184)
+        }
+
+        Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(marginLines, New Size(800, 600))
+
+        Assert.Single(blocks)
+        Assert.Equal("I walked home I opened doors I waited outside", blocks(0).SourceText)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_PipesJoinedToLettersOrDoubled_StayUntouched()
+        Dim line As OcrLine = WordLine(100,
+            W("|ike", 20, 100, 44, 20),
+            W("this", 74, 100, 40, 20),
+            W("||", 124, 100, 10, 20),
+            W("that", 144, 100, 44, 20),
+            W("a|b", 198, 100, 36, 20))
+
+        Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(Lines(line), New Size(800, 600))
+
+        Assert.Single(blocks)
+        Assert.Equal("|ike this || that a|b", blocks(0).SourceText)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_TallPipeOverTypeSizeRatio_StaysPipe_WhileAtThresholdIsRepaired()
+        ' Cluster median ink height = 20, limit = 1.6 * 20 = 32.
+        ' Height 32 is repaired to "I"; height 33 (or 57 = 2.85x balloon outline) stays "|".
+        Dim atLimit As OcrLine = WordLine(100,
+            W("|", 20, 100, 4, 32),
+            W("hello", 34, 100, 56, 20),
+            W("world", 100, 100, 60, 20))
+        Assert.Equal("I hello world", Assert.Single(OcrBlockBuilder.BuildBlocks(Lines(atLimit), New Size(800, 600))).SourceText)
+
+        Dim tallOutline As OcrLine = WordLine(100,
+            W("|", 20, 90, 4, 57),
+            W("hello", 34, 100, 56, 20),
+            W("world", 100, 100, 60, 20))
+        Assert.Equal("| hello world", Assert.Single(OcrBlockBuilder.BuildBlocks(Lines(tallOutline), New Size(800, 600))).SourceText)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_RepeatingPipeGrid_SparesTableColumns_AndRepairsStrayPipeOutsideGrid()
+        ' Three table rows with two repeating pipe columns at x~140 and x~280 (within 20 px median ink height),
+        ' plus one stray misread "|" at x=20 on the second row.
+        Dim row1 As OcrLine = WordLine(100,
+            W("name", 40, 100, 60, 20),
+            W("|", 140, 100, 4, 20),
+            W("role", 170, 100, 60, 20),
+            W("|", 280, 100, 4, 20),
+            W("team", 310, 100, 60, 20))
+        Dim row2 As OcrLine = WordLine(132,
+            W("|", 20, 132, 4, 20),
+            W("lead", 40, 132, 60, 20),
+            W("|", 142, 132, 4, 20),
+            W("core", 170, 132, 60, 20),
+            W("|", 279, 132, 4, 20),
+            W("west", 310, 132, 60, 20))
+        Dim row3 As OcrLine = WordLine(164,
+            W("peer", 40, 164, 60, 20),
+            W("|", 139, 164, 4, 20),
+            W("test", 170, 164, 60, 20),
+            W("|", 281, 164, 4, 20),
+            W("east", 310, 164, 60, 20))
+
+        Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(New List(Of OcrLine) From {row1, row2, row3}, New Size(800, 600))
+
+        Assert.Single(blocks)
+        Assert.Equal("name | role | team", blocks(0).Lines(0).Text)
+        Assert.Equal("I lead | core | west", blocks(0).Lines(1).Text)
+        Assert.Equal("peer | test | east", blocks(0).Lines(2).Text)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_RunsAfterTranslatabilityGate_AndKeepsRawPipeInDiscardRecord()
+        ' "| bcdfgh" has no vowel in raw text, so the gate refuses it as "no-vowel" (had "|" become
+        ' "I" before the gate, "I" would supply a vowel and pass); "| | | | |" fails "too-few-letters".
+        Dim source As List(Of OcrLine) = Lines(
+            L("| get up early", 10, 10, 300, 40),
+            L("| bcdfgh", 10, 300, 200, 330),
+            L("| | | | |", 10, 500, 200, 530))
+        Dim dropped As New List(Of OcrDroppedLine)()
+
+        Dim blocks As List(Of OcrBlock) = OcrBlockBuilder.BuildBlocks(source, New Size(800, 900), dropped)
+
+        Assert.Single(blocks)
+        Assert.Equal("I get up early", blocks(0).SourceText)
+        Assert.Equal(2, dropped.Count)
+        Assert.Equal("| bcdfgh", dropped(0).Text)
+        Assert.Equal("no-vowel", dropped(0).Rule)
+        Assert.Equal("| | | | |", dropped(1).Text)
+        Assert.Equal("too-few-letters", dropped(1).Rule)
+    End Sub
+
+    <Fact>
+    Public Sub PipeRepair_PipelineCacheVersion_Is13()
+        Assert.Equal(13, OcrPipeline.OcrPipelineVersion)
+    End Sub
+
 End Class

@@ -770,12 +770,10 @@ Partial Public Class Main_Form
 
     Private Function PdfBookmarkName(initial As String) As String
         Dim prompt As New PromptSpec(Localization.T("Закладки"), Localization.T("Закладки"), initial, Localization.T("Сохранить"),
-            Function(value) If(String.IsNullOrWhiteSpace(value), Localization.T("Не задано"), Nothing))
-        Using dialog As New Ask_Dialog(prompt)
-            DialogLayer.ShowViewerDialog(dialog, Me)
-            If dialog.Answer <> 0 Then Return Nothing
-            Return dialog.TypedText.Trim()
-        End Using
+            Function(value) If(String.IsNullOrWhiteSpace(value), Localization.T("Не задано"), Nothing)) With {
+            .Id = "prompt-pdf-bookmarks"}
+        Dim typed As String = AskDialogs.Prompt(Me, prompt)
+        Return If(typed Is Nothing, Nothing, typed.Trim())
     End Function
 
     Private Sub RenamePdfBookmark()

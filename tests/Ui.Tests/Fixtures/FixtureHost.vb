@@ -5,7 +5,6 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.IO
-Imports System.Text.Json
 Imports System.Windows
 Imports System.Windows.Media
 Imports Fms.UiKit.Host
@@ -17,7 +16,7 @@ Friend NotInheritable Class FixtureHost
     Implements IDisposable
 
     Private Shared ReadOnly HelpLock As New Object()
-    Private Shared _helpSurfaces As Dictionary(Of String, HashSet(Of String))
+    Private Shared _helpMap As Global.fmsl.ContextHelp.HelpMap
 
     Private ReadOnly _glyphsDir As String
     Private ReadOnly _prevViewerLang As String
@@ -173,6 +172,8 @@ Friend NotInheritable Class FixtureHost
 
     Public Event ScaleChanged As EventHandler Implements IKitHost.ScaleChanged
 
+    Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
+
     Public ReadOnly Property Parts As IInstalledParts Implements IKitHost.Parts
         Get
             Return _parts
@@ -184,6 +185,8 @@ Friend NotInheritable Class FixtureHost
         Dim candidate As String
         If logicalName.StartsWith("glyphs/", StringComparison.Ordinal) Then
             candidate = Path.Combine(_glyphsDir, logicalName.Substring("glyphs/".Length))
+        ElseIf logicalName.IndexOf("/"c) >= 0 Then
+            candidate = RepoRoot.Combine("assets", logicalName.Replace("/"c, Path.DirectorySeparatorChar))
         Else
             Dim fileName As String = If(logicalName.EndsWith(".svg", StringComparison.OrdinalIgnoreCase), logicalName, logicalName & ".svg")
             candidate = Path.Combine(_glyphsDir, fileName)
@@ -193,13 +196,7 @@ Friend NotInheritable Class FixtureHost
     End Function
 
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
-        If String.IsNullOrEmpty(surfaceId) Then Return False
-        If Not _useLiveLocalization Then Return True
-        Dim map = LoadHelpSurfaces()
-        Dim anchors As HashSet(Of String) = Nothing
-        If Not map.TryGetValue(surfaceId, anchors) Then Return False
-        If String.IsNullOrEmpty(anchor) Then Return True
-        Return anchors.Contains(anchor)
+        Return Global.fmsl.ContextHelp.HasTarget(RepositoryHelpMap(), surfaceId, anchor)
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp
@@ -379,46 +376,13 @@ Friend NotInheritable Class FixtureHost
         Return If(_isManager, Global.FastMediaSorterCompanion.Localization.CurrentCode, Global.fmsl.Localization.CurrentCode)
     End Function
 
-    Private Shared Function LoadHelpSurfaces() As Dictionary(Of String, HashSet(Of String))
+    ''' <summary>The help map of the checkout, read by the program's own reader.</summary>
+    Friend Shared Function RepositoryHelpMap() As Global.fmsl.ContextHelp.HelpMap
         SyncLock HelpLock
-            If _helpSurfaces IsNot Nothing Then Return _helpSurfaces
-            Dim map As New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal)
-            Dim helpPath As String = RepoRoot.Combine("help-map.json")
-            If File.Exists(helpPath) Then
-                Using doc As JsonDocument = JsonDocument.Parse(File.ReadAllText(helpPath))
-                    Dim surfacesEl As JsonElement
-                    If doc.RootElement.TryGetProperty("surfaces", surfacesEl) AndAlso surfacesEl.ValueKind = JsonValueKind.Array Then
-                        For Each item As JsonElement In surfacesEl.EnumerateArray()
-                            Dim idEl As JsonElement
-                            If Not item.TryGetProperty("id", idEl) OrElse idEl.ValueKind <> JsonValueKind.String Then Continue For
-                            Dim id As String = idEl.GetString()
-                            If String.IsNullOrEmpty(id) Then Continue For
-                            Dim anchors As New HashSet(Of String)(StringComparer.Ordinal)
-                            Dim pagesEl As JsonElement
-                            If item.TryGetProperty("pages", pagesEl) AndAlso pagesEl.ValueKind = JsonValueKind.Array Then
-                                For Each p As JsonElement In pagesEl.EnumerateArray()
-                                    Dim pidEl As JsonElement
-                                    If p.TryGetProperty("id", pidEl) AndAlso pidEl.ValueKind = JsonValueKind.String Then
-                                        anchors.Add(pidEl.GetString())
-                                    End If
-                                Next
-                            End If
-                            Dim elemsEl As JsonElement
-                            If item.TryGetProperty("elements", elemsEl) AndAlso elemsEl.ValueKind = JsonValueKind.Array Then
-                                For Each el As JsonElement In elemsEl.EnumerateArray()
-                                    Dim aEl As JsonElement
-                                    If el.TryGetProperty("anchor", aEl) AndAlso aEl.ValueKind = JsonValueKind.String Then
-                                        anchors.Add(aEl.GetString())
-                                    End If
-                                Next
-                            End If
-                            map(id) = anchors
-                        Next
-                    End If
-                End Using
+            If _helpMap Is Nothing Then
+                _helpMap = Global.fmsl.ContextHelp.ReadMap(File.ReadAllText(RepoRoot.Combine("help-map.json")))
             End If
-            _helpSurfaces = map
-            Return _helpSurfaces
+            Return _helpMap
         End SyncLock
     End Function
 

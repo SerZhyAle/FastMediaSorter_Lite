@@ -124,7 +124,7 @@ static class Program
             SetCommon("Zoom_Wheel_Zooms", false);
             using var viewer = new SceneViewer();
             typeof(Main_Form).GetField("toolTip", Instance).SetValue(viewer, new ToolTip());
-            Call(viewer, "EnsureSettingsWindow");
+            Call(viewer, "ShowSettingsWindow");
             Call(viewer, "SaveSettingsNow");
             string originalScheme = Interaction.GetSetting(scratchApp, section, "color_scheme", "absent");
             string originalFolder = Interaction.GetSetting(scratchApp, section, "MoveOn1", "absent");

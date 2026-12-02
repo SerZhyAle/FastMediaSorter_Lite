@@ -54,6 +54,14 @@ Friend NotInheritable Class KitWindows
         Return KitApp.OpenModal(spec, ownerHwnd)
     End Function
 
+    ''' <summary>Mirrors an owner form's TopMost z-order band onto every open kit window it owns.</summary>
+    Friend Shared Sub SyncTopMost(owner As IWin32Window, topMost As Boolean)
+        If owner Is Nothing Then Return
+        Dim ownerHwnd As IntPtr = owner.Handle
+        If ownerHwnd = IntPtr.Zero Then Return
+        KitApp.SyncTopMost(ownerHwnd, topMost)
+    End Sub
+
     Private Shared Sub HookOwner(owner As IWin32Window)
         If owner Is Nothing Then Return
         Dim hwnd As IntPtr = owner.Handle

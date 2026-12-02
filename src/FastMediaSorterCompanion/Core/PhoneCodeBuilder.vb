@@ -51,6 +51,11 @@ End Class
 Friend NotInheritable Class PhoneCodeResult
     ''' <summary>Nothing on a refusal.</summary>
     Friend Property Code As PhoneCode
+    Friend ReadOnly Property Ok As Boolean
+        Get
+            Return Code IsNot Nothing
+        End Get
+    End Property
     Friend Property Refusal As PhoneCodeRefusal = PhoneCodeRefusal.None
     ''' <summary>The sentence for the status line: the refusal; with a code, "too big for a QR", else (no password) the
     ''' "password not included" sentence, else "". Never holds a secret.</summary>

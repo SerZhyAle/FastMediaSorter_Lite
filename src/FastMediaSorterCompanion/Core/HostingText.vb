@@ -281,4 +281,8 @@ Public Module HostingText
         Return Localization.T("Действие ещё выполняется. Проверьте состояние службы перед повторной попыткой.")
     End Function
 
+    Public Function ManageFailedLine() As String
+        Return Localization.T("Не удалось выполнить действие. Повторите попытку; если не выйдет - отправьте журнал автору: Справка и о программе - «Экспорт журналов для анализа».")
+    End Function
+
 End Module

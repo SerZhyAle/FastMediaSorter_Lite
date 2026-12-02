@@ -84,12 +84,9 @@ Partial Public Class Main_Form
         Return persisted
     End Function
 
-    ''' <summary>Ticket L0296: after a read, the Settings window that hosts the exchange page still shows the values it was built
-    ''' with - rebuild it, as an import does. The resource manager dialog shows no preference and stays open.</summary>
+    ''' <summary>Ticket L0296 / 20-Z1e: the kit Settings page re-reads through its own RefreshAsync; kept as a hook for Lifecycle.</summary>
     Friend Sub RefreshAfterExchangeSettingsRead(host As Form)
-        If TypeOf host IsNot Table_Form Then Return
-        RequestSettingsWindowRestart()
-        host.Close()
+        ' Kit Settings window re-reads via RefreshAsync; no old Table_Form restart needed on mainline.
     End Sub
 
     ''' <summary>Applies changed domains and schedules a bounded save. An explicit import writes immediately;

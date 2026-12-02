@@ -120,9 +120,6 @@ Public Class LocalizationScriptTests
         Assert.Contains("Localization.LtrValue(row.Value)", details)
         Assert.Contains("Clipboard.SetText(Localization.PlainValue(box.Text))", details)
         Assert.Contains("Localization.LtrValue(ResourceLocator.Build(resource, resource.RootPath))", SourceText("Resources\ResourceMessages.vb"))
-        Dim folders As String = SourceText("FastMediaSorterCompanion\Forms\MainWindow.Folders.vb")
-        Assert.Contains("it.SubItems.Add(Localization.LtrValue(path))", folders)
-        Assert.Contains("it.SubItems.Add(Localization.LtrValue(host))", folders)
     End Sub
 
     Private Shared Function SourceText(relative As String) As String

@@ -21,6 +21,7 @@ Namespace Streams
         Public Property TotalEntriesFound As Integer = 0
         Public Property ShippedRowCount As Integer = 0
         Public Property Refusals As New List(Of StreamRefusal)()
+        Public Property Skipped As New List(Of StreamRefusal)()
         Public Property Folds As New List(Of StreamRefusal)()
         Public Property UnrecognizedKinds As New List(Of StreamCatalogRow)()
         Public Property ValidationResult As StreamValidationResult
@@ -51,6 +52,7 @@ Namespace Streams
             ' Summary counts
             sb.AppendLine("--- SUMMARY ---")
             sb.AppendLine("Total entries found:     " & TotalEntriesFound)
+            sb.AppendLine("Skipped duplicates:      " & Skipped.Count)
             sb.AppendLine("Folded duplicates:       " & Folds.Count)
             sb.AppendLine("Refused entries:         " & Refusals.Count)
             sb.AppendLine("Shipped catalog rows:    " & ShippedRowCount)
@@ -68,6 +70,17 @@ Namespace Streams
                     If Not String.IsNullOrEmpty(r.RawUrl) Then
                         sb.AppendLine("    URL:  " & r.RawUrl)
                     End If
+                Next
+                sb.AppendLine()
+            End If
+
+            ' Skipped exact duplicates
+            If Skipped.Count > 0 Then
+                sb.AppendLine("--- SKIPPED DUPLICATES (" & Skipped.Count & ") ---")
+                For Each s In Skipped
+                    Dim loc = s.SourceFile & If(s.SourceLine > 0, ":" & s.SourceLine.ToString(), "")
+                    sb.AppendLine("  [" & loc & "] Skipped duplicate of: " & s.CanonicalUrl)
+                    sb.AppendLine("    Raw: " & s.RawUrl)
                 Next
                 sb.AppendLine()
             End If

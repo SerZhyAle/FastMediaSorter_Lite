@@ -25,6 +25,8 @@ Public NotInheritable Class ContextHelp
         Public Property id As String = ""
         Public Property name As String = ""
         Public Property type As String = ""
+        ''' <summary>The kit window id this row belongs to; a row carries <c>type</c> or <c>window</c>, never both.</summary>
+        Public Property window As String = ""
         Public Property form As String = ""
         Public Property help As String = ""
         Public Property parent As String = ""
@@ -38,8 +40,9 @@ Public NotInheritable Class ContextHelp
         Public Property elements As List(Of ElementEntry)
     End Class
 
-    ''' <summary>One control and the section of the help page that explains it: <c>control</c> is <c>Control.Name</c>, <c>anchor</c>
-    ''' the id of a section of the topic named by the row's <c>help</c> (a section id of tools/settings-help-copy.json).</summary>
+    ''' <summary>One control and the section of the help page that explains it: <c>control</c> is <c>Control.Name</c> (in a row with
+    ''' <c>window</c>, the id or the help anchor of a kit row), <c>anchor</c> the id of a section of the topic named by the row's
+    ''' <c>help</c> (a section id of tools/settings-help-copy.json).</summary>
     Public Class ElementEntry
         Public Property control As String = ""
         Public Property anchor As String = ""
@@ -148,38 +151,69 @@ Public NotInheritable Class ContextHelp
         Return "index"
     End Function
 
-    Public Shared Function Resolve(id As String, languageCode As String, Optional element As String = Nothing) As String
+    ''' <summary>The row whose page answers <paramref name="id"/>: the surface itself, or its parent along an inherit chain; for a
+    ''' page id, the row that declares the page (returned in <paramref name="pageRow"/>). Nothing when no row answers: an unknown
+    ''' id, form <c>none</c> or <c>layer</c>.</summary>
+    Private Shared Function OwningSurface(map As HelpMap, id As String, ByRef pageRow As SubordinatePage) As SurfaceEntry
+        pageRow = Nothing
+        If map Is Nothing OrElse String.IsNullOrEmpty(id) Then Return Nothing
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         Dim currentId As String = id
-        Dim surface As SurfaceEntry = Nothing
 
         While True
-            surface = Inventory.surfaces.FirstOrDefault(Function(s) String.Equals(s.id, currentId, StringComparison.Ordinal))
+            Dim surface = map.surfaces.FirstOrDefault(Function(s) String.Equals(s.id, currentId, StringComparison.Ordinal))
             If surface Is Nothing Then
-                For Each s In Inventory.surfaces
+                For Each s In map.surfaces
                     If s.pages IsNot Nothing Then
                         Dim subPage = s.pages.FirstOrDefault(Function(p) String.Equals(p.id, currentId, StringComparison.Ordinal))
                         If subPage IsNot Nothing Then
-                            surface = s
-                            If String.IsNullOrEmpty(element) AndAlso Not String.IsNullOrEmpty(subPage.anchor) Then
-                                element = subPage.anchor
-                            End If
-                            Exit For
+                            pageRow = subPage
+                            Return s
                         End If
                     End If
                 Next
-                Exit While
+                Return Nothing
             End If
             If Not seen.Add(currentId) Then Throw New InvalidDataException("Cyclic help inheritance.")
-            If surface.form = "none" Then Return Nothing
-            If surface.form = "layer" Then Return Nothing
-            If surface.form <> "inherit" Then Exit While
+            If surface.form = "none" OrElse surface.form = "layer" Then Return Nothing
+            If surface.form <> "inherit" Then Return surface
             currentId = surface.parent
         End While
+        Return Nothing
+    End Function
 
+    ''' <summary>Whether the map answers <paramref name="id"/> (a surface or one of its pages) and, with an
+    ''' <paramref name="anchor"/>, whether the page that answers declares it: the anchor of a page row, or the anchor or control of
+    ''' an element row. The program and the kit's tests ask this one question (CONTEXT-HELP rule 17).</summary>
+    Public Shared Function HasTarget(map As HelpMap, id As String, Optional anchor As String = Nothing) As Boolean
+        Dim pageRow As SubordinatePage = Nothing
+        Dim surface = OwningSurface(map, id, pageRow)
+        If surface Is Nothing Then Return False
+        If String.IsNullOrEmpty(anchor) Then Return True
+        If surface.pages IsNot Nothing AndAlso
+           surface.pages.Any(Function(p) String.Equals(p.anchor, anchor, StringComparison.Ordinal)) Then Return True
+        Return surface.elements IsNot Nothing AndAlso
+               surface.elements.Any(Function(e) String.Equals(e.anchor, anchor, StringComparison.Ordinal) OrElse
+                                                String.Equals(e.control, anchor, StringComparison.Ordinal))
+    End Function
+
+    ''' <summary>The section id the page of <paramref name="surface"/> knows <paramref name="element"/> by: an element row's
+    ''' anchor when <paramref name="element"/> names its control, else <paramref name="element"/> itself.</summary>
+    Private Shared Function AnchorFor(surface As SurfaceEntry, element As String) As String
+        If String.IsNullOrEmpty(element) OrElse surface.elements Is Nothing Then Return element
+        Dim hit = surface.elements.FirstOrDefault(Function(e) String.Equals(e.control, element, StringComparison.Ordinal))
+        Return If(hit Is Nothing OrElse String.IsNullOrEmpty(hit.anchor), element, hit.anchor)
+    End Function
+
+    Public Shared Function Resolve(id As String, languageCode As String, Optional element As String = Nothing) As String
+        Dim pageRow As SubordinatePage = Nothing
+        Dim surface = OwningSurface(Inventory, id, pageRow)
         If surface Is Nothing Then Return Nothing
 
-        Dim helpName As String = If(surface IsNot Nothing AndAlso Not String.IsNullOrEmpty(surface.help), surface.help, "index")
+        element = AnchorFor(surface, element)
+        If String.IsNullOrEmpty(element) AndAlso pageRow IsNot Nothing Then element = pageRow.anchor
+
+        Dim helpName As String = If(Not String.IsNullOrEmpty(surface.help), surface.help, "index")
         Dim locale As String = If(String.IsNullOrEmpty(languageCode), "en", languageCode.ToLowerInvariant())
         If Not IsSupportedLocale(locale) Then locale = "en"
 

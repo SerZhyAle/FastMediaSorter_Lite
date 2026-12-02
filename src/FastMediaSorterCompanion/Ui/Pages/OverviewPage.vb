@@ -24,7 +24,7 @@ Friend NotInheritable Class OverviewPage
         Return New PageNode("overview", Localization.T("Обзор"), "feature.hosting-status") With {
             .IdentityInk = "settingsNavGeneral",
             .Purpose = Localization.T("Что работает на этом ПК, что требует внимания и с чего начать."),
-            .HelpId = "share-main",
+            .HelpId = "share-overview",
             .Badge = Function() OverviewBadge(SnapshotOf(ctx).Current),
             .BadgeTone = Function() If(SnapshotOf(ctx).Current.HasProblem, Tone.Danger, Tone.Warning),
             .Content = Function() Build(ctx)}
@@ -146,6 +146,15 @@ Friend NotInheritable Class OverviewPage
         If Not snap.Parts.TryGetValue(partId, part) Then Return
         Dim resolvedPage As String = If(Not String.IsNullOrEmpty(targetPage) AndAlso ManagerUiCatalog.HasShareMainPage(ctx, targetPage), targetPage, Nothing)
         Dim resolvedWindow As String = If(Not String.IsNullOrEmpty(targetWindow) AndAlso ManagerUiCatalog.HasWindow(targetWindow), targetWindow, Nothing)
+        ' A target the new windows do not declare yet is still a link: it opens the old window (ticket FMSWIN-0466).
+        Dim follow As Action(Of IPageSession) = Nothing
+        If resolvedPage Is Nothing AndAlso resolvedWindow Is Nothing Then
+            If Not String.IsNullOrEmpty(targetPage) Then
+                follow = Sub(s) Call (New KitShellSession(s)).Navigate(targetPage, Nothing)
+            ElseIf Not String.IsNullOrEmpty(targetWindow) Then
+                follow = Sub(s) Call (New KitShellSession(s)).OpenWindow(targetWindow, Nothing)
+            End If
+        End If
         rows.Add(New StateSetting(rowId, caption) With {
             .HelpAnchor = "overview-state",
             .State = Function() Availability.Ready,
@@ -154,6 +163,7 @@ Friend NotInheritable Class OverviewPage
             .Busy = Function() SnapshotOf(ctx).IsChecking(partId) OrElse PartOf(ctx, partId).Busy,
             .TargetPage = resolvedPage,
             .TargetWindow = resolvedWindow,
+            .FollowAction = follow,
             .Command = RepairCommand(rowId, part)})
     End Sub
 

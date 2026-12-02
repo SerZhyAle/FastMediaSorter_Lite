@@ -162,7 +162,8 @@ Namespace Probe
                     Return
             End Select
 
-            Dim rounded As Double = Math.Round(expected * d, MidpointRounding.AwayFromZero) / d
+            ' Rounded as WPF layout rounding does it (half to even): 52.5 device pixels are laid out as 52.
+            Dim rounded As Double = Math.Round(expected * d, MidpointRounding.ToEven) / d
             If Math.Abs(e.Element.ActualHeight - rounded) > DeviceGridEpsilon Then
                 sink.Add(FaultCode.F11, e, String.Format(CultureInfo.InvariantCulture,
                     "size token {0} expects height {1:0.###}, got {2:0.###}",

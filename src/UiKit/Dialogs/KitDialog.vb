@@ -9,6 +9,7 @@ Imports System.Windows.Media
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Lists
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
 
 Namespace Dialogs
 
@@ -151,12 +152,27 @@ Namespace Dialogs
             End If
         End Sub
 
-        Friend Async Function PressAnswerForTestAsync(answerId As String) As Task(Of DialogOutcome)
+        Friend Sub CloseForProbe()
+            _closingByOutcome = True
+            Close()
+        End Sub
+
+        ''' <summary>Runs an answer as its button does, for a view's own gesture.</summary>
+        Friend Async Function RunAnswerAsync(answerId As String) As Task(Of DialogOutcome)
             Dim ans = CurrentAnswers().FirstOrDefault(Function(a) String.Equals(a.Id, answerId, StringComparison.Ordinal))
             If ans Is Nothing Then Return Nothing
             Await HandleAnswerAsync(ans)
             Return _outcome
         End Function
+
+        Friend Function PressAnswerForTestAsync(answerId As String) As Task(Of DialogOutcome)
+            Return RunAnswerAsync(answerId)
+        End Function
+
+        ''' <summary>The content takes the whole body height instead of scrolling: it sizes itself.</summary>
+        Friend Sub LetBodyFill()
+            _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+        End Sub
 
         Friend Sub TriggerOpenedForTest()
             _view.Opened(Me)
@@ -205,12 +221,7 @@ Namespace Dialogs
         End Function
 
         Private Sub ApplyHostAppearance(m As KitMetrics)
-            If _host IsNot Nothing Then
-                FlowDirection = If(_host.IsRightToLeft, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
-                If Not String.IsNullOrEmpty(_host.FontFamilyName) Then
-                    FontFamily = New FontFamily(_host.FontFamilyName)
-                End If
-            End If
+            KitLanguageSurface.Apply(Me, _host)
             FontSize = m.Text
         End Sub
 
@@ -240,7 +251,21 @@ Namespace Dialogs
         End Sub
 
         Private Async Function HandleAnswerAsync(answer As DialogAnswer) As Task
-            If _busy OrElse answer Is Nothing Then Return
+            If _busy OrElse answer Is Nothing OrElse Not answer.Enabled Then Return
+            If answer.OnPress IsNot Nothing Then
+                SetBusy(True)
+                Try
+                    Try
+                        answer.OnPress.Invoke()
+                    Catch ex As Exception
+                        System.Diagnostics.Trace.TraceError("Dialog {0}/{1}: {2}: {3}", _spec.Id, answer.Id, ex.GetType().Name, ex.Message)
+                        ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+                    End Try
+                Finally
+                    SetBusy(False)
+                End Try
+                Return
+            End If
             SetBusy(True)
             Try
                 Dim result As DialogOutcome = Nothing
@@ -263,11 +288,8 @@ Namespace Dialogs
         Private Async Sub OnDialogPreviewKeyDown(sender As Object, e As KeyEventArgs)
             If e.Handled Then Return
             If e.Key = Key.F1 AndAlso Keyboard.Modifiers = ModifierKeys.None Then
-                If _host IsNot Nothing AndAlso Not String.IsNullOrEmpty(_spec.HelpSurface) AndAlso
-                   _host.HelpExists(_spec.HelpSurface, _spec.HelpAnchor) Then
-                    e.Handled = True
-                    _host.OpenHelp(_spec.HelpSurface, _spec.HelpAnchor)
-                End If
+                If HelpRoute.OpenDialog(_host, _spec.HelpSurface, _spec.HelpAnchor,
+                                        TryCast(Keyboard.FocusedElement, DependencyObject)) Then e.Handled = True
                 Return
             End If
 
@@ -282,6 +304,7 @@ Namespace Dialogs
             End If
 
             If e.Key = Key.Enter AndAlso Keyboard.Modifiers = ModifierKeys.None Then
+                If TypeOf _spec Is ReportDialog AndAlso Not _spec.Modal Then Return
                 Dim focusedTb = TryCast(Keyboard.FocusedElement, TextBox)
                 If focusedTb IsNot Nothing AndAlso focusedTb.AcceptsReturn Then Return
                 If TypeOf Keyboard.FocusedElement Is Button Then Return
@@ -312,7 +335,7 @@ Namespace Dialogs
             If progress IsNot Nothing AndAlso progress.IsJobActive Then
                 ' The close box on a running job is the cancel answer, the same path Esc takes.
                 e.Cancel = True
-                RouteCloseToCancelAsync(cancelAns)
+                If Not progress.IsCommitted Then RouteCloseToCancelAsync(cancelAns)
                 Return
             End If
             If _outcome Is Nothing Then

@@ -7,8 +7,10 @@ Imports System.Windows
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
+Imports Fms.UiKit.Dialogs
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
+Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
 
@@ -157,6 +159,187 @@ Public NotInheritable Class PickFacts
                 scModel.AcceptPending()
                 Assert.Equal(1, shortcutWrites)
                 Assert.Equal("Ctrl+A", shortcutVal)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Pick_row_keeps_unparsed_text_refused_across_save_until_resolved_or_reverted()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+
+                ' 1. EditorDialog save path: unparsed text stays refused across repeated Save clicks until changed back
+                Dim saveCalls1 As Integer = 0
+                Dim savedValue1 As String = Nothing
+                Dim setting1 As New PickSetting(Of String)("pk_parse", "Target") With {
+                    .Read = Function() "D:\Allowed",
+                    .Display = Function(v) If(v, ""),
+                    .Parse = Function(t) If(t = "D:\Allowed" OrElse t = "D:\Other", t, Nothing),
+                    .Pickers = New ValuePicker(Of String)() {
+                        New ValuePicker(Of String)("p_other", "Other", Function(s, cur) Task.FromResult(Of String)("D:\Other"))
+                    }
+                }
+                Dim grp1 As New SettingGroup("g1", "Destination") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {setting1}
+                }
+                Dim spec1 As New EditorDialog("pick-unparsed", "Target", New SettingGroup() {grp1},
+                    Function(values, cancel)
+                        saveCalls1 += 1
+                        savedValue1 = values.Get(Of String)("pk_parse")
+                        Return Task.FromResult(DraftResult.Applied)
+                    End Function)
+                Dim dlg1 = KitDialogs.Build(spec1, host)
+                dlg1.Left = -20000
+                dlg1.Top = -20000
+                dlg1.ShowActivated = False
+                dlg1.Show()
+                Try
+                    ListTestHost.Pump(dlg1.Dispatcher)
+                    Dim view = Assert.IsType(Of EditorView)(dlg1.View)
+                    Dim tb = view.FindRowTextBox("pk_parse")
+                    Assert.NotNull(tb)
+                    Dim row = DirectCast(view.RowsControl.Stack.FindRow("pk_parse"), PickRowModel)
+
+                    tb.Text = "nowhere"
+                    ListTestHost.Pump(dlg1.Dispatcher)
+                    Dim save1 = dlg1.PressAnswerForTestAsync("save")
+                    ListTestHost.WaitFor(save1, dlg1.Dispatcher)
+                    Assert.Null(save1.Result)
+                    Assert.Equal(0, saveCalls1)
+                    Assert.True(row.IsRefused)
+                    Assert.Equal(host.Strings.ValueNotUnderstood, row.StateText)
+                    Assert.Equal("nowhere", row.Text)
+
+                    Dim save2 = dlg1.PressAnswerForTestAsync("save")
+                    ListTestHost.WaitFor(save2, dlg1.Dispatcher)
+                    Assert.Null(save2.Result)
+                    Assert.Equal(0, saveCalls1)
+                    Assert.True(row.IsRefused)
+
+                    tb.Text = "D:\Allowed"
+                    ListTestHost.Pump(dlg1.Dispatcher)
+                    Dim save3 = dlg1.PressAnswerForTestAsync("save")
+                    ListTestHost.WaitFor(save3, dlg1.Dispatcher)
+                    Assert.NotNull(save3.Result)
+                    Assert.True(save3.Result.IsAffirmative)
+                    Assert.Equal(1, saveCalls1)
+                    Assert.Equal("D:\Allowed", savedValue1)
+                    Assert.False(row.IsRefused)
+                Finally
+                    If dlg1.IsLoaded Then dlg1.Close()
+                End Try
+
+                ' 2. EditorDialog resolving to a new valid value after refusal
+                Dim saveCalls2 As Integer = 0
+                Dim savedValue2 As String = Nothing
+                Dim setting2 As New PickSetting(Of String)("pk_parse", "Target") With {
+                    .Read = Function() "D:\Allowed",
+                    .Display = Function(v) If(v, ""),
+                    .Parse = Function(t) If(t = "D:\Allowed" OrElse t = "D:\Other", t, Nothing),
+                    .Pickers = New ValuePicker(Of String)() {
+                        New ValuePicker(Of String)("p_other", "Other", Function(s, cur) Task.FromResult(Of String)("D:\Other"))
+                    }
+                }
+                Dim grp2 As New SettingGroup("g2", "Destination") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {setting2}
+                }
+                Dim spec2 As New EditorDialog("pick-resolve", "Target", New SettingGroup() {grp2},
+                    Function(values, cancel)
+                        saveCalls2 += 1
+                        savedValue2 = values.Get(Of String)("pk_parse")
+                        Return Task.FromResult(DraftResult.Applied)
+                    End Function)
+                Dim dlg2 = KitDialogs.Build(spec2, host)
+                dlg2.Left = -20000
+                dlg2.Top = -20000
+                dlg2.ShowActivated = False
+                dlg2.Show()
+                Try
+                    ListTestHost.Pump(dlg2.Dispatcher)
+                    Dim view2 = Assert.IsType(Of EditorView)(dlg2.View)
+                    Dim tb2 = view2.FindRowTextBox("pk_parse")
+                    Assert.NotNull(tb2)
+
+                    tb2.Text = "nowhere"
+                    ListTestHost.Pump(dlg2.Dispatcher)
+                    Dim badSave = dlg2.PressAnswerForTestAsync("save")
+                    ListTestHost.WaitFor(badSave, dlg2.Dispatcher)
+                    Assert.Null(badSave.Result)
+                    Assert.Equal(0, saveCalls2)
+
+                    tb2.Text = "D:\Other"
+                    ListTestHost.Pump(dlg2.Dispatcher)
+                    Dim goodSave = dlg2.PressAnswerForTestAsync("save")
+                    ListTestHost.WaitFor(goodSave, dlg2.Dispatcher)
+                    Assert.NotNull(goodSave.Result)
+                    Assert.True(goodSave.Result.IsAffirmative)
+                    Assert.Equal(1, saveCalls2)
+                    Assert.Equal("D:\Other", savedValue2)
+                Finally
+                    If dlg2.IsLoaded Then dlg2.Close()
+                End Try
+
+                ' 3. DraftSession direct ApplyAsync, non-round-tripping Display changed back, picker recovery, CancelEdit
+                Dim applyCalls As Integer = 0
+                Dim storedDraft As String = "display-only"
+                Dim session As New FakeSession()
+                Dim draftSet As New DraftSet("s1", "Apply",
+                    Function(vals)
+                        applyCalls += 1
+                        storedDraft = vals.Get(Of String)("pk_draft")
+                        Return Task.FromResult(DraftResult.Applied)
+                    End Function)
+                Dim draftPick As New PickSetting(Of String)("pk_draft", "Target") With {
+                    .Apply = ApplyMode.Draft,
+                    .DraftSet = "s1",
+                    .Read = Function() storedDraft,
+                    .Display = Function(v) If(v = "display-only", "Display Only", If(v, "")),
+                    .Parse = Function(t) If(t = "D:\Other", t, Nothing),
+                    .Pickers = New ValuePicker(Of String)() {
+                        New ValuePicker(Of String)("p_other", "Other", Function(s, cur) Task.FromResult(Of String)("D:\Other"))
+                    }
+                }
+                Dim draftGrp As New SettingGroup("g3", "Draft") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {draftPick}
+                }
+                Dim scope As New RowScope(host, session, "draft")
+                Dim ds As New DraftSession(New DraftSet() {draftSet}, scope)
+                scope.Drafts = ds
+                Dim stack As GroupStack = Nothing
+                scope.Reevaluate = Sub() If stack IsNot Nothing Then stack.Reevaluate()
+                stack = New GroupStack(New SettingGroup() {draftGrp}, scope, Nothing)
+                stack.Refresh()
+
+                Dim pickRow = DirectCast(stack.FindRow("pk_draft"), PickRowModel)
+                pickRow.Text = "nowhere"
+                Assert.False(ds.ApplyAsync("s1").GetAwaiter().GetResult())
+                Assert.Equal(0, applyCalls)
+                Assert.True(pickRow.IsRefused)
+                Assert.Equal(host.Strings.ValueNotUnderstood, pickRow.StateText)
+
+                pickRow.Text = "Display Only"
+                pickRow.CommitEdit()
+                Assert.False(pickRow.IsRefused)
+                Assert.True(pickRow.Revalidate())
+
+                pickRow.Text = "nowhere"
+                pickRow.CommitEdit()
+                Assert.True(pickRow.IsRefused)
+                pickRow.DirectPickers(0).Run.Invoke().GetAwaiter().GetResult()
+                Assert.False(pickRow.IsRefused)
+                Assert.Equal("D:\Other", pickRow.Text)
+                Assert.True(ds.ApplyAsync("s1").GetAwaiter().GetResult())
+                Assert.Equal(1, applyCalls)
+
+                pickRow.Text = "nowhere"
+                pickRow.CommitEdit()
+                Assert.True(pickRow.IsRefused)
+                pickRow.CancelEdit()
+                Assert.False(pickRow.IsRefused)
+                Assert.Equal("D:\Other", pickRow.Text)
             End Sub)
     End Sub
 

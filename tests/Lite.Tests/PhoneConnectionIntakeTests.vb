@@ -359,12 +359,11 @@ Public Class PhoneConnectionIntakeTests
         Next
     End Sub
 
-    ''' <summary>Spec 227 rule 2 in the panel's own source: the camera item exists only behind the
-    ''' three-part gate, and the reflection crutch the first draft used is gone.</summary>
+    ''' <summary>Spec 227 rule 2: the kit Resources page gates the camera item and uses no reflection.</summary>
     <Fact>
     Public Sub The_panels_camera_item_is_gated_and_not_reflective()
-        Dim source As String = File.ReadAllText(LocatePanelSource())
-        Assert.Contains("If scanCameraAction IsNot Nothing AndAlso ShareComponentInstalled() AndAlso CameraPresence.IsCameraPresent() Then", source)
+        Dim source As String = File.ReadAllText(LocatePageSource("ResourcesPage.vb"))
+        Assert.Contains("ctx.Host.CameraPresent()", source)
         Assert.DoesNotContain("GetType().GetMethod(", source)
     End Sub
 
@@ -388,14 +387,14 @@ Public Class PhoneConnectionIntakeTests
         Throw New FileNotFoundException("Could not locate src\FastMediaSorterCompanion\Core\" & fileName & " from the test binary.")
     End Function
 
-    Private Shared Function LocatePanelSource() As String
+    Private Shared Function LocatePageSource(fileName As String) As String
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         While dir IsNot Nothing
-            Dim candidate As String = Path.Combine(dir.FullName, "src", "Resource_List_Panel.vb")
+            Dim candidate As String = Path.Combine(dir.FullName, "src", "Ui", "Viewer", "Pages", fileName)
             If File.Exists(candidate) Then Return candidate
             dir = dir.Parent
         End While
-        Throw New FileNotFoundException("Could not locate src\Resource_List_Panel.vb from the test binary.")
+        Throw New FileNotFoundException("Could not locate src\Ui\Viewer\Pages\" & fileName & " from the test binary.")
     End Function
 
 End Class

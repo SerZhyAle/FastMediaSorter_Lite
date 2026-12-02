@@ -1,3 +1,4 @@
+#If NETFRAMEWORK Then
 Option Strict On
 'sza130806
 'sza250617
@@ -462,6 +463,11 @@ Public Class Table_Form
         SyncDynamicPerspectiveEnabled()
 
         LinkLabel1.Text = Application.ProductVersion & " " & Author_Email
+
+#If NETFRAMEWORK Then
+        ' ABOUT-PAGE 1.1 rule 1: these settings have no About page, so a button opens the About window (FMSWIN-0450).
+        AboutWindowX86.AttachTo(Me)
+#End If
 
 #If Not NETFRAMEWORK Then
         ' Keep the old controls and bindings, but host them in the .NET 10 shell
@@ -1032,3 +1038,4 @@ Public Class Table_Form
         System.Diagnostics.Process.Start(New System.Diagnostics.ProcessStartInfo("mailto:" & Author_Email & "?subject=" & Uri.EscapeDataString(ProductNames.Full & ":")) With {.UseShellExecute = True})
     End Sub
 End Class
+#End If

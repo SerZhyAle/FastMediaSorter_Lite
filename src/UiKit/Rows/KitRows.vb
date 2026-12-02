@@ -50,6 +50,20 @@ Namespace Controls
             End Get
         End Property
 
+        Friend Shared ReadOnly GroupColumnsProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(GroupColumns), GetType(Boolean), GetType(KitRows),
+                                        New FrameworkPropertyMetadata(False))
+
+        ''' <summary>True = whole groups flow into two columns where there is room (a wide editor dialog).</summary>
+        Friend Property GroupColumns As Boolean
+            Get
+                Return CBool(GetValue(GroupColumnsProperty))
+            End Get
+            Set(value As Boolean)
+                SetValue(GroupColumnsProperty, value)
+            End Set
+        End Property
+
         Friend Property FrameDraft As DraftValues
             Get
                 Return _frameDraft
@@ -137,7 +151,9 @@ Namespace Controls
 
         Private Sub OnRowsSizeChanged(sender As Object, e As SizeChangedEventArgs)
             If e.NewSize.Width > 0.0 Then
-                SettingRow.SetCaptionLimit(Me, e.NewSize.Width * 0.4)
+                ' A row of a two-column dialog gets half the width, so its caption share is halved with it.
+                Dim columns As Double = If(GroupColumns AndAlso e.NewSize.Width >= _host.Metrics().DialogMedium, 2.0, 1.0)
+                SettingRow.SetCaptionLimit(Me, e.NewSize.Width * 0.4 / columns)
             End If
         End Sub
 

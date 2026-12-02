@@ -265,6 +265,38 @@ Partial Public NotInheritable Class Localization
             "فہرست میں موجود پتے آخری معلوم پتے ہیں: ہو سکتا ہے ڈیوائس نے نشریات بند کر دی ہوں یا پورٹ بدل لیا ہو۔",
             "列表中的地址是最后已知的地址：设备可能已停止广播或更换了端口。")
 
+        Add("Трансляция ещё не началась. Проверяю каждые 30 с..",
+            "The broadcast has not started yet. Checking every 30 s..", "Трансляція ще не почалася. Перевіряю кожні 30 с..",
+            "Die Übertragung hat noch nicht begonnen. Prüfung alle 30 s..", "La trasmissione non è ancora iniziata. Controllo ogni 30 s..",
+            "La transmisión aún no ha empezado. Compruebo cada 30 s..", "La diffusion n'a pas encore commencé. Vérification toutes les 30 s..",
+            "A transmissão ainda não começou. Verificando a cada 30 s..", "لم يبدأ البث بعد. يتم التحقق كل 30 ثانية..",
+            "प्रसारण अभी शुरू नहीं हुआ है। हर 30 सेकंड में जाँच हो रही है..", "সম্প্রচার এখনও শুরু হয়নি। প্রতি ৩০ সেকেন্ডে যাচাই করা হচ্ছে..",
+            "نشریات ابھی شروع نہیں ہوئی۔ ہر 30 سیکنڈ بعد جانچ ہو رہی ہے..", "直播尚未开始。每 30 秒检查一次..")
+
+        Add("Трансляция началась. Нажмите «Подключиться снова»",
+            "The broadcast has started. Press «Connect again»", "Трансляція почалася. Натисніть «Підключитися знову»",
+            "Die Übertragung hat begonnen. Drücken Sie «Erneut verbinden»", "La trasmissione è iniziata. Premi «Riconnetti»",
+            "La transmisión ha empezado. Pulse «Conectar de nuevo»", "La diffusion a commencé. Appuyez sur «Se reconnecter»",
+            "A transmissão começou. Pressione «Conectar novamente»", "بدأ البث. اضغط «الاتصال مرة أخرى»",
+            "प्रसारण शुरू हो गया है। «फिर से जुड़ें» दबाएँ", "সম্প্রচার শুরু হয়েছে। «আবার সংযোগ করুন» চাপুন",
+            "نشریات شروع ہو گئی ہے۔ «دوبارہ جڑیں» دبائیں", "直播已开始。请按「重新连接」")
+
+        Add("Трансляция началась, звук ещё не передаётся..",
+            "The broadcast has started, nothing is being sent yet..", "Трансляція почалася, звук ще не передається..",
+            "Die Übertragung hat begonnen, es wird noch nichts gesendet..", "La trasmissione è iniziata, non viene ancora inviato nulla..",
+            "La transmisión ha empezado, aún no se envía nada..", "La diffusion a commencé, rien n'est encore envoyé..",
+            "A transmissão começou, ainda nada está sendo enviado..", "بدأ البث، لكن لم يُرسل شيء بعد..",
+            "प्रसारण शुरू हो गया है, अभी कुछ भेजा नहीं जा रहा..", "সম্প্রচার শুরু হয়েছে, এখনও কিছু পাঠানো হচ্ছে না..",
+            "نشریات شروع ہو گئی ہے، ابھی کچھ نہیں بھیجا جا رہا..", "直播已开始，目前尚未发送内容..")
+
+        Add("Ссылка на трансляцию больше не действует",
+            "The broadcast link is no longer valid", "Посилання на трансляцію більше не діє",
+            "Der Link zur Übertragung ist nicht mehr gültig", "Il link della trasmissione non è più valido",
+            "El enlace de la transmisión ya no es válido", "Le lien de la diffusion n'est plus valide",
+            "O link da transmissão não é mais válido", "رابط البث لم يعد صالحًا",
+            "प्रसारण का लिंक अब मान्य नहीं है", "সম্প্রচারের লিঙ্কটি আর বৈধ নয়",
+            "نشریات کا لنک اب درست نہیں ہے", "直播链接已失效")
+
         Add("Трансляция остановлена",
             "Broadcast stopped", "Трансляцію зупинено",
             "Übertragung gestoppt", "Trasmissione interrotta",

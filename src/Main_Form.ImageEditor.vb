@@ -66,33 +66,17 @@ Partial Public Class Main_Form
 
         SlideShowStop()
 
-        Dim savedPath As String = ""
-        Dim savedOverOriginal As Boolean = False
-
-        Using editor As New Image_Editor_Form(filePath, Is_Exif_AutoRotate)
-            ' Inside an archive the file on screen is a temporary copy under the archive
-            ' cache: "Save" is refused by the writer's own probe (InsideArchive), and "Save
-            ' as.." must start beside the ARCHIVE under the entry's own name - not in a
-            ' directory deleted on leaving (audit 046, G-03).
-            If IsArchiveMode() Then editor.SetSaveAsDefaults(archive_Return_Folder, ArchiveDisplayName(filePath))
-            If Not editor.TryLoadOriginal() Then
-                lbl_Status.Text = Localization.T("Не удалось открыть изображение для правки")
-                Return
-            End If
-
-            ' The dialog layer puts an owned window into the viewer's z-order band when "always on top" is on
-            ' (Main_Form.WindowPinning.vb, 124 UX-201). The editor keeps its remembered rectangle when it has one
-            ' (126 UX-606) - it is the user's choice, judged against the virtual screen at open - and is centred
-            ' on the viewer's monitor only when there is nothing remembered, the panel's own rule.
-            If Not editor.HasRememberedPlacement Then PositionChildOnViewerMonitor(editor)
-            If DialogLayer.ShowViewerDialog(editor, Me) <> DialogResult.OK Then Return
-
-            savedPath = editor.SavedPath
-            savedOverOriginal = editor.SavedOverOriginal
-        End Using
-
-        If String.IsNullOrEmpty(savedPath) Then Return
-        AfterEditorSaved(savedPath, savedOverOriginal)
+        Dim refusal As String = Nothing
+        Dim document As EditorDocument = EditorDocument.TryLoad(filePath, Is_Exif_AutoRotate, refusal)
+        If document Is Nothing Then
+            lbl_Status.Text = Localization.T("Не удалось открыть изображение для правки")
+            Return
+        End If
+        If IsArchiveMode() Then document.SetSaveAsDefaults(archive_Return_Folder, ArchiveDisplayName(filePath))
+        Dim result As EditorResult = TryCast(KitWindows.OpenModal(Me, EditorWindow.Window(ViewerPageContext.Current, document)), EditorResult)
+        document.Dispose()
+        If result Is Nothing OrElse String.IsNullOrEmpty(result.SavedPath) Then Return
+        AfterEditorSaved(result.SavedPath, result.SavedOverOriginal)
     End Sub
 
     ''' <summary>
@@ -132,6 +116,70 @@ Partial Public Class Main_Form
     Private Sub btn_Edit_Click(sender As Object, e As EventArgs) Handles btn_Edit.Click
         ShowImageEditor()
     End Sub
+
+End Class
+
+''' <summary>
+''' System common-dialog host for the kit image editor (colour picker and Save As dialog, structure 6.5).
+''' Kept outside <c>src/Ui</c> so declarations stay free of WinForms dialog types (S3/S6).
+''' </summary>
+Friend NotInheritable Class EditorSystemDialogs
+
+    Private Shared _sessionCustomColors As Integer()
+
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function PickColor(ownerHandle As IntPtr, current As Color) As Color?
+        Using dialog As New ColorDialog()
+            dialog.FullOpen = True
+            dialog.AnyColor = True
+            dialog.Color = current
+            If _sessionCustomColors IsNot Nothing Then dialog.CustomColors = _sessionCustomColors
+            Dim result As DialogResult = If(ownerHandle <> IntPtr.Zero,
+                                            dialog.ShowDialog(New HandleOwner(ownerHandle)),
+                                            dialog.ShowDialog())
+            If result <> DialogResult.OK Then Return Nothing
+            _sessionCustomColors = dialog.CustomColors
+            Return dialog.Color
+        End Using
+    End Function
+
+    Friend Shared Function PickSavePath(ownerHandle As IntPtr, initialDirectory As String,
+                                        fileName As String, filter As String) As String
+        Using dialog As New SaveFileDialog()
+            dialog.Title = Localization.T("Сохранить как..")
+            If Not String.IsNullOrEmpty(initialDirectory) AndAlso Directory.Exists(initialDirectory) Then
+                dialog.InitialDirectory = initialDirectory
+            End If
+            dialog.FileName = If(fileName, "")
+            dialog.OverwritePrompt = True
+            dialog.AddExtension = True
+            dialog.Filter = If(filter, EditorSaveRules.SaveFilter(".png"))
+            dialog.FilterIndex = 1
+            Dim result As DialogResult = If(ownerHandle <> IntPtr.Zero,
+                                            dialog.ShowDialog(New HandleOwner(ownerHandle)),
+                                            dialog.ShowDialog())
+            If result <> DialogResult.OK Then Return ""
+            Return dialog.FileName
+        End Using
+    End Function
+
+    Private NotInheritable Class HandleOwner
+        Implements IWin32Window
+
+        Private ReadOnly _handle As IntPtr
+
+        Friend Sub New(handle As IntPtr)
+            _handle = handle
+        End Sub
+
+        Public ReadOnly Property Handle As IntPtr Implements IWin32Window.Handle
+            Get
+                Return _handle
+            End Get
+        End Property
+    End Class
 
 End Class
 #End If

@@ -335,9 +335,8 @@ Partial Public Class Main_Form
         If Not IsHtmlViewShown() OrElse origins.Count = 0 Then Return
         SlideShowStop()
         Dim host = html_View_Host
-        Dim list = String.Join(vbLf, origins.Take(HtmlDocumentHost.MaxApprovedOrigins))
-        Dim question = Localization.TF("Страница загрузит картинки, стили и шрифты с этих адресов:{0}{1}{0}Эти серверы увидят адреса ресурсов и ваш IP-адрес. Скрипты по-прежнему не выполняются. Разрешение действует до закрытия страницы.", vbLf & vbLf, list)
-        If ViewerBox.Show(Me, question, Localization.T("Внешние ресурсы страницы"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+        Dim approvedList As IReadOnlyList(Of String) = origins.Take(HtmlDocumentHost.MaxApprovedOrigins).ToList()
+        If AskDialogs.Choose(Me, AskSpecs.ExternalResources(approvedList)) <> AskSpecs.ExternalResourcesAllow Then Return
         If host IsNot html_View_Host Then Return
         host.ApproveOrigins(origins)
         Try
@@ -400,7 +399,7 @@ Partial Public Class Main_Form
             Dim path = html_View_File
             Dim page = html_View_Online
             Dim result = document_Result_View
-            Dim answer = ViewerBox.Show(Me, HtmlViewerText.Outcome(outcome), Localization.T("Просмотр HTML-страницы"), MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning)
+            Dim answer = ViewerBox.ShowNamed(Me, "AS-RETRY", "q.html-outcome", HtmlViewerText.Outcome(outcome), Localization.T("Просмотр HTML-страницы"), MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning)
             If result IsNot Nothing Then
                 ' A converter result is never a file of the list: retry shows it again, cancel returns to its document.
                 If answer = DialogResult.Retry Then ShowDocumentResultInViewer(result) Else ReturnToDocumentOriginal(result)
@@ -622,8 +621,7 @@ Partial Public Class Main_Form
             Notify(Localization.T("Внешние ссылки выключены в настройках просмотра HTML"), NotifyLevel.Info)
             Return
         End If
-        Dim question = Localization.TF("Открыть ссылку во внешней программе?{0}{1}", vbLf & vbLf, url)
-        If ViewerBox.Show(Me, question, Localization.T("Внешняя ссылка"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+        If AskDialogs.Choose(Me, AskSpecs.ExternalLink(url, "q.html-external-link")) <> AskSpecs.ExternalLinkOpen Then Return
         Try
             Dim opened = If(isMail, HtmlBrowserLauncher.OpenMail(url), HtmlBrowserLauncher.OpenUrl(url))
             If Not opened Then Notify(Localization.T("Не удалось открыть страницу в браузере"), NotifyLevel.Warning)
@@ -637,7 +635,7 @@ Partial Public Class Main_Form
         If Not IsHtmlViewShown() OrElse String.IsNullOrEmpty(localPath) Then Return
         SlideShowStop()
         Dim question = Localization.TF("Открыть файл в просмотрщике?{0}{1}", vbLf & vbLf, Path.GetFileName(localPath))
-        If ViewerBox.Show(Me, question, Localization.T("Просмотр HTML-страницы"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+        If ViewerBox.ShowNamed(Me, "AS-OPEN", "q.html-open-file", question, Localization.T("Просмотр HTML-страницы"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
         ProcessArgument(localPath)
     End Sub
 
@@ -646,7 +644,7 @@ Partial Public Class Main_Form
         If target Is Nothing Then Return
         SlideShowStop()
         Dim question = Localization.TF("Страница перенаправляет на другой адрес:{0}{1}{0}Открыть его?", vbLf & vbLf, HtmlAddressPolicy.OriginOf(target))
-        If ViewerBox.Show(Me, question, Localization.T("Открыть HTML-страницу по адресу"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+        If ViewerBox.ShowNamed(Me, "AS-OPEN", "q.html-redirect", question, Localization.T("Открыть HTML-страницу по адресу"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
         OpenHtmlPage(target.AbsoluteUri, confirmed:=True)
     End Sub
 
@@ -799,7 +797,8 @@ Partial Public Class Main_Form
                 Return If(HtmlDocumentAdapters.TryParseOnlinePage(text, page), Nothing, Localization.T("Нужен адрес вида https://example.org/page.html"))
             End Function
         Dim spec As New PromptSpec(Localization.T("Открыть HTML-страницу по адресу"), Localization.T("Адрес страницы (https):"), last_Html_Page_Url,
-            Localization.T("Далее"), validator, hint:=Localization.T("Страница откроется только для чтения: без скриптов, входа на сайт и сохранения cookies."), selectAll:=True)
+            Localization.T("Далее"), validator, hint:=Localization.T("Страница откроется только для чтения: без скриптов, входа на сайт и сохранения cookies."), selectAll:=True) With {
+            .Id = "prompt-html-address"}
         Dim entered As String = AskDialogs.Prompt(Me, spec)
         If entered Is Nothing Then Return
         OpenHtmlPage(entered.Trim(), confirmed:=False)
@@ -819,12 +818,12 @@ Partial Public Class Main_Form
         Dim origin = HtmlAddressPolicy.OriginOf(page)
         If Not confirmed Then
             Dim question = Localization.TF("Страница будет загружена с адреса:{0}{1}{0}Сервер увидит обычный запрос и ваш IP-адрес. Скрипты страницы не выполняются, cookies и данные входа не передаются.", vbLf & vbLf, origin)
-            If ViewerBox.Show(Me, question, Localization.T("Открыть HTML-страницу по адресу"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
+            If ViewerBox.ShowNamed(Me, "AS-OPEN", "q.html-open-address", question, Localization.T("Открыть HTML-страницу по адресу"), MessageBoxButtons.OKCancel, MessageBoxIcon.Question) <> DialogResult.OK Then Return
         End If
         Dim insecure = page.Scheme = Uri.UriSchemeHttp
         If insecure AndAlso Not html_View_InsecureOrigins.Contains(origin) Then
             Dim warning = Localization.TF("Адрес {0} использует незащищённое соединение HTTP: страницу можно подсмотреть или подменить по дороге. Открыть всё равно?", origin)
-            If ViewerBox.Show(Me, warning, Localization.T("Незащищённое соединение"), MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) <> DialogResult.OK Then Return
+            If AskDialogs.Choose(Me, AskSpecs.InsecureConnection(warning)) <> AskSpecs.InsecureConnectionOpen Then Return
             html_View_InsecureOrigins.Add(origin)
         End If
         last_Html_Page_Url = page.GetLeftPart(UriPartial.Query)

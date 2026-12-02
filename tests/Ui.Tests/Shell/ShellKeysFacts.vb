@@ -46,12 +46,12 @@ Public NotInheritable Class ShellKeysFacts
                     Assert.True(ShellKeys.Handle(w, escArgs))
                     Assert.Contains(w, KitApp.OpenWindows)
 
-                    ' F1 opens help
+                    ' F1 opens the page's help row, <surface>.<page id>
                     Dim f1Args As New KeyEventArgs(Keyboard.PrimaryDevice, src, 0, Key.F1) With {.RoutedEvent = UIElement.KeyDownEvent}
                     Assert.True(ShellKeys.Handle(w, f1Args))
                     Assert.Single(host.HelpCalls)
-                    Assert.Equal("settings", host.HelpCalls(0).Item1)
-                    Assert.Equal("p1", host.HelpCalls(0).Item2)
+                    Assert.Equal("settings.p1", host.HelpCalls(0).Item1)
+                    Assert.Null(host.HelpCalls(0).Item2)
 
                     ' CollapseAll / ExpandAll guards
                     Assert.True(w.HeaderControl.CanCollapseAll)

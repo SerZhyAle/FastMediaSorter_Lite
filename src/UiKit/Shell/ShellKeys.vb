@@ -2,6 +2,7 @@ Imports System.Windows
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Rows
 
 Namespace Shell
 
@@ -47,15 +48,18 @@ Namespace Shell
             End If
 
             If key = Key.F1 AndAlso mods = ModifierKeys.None Then
+                Dim focused As DependencyObject = TryCast(Keyboard.FocusedElement, DependencyObject)
                 If window.HeaderControl IsNot Nothing Then
-                    window.HeaderControl.OpenHelp(TryCast(Keyboard.FocusedElement, DependencyObject))
-                    Return True
-                ElseIf window.Spec.Kind = WindowKind.Canvas AndAlso window.Pages IsNot Nothing AndAlso window.Pages.CurrentPage IsNot Nothing Then
-                    Dim p As PageNode = window.Pages.CurrentPage
-                    window.Host.OpenHelp(window.Spec.HelpSurface, If(String.IsNullOrEmpty(p.HelpId), p.Id, p.HelpId))
+                    window.HeaderControl.OpenHelp(focused)
                     Return True
                 End If
-                Return False
+                ' A window without a page header (a canvas) takes the same route; one without a page opens its topic.
+                Dim page As PageNode = window.Pages?.CurrentPage
+                If page IsNot Nothing Then
+                    HelpRoute.Open(window.Host, window.Spec, page, focused)
+                    Return True
+                End If
+                Return HelpRoute.OpenDialog(window.Host, window.Spec.HelpSurface, Nothing, focused)
             End If
 
             If mods = (ModifierKeys.Control Or ModifierKeys.Shift) Then

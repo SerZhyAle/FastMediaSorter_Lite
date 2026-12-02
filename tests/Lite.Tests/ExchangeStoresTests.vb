@@ -431,7 +431,7 @@ Public Class ExchangeStoresTests
                 outcome = Await ExchangeConnectFlow.RunAsync(inputText, "newuser", "password", "", "viewer", ports, confirmTrust, CancellationToken.None)
             End If
             Assert.Equal(ExchangeConnectResultKind.Failed, outcome.Kind)
-            Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, outcome.Outcome)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, outcome.Enroll)
             Assert.False(trustAsked)
             Assert.Equal(ExchangeEntryStore.MaxEntries, settings.Writes)
             Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
@@ -454,12 +454,12 @@ Public Class ExchangeStoresTests
         Dim ports As New ExchangeConsumerPorts With {.Entries = store, .Transport = Nothing}
 
         Dim added As ExchangeConnectResult = Await ExchangeConnectFlow.RunAsync(server, "brandnew", "password", "", "viewer", ports, Nothing, CancellationToken.None)
-        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, added.Outcome)
+        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, added.Enroll)
         Assert.Equal(held.Length, store.Count())
         Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
 
         Dim registered As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync("FMSEXCH1:x=" & server & "&i=invite", "brandnew2", "password", "", "viewer", ports, Nothing, CancellationToken.None)
-        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, registered.Outcome)
+        Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, registered.Enroll)
         Assert.Equal(held.Length, store.Count())
         Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
     End Function

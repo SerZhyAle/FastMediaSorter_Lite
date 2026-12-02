@@ -24,7 +24,10 @@ Namespace Shell
             _content = content
             _session = session
 
-            Dim created As FrameworkElement = If(content.Create IsNot Nothing, content.Create.Invoke(session), Nothing)
+            Dim created As FrameworkElement = Nothing
+            Using KitApp.UseHost(host)
+                created = If(content.Create IsNot Nothing, content.Create.Invoke(session), Nothing)
+            End Using
             _root = If(created, New Border())
 
             If content.Subscribe IsNot Nothing Then

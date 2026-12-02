@@ -1,5 +1,6 @@
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
@@ -44,24 +45,25 @@ Namespace Dialogs
                     .Margin = New Thickness(0, 0, m.Gutter, 0)
                 }
                 g.SetResourceReference(KitGlyph.InkProperty, SeverityRole(spec.Severity))
+                Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)   ' the message beside it says it
                 Grid.SetColumn(g, 0)
                 headerGrid.Children.Add(g)
             End If
 
             Dim textStack As New StackPanel With {.Orientation = Orientation.Vertical}
             Dim msgTb As New TextBlock With {
-                .Text = If(spec.Message, ""),
                 .TextWrapping = TextWrapping.Wrap
             }
+            KitBidi.SetText(msgTb, spec.Message)
             msgTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
             textStack.Children.Add(msgTb)
 
             If Not String.IsNullOrEmpty(spec.Detail) Then
                 Dim detTb As New TextBlock With {
-                    .Text = spec.Detail,
                     .TextWrapping = TextWrapping.Wrap,
                     .Margin = New Thickness(0, m.Gap, 0, 0)
                 }
+                KitBidi.SetText(detTb, spec.Detail)
                 detTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 textStack.Children.Add(detTb)
             End If
@@ -80,6 +82,7 @@ Namespace Dialogs
                     .HorizontalContentAlignment = HorizontalAlignment.Stretch
                 }
                 _detailsList.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.QuestionDetailsList")
+                AutomationProperties.SetName(_detailsList, If(spec.Title, ""))   ' the question names its list
                 _root.Children.Add(_detailsList)
             End If
 
@@ -90,6 +93,7 @@ Namespace Dialogs
                     .Margin = New Thickness(0, m.Gap, 0, 0),
                     .HorizontalAlignment = HorizontalAlignment.Left
                 }
+                _optionCheck.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CheckBox")
                 _root.Children.Add(_optionCheck)
             End If
         End Sub

@@ -30,9 +30,8 @@ Friend NotInheritable Class ManagerBox
     Private Sub New()
     End Sub
 
-    ''' <summary>Set by the program at start (ManagerAskKitSeam.Install). Nothing = the WinForms window, as before.
+    ''' <summary>Set by the program at start (ManagerAskKitSeam.Install). Nothing = the WinForms window (tests only).
     ''' Delegates, so that a project that links this file without the kit adapter still compiles.</summary>
-    Friend Shared Property UseKit As Func(Of Boolean)
     Friend Shared Property KitChoose As Func(Of IWin32Window, AskSpec, Integer)
     Friend Shared Property KitPrompt As Func(Of IWin32Window, PromptSpec, String)
 
@@ -132,7 +131,7 @@ Friend NotInheritable Class ManagerBox
     ''' <summary>Shows the question window modally and returns the index of the answer (Escape and the close box answer
     ''' with the spec's cancel index).</summary>
     Friend Shared Function Choose(owner As IWin32Window, spec As AskSpec) As Integer
-        If UseKit IsNot Nothing AndAlso KitChoose IsNot Nothing AndAlso UseKit.Invoke() Then Return KitChoose.Invoke(owner, spec)
+        If KitChoose IsNot Nothing Then Return KitChoose.Invoke(owner, spec)
         Dim started As Long = UiTiming.Begin()
         Using dialog As New Ask_Dialog(spec)
             ShowQuestionDialog(owner, dialog, started)
@@ -150,7 +149,7 @@ Friend NotInheritable Class ManagerBox
     ''' question was cancelled (an empty answer is not a cancel).</summary>
     Friend Shared Function Prompt(owner As IWin32Window, spec As PromptSpec) As String
         Dim parent As IWin32Window = ViewerBoxMapping.UsableOwner(owner)
-        If UseKit IsNot Nothing AndAlso KitPrompt IsNot Nothing AndAlso UseKit.Invoke() Then Return KitPrompt.Invoke(parent, spec)
+        If KitPrompt IsNot Nothing Then Return KitPrompt.Invoke(parent, spec)
         Dim started As Long = UiTiming.Begin()
         Using dialog As New Ask_Dialog(spec)
             Prepare(dialog, parent)

@@ -80,6 +80,8 @@ Namespace Lists
         Function ImageAsync(row As KitRow, size As Integer, cancel As CancellationToken) _
             As Task(Of System.Windows.Media.ImageSource)
         Function TileCaptionOf(row As KitRow) As String
+        ''' <summary>ListSpec.TileEdge, or the kit's default when the spec declares none.</summary>
+        ReadOnly Property TileEdge As Integer
         ''' <summary>True only when the spec declares both DragOut and DropOn (KIT_API.md 4.7.8).</summary>
         ReadOnly Property HasDragDrop As Boolean
         ''' <summary>DragOut over the data rows, in the given order; Nothing when drag and drop is off or no data row is given.</summary>
@@ -378,6 +380,13 @@ Namespace Lists
             If _spec.TileCaption IsNot Nothing Then Return _spec.TileCaption(DirectCast(row.Source, TRow))
             Return row.Cells.FirstOrDefault()?.Text
         End Function
+
+        Public ReadOnly Property TileEdge As Integer Implements IListSource.TileEdge
+            Get
+                If _spec.TileEdge Is Nothing Then Return ListLayoutSnapshot.DefaultTileEdge
+                Return Math.Max(16, _spec.TileEdge.Invoke())
+            End Get
+        End Property
 
         Public ReadOnly Property HasDragDrop As Boolean Implements IListSource.HasDragDrop
             Get

@@ -61,6 +61,31 @@ Namespace Rows
             End Get
         End Property
 
+        ''' <summary>Logical column index (0 .. ComputedColumns - 1) of a descendant in down-then-across flow order, or -1.</summary>
+        Friend Function ColumnIndexOf(descendant As DependencyObject) As Integer
+            If descendant Is Nothing OrElse _columns <= 1 Then Return -1
+            Dim cur As DependencyObject = descendant
+            While cur IsNot Nothing
+                Dim parent As DependencyObject = VisualTreeHelper.GetParent(cur)
+                If Object.ReferenceEquals(parent, Me) Then
+                    Dim direct As UIElement = TryCast(cur, UIElement)
+                    If direct Is Nothing Then Return -1
+                    Dim rows As List(Of UIElement) = ShownChildren()
+                    Dim rowIndex As Integer = rows.IndexOf(direct)
+                    If rowIndex < 0 Then Return -1
+                    Dim perCol As Integer() = FlowRule.Split(rows.Count, _columns)
+                    Dim offset As Integer = 0
+                    For c As Integer = 0 To perCol.Length - 1
+                        offset += perCol(c)
+                        If rowIndex < offset Then Return c
+                    Next
+                    Return -1
+                End If
+                cur = parent
+            End While
+            Return -1
+        End Function
+
         Protected Overrides Function MeasureOverride(available As Size) As Size
             Dim rows As List(Of UIElement) = ShownChildren()
             _columns = 1

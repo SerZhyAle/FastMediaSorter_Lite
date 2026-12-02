@@ -89,9 +89,7 @@ Partial Public Class Main_Form
                 Return facts
             End Function)
             If transfer.NeedsWarning Then
-                If ViewerBox.Show(owner,
-                    Localization.TF("Будет передано {0} через медленный или тарифицируемый ресурс. Между разными серверами файл сначала скачивается, затем загружается; проверка также расходует трафик. Продолжить?", transfer.BytesText()),
-                    Localization.T("Ресурсы"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
+                If AskDialogs.Choose(owner, AskSpecs.SlowTransfer(transfer.BytesText())) <> AskSpecs.SlowTransferGo Then Return False
             End If
             Dim manifestBytes As String = If(tree.Nodes.Any(Function(n) Not n.Entry.IsDirectory AndAlso n.Entry.Length < 0),
                 Localization.T("Объём передачи неизвестен"), tree.TotalBytes.ToString(Globalization.CultureInfo.CurrentCulture))
@@ -103,9 +101,9 @@ Partial Public Class Main_Form
                 manifest &= Environment.NewLine & Localization.TF("Безвозвратных операций: {0}; отмена для них недоступна", permanent)
             End If
             If plan.NeedsDeleteConfirmation Then
-                If ViewerBox.Show(owner, manifest, Localization.T("Удалить"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
+                If ViewerBox.ShowNamed(owner, "AS-DELETE", "q.manager-delete", manifest, Localization.T("Удалить"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return False
             ElseIf tree.FolderCount > 0 AndAlso request.Kind <> ManagerCommandKind.Delete AndAlso request.Kind <> ManagerCommandKind.DeletePermanently Then
-                If ViewerBox.Show(owner, manifest, Localization.T("Файловый менеджер"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) <> DialogResult.OK Then Return False
+                If ViewerBox.ShowNamed(owner, "AS-CONTINUE-SAFE", "q.manager-proceed", manifest, Localization.T("Файловый менеджер"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) <> DialogResult.OK Then Return False
             End If
             ' A prompt is an arbitrary delay: recapture the complete tree and all source versions.
             Await Task.Run(Sub() RevalidateManagerManifest(request, tree))

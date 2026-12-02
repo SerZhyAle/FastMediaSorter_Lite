@@ -13,15 +13,18 @@ Friend NotInheritable Class Catalogs
     Friend Const Manager As String = "manager"
     Friend Const Fixture As String = FixtureCatalog.ProgramId
 
+    ''' <summary>The pseudo-window of the question dialogs; both programs declare dialogs under it (KIT_API 7.2).</summary>
+    Friend Const AskWindow As String = "ask"
+
     Private Sub New()
     End Sub
 
-    Friend Shared Function Build(program As String, state As String) As KitCatalog
+    Friend Shared Function Build(program As String, state As String, Optional setId As String = Nothing) As KitCatalog
         Select Case program
             Case Viewer
                 Return Global.fmsl.ViewerUiCatalog.Catalog(ViewerFixture.Context(state))
             Case Manager
-                Return Global.FastMediaSorterCompanion.ManagerUiCatalog.Catalog(ManagerFixture.Context(state))
+                Return Global.FastMediaSorterCompanion.ManagerUiCatalog.Catalog(ManagerFixture.Context(state, setId))
             Case Fixture
                 Return FixtureCatalog.Catalog()
             Case Else
@@ -44,13 +47,36 @@ Friend NotInheritable Class Catalogs
         Select Case windowId
             Case "settings", "files", "editor", "ask", "hotkeys", "spike-text"
                 Return Viewer
-            Case "share-main", "scheduled-manager", "exchange-server"
+            Case "share-main", "scheduled-manager", "scheduled-history", "exchange-server"
                 Return Manager
             Case FixtureCatalog.WindowId
                 Return Fixture
             Case Else
                 Throw New ArgumentException("Unknown window id: " & If(windowId, "(null)"), NameOf(windowId))
         End Select
+    End Function
+
+    ''' <summary>Every program whose catalog is walked for a window id.</summary>
+    Friend Shared Function ProgramsOf(windowId As String) As String()
+        If String.Equals(windowId, AskWindow, StringComparison.Ordinal) Then Return New String() {Viewer, Manager}
+        Return New String() {ProgramOf(windowId)}
+    End Function
+
+    ''' <summary>The program whose catalog is asked for a dialog of a window. A window of one program answers that
+    ''' program; «ask» answers the one catalog that declares the dialog and throws when none or both do.</summary>
+    Friend Shared Function ProgramOfDialog(windowId As String, dialogId As String) As String
+        Dim programs As String() = ProgramsOf(windowId)
+        If programs.Length = 1 Then Return programs(0)
+        Dim owners As String() = programs.Where(
+            Function(program) Build(program, "default").Dialogs.Any(
+                Function(d) d IsNot Nothing AndAlso
+                            String.Equals(d.WindowId, windowId, StringComparison.Ordinal) AndAlso
+                            String.Equals(d.Id, dialogId, StringComparison.Ordinal))).ToArray()
+        If owners.Length <> 1 Then
+            Throw New InvalidOperationException(
+                $"Dialog '{dialogId}' of window '{windowId}' is declared by {owners.Length} programs, expected 1")
+        End If
+        Return owners(0)
     End Function
 
     Friend Shared Function Produces(program As String, state As String) As Boolean

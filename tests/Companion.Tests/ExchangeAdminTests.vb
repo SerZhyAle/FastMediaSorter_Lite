@@ -433,7 +433,7 @@ Public Class ExchangeAdminTests
     <Fact>
     Public Sub The_files_that_touch_a_password_never_store_log_or_pass_it_on_the_command_line()
         Dim files As String() = {"Core\ExchangeAdmin.vb", "Core\ExchangeAdminModel.vb", "Core\ExchangeAdminText.vb", "Core\ExchangeServerWizard.vb",
-                                 "Forms\Exchange_Account_Admin_Form.vb", "Forms\Exchange_Server_Wizard_Form.vb", "Forms\Share_Settings_Form.ExchangeAdmin.vb"}
+                                 "Ui\Dialogs\Server\AccountDialog.vb", "Ui\Dialogs\Server\ServerSetupDialog.vb", "Ui\Pages\Server\ExchangeAccountsPage.vb"}
         For Each file As String In files
             Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(file))
             For Each forbidden As String In {"SaveSetting(", "GetSetting(", "File.Write", "File.Append", "File.Create", "StreamWriter", "Registry", "My.Settings",
@@ -611,8 +611,7 @@ Public Class ExchangeAdminTests
     ''' opens them: no store, no log of a value, no command line, and the clipboard only through SecureClipboard.</summary>
     <Fact>
     Public Sub The_invitation_windows_never_store_log_or_pass_a_code_on_a_command_line()
-        For Each file As String In {"Forms\Exchange_Invitation_Create_Form.vb", "Forms\Exchange_Invitation_Created_Form.vb",
-                                    "Forms\Exchange_Shared_Invitation_Form.vb", "Forms\Exchange_Account_Limits_Form.vb"}
+        For Each file As String In {"Ui\Dialogs\Server\InvitationDialogs.vb", "Ui\Dialogs\Server\LimitsDialog.vb"}
             Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(file))
             For Each forbidden As String In {"SaveSetting(", "GetSetting(", "File.Write", "File.Append", "File.Create", "StreamWriter", "Registry", "My.Settings",
                                              "ProcessStartInfo", "ArgumentList.Add", "Clipboard.SetText", "Debug.WriteLine", "Console.Write", "AppFileLogger."}
@@ -621,24 +620,12 @@ Public Class ExchangeAdminTests
         Next
     End Sub
 
-    ''' <summary>The limits dialog's result REPLACES the account's own limits as a whole, so a limit with no field in it would be
-    ''' dropped by every save. Each override of <see cref="ExchangeAccountLimits"/> must be read into the dialog and written out
-    ''' of it.</summary>
-    <Fact>
-    Public Sub The_limits_dialog_has_a_field_for_every_override_the_account_can_carry()
-        Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Exchange_Account_Limits_Form.vb"))
-        For Each p As Reflection.PropertyInfo In GetType(ExchangeAccountLimits).GetProperties()
-            Assert.True(code.Contains("_limits." & p.Name), "the dialog never shows " & p.Name & " of the account's current limits")
-            Assert.True(code.Contains("res." & p.Name & " ="), "the dialog never writes " & p.Name & " back: a save would drop it")
-        Next
-    End Sub
-
     ''' <summary>The test host's own public address never appears in a tracked file (ticket 182: documentation addresses only).</summary>
     <Fact>
     Public Sub No_new_source_or_table_names_a_real_hosts_address()
         Dim needle As String = "193" & "." & "178" & "." & "50"
         For Each file As String In {"Core\ExchangeAdmin.vb", "Core\ExchangeAdminModel.vb", "Core\ExchangeAdminText.vb", "Core\ExchangeServerWizard.vb",
-                                    "Forms\Exchange_Account_Admin_Form.vb", "Forms\Exchange_Server_Wizard_Form.vb", "Forms\Share_Settings_Form.ExchangeAdmin.vb",
+                                    "Ui\Dialogs\Server\AccountDialog.vb", "Ui\Dialogs\Server\ServerSetupDialog.vb", "Ui\Pages\Server\ExchangeAccountsPage.vb",
                                     "Localization\Localization.ExchangeAdmin.vb"}
             Assert.DoesNotContain(needle, ExchangeTestSupport.ReadSource(file))
         Next

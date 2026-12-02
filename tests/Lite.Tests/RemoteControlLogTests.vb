@@ -144,7 +144,7 @@ Public Class RemoteControlLogTests
     <Fact>
     Public Sub ANewlyTickedController_HasOnlySafeWithConsentAlways()
         Dim settings As RemoteControlSettings = RemoteControlTestKit.Ticked()
-        Dim grant As RemoteControlGrant = settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId)
+        Dim grant As RemoteControlGrant = settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId)
         Assert.NotNull(grant)
         Assert.True(grant.IsGranted(RemoteControlRisk.Safe))
         Assert.Equal(RemoteControlConsent.Always, grant.ConsentFor(RemoteControlRisk.Safe))
@@ -173,7 +173,7 @@ Public Class RemoteControlLogTests
         Assert.Equal(RemoteControlConsent.Ask, again.ConsentFor(RemoteControlRisk.ReadsUserData))
         Assert.Equal(RemoteControlConsent.Always, again.ConsentFor(RemoteControlRisk.WritesUserData))
         Assert.False(again.IsGranted(RemoteControlRisk.LeavesMachine))
-        Assert.NotNull(loaded.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId))
+        Assert.NotNull(loaded.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
         Assert.Equal(store.StoredText, RemoteControlSettingsJson.Serialize(loaded))
     End Sub
 

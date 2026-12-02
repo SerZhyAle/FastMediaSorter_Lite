@@ -169,8 +169,8 @@ Public Class BroadcastMessagesTests
         For Each src As String In ExchangeTestSupport.CompanionSources()
             Assert.False(File.ReadAllText(src).Contains(OldKey), Path.GetFileName(src) & " still carries the old wording")
         Next
-        Dim page As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Broadcasts_Form.vb"))
-        ' The classification lives in BroadcastMessages.ReasonFor alone; the page never reads an error's wording.
+        Dim page As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\BroadcastsPageModel.vb"))
+        ' The classification lives in BroadcastMessages.ReasonFor alone; the model never reads an error's wording.
         Assert.DoesNotContain("IsUnsupportedWorker", page)
         Assert.DoesNotContain("Обновите", page)
     End Sub

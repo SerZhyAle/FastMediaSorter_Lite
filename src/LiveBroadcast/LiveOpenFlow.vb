@@ -16,6 +16,33 @@ Friend NotInheritable Class LiveOpenRequest
     Friend ReadOnly Property Refusal As String
 End Class
 
+Friend NotInheritable Class LiveRecentRow
+    Friend Sub New(key As String, title As String, address As String, url As String,
+                   descriptor As LiveBroadcastDescriptor,
+                   Optional broadcastId As String = Nothing, Optional refusalText As String = Nothing)
+        Me.Key = If(key, String.Empty)
+        Me.Title = If(title, String.Empty)
+        Me.Address = If(address, String.Empty)
+        Me.Url = If(url, String.Empty)
+        Me.Descriptor = descriptor
+        Me.BroadcastId = broadcastId
+        Me.RefusalText = refusalText
+    End Sub
+
+    Friend ReadOnly Property Key As String
+    Friend ReadOnly Property Title As String
+    Friend ReadOnly Property Address As String
+    Friend ReadOnly Property Url As String
+    Friend ReadOnly Property Descriptor As LiveBroadcastDescriptor
+    Friend ReadOnly Property BroadcastId As String
+    Friend ReadOnly Property RefusalText As String
+    Friend ReadOnly Property IsRefused As Boolean
+        Get
+            Return Descriptor Is Nothing AndAlso Not String.IsNullOrEmpty(RefusalText)
+        End Get
+    End Property
+End Class
+
 Friend NotInheritable Class LiveOpenFlow
     Private Sub New()
     End Sub
@@ -38,6 +65,13 @@ Friend NotInheritable Class LiveOpenFlow
 
     Friend Shared Function RecentRows(Optional store As LiveBroadcastStore = Nothing) As List(Of LiveBroadcastDescriptor)
         Return If(store, New LiveBroadcastStore()).LoadAll()
+    End Function
+
+    ''' <summary>host:port - never the path or the query, which can carry a token.</summary>
+    Friend Shared Function HostOf(url As String) As String
+        Dim parsed As Uri = Nothing
+        If Not String.IsNullOrEmpty(url) AndAlso Uri.TryCreate(url, UriKind.Absolute, parsed) Then Return parsed.Authority
+        Return If(url, String.Empty)
     End Function
 
     Friend Shared Function IsLiveRowEnabled(input As String) As Boolean

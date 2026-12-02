@@ -426,41 +426,5 @@ Public Class ManagerCombinedAcceptanceTests
         End Using
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "ManagerDestinationForm"), Trait("Form", "ManagerArchiveForm")>
-    Public Sub G8_WinFormsDialogs_ThemeAndRtlLayout_KeepTechnicalPathsLeftToRight()
-        Dim staError As Exception = Nothing
-        Dim staThread As New Thread(Sub()
-                                        Try
-                                            Dim place As ManagerPlace = ManagerPlace.ForDrive(workRoot, "Local Work")
-                                            Dim loc As New ManagerLocation(place, workRoot)
-                                            Using destForm As New ManagerDestinationForm({place}, loc),
-                                                  archForm As New ManagerArchiveForm(loc, Function() Nothing, canDelete:=True)
-                                                ' Simulate RTL locale (Arabic / Urdu) on dialog shell while technical path boxes stay LTR
-                                                destForm.RightToLeft = RightToLeft.Yes
-                                                destForm.RightToLeftLayout = True
-                                                archForm.RightToLeft = RightToLeft.Yes
-                                                archForm.RightToLeftLayout = True
-
-                                                destForm.CreateControl()
-                                                archForm.CreateControl()
-
-                                                Dim destBoxes As TextBox() = destForm.Controls.OfType(Of TableLayoutPanel)().SelectMany(Function(t) t.Controls.OfType(Of TextBox)()).ToArray()
-                                                Assert.Single(destBoxes)
-                                                Assert.Equal(RightToLeft.No, destBoxes(0).RightToLeft)
-
-                                                Dim archBoxes As TextBox() = archForm.Controls.OfType(Of TableLayoutPanel)().SelectMany(Function(t) t.Controls.OfType(Of TextBox)()).ToArray()
-                                                Assert.NotEmpty(archBoxes)
-                                                Assert.All(archBoxes, Sub(tb) Assert.Equal(RightToLeft.No, tb.RightToLeft))
-                                            End Using
-                                        Catch ex As Exception
-                                            staError = ex
-                                        End Try
-                                    End Sub)
-        staThread.SetApartmentState(ApartmentState.STA)
-        staThread.Start()
-        Assert.True(staThread.Join(TimeSpan.FromSeconds(10)))
-        If staError IsNot Nothing Then Throw staError
-    End Sub
-
 End Class
 #End If

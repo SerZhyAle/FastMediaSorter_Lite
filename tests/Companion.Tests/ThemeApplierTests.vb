@@ -158,29 +158,4 @@ Public Class ThemeApplierTests
         Assert.Equal(ThemeService.Palette.SurfaceRaised, late.BackColor)
     End Sub
 
-    ''' <summary>The Share Manager's settings dialog, built for real, walks without a failure and
-    ''' leaves no role-bearing system colour behind in dark mode.</summary>
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Share_Settings_Form"), Trait("Form", "ThemeApplier")>
-    Public Sub The_real_settings_dialog_is_fully_themed()
-        Using f As New Share_Settings_Form()
-            ThemeApplier.ApplyTree(f, ThemePalette.Dark)
-            Dim leftovers As New List(Of String)()
-            CollectSystemColours(f, leftovers)
-            Assert.True(leftovers.Count = 0, "system colours left in dark mode: " & String.Join(", ", leftovers))
-            ThemeApplier.ApplyTree(f, ThemePalette.Light)
-        End Using
-    End Sub
-
-    Private Shared Sub CollectSystemColours(c As Control, into As List(Of String))
-        If ThemePalette.RoleForSystemColor(c.BackColor, True) <> ThemeRole.None AndAlso Not (TypeOf c Is Button) Then
-            into.Add(c.GetType().Name & "." & c.Name & " back " & c.BackColor.Name)
-        End If
-        If ThemePalette.RoleForSystemColor(c.ForeColor, False) <> ThemeRole.None Then
-            into.Add(c.GetType().Name & "." & c.Name & " fore " & c.ForeColor.Name)
-        End If
-        For Each child As Control In c.Controls
-            CollectSystemColours(child, into)
-        Next
-    End Sub
-
 End Class

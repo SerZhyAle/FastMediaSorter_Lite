@@ -15,6 +15,12 @@ Friend Module SendLogsCommand
     ''' <summary>The re-entry flag of <c>SendLogsFlow.RunAsync</c>: one export at a time.</summary>
     Friend _busy As Boolean
 
+    Friend ReadOnly Property Busy As Boolean
+        Get
+            Return _busy
+        End Get
+    End Property
+
     ''' <summary>What <see cref="SendPackage"/> did, so the caller can show the matching notice.</summary>
     Friend Enum SendOutcome
         ''' <summary>MailSender.Send did not answer Failed (a cancelled composer included): no notice.</summary>
@@ -112,5 +118,72 @@ Friend Module SendLogsCommand
             AppFileLogger.LogException("Send logs: cleanup", ex)
         End Try
     End Sub
+
+    ''' <summary>Runs the kit log-export flow (ticket FMSWIN-0401, slice 12-E; structure sm-settings 4.2.16 and 5.4).</summary>
+    Friend Async Function RunAsync(ownerHandle As IntPtr,
+                                   inStatus As Func(Of String, Func(Of Task), Task),
+                                   askConsent As Func(Of LogPackage.LogPackageResult, Task(Of String)),
+                                   showNotice As Func(Of String, String, Task)) As Task
+        If _busy Then Return
+        _busy = True
+        Dim unexpectedFailure As Boolean = False
+        Try
+            Try
+                Dim extraEntries As List(Of KeyValuePair(Of String, String)) = Nothing
+                Dim diagnosticsJson As String = DiagnosticsModel.LastEnvelopeJson
+                If Not String.IsNullOrWhiteSpace(diagnosticsJson) Then
+                    extraEntries = New List(Of KeyValuePair(Of String, String)) From {
+                        New KeyValuePair(Of String, String)("diagnostics.json", diagnosticsJson)}
+                End If
+                Dim result As LogPackage.LogPackageResult = Nothing
+                Await inStatus(Localization.T("Сбор журналов.."),
+                    Async Function()
+                        result = Await Task.Run(
+                            Function()
+                                LogPackage.SweepOldPackages()
+                                Return LogPackage.BuildServerLogs(extraEntries)
+                            End Function).ConfigureAwait(True)
+                    End Function).ConfigureAwait(True)
+
+                If String.IsNullOrEmpty(result.Path) Then
+                    AppFileLogger.LogException("Send logs: building the archive", result.Failure)
+                    Await showNotice("build-failed", "").ConfigureAwait(True)
+                    Return
+                End If
+
+                Dim reviewState As New ExportReviewState()
+                Using protection As IDisposable = LogPackage.ProtectPackage(result.Path)
+                    Do
+                        Dim answer As String = Await askConsent(result).ConfigureAwait(True)
+                        If String.Equals(answer, "reveal", StringComparison.Ordinal) Then
+                            reviewState.RequestHandoff()
+                            If Not RevealPackage(result.Path) Then
+                                Await showNotice("reveal-failed", result.Path).ConfigureAwait(True)
+                            End If
+                        ElseIf String.Equals(answer, "send", StringComparison.Ordinal) Then
+                            reviewState.RequestHandoff()
+                            Select Case SendPackage(ownerHandle, result.Path)
+                                Case SendOutcome.NoMailHandler
+                                    Await showNotice("no-mail", result.Path).ConfigureAwait(True)
+                                Case SendOutcome.MailtoFailed
+                                    Await showNotice("mailto-failed", result.Path).ConfigureAwait(True)
+                            End Select
+                        Else
+                            Exit Do
+                        End If
+                    Loop
+                End Using
+                FinishReview(result.Path, reviewState)
+            Catch ex As Exception
+                AppFileLogger.LogException("Send logs", ex)
+                unexpectedFailure = True
+            End Try
+            If unexpectedFailure Then
+                Await showNotice("build-failed", "").ConfigureAwait(True)
+            End If
+        Finally
+            _busy = False
+        End Try
+    End Function
 
 End Module

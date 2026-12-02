@@ -740,15 +740,16 @@ Partial Public Class Main_Form
         Return If(modern_Preferences Is Nothing, ChromeMetrics.PanelCorner, modern_Preferences.ChromeCornerRadius)
     End Function
 
-    ''' <summary>The monitor scale (or the explicit interface percent), times the panel-size choice:
-    ''' small / medium / large are fixed multipliers, adaptive follows the media width in logical px.</summary>
+    ''' <summary>The monitor scale (or the explicit interface percent), times the panel-size choice
+    ''' and the continuous panel scale percentage (30..300 %, FMSWIN-0431).</summary>
     Private Function ChromeScale() As Single
         Dim percent As Integer = If(modern_Preferences Is Nothing, 0, modern_Preferences.InterfaceScalePercent)
         Dim factor As Single = If(modern_Preferences Is Nothing, UiScale.Factor(0, Me.DeviceDpi), modern_Preferences.InterfaceFactor(Me.DeviceDpi))
         If modern_Preferences Is Nothing Then Return factor
         Dim logicalWidth As Single = 0.0F
         If panel_Media IsNot Nothing Then logicalWidth = panel_Media.ClientSize.Width / (Math.Max(1, Me.DeviceDpi) / CSng(UiScale.BaselineDpi))
-        Return factor * UiScale.SizeMultiplier(modern_Preferences.ChromeSize, logicalWidth)
+        Return factor * UiScale.SizeMultiplier(modern_Preferences.ChromeSize, logicalWidth) *
+            UiScale.PanelScaleMultiplier(modern_Preferences.ChromeScalePercent)
     End Function
 
     ''' <summary>Adaptive size follows the window: re-measure the panels when the media width has moved
@@ -843,9 +844,38 @@ Partial Public Class Main_Form
         SyncRecipientsOverlayPin()
         ConfigureFloatingMediaChrome()
         If recipients_Overlay IsNot Nothing AndAlso (previousScale <> factor OrElse previousFamily <> chrome_Text_Font.FontFamily.Name) Then ApplyRecipientsOverlay()
+        If previousScale > 0.0F AndAlso Math.Abs(previousScale - factor) > 0.0001F Then ChromeRevealForScalePreview()
         PlaceChromePanels()
         If previousTextFont IsNot Nothing Then previousTextFont.Dispose()
         If previousSymbolFont IsNot Nothing Then previousSymbolFont.Dispose()
+    End Sub
+
+    ''' <summary>Reveals the floating panels immediately when their scale changes, so an unpinned panel that auto-hid
+    ''' while the user was in the Settings window is visible in the viewer at its new scale right away (FMSWIN-0431).</summary>
+    Private Sub ChromeRevealForScalePreview()
+        If chrome_Panels.Count = 0 OrElse Not ChromeUsable() Then Return
+        Dim now As Long = chrome_Clock.ElapsedMilliseconds
+        Dim hideToolbar As Boolean = SlideshowHidesToolbar()
+        Dim hideStatus As Boolean = SlideshowHidesStatus()
+        For Each p As ChromePanel In chrome_Panels
+            If (p.Name = "chrome_Status" AndAlso hideStatus) OrElse
+               (p.Name <> "chrome_Status" AndAlso p.Name <> Window_Controls_Panel_Name AndAlso hideToolbar) Then
+                Continue For
+            End If
+            p.Wanted = True
+            p.LastActivity = now
+            p.TargetAlpha = 1.0R
+            p.Alpha = 1.0R
+            ApplyChromeVisibility(p)
+        Next
+        If Is_Show_Recipients_Overlay AndAlso Not hideToolbar AndAlso recipients_Overlay IsNot Nothing AndAlso Not recipients_Overlay.IsDisposed Then
+            recipients_Wanted = True
+            recipients_LastActivity = now
+            recipients_TargetAlpha = 1.0R
+            recipients_Alpha = 1.0R
+            ApplyRecipientsOverlayVisibility()
+        End If
+        If is_Vlc_Playing AndAlso Not hideToolbar Then ShowVideoControls()
     End Sub
 
     Private Function ChromePanelTitle(panelName As String) As String
@@ -1686,13 +1716,14 @@ Partial Public Class Main_Form
 
     ''' <summary>Whether the viewer (or its path editor) holds the input focus: the auto-hide
     ''' countdown is only meaningful while it does, and losing it drops an unpinned surface at once.
-    ''' An open popup or focus on an owned window keeps it active.</summary>
+    ''' An open popup, focus on an owned window or the active file panel window keeps it active.</summary>
     Private Function ChromeWindowActive() As Boolean
         Return Me.ContainsFocus OrElse (Form.ActiveForm Is Me) OrElse
                (chrome_Path IsNot Nothing AndAlso chrome_Path.ContainsFocus) OrElse
                DocumentEditHasFocus() OrElse
                ChromeMenu.PopupVisible OrElse
-               (Form.ActiveForm IsNot Nothing AndAlso Form.ActiveForm.Owner Is Me)
+               (Form.ActiveForm IsNot Nothing AndAlso Form.ActiveForm.Owner Is Me) OrElse
+               (file_Panel_Active IsNot Nothing AndAlso file_Panel_Active.Invoke())
     End Function
 
     ' --- the shared tick: summon, fade, hide -------------------------------------------------------

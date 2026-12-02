@@ -101,9 +101,12 @@ Public NotInheritable Class RowFrameFacts
 
                 Dim block As GroupBlock = RowBench.Descendants(Of GroupBlock)(bench.Root).First()
                 Assert.Equal(-90.0, block.MarkerAngle)
+                Dim marker = DirectCast(block.Template.FindName("PART_Marker", block), UIElement)
+                Assert.Equal(-90.0, DirectCast(marker.RenderTransform, System.Windows.Media.RotateTransform).Angle)
 
                 block.FlowDirection = FlowDirection.RightToLeft
                 Assert.Equal(90.0, block.MarkerAngle)
+                Assert.Equal(90.0, DirectCast(marker.RenderTransform, System.Windows.Media.RotateTransform).Angle)
 
                 bench.Groups(0).IsOpen = True
                 Assert.Equal(0.0, block.MarkerAngle)

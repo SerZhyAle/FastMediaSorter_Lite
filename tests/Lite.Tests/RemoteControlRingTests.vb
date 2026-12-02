@@ -218,8 +218,8 @@ Public Class RemoteControlRingTests
         Assert.Equal("not-permitted", first.Reason)
 
         ' the person grants the class a moment later; an operator repeats the captured box
-        Dim widened As RemoteControlSettings = settings.WithController(RemoteControlTestKit.Entry,
-            settings.Controller(RemoteControlTestKit.Entry, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Always))
+        Dim widened As RemoteControlSettings = settings.WithController(RemoteControlTestKit.KitEntryId,
+            settings.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId).WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Always))
         Dim replay As RemoteControlAnswer = Handle(ring, widened, json, "req-A", RemoteControlTestKit.Now0.AddSeconds(10))
         Assert.Equal("not-permitted", replay.Reason)
         Assert.Equal(0, _runs)

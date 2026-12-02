@@ -36,8 +36,16 @@ Namespace Theme
             Dim factor As Double = If(metrics.Factor > 0.0, metrics.Factor, 1.0)
 
             dict(Key("BorderThickness")) = New Thickness(borderVal)
+            dict(Key("BorderThickness.Top")) = New Thickness(0.0, borderVal, 0.0, 0.0)
+            dict(Key("BorderThickness.Bottom")) = New Thickness(0.0, 0.0, 0.0, borderVal)
+            dict(Key("BorderThickness.Left")) = New Thickness(borderVal, 0.0, 0.0, 0.0)
+            dict(Key("BorderThickness.Right")) = New Thickness(0.0, 0.0, borderVal, 0.0)
+            dict(Key("BorderThickness.LeftBottom")) = New Thickness(borderVal, 0.0, 0.0, borderVal)
             dict(Key("ButtonPadding")) = New Thickness(padX, 0.0, padX, 0.0)
             dict(Key("CornerRadius")) = New CornerRadius(radiusVal)
+            ' The gap around the frame of a rail row that is drawn as a button (a Jump row).
+            dict(Key("RailButtonMargin")) = New Thickness(RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2),
+                                                          RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2))
 
             For i As Integer = 0 To SpacingSteps.Length - 1
                 dict(Key("Sp" & (i + 1).ToString(Globalization.CultureInfo.InvariantCulture))) = RoundHalf(SpacingSteps(i) * factor)

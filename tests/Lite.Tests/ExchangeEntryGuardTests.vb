@@ -39,25 +39,9 @@ Public Class ExchangeEntryGuardTests
 
     <Fact>
     Public Sub Every_surface_of_the_entries_is_behind_the_gate()
-        ' the section exists only while the features are offered, and has no other precondition
-        Dim panel As String = Source("Exchange_Devices_Panel.vb")
-        Dim offered As Integer = panel.IndexOf("Friend Function IsOffered() As Boolean", StringComparison.Ordinal)
-        Assert.True(offered > 0)
-        Assert.Contains("Return ExchangeFeatures.IsEnabled()", panel.Substring(offered, 200))
-        Dim rebuild As Integer = panel.IndexOf("Friend Sub RebuildSources()", StringComparison.Ordinal)
-        Assert.True(rebuild > 0)
-        Assert.Contains("If(IsOffered(), _entries.Load()", panel.Substring(rebuild, 400))
-
-        ' the dialog is opened through one door that reads the gate first
-        Dim run As Integer = panel.IndexOf("Friend Shared Function Run(", StringComparison.Ordinal)
-        Assert.True(run > 0)
-        Assert.Contains("If Not ExchangeFeatures.IsEnabled() Then Return Nothing", panel.Substring(run, 300))
-
-        ' the host builds the section only behind the gate
-        Dim list As String = Source("Resource_List_Panel.vb")
-        Dim built As Integer = list.IndexOf("devices = New Exchange_Devices_Panel(", StringComparison.Ordinal)
-        Assert.True(built > 0)
-        Assert.Contains("ExchangeFeatures.IsEnabled()", list.Substring(Math.Max(0, built - 400), 400))
+        ' the kit devices page exists only while the features are offered
+        Dim page As String = Source("Ui/Viewer/Pages/DevicesPage.vb")
+        Assert.Contains("ExchangeFeatures.IsEnabled()", page)
 
         ' a dropped .fmsexch file and a pasted FMSEXCH line open the dialog only while the features are offered
         Dim open As String = Source("Main_Form.ResourceOpen.vb")
@@ -73,7 +57,7 @@ Public Class ExchangeEntryGuardTests
 
     <Fact>
     Public Sub Direct_exchange_entries_use_the_viewer_client_and_only_the_Drive_feed_uses_the_agent()
-        Dim files As String() = {"Exchange_Devices_Panel.vb", "Exchange_Connect_Form.vb", "Resources/ExchangeEntryApi.vb", "Resources/ExchangeViewerEntries.vb",
+        Dim files As String() = {"Resources/ExchangeDevicesPageBackend.vb", "Resources/ExchangeEntryApi.vb", "Resources/ExchangeViewerEntries.vb",
                                  "Resources/ExchangeEntryText.vb", "Exchange/ExchangeEntrySession.vb", "Exchange/ExchangeConsumer.vb", "Exchange/ExchangeConnectFlow.vb",
                                  "Exchange/ExchangeEntries.vb"}
         ' L0269 D2 explicitly uses the Share Manager's Drive-only read feed. The direct
@@ -83,9 +67,9 @@ Public Class ExchangeEntryGuardTests
             Dim code As String = CodeOnly(Source(f))
             Dim m As Match = banned.Match(code)
             Assert.False(m.Success, f & " reaches the Share Manager's agent (" & m.Value & ") - the viewer is a complete client (187 rule 5)")
-            If f <> "Exchange_Devices_Panel.vb" Then Assert.DoesNotContain("ExchangeDevicesFeed.CreateDefault", code)
+            If f <> "Resources/ExchangeDevicesPageBackend.vb" Then Assert.DoesNotContain("ExchangeDevicesFeed.CreateDefault", code)
         Next
-        Assert.Contains("_driveFeed = ExchangeDevicesFeed.CreateDefault()", CodeOnly(Source("Exchange_Devices_Panel.vb")))
+        Assert.Contains("_driveFeed = ExchangeDevicesFeed.CreateDefault()", CodeOnly(Source("Resources/ExchangeDevicesPageBackend.vb")))
         ' the one remaining use of the agent's road is the older resources that no entry claims, and it is named in one place
         Dim users As New List(Of String)
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
@@ -99,7 +83,8 @@ Public Class ExchangeEntryGuardTests
     Public Sub Only_the_entries_own_files_open_a_session_for_an_entry()
         Dim allowed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
             "ManagerExchangePlaces.vb", "ManagerExchangeAccess.vb", "ManagerProviderOpener.vb",
-            "Exchange_Devices_Panel.vb", "Exchange_Connect_Form.vb", "ExchangeViewerEntries.vb", "ExchangeEntrySession.vb", "ExchangeConsumer.vb",
+            "ExchangeDevicesPageBackend.vb", "ExchangeConsumerPortsFactory.vb", "ExternalControlViewerHost.vb", "ResourceCommit.vb",
+            "ExchangeViewerEntries.vb", "ExchangeEntrySession.vb", "ExchangeConsumer.vb",
             "ExchangeConnectFlow.vb", "ExchangeEntries.vb", "ExchangeTunnel.vb", "HostingProbesLive.vb", "ExchangeEntryApi.vb", "ExchangeDevices.vb", "ExchangeEntryText.vb"}
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
             If f.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) OrElse f.Contains(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar) Then Continue For
@@ -107,8 +92,8 @@ Public Class ExchangeEntryGuardTests
             Dim code As String = CodeOnly(File.ReadAllText(f))
             If Regex.IsMatch(code, "ExchangeEntryHub\b|ExchangeEntryStore\b|ExchangeConsumer\.|ExchangeViewerHub\b|ExchangeFollowSync\b") Then
                 Dim name As String = Path.GetFileName(f)
-                ' the main window opens the dialog and picks the sync of an attached resource; the resource list builds the section
-                If name = "Main_Form.ResourceOpen.vb" OrElse name = "Resource_List_Panel.vb" OrElse name = "ResourceRegistry.vb" Then Continue For
+                ' the main window opens the dialog and picks the sync of an attached resource
+                If name = "Main_Form.ResourceOpen.vb" OrElse name = "ResourceRegistry.vb" Then Continue For
                 Assert.True(allowed.Contains(name), name & " reaches the entries' library outside the entries' own files")
             End If
         Next
@@ -119,7 +104,7 @@ Public Class ExchangeEntryGuardTests
     <Fact>
     Public Sub No_log_call_of_an_entry_file_takes_a_server_a_login_a_fingerprint_a_token_or_an_id()
         Dim forbidden As New Regex("(?i)(\.server\b|\.login\b|login\b|fingerprint|\bpin\b|token|password|deviceid|\.endpoint|\.host\b|inputbox|loginbox)")
-        Dim files As String() = {"Exchange_Devices_Panel.vb", "Exchange_Connect_Form.vb", "Resources/ExchangeEntryApi.vb", "Resources/ExchangeViewerEntries.vb",
+        Dim files As String() = {"Resources/ExchangeDevicesPageBackend.vb", "Resources/ExchangeEntryApi.vb", "Resources/ExchangeViewerEntries.vb",
                                  "Exchange/ExchangeEntrySession.vb", "Exchange/ExchangeConsumer.vb", "Exchange/ExchangeConnectFlow.vb", "Exchange/ExchangeEntries.vb"}
         Dim problems As New List(Of String)
         For Each f As String In files

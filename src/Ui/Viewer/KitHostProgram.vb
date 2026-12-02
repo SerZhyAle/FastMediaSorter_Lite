@@ -50,6 +50,17 @@ Friend NotInheritable Class ViewerKitHost
         Return CDbl(DialogLayout.CurrentInterfaceFactor())
     End Function
 
+    Public Overrides Sub SavePlacement(placementKey As String, placement As KitPlacement)
+        If MaySavePlacement(placementKey) Then MyBase.SavePlacement(placementKey, placement)
+    End Sub
+
+    ''' <summary>A second running viewer shares the settings with the first one and does not write over where the
+    ''' first one keeps its file panel.</summary>
+    Friend Shared Function MaySavePlacement(placementKey As String) As Boolean
+        Return Not (String.Equals(placementKey, "PicturePanel", StringComparison.Ordinal) AndAlso
+                    MultiWindowPolicy.IsSecondaryInstance())
+    End Function
+
     Protected Overrides Function ReadStoredText(name As String) As String
         Dim raw As String = GetSetting(App_name, Second_App_Name, name, String.Empty)
         Return If(String.IsNullOrEmpty(raw), Nothing, raw)
@@ -73,6 +84,7 @@ Friend NotInheritable Class ViewerKitHost
                 Case "viewer" : Return True
                 Case "sharing" : Return InstallComponentSelection.Current.Sharing
                 Case "scheduling" : Return InstallComponentSelection.Current.Scheduling
+                Case "exchange-account" : Return ExchangeFeatures.IsEnabled()
                 Case "exchange-server" : Return InstallComponentSelection.Current.ExchangeServer
                 Case Else : Return False
             End Select

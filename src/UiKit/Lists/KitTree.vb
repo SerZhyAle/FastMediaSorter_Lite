@@ -120,6 +120,7 @@ Namespace Controls
         Private _selectedId As String
         Private _subscription As IDisposable
         Private _syncing As Boolean
+        Private _pressedSelectedId As String    ' the left press began on the selected node
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(KitTree), New FrameworkPropertyMetadata(GetType(KitTree)))
@@ -161,6 +162,16 @@ Namespace Controls
         End Property
 
         Public Event SelectedChanged As EventHandler
+
+        ''' <summary>The person asked again for the node that is already selected, by a click or Enter: the selection
+        ''' does not change, SelectedId names the node.</summary>
+        Public Event SelectedActivated As EventHandler
+
+        ''' <summary>The id of the node drawn under <paramref name="element"/>, an event's original source; Nothing
+        ''' outside every node. A host that takes drops on the tree asks it.</summary>
+        Public Function NodeIdOf(element As DependencyObject) As String
+            Return NodeUnder(element)?.Id
+        End Function
 
         Public Sub Reveal(id As String)
             Dim unused = RevealAsync(id)
@@ -240,6 +251,9 @@ Namespace Controls
                 AddHandler _listBox.SelectionChanged, AddressOf OnListBoxSelectionChanged
                 AddHandler _listBox.PreviewKeyDown, AddressOf OnListBoxPreviewKeyDown
                 AddHandler _listBox.PreviewMouseRightButtonDown, AddressOf OnListBoxPreviewRightButtonDown
+                AddHandler _listBox.PreviewMouseRightButtonUp, AddressOf OnListBoxPreviewRightButtonUp
+                AddHandler _listBox.PreviewMouseLeftButtonDown, AddressOf OnListBoxPreviewLeftButtonDown
+                AddHandler _listBox.PreviewMouseLeftButtonUp, AddressOf OnListBoxPreviewLeftButtonUp
                 AddHandler _listBox.ContextMenuOpening, AddressOf OnListBoxContextMenuOpening
                 SyncListBoxSelection()
             End If
@@ -376,8 +390,25 @@ Namespace Controls
 
         Private Async Sub OnListBoxPreviewKeyDown(sender As Object, e As KeyEventArgs)
             Dim chosen = TryCast(_listBox?.SelectedItem, TreeFlatNode)
-            If chosen Is Nothing Then Return
             Dim k = If(e.Key = Key.System, e.SystemKey, e.Key)
+            Dim isMenuKey As Boolean = k = Key.Apps OrElse (k = Key.F10 AndAlso Keyboard.Modifiers = ModifierKeys.Shift)
+            If isMenuKey OrElse (k = Key.Return AndAlso Keyboard.Modifiers = ModifierKeys.None) Then
+                Dim source = TryCast(e.OriginalSource, DependencyObject)
+                ' Both keys act on the node that has the focus; Enter on the expander stays the expander's.
+                If Not isMenuKey AndAlso IsOnButton(source) Then Return
+                Dim node = If(NodeUnder(source), chosen)
+                If node Is Nothing OrElse node.IsHeading Then Return
+                e.Handled = True
+                If isMenuKey Then
+                    OpenNodeMenu(node)
+                ElseIf String.Equals(node.Id, _selectedId, StringComparison.Ordinal) Then
+                    RaiseEvent SelectedActivated(Me, EventArgs.Empty)
+                Else
+                    SelectedId = node.Id
+                End If
+                Return
+            End If
+            If chosen Is Nothing Then Return
             If k = Key.Right AndAlso chosen.HasChildren AndAlso Not chosen.IsExpanded Then
                 e.Handled = True
                 Await ExpandNodeAsync(chosen)
@@ -389,28 +420,60 @@ Namespace Controls
                     e.Handled = True
                     SelectedId = chosen.ParentId
                 End If
-            ElseIf k = Key.Apps OrElse (k = Key.F10 AndAlso Keyboard.Modifiers = ModifierKeys.Shift) Then
-                e.Handled = True
-                OpenNodeMenu(chosen)
             End If
         End Sub
 
-        Private Sub OnListBoxPreviewRightButtonDown(sender As Object, e As MouseButtonEventArgs)
-            ' The menu belongs to the node under the cursor, so the right click selects it first.
-            Dim source = TryCast(e.OriginalSource, DependencyObject)
-            If _listBox Is Nothing OrElse source Is Nothing Then Return
+        Private Function NodeUnder(source As DependencyObject) As TreeFlatNode
+            If _listBox Is Nothing OrElse Not TypeOf source Is Visual Then Return Nothing
             Dim item = TryCast(ItemsControl.ContainerFromElement(_listBox, source), ListBoxItem)
-            If item Is Nothing Then Return
-            Dim node = TryCast(item.DataContext, TreeFlatNode)
+            Return TryCast(item?.DataContext, TreeFlatNode)
+        End Function
+
+        Private Shared Function IsOnButton(source As DependencyObject) As Boolean
+            Dim current = source
+            While TypeOf current Is Visual AndAlso Not TypeOf current Is ListBoxItem
+                If TypeOf current Is Primitives.ButtonBase Then Return True
+                current = VisualTreeHelper.GetParent(current)
+            End While
+            Return False
+        End Function
+
+        Private Sub OnListBoxPreviewRightButtonDown(sender As Object, e As MouseButtonEventArgs)
+            ' A right click asks for the node's menu only: the item must not take the selection.
+            If NodeUnder(TryCast(e.OriginalSource, DependencyObject)) IsNot Nothing Then e.Handled = True
+        End Sub
+
+        Private Sub OnListBoxPreviewRightButtonUp(sender As Object, e As MouseButtonEventArgs)
+            Dim node = NodeUnder(TryCast(e.OriginalSource, DependencyObject))
             If node Is Nothing OrElse node.IsHeading Then Return
-            If Not item.IsSelected Then item.IsSelected = True
+            e.Handled = True
+            OpenNodeMenu(node)
+        End Sub
+
+        Private Sub OnListBoxPreviewLeftButtonDown(sender As Object, e As MouseButtonEventArgs)
+            _pressedSelectedId = Nothing
+            Dim source = TryCast(e.OriginalSource, DependencyObject)
+            Dim node = NodeUnder(source)
+            If node Is Nothing OrElse node.IsHeading OrElse e.ClickCount > 1 OrElse IsOnButton(source) Then Return
+            If String.Equals(node.Id, _selectedId, StringComparison.Ordinal) Then _pressedSelectedId = node.Id
+        End Sub
+
+        Private Sub OnListBoxPreviewLeftButtonUp(sender As Object, e As MouseButtonEventArgs)
+            Dim pressed = _pressedSelectedId
+            _pressedSelectedId = Nothing
+            If pressed Is Nothing OrElse Not String.Equals(pressed, _selectedId, StringComparison.Ordinal) Then Return
+            Dim node = NodeUnder(TryCast(e.OriginalSource, DependencyObject))
+            If node IsNot Nothing AndAlso String.Equals(node.Id, pressed, StringComparison.Ordinal) Then
+                RaiseEvent SelectedActivated(Me, EventArgs.Empty)
+            End If
         End Sub
 
         Private Sub OnListBoxContextMenuOpening(sender As Object, e As ContextMenuEventArgs)
-            Dim chosen = TryCast(_listBox?.SelectedItem, TreeFlatNode)
-            If chosen Is Nothing OrElse chosen.IsHeading Then Return
+            Dim source = TryCast(e.OriginalSource, DependencyObject)
+            Dim node = If(source Is _listBox, TryCast(_listBox.SelectedItem, TreeFlatNode), NodeUnder(source))
+            If node Is Nothing OrElse node.IsHeading Then Return
             e.Handled = True
-            OpenNodeMenu(chosen)
+            OpenNodeMenu(node)
         End Sub
 
         Private Sub OpenNodeMenu(node As TreeFlatNode)
@@ -422,7 +485,11 @@ Namespace Controls
                                       _runner, _host)
             menu.PlacementTarget = _listBox
             menu.IsOpen = True
+            OpenedMenu = menu
         End Sub
+
+        ''' <summary>The last node menu the tree opened; the tests read it and close it.</summary>
+        Friend Property OpenedMenu As ContextMenu
 
         Private Sub OnTreeUnloaded(sender As Object, e As RoutedEventArgs)
             If _subscription IsNot Nothing Then
@@ -483,11 +550,12 @@ Namespace Controls
                 }
 
                 If n.HasChildren Then
+                    Dim expSide As Double = Math.Max(m.Glyph, m.TargetMin)
                     Dim expBtn As New Button With {
                         .Name = "PART_Expander",
                         .Focusable = False,
-                        .Width = m.Glyph,
-                        .Height = m.Glyph,
+                        .Width = expSide,
+                        .Height = expSide,
                         .Background = Brushes.Transparent,
                         .BorderThickness = New Thickness(0),
                         .Padding = New Thickness(0),

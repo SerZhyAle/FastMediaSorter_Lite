@@ -193,11 +193,14 @@ Public Class ImportedSettingsLimitsTests
             New ChoiceSpec("SlideshowUiMode", "none", "none", "toolbar", "toolbarAndStatus"),
             New ChoiceSpec("VideoSingleClickAction", "pauseResume", "pauseResume", "nextFile"),
             New ChoiceSpec("VideoEndAction", "stay", "stay", "nextFile", "repeat"),
+            New ChoiceSpec("GesturesTriggerButton", "Right", "Right", "Left", "Middle"),
             New ChoiceSpec("AudioEndAction", "next", "next", "stay", "repeat"),
             New ChoiceSpec("StartupOpenMode", "home", "home", "lastFolder", "lastFile"),
             New ChoiceSpec("PanelViewMode", "grid", "grid", "list"),
             New ChoiceSpec("FileManagerViewMode", "grid", "grid", "list"),
             New ChoiceSpec("FileManagerContentMode", "media", "media", "documents", "all"),
+            New ChoiceSpec("FilesPaneModeA", "details", "details", "list", "thumbs"),
+            New ChoiceSpec("FilesPaneModeB", "details", "details", "list", "thumbs"),
             New ChoiceSpec("FileManagerNonMediaOpenAction", "default", "default", "openWith"),
             New ChoiceSpec("ChromeSize", "medium", "medium", "small", "large", "adaptive", "touch"),
             New ChoiceSpec("DocumentFullscreenChrome", "auto", "auto", "visible"),
@@ -269,6 +272,7 @@ Public Class ImportedSettingsLimitsTests
         Return New List(Of NumericSpec) From {
             New NumericSpec("RecipientsOverlayWidth", 180, 520),
             New NumericSpec("RecipientsOverlayFontSize", 9, 18),
+            New NumericSpec("ChromeScalePercent", 30, 300),
             New NumericSpec("ChromeOpacityPercent", 0, 100),
             New NumericSpec("ChromeCornerRadius", 0, 16),
             New NumericSpec("RecipientsOverlayOpacity", 40, 100),
@@ -314,7 +318,8 @@ Public Class ImportedSettingsLimitsTests
             New NumericSpec("DocumentJobTimeoutMinutes", 1, 240),
             New NumericSpec("DocumentResultCacheMb", 128, 8192),
             New NumericSpec("DocumentResultRetentionDays", 1, 90),
-            New NumericSpec("DocumentPaidCostLimit", 0, 1000)
+            New NumericSpec("DocumentPaidCostLimit", 0, 1000),
+            New NumericSpec("GesturesThreshold", 15, 60)
         }
     End Function
 
@@ -448,6 +453,12 @@ Public Class ImportedSettingsLimitsTests
             .SecureRememberMinutes = 30,
             .SecureShowTrueName = False,
             .CustomHotkeysJson = "{""F1"":""Help""}",
+            .GesturesEnabled = False,
+            .GesturesTriggerButton = "Left",
+            .GesturesThreshold = 40,
+            .GesturesShowHud = False,
+            .GesturesShowTrail = False,
+            .GesturesMapJson = "{""LU"":""NextFile""}",
             .FolderZoomHistory = "[{""Path"":""C:\\"", ""Factor"":1.5}]",
             .VideoPositionHistory = "[{""Path"":""C:\\a.mp4"", ""Position"":0.5}]"
         }
@@ -505,7 +516,7 @@ Public Class ImportedSettingsLimitsTests
         Dim choiceNames As New HashSet(Of String)(ChoiceSpecs().Select(Function(spec) spec.Name))
         Dim freeNames As New HashSet(Of String) From {
             "IncludedExtensions", "DocumentExtensions", "OtherExtensions", "PreferredAudioLanguage", "PreferredSubtitleLanguage",
-            "CustomHotkeysJson", "FolderZoomHistory", "VideoPositionHistory", "DocumentPageHistory", "FileManagerPlaceSorts",
+            "CustomHotkeysJson", "GesturesMapJson", "FolderZoomHistory", "VideoPositionHistory", "DocumentPageHistory", "FileManagerPlaceSorts",
             "DocumentBookmarks", "DocumentAppearanceHistory", "DocumentTtsVoice", "EpubFontFamily", "HtmlFontFamily",
             "TextFontFamilyProportional", "TextFontFamilyMonospace", "DocumentConverterLocation", "DocumentOcrLanguages", "DocumentSourceLanguage", "DocumentTargetLanguage", "DocumentLocalModel",
             "ChromeRow1Place", "ChromeRow2Place", "ChromeStatusPlace", "ChromeWindowControlsPlace", "ChromeTransportPlace",
@@ -523,6 +534,7 @@ Public Class ImportedSettingsLimitsTests
         Dim p As New ModernViewerPreferences() With {
             .IncludedExtensions = Nothing, .PreferredAudioLanguage = Nothing,
             .PreferredSubtitleLanguage = Nothing, .CustomHotkeysJson = "not json",
+            .GesturesMapJson = "not json",
             .FolderZoomHistory = "not json", .VideoPositionHistory = Nothing,
             .DocumentPageHistory = Nothing}
         p.Normalize()
@@ -530,9 +542,29 @@ Public Class ImportedSettingsLimitsTests
         Assert.Equal(String.Empty, p.PreferredAudioLanguage)
         Assert.Equal(String.Empty, p.PreferredSubtitleLanguage)
         Assert.Equal("{}", p.CustomHotkeysJson)
+        Assert.Equal(String.Empty, p.GesturesMapJson)
         Assert.Equal("[]", p.FolderZoomHistory)
         Assert.Equal("[]", p.VideoPositionHistory)
         Assert.Equal("[]", p.DocumentPageHistory)
+    End Sub
+
+    <Fact>
+    Public Sub GesturesMapJson_normalizes_null_garbage_non_object_and_keeps_valid_object()
+        For Each invalid As String In {Nothing, "", "   ", "not json", "[1,2]"}
+            Dim p As New ModernViewerPreferences() With {.GesturesMapJson = invalid}
+            p.Normalize()
+            Assert.Equal(String.Empty, p.GesturesMapJson)
+        Next
+        Dim valid As New ModernViewerPreferences() With {.GesturesMapJson = " { ""LU"" : ""NextFile"" } "}
+        valid.Normalize()
+        Assert.Equal("{ ""LU"" : ""NextFile"" }".Trim(), valid.GesturesMapJson)
+
+        Dim clampedHigh As ModernViewerPreferences = ModernViewerPreferences.FromJson(JsonWith("GesturesThreshold", 999))
+        Assert.Equal(60, clampedHigh.GesturesThreshold)
+        Dim clampedLow As ModernViewerPreferences = ModernViewerPreferences.FromJson(JsonWith("GesturesThreshold", 1))
+        Assert.Equal(15, clampedLow.GesturesThreshold)
+        Dim casedTrigger As ModernViewerPreferences = ModernViewerPreferences.FromJson(JsonWithString("GesturesTriggerButton", "left"))
+        Assert.Equal("Left", casedTrigger.GesturesTriggerButton)
     End Sub
 
     <Fact>
@@ -542,7 +574,7 @@ Public Class ImportedSettingsLimitsTests
         Dim listed As New HashSet(Of String) From {
             "AdvanceAfterCopy", "AllowNewWindows", "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "AudioControlsAlwaysVisible", "AudioVisualiser", "AutoAcceptLiveCast",
             "RevealStatusOnFileOperation",
-            "FileManagerShowHiddenFiles", "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort",
+            "FileManagerShowHiddenFiles", "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort", "FilesTwoPanes", "FilesShowTree",
             "CreateMissingDestination", "DeleteToRecycleBin", "IncludeAudioInNavigation",
             "IncludeDocumentInNavigation", "IncludeSubfolders", "IncludeVideoInNavigation", "ModernChrome", "ChromePinned", "ChromeRow1Pinned", "ChromeRow2Pinned", "ChromeStatusPinned", "RecipientsOverlayPinned", "ChromeWindowControlsPinned", "ChromeDocumentPinned",
             "ReduceMotion", "RememberVideoPosition", "ResumeLastPlayback", "SortOtherFiles", "SecureIncludeInNavigation",
@@ -552,7 +584,8 @@ Public Class ImportedSettingsLimitsTests
             "HtmlViewerEnabled", "HtmlOnlinePagesEnabled", "HtmlWrapWideContent", "HtmlRememberPosition", "HtmlRememberAppearance", "HtmlFindCase", "HtmlFindWholeWord",
             "FullTextReaderEnabled", "TextEditingEnabled", "TextTranslationEnabled", "TextWrap", "TextLineNumbers", "TextWhitespace", "TextStatusBar",
             "TextRememberEncoding", "TextRememberPosition", "TextSearchCase", "TextSearchWholeWord", "TextRegexSearch", "TextSyntaxHighlighting",
-            "TextRecoveryAutosave", "TextBackupOnSave", "DocumentConverterEnabled", "DocumentOpenResultAutomatically", "DocumentReuseResults", "DocumentKeepCompletedResults"}
+            "TextRecoveryAutosave", "TextBackupOnSave", "DocumentConverterEnabled", "DocumentOpenResultAutomatically", "DocumentReuseResults", "DocumentKeepCompletedResults",
+            "GesturesEnabled", "GesturesShowHud", "GesturesShowTrail"}
         Dim actual As New HashSet(Of String)(ModernViewerPreferences.WritableProperties().
                                              Where(Function(prop) prop.PropertyType = GetType(Boolean)).
                                              Select(Function(prop) prop.Name))
@@ -572,7 +605,7 @@ Public Class ImportedSettingsLimitsTests
             .TextPreviewMaxKb = 1024,
             .InterfaceScalePercent = 120,
             .InterfaceScaleRelativePercent = 110,
-            .NewImageScaleMode = "perFolder", .ReduceMotion = True, .ModernChrome = False, .ChromePinned = True, .ChromeRow1Pinned = True, .ChromeRow2Pinned = True, .ChromeStatusPinned = True, .ChromeWindowControlsPinned = False, .ChromeDocumentPinned = True, .RecipientsOverlayPinned = True, .ChromeSize = "adaptive", .ChromeOpacityPercent = 75, .ChromeCornerRadius = 10,
+            .NewImageScaleMode = "perFolder", .ReduceMotion = True, .ModernChrome = False, .ChromePinned = True, .ChromeRow1Pinned = True, .ChromeRow2Pinned = True, .ChromeStatusPinned = True, .ChromeWindowControlsPinned = False, .ChromeDocumentPinned = True, .RecipientsOverlayPinned = True, .ChromeSize = "adaptive", .ChromeScalePercent = 175, .ChromeOpacityPercent = 75, .ChromeCornerRadius = 10,
             .ChromeRow1Place = "BR:24,36", .ChromeRow2Place = "TL:0,0", .ChromeStatusPlace = "TR:7,300",
             .ChromeWindowControlsPlace = "BL:24,36", .ChromeTransportPlace = "BR:1,2",
             .RecipientsOverlayPosition = "bottomRight", .RecipientsOverlayWidth = 400,
@@ -596,12 +629,15 @@ Public Class ImportedSettingsLimitsTests
             .PanelViewMode = "list", .PanelThumbnailSize = 128, .PanelThumbCacheMb = 512,
             .FileManagerViewMode = "list", .FileManagerContentMode = "all", .FileManagerNonMediaOpenAction = "openWith",
             .FileManagerShowHiddenFiles = True, .FileManagerShowLocalPlaces = False, .FileManagerShowResourcePlaces = False,
-            .FileManagerShowDevicePlaces = False, .FileManagerRememberSort = False,
+            .FileManagerShowDevicePlaces = False, .FileManagerRememberSort = False, .FilesTwoPanes = True,
+            .FilesPaneModeA = "list", .FilesPaneModeB = "thumbs", .FilesShowTree = False,
             .FileManagerPlaceSorts = "{""local:C:\\"":{""Column"":""Size"",""Descending"":true}}",
             .ArchiveCacheMaxMb = 4096, .ArchiveMaxEntryMb = 256, .ArchiveMaxEntries = 5000,
             .RemoteCacheMaxMb = 3000, .SecureIncludeInNavigation = False,
             .SecureRememberMinutes = 60, .SecureShowTrueName = False,
             .CustomHotkeysJson = "{""a"":""b""}",
+            .GesturesEnabled = False, .GesturesTriggerButton = "Left", .GesturesThreshold = 40,
+            .GesturesShowHud = False, .GesturesShowTrail = False, .GesturesMapJson = "{""LU"":""NextFile""}",
             .FolderZoomHistory = "[{""Path"":""C:\\z"",""Factor"":1.5}]",
             .VideoPositionHistory = "[{""Path"":""C:\\a.mp4"",""LastWriteUtcTicks"":5,""Length"":6,""Position"":0.5}]",
             .DocumentPageHistory = "[{""Path"":""C:\\doc.pdf"",""LastWriteUtcTicks"":5,""Length"":6,""PageNumber"":2}]",

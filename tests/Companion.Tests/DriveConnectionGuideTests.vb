@@ -17,9 +17,9 @@ Public Class DriveConnectionGuideTests
 
     <Fact>
     Public Sub The_help_entry_opens_the_Manager_settings_page_at_its_Google_Drive_section_in_every_language()
-        Assert.Equal("share-settings.drive", Share_Settings_Form.DriveHelpId)
+        Const driveHelpId As String = "share-settings.drive"
         For Each code As String In Locales
-            Assert.Equal(code & "/share-settings.html#drive", ContextHelp.Resolve(Share_Settings_Form.DriveHelpId, code))
+            Assert.Equal(code & "/share-settings.html#drive", ContextHelp.Resolve(driveHelpId, code))
         Next
     End Sub
 

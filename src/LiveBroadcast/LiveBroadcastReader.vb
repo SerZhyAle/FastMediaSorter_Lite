@@ -438,6 +438,20 @@ Friend Module LiveBroadcastReader
                 End If
             End If
 
+            ' pending (optional, item S): present = not started yet; until = RFC 3339 deadline, tolerated when unreadable
+            Dim pendingProp As JsonElement = Nothing
+            If root.TryGetProperty("pending", pendingProp) AndAlso pendingProp.ValueKind = JsonValueKind.Object Then
+                descriptor.IsPending = True
+                Dim untilProp As JsonElement = Nothing
+                If pendingProp.TryGetProperty("until", untilProp) AndAlso untilProp.ValueKind = JsonValueKind.String Then
+                    Dim untilAt As DateTimeOffset
+                    If DateTimeOffset.TryParse(untilProp.GetString(), Globalization.CultureInfo.InvariantCulture,
+                                               Globalization.DateTimeStyles.AssumeUniversal, untilAt) Then
+                        descriptor.PendingUntil = untilAt.ToUniversalTime()
+                    End If
+                End If
+            End If
+
             ' endpoints (optional array)
             Dim endpointsProp As JsonElement = Nothing
             If root.TryGetProperty("endpoints", endpointsProp) AndAlso endpointsProp.ValueKind = JsonValueKind.Array Then

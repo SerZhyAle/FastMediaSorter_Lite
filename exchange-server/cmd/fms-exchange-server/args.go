@@ -584,6 +584,7 @@ func printUsage(w io.Writer, err error) {
 	printf(w, "      (a new self-signed identity, or a certificate and key to serve; applies at the next start)\n")
 	printf(w, "  fms-exchange-server inspect [--config <file>] [--init]\n")
 	printf(w, "  fms-exchange-server --version\n")
+	printf(w, "Author: Serhii Zhyhunenko - https://sza.od.ua\n")
 }
 
 func printf(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, format, a...) }

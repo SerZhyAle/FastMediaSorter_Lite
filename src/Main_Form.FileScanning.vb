@@ -583,9 +583,17 @@ Partial Public Class Main_Form
             Dim orderedEntries As IEnumerable(Of FileEntry)
             Select Case sort_Label
                 Case "abc"
+#If NETFRAMEWORK Then
                     orderedEntries = file_Entry_List.OrderBy(Function(f) f.FileName)
+#Else
+                    orderedEntries = file_Entry_List.OrderBy(Function(f) f.FileName, FolderLiveList.NameSortComparer())
+#End If
                 Case "xyz"
+#If NETFRAMEWORK Then
                     orderedEntries = file_Entry_List.OrderByDescending(Function(f) f.FileName)
+#Else
+                    orderedEntries = file_Entry_List.OrderByDescending(Function(f) f.FileName, FolderLiveList.NameSortComparer())
+#End If
                 Case "rnd"
                     orderedEntries = file_Entry_List.OrderBy(Function(f) Guid.NewGuid())
                 Case ">size"

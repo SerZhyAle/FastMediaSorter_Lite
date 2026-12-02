@@ -84,6 +84,226 @@ Partial Public NotInheritable Class Localization
         Add("Поддержка", "Support", "Підтримка", "Support", "Supporto", "Soporte", "Assistance", "Suporte", "الدعم", "सहायता", "সহায়তা", "معاونت", "支持")
         Add("Лицензии и сайты", "Licences and sites", "Ліцензії та сайти", "Lizenzen und Websites", "Licenze e siti", "Licencias y sitios", "Licences et sites", "Licenças e sites", "التراخيص والمواقع", "लाइसेंस और साइटें", "লাইসেন্স ও সাইট", "لائسنس اور سائٹس", "许可证和网站")
 
+        ' --- N12-N21: page `recipients` (FMSWIN-0476, 20-C2) --------------------------------------------------------
+        Add("Папки, куда уходит файл по клавишам 0-9 и Delete, и таблица этих папок поверх изображения.",
+            "Folders a file goes to with keys 0-9 and Delete, and the table of these folders over the image.",
+            "Теки, куди переходить файл за клавішами 0-9 і Delete, та таблиця цих тек поверх зображення.",
+            "Ordner, in die eine Datei mit den Tasten 0-9 und Entf gelangt, sowie die Tabelle dieser Ordner über dem Bild.",
+            "Cartelle in cui va un file con i tasti 0-9 e Canc e la tabella di queste cartelle sopra l'immagine.",
+            "Carpetas a las que va un archivo con las teclas 0-9 y Supr, y la tabla de estas carpetas sobre la imagen.",
+            "Dossiers où un fichier est envoyé avec les touches 0-9 et Suppr, et le tableau de ces dossiers au-dessus de l'image.",
+            "Pastas para onde um arquivo vai com as teclas 0-9 e Delete, e a tabela dessas pastas sobre a imagem.",
+            "المجلدات التي ينتقل إليها الملف بالمفاتيح 0-9 و Delete، وجدول هذه المجلدات فوق الصورة.",
+            "वे फ़ोल्डर जिनमें 0-9 और Delete कुंजियों से फ़ाइल जाती है, और छवि के ऊपर इन फ़ोल्डरों की तालिका।",
+            "0-9 এবং Delete কী দিয়ে ফাইল যে ফোল্ডারগুলোতে যায়, এবং ছবির উপরে সেই ফোল্ডারগুলোর তালিকা।",
+            "وہ فولڈرز جہاں 0-9 اور Delete کلیدوں سے فائل جاتی ہے، اور تصویر کے اوپر ان فولڈرز کی جدول۔",
+            "按 0-9 和 Delete 键时文件移入的文件夹，以及显示在图像上方的文件夹表。")
+        Add("Папки получателей",
+            "Destination folders", "Теки отримувачів", "Zielordner", "Cartelle di destinazione",
+            "Carpetas de destino", "Dossiers de destination", "Pastas de destino", "مجلدات الوجهة",
+            "गंतव्य फ़ोल्डर", "গন্তব্য ফোল্ডার", "منزل کے فولڈرز", "目标文件夹")
+        Add("Задано папок: {0} из 10",
+            "Folders set: {0} of 10", "Задано тек: {0} із 10", "Festgelegte Ordner: {0} von 10", "Cartelle impostate: {0} su 10",
+            "Carpetas definidas: {0} de 10", "Dossiers définis : {0} sur 10", "Pastas definidas: {0} de 10", "المجلدات المحددة: {0} من 10",
+            "सेट किए गए फ़ोल्डर: 10 में से {0}", "নির্ধারিত ফোল্ডার: 10টির মধ্যে {0}", "مقررہ فولڈرز: 10 میں سے {0}", "已设置文件夹：{0} / 10")
+        Add("Двойной клик по строке - перенести файл в папку этой клавиши, Shift + Enter - скопировать. F2 - ввести путь вручную, кнопка «Папка на этом компьютере..» - выбрать папку.",
+            "Double-click a row to move the file to that key's folder, Shift + Enter to copy. Press F2 to type a path, or use «Folder on this computer..» to pick one.",
+            "Подвійний клік по рядку - перенести файл у теку цієї клавіші, Shift + Enter - скопіювати. F2 - ввести шлях вручну, кнопка «Тека на цьому комп'ютері..» - вибрати теку.",
+            "Doppelklick auf eine Zeile verschiebt die Datei in den Ordner dieser Taste, Umschalt + Eingabe kopiert sie. F2 gibt den Pfad ein, «Ordner auf diesem Computer..» wählt ihn aus.",
+            "Doppio clic su una riga per spostare il file nella cartella del tasto, Maiusc + Invio per copiare. F2 per scrivere il percorso, «Cartella su questo computer..» per sceglierla.",
+            "Doble clic en una fila para mover el archivo a la carpeta de esa tecla, Mayús + Intro para copiar. F2 para escribir la ruta o «Carpeta en este equipo..» para elegirla.",
+            "Double-cliquez sur une ligne pour déplacer le fichier dans le dossier de cette touche, Maj + Entrée pour copier. F2 pour saisir un chemin, «Dossier sur cet ordinateur..» pour en choisir un.",
+            "Clique duas vezes em uma linha para mover o arquivo para a pasta dessa tecla, Shift + Enter para copiar. F2 para digitar o caminho ou «Pasta neste computador..» para escolher uma.",
+            "انقر مرتين على صف لنقل الملف إلى مجلد ذلك المفتاح، و Shift + Enter للنسخ. اضغط F2 لكتابة المسار يدوياً أو «مجلد على هذا الكمبيوتر..» لاختيار مجلد.",
+            "फ़ाइल को उस कुंजी के फ़ोल्डर में ले जाने के लिए पंक्ति पर डबल-क्लिक करें, कॉपी करने के लिए Shift + Enter दबाएँ। पथ लिखने के लिए F2 दबाएँ या «इस कंप्यूटर पर फ़ोल्डर..» चुनें।",
+            "ফাইলটি সেই কী-এর ফোল্ডারে সরাতে সারিতে ডাবল-ক্লিক করুন, কপি করতে Shift + Enter চাপুন। পাথ লিখতে F2 চাপুন বা «এই কম্পিউটারের ফোল্ডার..» বেছে নিন।",
+            "فائل کو اس کلید کے فولڈر میں منتقل کرنے کے لیے قطار پر ڈبل کلک کریں، کاپی کے لیے Shift + Enter دبائیں۔ راستہ لکھنے کے لیے F2 دبائیں یا «اس کمپیوٹر پر فولڈر..» منتخب کریں۔",
+            "双击某行可将文件移至该按键对应的文件夹，Shift + Enter 复制。按 F2 手动输入路径，或点击「此电脑上的文件夹..」选择文件夹。")
+        Add("Для удаления файла папка не нужна.",
+            "Deleting a file needs no folder.", "Для видалення файлу тека не потрібна.", "Zum Löschen einer Datei wird kein Ordner benötigt.", "Per eliminare un file non serve una cartella.",
+            "Para eliminar un archivo no se necesita una carpeta.", "La suppression d'un fichier ne nécessite aucun dossier.", "Excluir um arquivo não precisa de pasta.", "حذف الملف لا يحتاج إلى مجلد.",
+            "फ़ाइल हटाने के लिए किसी फ़ोल्डर की आवश्यकता नहीं है।", "ফাইল মুছে ফেলার জন্য কোনো ফোল্ডারের প্রয়োজন নেই।", "فائل حذف کرنے کے لیے کسی فولڈر کی ضرورت نہیں ہے۔", "删除文件不需要文件夹。")
+        Add("Ресурсов нет: добавьте их на странице «Ресурсы».",
+            "No resources: add them on the «Resources» page.", "Ресурсів немає: додайте їх на сторінці «Ресурси».", "Keine Ressourcen: Fügen Sie sie auf der Seite «Ressourcen» hinzu.", "Nessuna risorsa: aggiungile nella pagina «Risorse».",
+            "No hay recursos: agréguelos en la página «Recursos».", "Aucune ressource : ajoutez-en sur la page «Ressources».", "Nenhum recurso: adicione-os na página «Recursos».", "لا توجد موارد: أضفها في صفحة «الموارد».",
+            "कोई संसाधन नहीं है: उन्हें «संसाधन» पृष्ठ पर जोड़ें।", "কোনো রিসোর্স নেই: «রিসোর্স» পাতায় সেগুলো যোগ করুন।", "کوئی وسائل نہیں ہیں: انہیں «وسائل» صفحے پر شامل کریں۔", "没有资源：请在「资源」页面添加。")
+        Add("Показывать поверх изображения",
+            "Show over the image", "Показувати поверх зображення", "Über dem Bild anzeigen", "Mostra sopra l'immagine",
+            "Mostrar sobre la imagen", "Afficher au-dessus de l'image", "Mostrar sobre a imagem", "إظهار فوق الصورة",
+            "छवि के ऊपर दिखाएँ", "ছবির উপরে দেখান", "تصویر کے اوپر دکھائیں", "在图像上方显示")
+        Add("Сначала включите показ таблицы поверх изображения.",
+            "First turn on the table over the image.", "Спочатку увімкніть показ таблиці поверх зображення.", "Schalten Sie zuerst die Tabelle über dem Bild ein.", "Attiva prima la tabella sopra l'immagine.",
+            "Active primero la tabla sobre la imagen.", "Activez d'abord le tableau au-dessus de l'image.", "Ative primeiro a tabela sobre a imagem.", "فعّل عرض الجدول فوق الصورة أولاً.",
+            "पहले छवि के ऊपर तालिका दिखाना चालू करें।", "আগে ছবির উপরে তালিকা দেখানো চালু করুন।", "پہلے تصویر کے اوپر جدول دکھانا آن کریں۔", "请先开启在图像上方显示表格。")
+        Add("Непрозрачность фона таблицы в процентах: чем меньше, тем прозрачнее.",
+            "Background opacity of the table in percent: the lower, the more transparent.", "Непрозорість фону таблиці у відсотках: що менше, то прозоріше.", "Deckkraft des Tabellenhintergrunds in Prozent: je kleiner, desto transparenter.", "Opacità dello sfondo della tabella in percentuale: più è bassa, più è trasparente.",
+            "Opacidad del fondo de la tabla en porcentaje: cuanto menor, más transparente.", "Opacité de l'arrière-plan du tableau en pourcentage : plus elle est faible, plus c'est transparent.", "Opacidade do fundo da tabela em porcentagem: quanto menor, mais transparente.", "عتامة خلفية الجدول بالنسبة المئوية: كلما قلّت زادت الشفافية.",
+            "तालिका की पृष्ठभूमि की अपारदर्शिता प्रतिशत में: जितनी कम, उतनी अधिक पारदर्शी।", "তালিকার পটভূমির অস্বচ্ছতা শতাংশে: যত কম, তত বেশি স্বচ্ছ।", "جدول کے پس منظر کی غیر شفافیت فیصد میں: جتنی کم، اتنی زیادہ شفاف۔", "表格背景不透明度（百分比）：数值越小越透明。")
+
+        ' --- video_frames_folder description (FMSWIN-0476) ---------------------------------------------------------
+        Add("Папка, куда сохраняются кадры из видео. Кнопка «Папка по умолчанию» возвращает стандартный путь.",
+            "Folder where saved video frames go. «Default folder» restores the standard location.",
+            "Тека, куди зберігаються кадри з відео. Кнопка «Типова папка» повертає стандартний шлях.",
+            "Ordner für gespeicherte Videobilder. «Standardordner» stellt den vorgegebenen Pfad wieder her.",
+            "Cartella in cui vengono salvati i fotogrammi video. «Cartella predefinita» ripristina il percorso predefinito.",
+            "Carpeta donde se guardan los fotogramas de vídeo. «Carpeta predeterminada» restaura la ubicación estándar.",
+            "Dossier où sont enregistrées les images de vidéo. «Dossier par défaut» rétablit l'emplacement standard.",
+            "Pasta onde os quadros de vídeo são salvos. «Pasta padrão» restaura o local padrão.",
+            "المجلد الذي تُحفظ فيه إطارات الفيديو. يعيد زر «المجلد الافتراضي» المسار القياسي.",
+            "वह फ़ोल्डर जहाँ वीडियो से सहेजे गए फ़्रेम जाते हैं। «डिफ़ॉल्ट फ़ोल्डर» मानक पथ वापस लाता है।",
+            "ভিডিও থেকে সংরক্ষিত ফ্রেম যে ফোল্ডারে যায়। «ডিফল্ট ফোল্ডার» সাধারণ পথ ফিরিয়ে আনে।",
+            "وہ فولڈر جہاں ویڈیو کے محفوظ فریم جاتے ہیں۔ «ڈیفالٹ فولڈر» معیاری راستہ بحال کرتا ہے۔",
+            "保存视频帧的文件夹。「默认文件夹」可恢复标准路径。")
+
+        ' --- N51-N63: page `devices` (FMSWIN-0479, 20-E1) ----------------------------------------------------------
+        Add("Учётные записи сервера обмена на этом компьютере и папки ваших устройств, которые можно подключить как ресурсы.",
+            "Exchange server accounts on this computer and the folders of your devices that can be attached as resources.",
+            "Облікові записи сервера обміну на цьому комп'ютері та папки ваших пристроїв, які можна підключити як ресурси.",
+            "Exchange-Server-Konten auf diesem Computer und die Ordner Ihrer Geräte, die sich als Ressourcen einbinden lassen.",
+            "Account del server di scambio su questo computer e cartelle dei tuoi dispositivi che possono essere collegate come risorse.",
+            "Cuentas del servidor de intercambio en este equipo y carpetas de sus dispositivos que pueden conectarse como recursos.",
+            "Comptes du serveur d'échange sur cet ordinateur et dossiers de vos appareils pouvant être attachés comme ressources.",
+            "Contas do servidor de troca neste computador e as pastas dos seus dispositivos que podem ser conectadas como recursos.",
+            "حسابات خادم التبادل على هذا الكمبيوتر ومجلدات أجهزتك التي يمكن ربطها كموارد.",
+            "इस कंप्यूटर पर एक्सचेंज सर्वर खाते और आपके डिवाइसों के फ़ोल्डर जिन्हें संसाधन के रूप में जोड़ा जा सकता है।",
+            "এই কম্পিউটারে এক্সচেঞ্জ সার্ভার অ্যাকাউন্ট এবং আপনার ডিভাইসের ফোল্ডারগুলো যা রিসোর্স হিসেবে যুক্ত করা যায়।",
+            "اس کمپیوٹر پر ایکسچینج سرور اکاؤنٹس اور آپ کے آلات کے فولڈر جنہیں وسائل کے طور پر منسلک کیا جا سکتا ہے۔",
+            "此计算机上的交换服务器账户以及可作为资源挂载的设备文件夹。")
+        Add("Подключена",
+            "Attached", "Підключена", "Verbunden", "Collegata",
+            "Conectada", "Attaché", "Conectada", "مرتبط",
+            "जुड़ा हुआ", "সংযুক্ত", "منسلک", "已挂载")
+        Add("Устройство",
+            "Device", "Пристрій", "Gerät", "Dispositivo",
+            "Dispositivo", "Appareil", "Dispositivo", "الجهاز",
+            "डिवाइस", "ডিভাইস", "آلہ", "设备")
+        Add("Выберите учётную запись в списке",
+            "Select an account in the list", "Виберіть обліковий запис у списку",
+            "Wählen Sie ein Konto in der Liste aus", "Seleziona un account nell'elenco",
+            "Seleccione una cuenta en la lista", "Sélectionnez un compte dans la liste", "Selecione uma conta na lista",
+            "اختر حساباً من القائمة",
+            "सूची में कोई खाता चुनें", "তালিকা থেকে একটি অ্যাকাউন্ট নির্বাচন করুন", "فہرست سے ایک اکاؤنٹ منتخب کریں",
+            "请在列表中选择一个账户")
+        Add("Логин",
+            "Login", "Логін", "Login", "Login",
+            "Usuario", "Identifiant", "Usuário", "اسم الدخول",
+            "लॉगिन", "লগইন", "لاگ ان", "登录名")
+        Add("Связь",
+            "Connection", "Зв'язок", "Verbindung", "Connessione",
+            "Conexión", "Connexion", "Conexão", "الاتصال",
+            "कनेक्शन", "সংযোগ", "کنکشن", "连接")
+        Add("включено",
+            "on", "увімкнено", "ein", "attivo",
+            "activado", "activé", "ativado", "مفعّل",
+            "चालू", "চালু", "چالو", "已开启")
+        Add("выключено",
+            "off", "вимкнено", "aus", "disattivo",
+            "desactivado", "désactivé", "desativado", "متوقف",
+            "बंद", "বন্ধ", "بند", "已关闭")
+        Add("Включить",
+            "Turn on", "Увімкнути", "Einschalten", "Attiva",
+            "Activar", "Activer", "Ativar", "تشغيل",
+            "चालू करें", "চালু করুন", "آن کریں", "开启")
+        Add("Выключить",
+            "Turn off", "Вимкнути", "Ausschalten", "Disattiva",
+            "Desactivar", "Désactiver", "Desativar", "إيقاف",
+            "बंद करें", "বন্ধ করুন", "آف کریں", "关闭")
+        Add("Сервер обмена ещё не добавлен.",
+            "No exchange server has been added.", "Сервер обміну ще не додано.",
+            "Es wurde noch kein Exchange-Server hinzugefügt.", "Non è stato ancora aggiunto alcun server di scambio.",
+            "Aún no se ha añadido ningún servidor de intercambio.", "Aucun serveur d'échange n'a encore été ajouté.", "Nenhum servidor de troca foi adicionado ainda.",
+            "لم يُضَف أي خادم تبادل بعد.",
+            "अभी तक कोई एक्सचेंज सर्वर नहीं जोड़ा गया है।", "এখনও কোনো এক্সচেঞ্জ সার্ভার যোগ করা হয়নি।", "ابھی تک کوئی ایکسچینج سرور شامل نہیں کیا گیا۔",
+            "尚未添加交换服务器。")
+        Add("Укажите адрес, логин и пароль - и здесь появятся все папки вашей учётной записи.",
+            "Enter the address, login and password, and all folders of your account appear here.", "Укажіть адресу, логін і пароль - і тут з'являться всі папки вашого облікового запису.",
+            "Geben Sie Adresse, Login und Kennwort an - dann erscheinen hier alle Ordner Ihres Kontos.", "Inserisci indirizzo, login e password e qui appariranno tutte le cartelle del tuo account.",
+            "Indique la dirección, el usuario y la contraseña, y aquí aparecerán todas las carpetas de su cuenta.", "Indiquez l'adresse, l'identifiant et le mot de passe, et tous les dossiers de votre compte apparaîtront ici.", "Informe o endereço, usuário e senha e todas as pastas da sua conta aparecerão aqui.",
+            "أدخل العنوان واسم الدخول وكلمة المرور لتظهر هنا جميع مجلدات حسابك.",
+            "पता, लॉगिन और पासवर्ड दर्ज करें और आपके खाते के सभी फ़ोल्डर यहाँ दिखाई देंगे।", "ঠিকানা, লগইন ও পাসওয়ার্ড লিখুন, তাহলে আপনার অ্যাকাউন্টের সব ফোল্ডার এখানে দেখা যাবে।", "پتہ، لاگ ان اور پاس ورڈ درج کریں، اور آپ کے اکاؤنٹ کے تمام فولڈر یہاں ظاہر ہو جائیں گے۔",
+            "输入地址、登录名和密码后，您账户中的所有文件夹都会显示在这里。")
+
+        ' --- N64-N74: page `external-control` (FMSWIN-0479, 20-E2) -------------------------------------------------
+        Add("Ваши другие устройства присылают этой программе команды; выполняется только то, что вы разрешили.",
+            "Your other devices send commands to this program; only what you have allowed is carried out.",
+            "Ваші інші пристрої надсилають цій програмі команди; виконується лише те, що ви дозволили.",
+            "Ihre anderen Geräte senden Befehle an dieses Programm; ausgeführt wird nur, was Sie erlaubt haben.",
+            "I tuoi altri dispositivi inviano comandi a questo programma; viene eseguito solo ciò che hai consentito.",
+            "Sus otros dispositivos envían órdenes a este programa; solo se ejecuta lo que usted haya permitido.",
+            "Vos autres appareils envoient des commandes à ce programme ; seul ce que vous avez autorisé est exécuté.",
+            "Seus outros dispositivos enviam comandos para este programa; somente o que você permitiu é executado.",
+            "ترسل أجهزتك الأخرى أوامر إلى هذا البرنامج؛ ولا يُنفّذ إلا ما سمحت به.",
+            "आपके अन्य डिवाइस इस प्रोग्राम को आदेश भेजते हैं; केवल वही किया जाता है जिसकी आपने अनुमति दी है।",
+            "আপনার অন্য ডিভাইসগুলো এই প্রোগ্রামে কমান্ড পাঠায়; শুধু আপনি যা অনুমতি দিয়েছেন তা-ই চলে।",
+            "آپ کے دوسرے آلات اس پروگرام کو احکام بھیجتے ہیں؛ صرف وہی عمل میں آتا ہے جس کی آپ نے اجازت دی ہے۔",
+            "您的其他设备可向此程序发送命令；仅执行您允许的操作。")
+        Add("Устройства",
+            "Devices", "Пристрої", "Geräte", "Dispositivi",
+            "Dispositivos", "Appareils", "Dispositivos", "الأجهزة",
+            "डिवाइस", "ডিভাইস", "آلات", "设备")
+        Add("Разрешено устройств: {0}",
+            "Devices allowed: {0}", "Дозволено пристроїв: {0}", "Erlaubte Geräte: {0}", "Dispositivi consentiti: {0}",
+            "Dispositivos permitidos: {0}", "Appareils autorisés : {0}", "Dispositivos permitidos: {0}", "الأجهزة المسموح بها: {0}",
+            "अनुमत डिवाइस: {0}", "অনুমোদিত ডিভাইস: {0}", "اجازت یافتہ آلات: {0}", "允许的设备：{0}")
+        Add("Ни одно устройство не разрешено.",
+            "No device is allowed.", "Жодному пристрою не дозволено.",
+            "Kein Gerät ist erlaubt.", "Nessun dispositivo è consentito.",
+            "Ningún dispositivo está permitido.", "Aucun appareil n'est autorisé.", "Nenhum dispositivo está permitido.",
+            "لا يوجد أي جهاز مسموح به.",
+            "किसी भी डिवाइस को अनुमति नहीं है।", "কোনো ডিভাইসের অনুমতি নেই।", "کسی بھی آلے کو اجازت نہیں ہے۔",
+            "尚未允许任何设备。")
+        Add("Отметьте устройства своей учётной записи, которым можно присылать команды, и выберите, что именно им можно.",
+            "Tick the devices of your account that may send commands, and choose what exactly they may do.",
+            "Позначте пристрої свого облікового запису, яким можна надсилати команди, і виберіть, що саме їм дозволено.",
+            "Markieren Sie die Geräte Ihres Kontos, die Befehle senden dürfen, und wählen Sie, was sie genau dürfen.",
+            "Seleziona i dispositivi del tuo account che possono inviare comandi e scegli che cosa possono fare.",
+            "Marque los dispositivos de su cuenta que pueden enviar órdenes y elija qué pueden hacer exactamente.",
+            "Cochez les appareils de votre compte autorisés à envoyer des commandes et choisissez ce qu'ils peuvent faire.",
+            "Marque os dispositivos da sua conta que podem enviar comandos e escolha exatamente o que podem fazer.",
+            "حدّد أجهزة حسابك المسموح لها بإرسال الأوامر واختر ما يُسمح لها بفعله تحديداً.",
+            "अपने खाते के उन डिवाइसों को चुनें जो आदेश भेज सकते हैं, और तय करें कि वे क्या कर सकते हैं।",
+            "আপনার অ্যাকাউন্টের যে ডিভাইসগুলো কমান্ড পাঠাতে পারবে সেগুলো চিহ্নিত করুন এবং তাদের কী অনুমতি থাকবে তা বেছে নিন।",
+            "اپنے اکاؤنٹ کے ان آلات کو نشان زد کریں جو احکام بھیج سکتے ہیں، اور طے کریں کہ انہیں کس چیز کی اجازت ہے۔",
+            "勾选您账户中允许发送命令的设备，并选择它们具体可以执行的操作。")
+        Add("Запрос",
+            "Request", "Запит", "Anfrage", "Richiesta",
+            "Solicitud", "Demande", "Solicitação", "طلب",
+            "अनुरोध", "অনুরোধ", "درخواست", "请求")
+        Add("Результат",
+            "Result", "Результат", "Ergebnis", "Risultato",
+            "Resultado", "Résultat", "Resultado", "النتيجة",
+            "परिणाम", "ফলাফল", "نتیجہ", "结果")
+        Add("Не удалось прочитать журнал.",
+            "The log could not be read.", "Не вдалося прочитати журнал.",
+            "Das Protokoll konnte nicht gelesen werden.", "Impossibile leggere il registro.",
+            "No se pudo leer el registro.", "Impossible de lire le journal.", "Não foi possível ler o histórico.",
+            "تعذّرت قراءة السجل.",
+            "लॉग पढ़ा नहीं जा सका।", "লগ পড়া যায়নি।", "لاگ پڑھا نہیں جا سکا۔",
+            "无法读取日志。")
+        Add("Ответить",
+            "Answer", "Відповісти", "Antworten", "Rispondi",
+            "Responder", "Répondre", "Responder", "الرد",
+            "उत्तर दें", "উত্তর দিন", "جواب دیں", "回复")
+        Add("Разрешать всегда..",
+            "Always allow..", "Дозволяти завжди..", "Immer erlauben..", "Consenti sempre..",
+            "Permitir siempre..", "Toujours autoriser..", "Permitir sempre..", "السماح دائماً..",
+            "हमेशा अनुमति दें..", "সবসময় অনুমতি দিন..", "ہمیشہ اجازت دیں..", "始终允许..")
+
+        ' --- storage: thumb_cache_limit distinct description (M11) ---
+        Add("Ускоряет повторное открытие панели F3; значение 0 отключает кэш миниатюр.",
+            "Speeds up reopening the F3 panel; 0 turns the thumbnail cache off.",
+            "Прискорює повторне відкриття панелі F3; значення 0 вимикає кеш мініатюр.",
+            "Beschleunigt das erneute Öffnen der F3-Leiste; 0 schaltet den Miniaturen-Cache aus.",
+            "Velocizza la riapertura del pannello F3; 0 disattiva la cache delle miniature.",
+            "Acelera la reapertura del panel F3; 0 desactiva la caché de miniaturas.",
+            "Accélère la réouverture du panneau F3 ; 0 désactive le cache des miniatures.",
+            "Acelera a reabertura do painel F3; 0 desativa o cache de miniaturas.",
+            "يسرّع إعادة فتح لوحة F3؛ القيمة 0 تعطّل ذاكرة التخزين المؤقت للصور المصغرة.",
+            "F3 पैनल को दोबारा खोलना तेज़ करता है; 0 थंबनेल कैश बंद कर देता है।",
+            "F3 প্যানেল আবার খোলা দ্রুত করে; 0 দিলে থাম্বনেইল ক্যাশ বন্ধ হয়।",
+            "F3 پینل کو دوبارہ کھولنا تیز کرتا ہے؛ 0 تھمب نیل کیش بند کر دیتا ہے۔",
+            "加快重新打开 F3 面板的速度；设为 0 将关闭缩略图缓存。")
+
     End Sub
 
 End Class

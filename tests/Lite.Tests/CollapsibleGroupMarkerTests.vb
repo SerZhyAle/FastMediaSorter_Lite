@@ -420,8 +420,8 @@ Public Class CollapsibleGroupMarkerTests
                 Assert.False(source.Contains(picture), name & " puts a picture on a group heading: " & picture)
             Next
         Next
-        ' The viewer's builders: nothing assigns a picture to a group's header button from outside.
-        For Each name As String In {"Table_Form.SettingsGroups.vb", "Table_Form.LazyPages.vb", "Table_Form.ModernLayout.vb", "Table_Form.SettingsDiscovery.vb"}
+        ' The remaining viewer stubs: nothing assigns a picture to a group's header button from outside.
+        For Each name As String In {"Table_Form.SettingsGroups.vb", "Table_Form.LazyPages.vb", "Table_Form.SettingsDiscovery.vb"}
             Dim source As String = SourceFile(name)
             For Each picture As String In {"Header.Image", "Header.ImageList", "Header.ImageIndex", "Header.BackgroundImage"}
                 Assert.False(source.Contains(picture), name & " puts a picture on a group heading: " & picture)

@@ -16,7 +16,9 @@ Imports System.Windows.Forms
 
 Partial Public Class Main_Form
 
+#If NETFRAMEWORK Then
     Private file_Details_Dialog As File_Details_Form
+#End If
 
     ''' <summary>Opens the details of the file on screen. One window at a time: the
     ''' details are a SNAPSHOT of the moment of the click, so a second click closes the
@@ -34,14 +36,12 @@ Partial Public Class Main_Form
             lbl_Status.Text = Localization.T("Файл недоступен")
             Return
         End If
+#If Not NETFRAMEWORK Then
+        FileDetailsDialogs.Show(Me, path, AddressOf BuildMediaDetailSectionsAsync)
+#Else
         If file_Details_Dialog IsNot Nothing AndAlso Not file_Details_Dialog.IsDisposed Then
             file_Details_Dialog.Close()
         End If
-#If Not NETFRAMEWORK Then
-        file_Details_Dialog = New File_Details_Form(path, AddressOf BuildMediaDetailSectionsAsync)
-        ' Through the dialog layer: a bare Show(Me) opened the window BEHIND a viewer pinned "on top" (124 UX-201).
-        DialogLayer.ShowViewerWindow(file_Details_Dialog, Me)
-#Else
         file_Details_Dialog = New File_Details_Form(path)
         file_Details_Dialog.Show(Me)
 #End If

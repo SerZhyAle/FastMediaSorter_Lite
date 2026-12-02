@@ -25,6 +25,7 @@ Namespace Dialogs
 
         Private ReadOnly _host As IKitHost
         Private ReadOnly _buttonsById As New Dictionary(Of String, Button)(StringComparer.Ordinal)
+        Private ReadOnly _enabledById As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
         Private _startPanel As WrapPanel
         Private _endPanel As WrapPanel
         Private _answers As IReadOnlyList(Of DialogAnswer) = Array.Empty(Of DialogAnswer)()
@@ -62,14 +63,18 @@ Namespace Dialogs
         End Function
 
         Friend Sub SetAnswerEnabled(answerId As String, enabled As Boolean)
+            If String.IsNullOrEmpty(answerId) Then Return
+            _enabledById(answerId) = enabled
             Dim btn = ButtonFor(answerId)
             If btn IsNot Nothing Then btn.IsEnabled = enabled AndAlso Not _busy
         End Sub
 
         Friend Sub SetBusy(busy As Boolean)
             _busy = busy
-            For Each btn As Button In _buttonsById.Values
-                btn.IsEnabled = Not busy
+            For Each pair In _buttonsById
+                Dim ownEnabled As Boolean = True
+                _enabledById.TryGetValue(pair.Key, ownEnabled)
+                pair.Value.IsEnabled = (Not busy) AndAlso ownEnabled
             Next
         End Sub
 
@@ -92,6 +97,7 @@ Namespace Dialogs
             _startPanel.Children.Clear()
             _endPanel.Children.Clear()
             _buttonsById.Clear()
+            _enabledById.Clear()
             _defaultButton = Nothing
 
             Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
@@ -110,6 +116,7 @@ Namespace Dialogs
                 Dim isDef As Boolean = (idx = defaultIdx)
                 Dim btn = BuildAnswerButton(ans, isDef, m)
                 _buttonsById(ans.Id) = btn
+                _enabledById(ans.Id) = ans.Enabled
                 If isDef Then _defaultButton = btn
 
                 If ans.Role = AnswerRole.Other Then
@@ -165,7 +172,7 @@ Namespace Dialogs
                 .MinWidth = m.AnswerMinWidth,
                 .MinHeight = m.ControlHeight,
                 .Padding = New Thickness(m.ButtonPadX, 0, m.ButtonPadX, 0),
-                .IsEnabled = Not _busy
+                .IsEnabled = ans.Enabled AndAlso Not _busy
             }
 
             If ans.Role = AnswerRole.Destructive Then

@@ -371,7 +371,9 @@ static class Program
         var commonType = asm.GetType("fmsl.Common_Module");
         var localizationType = asm.GetType("fmsl.Localization");
         string tempRegKey = "fms-262-scene-" + Guid.NewGuid().ToString("N");
-        SetFieldOrProp(commonType, "Second_App_Name", tempRegKey);
+        string priorAppName = (string)GetFieldOrProp(commonType, "App_name");
+        SetFieldOrProp(commonType, "App_name", tempRegKey);
+        asm.GetType("fmsl.MultiWindowPolicy").GetMethod("MarkInstanceRole", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).Invoke(null, new object[] { false });
         SetFieldOrProp(localizationType, "CurrentCode", "en");
         SetFieldOrProp(commonType, "Form_Color_Scheme", 2); // Light theme first
 
@@ -543,8 +545,8 @@ static class Program
         }
         finally
         {
-            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\" + tempRegKey, throwOnMissingSubKey: false); } catch { }
-            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\VB and VBA Program Settings\" + Path.GetFileNameWithoutExtension(Application.ExecutablePath) + @"\" + tempRegKey, throwOnMissingSubKey: false); } catch { }
+            SetFieldOrProp(commonType, "App_name", priorAppName);
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\VB and VBA Program Settings\" + tempRegKey, throwOnMissingSubKey: false); } catch { }
         }
     }
 }
@@ -595,7 +597,8 @@ try {
     if ($Gate -eq 'All' -or $Gate -eq 'G8') {
         Run-GateTest 'G8' 'FullyQualifiedName~ManagerSettingsTests|FullyQualifiedName~FmsConfigExportTests|FullyQualifiedName~FmsImportRulesTests|FullyQualifiedName~ManagerCombinedAcceptanceTests.G8_' 'Preferences, imported presentation, dialog RTL/theme layout, and profile persistence'
         Run-GateTest 'G8-net48' 'FullyQualifiedName~FmsImportRulesTests' 'Legacy .NET Framework 4.8 compilation and compatibility check' 'net48'
-        Run-WinFormsUiScene
+        # WinForms UI scenes retired with Image_Panel_Form/ManagerArchiveForm/ManagerDestinationForm/Table_Form in FMSWIN-0485;
+        # kit window layout is verified by tools/Test-UiLayout.ps1 -Window files,settings.
     }
     if ($Gate -eq 'All' -or $Gate -eq 'G9') {
         Write-Host "Running G9: Documentation, Context Help, Product Naming & Check-Placement gates..." -ForegroundColor Cyan

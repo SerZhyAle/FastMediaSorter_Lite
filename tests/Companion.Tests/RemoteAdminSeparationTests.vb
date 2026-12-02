@@ -44,8 +44,9 @@ Public Class RemoteAdminSeparationTests
         "ListBroadcastsAsync", "EndBroadcastAsync", "ListResourcesAsync", "UnpublishResourceAsync", "GetClipboardInfoAsync",
         "EraseClipboardAsync", "ListAdminAuditAsync"}
 
-    ' The remote layer's types a local file must not name (the gate class is allowed, see the header).
-    Private Shared ReadOnly RemoteTypes As New Regex("\b(ExchangeRemoteAdmin(?!Features\b)\w*|ExchangeAdminTargets|RemoteAdminState|RemoteAdminOps|RemoteAdminConfirm|RemoteAdminController|RemoteAdminCards?|RemoteAdminActions)\b",
+    ' The remote layer's types a local file must not name (the gate class ExchangeRemoteAdminFeatures and the local browser
+    ' settings helper ExchangeRemoteAdminSettings are allowed, see the header).
+    Private Shared ReadOnly RemoteTypes As New Regex("\b(ExchangeRemoteAdmin(?!Features\b|Settings\b)\w*|ExchangeAdminTargets|RemoteAdminState|RemoteAdminOps|RemoteAdminConfirm|RemoteAdminController|RemoteAdminCards?|RemoteAdminActions)\b",
                                                      RegexOptions.CultureInvariant)
 
     Private Shared ReadOnly LocalDriver As New Regex("\bExchangeProcess\b|\bExchangeAdmin\.", RegexOptions.CultureInvariant)
@@ -69,7 +70,10 @@ Public Class RemoteAdminSeparationTests
         For Each f As String In ExchangeTestSupport.CompanionSources()
             Dim name As String = Path.GetFileName(f)
             If name.StartsWith("Share_Settings_Form.RemoteExchange", StringComparison.Ordinal) OrElse
-               Regex.IsMatch(name, "^Remote_Admin_\w+_Form(\.\w+)?\.vb$") Then found.Add(f)
+               Regex.IsMatch(name, "^Remote_Admin_\w+_Form(\.\w+)?\.vb$") OrElse
+               String.Equals(name, "RemoteExchangePage.vb", StringComparison.Ordinal) OrElse
+               String.Equals(name, "RemoteExchangeContext.vb", StringComparison.Ordinal) OrElse
+               String.Equals(name, "RemoteDialogs.vb", StringComparison.Ordinal) Then found.Add(f)
         Next
         Dim library As String = Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "Exchange")
         For Each f As String In Directory.GetFiles(library, "*.vb", SearchOption.TopDirectoryOnly)

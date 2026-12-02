@@ -680,7 +680,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.4, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.5, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -693,13 +693,13 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`commands`](#share-manager-commands) | List the commands this program accepts. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`version`](#share-manager-version) | Print the version of this program. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`status`](#share-manager-status) | Report whether the Share Manager is running and ready for commands. | `safe` | exit 11, not running | 2000 ms |
-| [`show`](#share-manager-show) | Bring the Share Manager window forward, starting the program when it is not running. | `safe` | starts the program | 5000 ms |
-| [`quit`](#share-manager-quit) | Close the running Share Manager, as the tray menu Exit does. | `safe` | answers by itself, starts no window | 10000 ms |
+| [`show`](#share-manager-show) | Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. | `safe` | starts the program | 5000 ms |
+| [`quit`](#share-manager-quit) | Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. | `safe` | answers by itself, starts no window | 10000 ms |
 | [`start`](#share-manager-start) | Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does. | `safe` | starts the program | 20000 ms |
 | [`share add`](#share-manager-share-add) | Propose a folder to share; the person answers the proposal in the manager before anything is shared. | `leaves-machine` | starts the program | 5000 ms |
 | [`resource add`](#share-manager-resource-add) | Open the guided flow that adds a resource, with the camera QR scan when --camera is given. | `safe` | starts the program | 10000 ms |
 | [`schedule open`](#share-manager-schedule-open) | Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save. | `safe` | starts the program | 10000 ms |
-| [`broadcast open`](#share-manager-broadcast-open) | Open the live broadcast window with a path preselected. | `safe` | starts the program | 10000 ms |
+| [`broadcast open`](#share-manager-broadcast-open) | Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected. | `safe` | starts the program | 10000 ms |
 | [`clipboard send`](#share-manager-clipboard-send) | Send the clipboard to the exchange server and say how it went. | `leaves-machine` | answers by itself, starts no window | 120000 ms |
 | [`clipboard get`](#share-manager-clipboard-get) | Fetch the newest clipboard from the exchange server into the local clipboard and say how it went. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`share list`](#share-manager-share-list) | List the folders the Share Manager shares and the state of each. | `reads-user-data` | exit 11, not running | 5000 ms |
@@ -837,21 +837,26 @@ Expect: 0 while the manager runs and is ready, 11 otherwise.
 
 ### show
 
-Bring the Share Manager window forward, starting the program when it is not running.
+Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.
 
 ```
-show
+show [--page <page>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 - Also reached by: `--show`, `/show`, `::fms-show-window::`.
 
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--page` | enum | no | the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to |
+
 | Exit | Meaning |
 | --- | --- |
-| 0 | the window is forward |
+| 0 | the window is forward, on the page asked for |
 | 2 | the running copy is older and must be restarted |
-| 11 | busy: a question or a dialog is open in the running program |
+| 10 | --page names no page of this program |
+| 11 | busy: a question or a dialog is open in the running program, or the page asked for is not available here (reason target-missing) |
 
 ```bat
 start /wait FastMediaSorterCompanion.exe show
@@ -859,11 +864,17 @@ start /wait FastMediaSorterCompanion.exe show
 
 Expect: exit 0 and the window in front.
 
+```bat
+start /wait FastMediaSorterCompanion.exe show --page scheduled
+```
+
+Expect: exit 0 and the scheduled operations window in front.
+
 <a id="share-manager-quit"></a>
 
 ### quit
 
-Close the running Share Manager, as the tray menu Exit does.
+Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.
 
 ```
 quit
@@ -1007,7 +1018,7 @@ Expect: exit 0 and the window open with D:\Photos as the source.
 
 ### broadcast open
 
-Open the live broadcast window with a path preselected.
+Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected.
 
 ```
 broadcast open [--path <path>]

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Drives the built mainline viewer over a set of scenes with the OCR overlay diagnostics on,
     and judges the result by number.
@@ -356,6 +356,7 @@ Write-Host "Scenes: $($mainScenes.Count) with the configured translator, $($forc
 # again, not left behind holding the value the run lent it.
 $restore = @{}
 function Lend-Setting([string]$Name, [string]$Value) {
+    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
     if (-not $restore.ContainsKey($Name)) {
         $restore[$Name] = (Get-ItemProperty -Path $regPath -Name $Name -ErrorAction SilentlyContinue).$Name
     }
@@ -366,13 +367,20 @@ if (Test-Path $dump) { Remove-Item $dump }
 $env:FMS_OCR_DIAG = '1'
 $env:FMS_OCR_DIAG_FILE = $dump
 
-# The whole key, not only what is lent: see .DESCRIPTION. Without a usable export the per-value
-# restore below is all there is, and the run says so.
+# The whole key, not only what is lent: see .DESCRIPTION. Refuse to start if an existing key
+# cannot be exported safely.
 $regKey    = 'HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
+$regExisted = Test-Path -LiteralPath $regPath
 $regBackup = Join-Path $WorkDir 'settings-before.reg'
-& reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
-$haveBackup = ($LASTEXITCODE -eq 0) -and (Test-Path $regBackup) -and ((Get-Item $regBackup).Length -gt 0)
-if (-not $haveBackup) { Write-Host 'No export of the settings key - only the values lent to the run will be put back.' }
+if (Test-Path -LiteralPath $regBackup) { Remove-Item -LiteralPath $regBackup -Force }
+$haveBackup = $false
+if ($regExisted) {
+    & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
+    $haveBackup = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $regBackup) -and ((Get-Item -LiteralPath $regBackup).Length -gt 0)
+    if (-not $haveBackup) {
+        Exit-Verdict 'OcrOverlayScenes' 2 'the settings key could not be exported, so it cannot be restored - nothing was started'
+    }
+}
 
 $stub = $null
 try {
@@ -438,6 +446,8 @@ try {
         & reg.exe delete $regKey /f 2>&1 | Out-Null
         & reg.exe import $regBackup 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
+    } elseif (-not $regExisted -and (Test-Path -LiteralPath $regPath)) {
+        & reg.exe delete $regKey /f 2>&1 | Out-Null
     }
     Write-Host 'Settings restored.'
 }

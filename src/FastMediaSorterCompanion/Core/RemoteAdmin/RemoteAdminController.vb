@@ -6,6 +6,7 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports Microsoft.Win32
 
 ''' <summary>
 ''' Sign-in, calls and the end of the session of one remote administration window, with no control in it (L0278 5.3, 5.6, 5.8): the
@@ -44,6 +45,15 @@ Friend NotInheritable Class RemoteAdminController
     ' The goodbyes still on their way, of every window of this process: the application's exit waits for them (5.8).
     Private Shared ReadOnly EndingsGate As New Object()
     Private Shared ReadOnly Endings As New List(Of Task)()
+    Private Shared _attachedSystemEventHandlers As Integer
+    Private _systemEventsAttached As Boolean
+
+    ''' <summary>Test-only: how many SystemEvents handlers active controllers hold (two per controller).</summary>
+    Friend Shared ReadOnly Property AttachedSystemEventHandlers As Integer
+        Get
+            Return Volatile.Read(_attachedSystemEventHandlers)
+        End Get
+    End Property
 
     ''' <summary>Raised on the owner's thread after every change of <see cref="State"/> (a new phase, target or reason line).</summary>
     Public Event StateChanged As EventHandler
@@ -389,10 +399,64 @@ Friend NotInheritable Class RemoteAdminController
         Await ending
     End Function
 
+    ''' <summary>Attaches Windows session-switch and power-mode handlers so lock/logoff/suspend ends the session (FMSWIN-0393 15-A3b).</summary>
+    Friend Sub AttachSystemEvents()
+        If _disposed OrElse _systemEventsAttached Then Return
+        _systemEventsAttached = True
+        AddHandler SystemEvents.SessionSwitch, AddressOf OnSystemSessionSwitch
+        AddHandler SystemEvents.PowerModeChanged, AddressOf OnSystemPowerModeChanged
+        Interlocked.Add(_attachedSystemEventHandlers, 2)
+    End Sub
+
+    Friend Sub DetachSystemEvents()
+        If Not _systemEventsAttached Then Return
+        _systemEventsAttached = False
+        RemoveHandler SystemEvents.SessionSwitch, AddressOf OnSystemSessionSwitch
+        RemoveHandler SystemEvents.PowerModeChanged, AddressOf OnSystemPowerModeChanged
+        Interlocked.Add(_attachedSystemEventHandlers, -2)
+    End Sub
+
+    Friend Sub OnSystemSessionSwitch(sender As Object, e As SessionSwitchEventArgs)
+        Select Case e.Reason
+            Case SessionSwitchReason.SessionLock
+                EndSessionFromSystemEvent(RemoteAdminWords.CauseScreenLocked())
+            Case SessionSwitchReason.SessionLogoff, SessionSwitchReason.ConsoleDisconnect, SessionSwitchReason.RemoteDisconnect
+                EndSessionFromSystemEvent(RemoteAdminWords.CauseWindowsSession())
+        End Select
+    End Sub
+
+    Friend Sub OnSystemPowerModeChanged(sender As Object, e As PowerModeChangedEventArgs)
+        If e.Mode = PowerModes.Suspend Then EndSessionFromSystemEvent(RemoteAdminWords.CauseSleep())
+    End Sub
+
+    Private Sub EndSessionFromSystemEvent(cause As String)
+        If _disposed Then Return
+        Dim reason As String = RemoteAdminWords.SessionEnded(cause)
+        Dim work As SendOrPostCallback =
+            Async Sub(ignored As Object)
+                If _disposed Then Return
+                Try
+                    Await EndSessionAsync(reason)
+                Catch ex As Exception
+                    LogEvent("system-event " & ex.GetType().Name)
+                End Try
+            End Sub
+        If _owner Is Nothing OrElse SynchronizationContext.Current Is _owner Then
+            work.Invoke(Nothing)
+        Else
+            Try
+                _owner.Post(work, Nothing)
+            Catch ex As InvalidOperationException
+                LogEvent("system-event " & ex.GetType().Name)
+            End Try
+        End If
+    End Sub
+
     ''' <summary>The window closes or the application exits: the only thing done on the network is the `bye` of this stream, which runs on after
     ''' this returns under the session's own bound. Nothing is raised after this. Safe to call twice.</summary>
     Public Sub Dispose() Implements IDisposable.Dispose
         If _disposed Then Return
+        DetachSystemEvents()
         Dim ending As Task = LeaveCurrent()
         _disposed = True
     End Sub

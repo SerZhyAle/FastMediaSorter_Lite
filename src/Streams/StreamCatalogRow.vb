@@ -34,6 +34,7 @@ Namespace Streams
         ' Source metadata (for reporting and deduplication)
         Public Property SourceFile As String = String.Empty
         Public Property SourceLine As Integer = 0
+        Public Property ExactUrlKey As String = String.Empty
         Public Property NormalizedIdentity As String = String.Empty
         Public Property DeclaredKind As String = String.Empty
         Public Property UnrecognizedDeclaredKind As String = String.Empty

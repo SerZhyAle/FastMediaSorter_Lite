@@ -213,89 +213,6 @@ Public Class ExchangeGroupTests
         Next
     End Sub
 
-    ' --- the group exists only with the component ---------------------------------------------------
-
-    Private Shared Function Sections(form As Share_Settings_Form) As CollapsibleSection()
-        ' AllSettingsSections is the ONE list (ticket 180): AllSections() plus the client account group, which exists only while the client gate is open
-        Return DirectCast(GetType(Share_Settings_Form).GetMethod("AllSettingsSections", BindingFlags.Instance Or BindingFlags.NonPublic).Invoke(form, Nothing), CollapsibleSection())
-    End Function
-
-    Private Shared Function SettingsSections(form As Share_Settings_Form) As CollapsibleSection()
-        Return DirectCast(GetType(Share_Settings_Form).GetMethod("SettingsSections", BindingFlags.Instance Or BindingFlags.NonPublic).Invoke(form, Nothing), CollapsibleSection())
-    End Function
-
-    Private Shared Function SectionField(form As Share_Settings_Form, name As String) As CollapsibleSection
-        Return DirectCast(GetType(Share_Settings_Form).GetField(name, BindingFlags.Instance Or BindingFlags.NonPublic).GetValue(form), CollapsibleSection)
-    End Function
-
-    <Fact>
-    Public Sub Without_the_component_there_is_no_group_at_all()
-        ExchangeProcess.ExeDirectoryOverride = Component(withExe:=False)
-        ExchangeTestSupport.OnUi(Sub()
-                                     Using form As New Share_Settings_Form()
-                                         Assert.Null(SectionField(form, "_secExchange"))
-                                         Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                         ' the CLIENT page is there on every install since ticket 223 T-3; the administration page is not.
-                                         ' The pages follow the POSITIONING order of the components (FMSWIN-0378).
-                                         Assert.Equal({"startup", "exchange-account", "drive", "live", "scheduled", "help"}, keys)
-                                         Assert.Equal(keys, SettingsSections(form).Select(Function(s) s.Key).ToArray())
-                                         Assert.DoesNotContain("exchange", keys)
-                                     End Using
-                                 End Sub)
-    End Sub
-
-    <Fact>
-    Public Sub With_the_component_the_server_window_owns_only_the_exchange_group()
-        ExchangeProcess.ExeDirectoryOverride = Component(withExe:=True)
-        ExchangeTestSupport.OnUi(Sub()
-                                     Using form As New Share_Settings_Form(destination:=SettingsDestination.ExchangeServer)
-                                         Dim keys As String() = Sections(form).Select(Function(s) s.Key).ToArray()
-                                         Assert.Equal({"exchange"}, keys)
-                                         ' The persisted expansion / anchor list is the same list.
-                                         Assert.Equal(keys, SettingsSections(form).Select(Function(s) s.Key).ToArray())
-                                         Dim exchange As CollapsibleSection = SectionField(form, "_secExchange")
-                                         Assert.Equal(ProductNames.ExchangeServer, exchange.Title)
-                                         Assert.False(String.IsNullOrEmpty(exchange.Summary), "the folded summary is filled by the build pass")
-                                         ' Nothing probed or started at construction.
-                                         Assert.Equal(0, ExchangeProcess.RunningPid())
-                                     End Using
-                                 End Sub)
-    End Sub
-
-    <Fact>
-    Public Sub Every_section_field_of_the_window_is_in_the_one_list()
-        ExchangeProcess.ExeDirectoryOverride = Component(withExe:=True)
-        ExchangeTestSupport.OnUi(Sub()
-                                     Using form As New Share_Settings_Form()
-                                         Dim listed As CollapsibleSection() = Sections(form)
-                                         Dim fields As List(Of FieldInfo) = GetType(Share_Settings_Form).GetFields(BindingFlags.Instance Or BindingFlags.NonPublic).
-                                             Where(Function(f) f.FieldType Is GetType(CollapsibleSection)).ToList()
-                                         Assert.True(fields.Count >= 5)
-                                         For Each f As FieldInfo In fields
-                                             Dim s As CollapsibleSection = DirectCast(f.GetValue(form), CollapsibleSection)
-                                             Assert.True(s Is Nothing OrElse listed.Contains(s), f.Name & " is not in AllSections()")
-                                         Next
-                                     End Using
-                                 End Sub)
-    End Sub
-
-    ''' <summary>R4 section 1: a group added to one of four hard-coded lists and forgotten in another broke
-    ''' silently. There is one list now; no place may keep a literal array of the groups again.</summary>
-    <Fact>
-    Public Sub No_place_keeps_a_hard_coded_list_of_the_groups()
-        For Each file As String In {"Forms\Share_Settings_Form.vb", "Forms\Share_Settings_Form.UiContext.vb"}
-            Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(file))
-            Assert.False(Regex.IsMatch(code, "\{\s*_secStartup\s*,"), file & " lists the groups by hand")
-        Next
-        Dim main As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.vb"))
-        ' the one list is AllSettingsSections() (ticket 180): AllSections() with the client account group inserted before Help
-        Dim navigation = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Navigation.vb"))
-        Assert.Contains("For Each sec As CollapsibleSection In AllSettingsSections()", navigation)
-        Assert.Equal(1, Regex.Matches(navigation, "In AllSettingsSections\(\)").Count)
-        Assert.Contains("Return AllSettingsSections()", ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.UiContext.vb"))
-        Assert.Contains("UpdateExchangeSummary()", main)
-    End Sub
-
     ' --- nothing runs, elevates or starts outside a click -----------------------------------------------
 
     <Fact>
@@ -305,20 +222,13 @@ Public Class ExchangeGroupTests
             Dim code As String = ExchangeTestSupport.CodeOnly(File.ReadAllText(p))
             If Regex.IsMatch(code, "ExchangeProcess\.Start\(") Then callers.Add(Path.GetFileName(p))
         Next
-        ' the group's own handlers, and the one-click wizard (ticket 168 section 3.7: a dialog the person opened and a Start button they pressed)
-        ' FMSWIN-0393 15-A1: the group's console start lives in Core/ServerAdmin/ExchangeRunController.vb, driven by the form
-        Assert.Equal({"ExchangeRunController.vb", "ExchangeServerWizard.vb", "Share_Settings_Form.Exchange.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
+        ' FMSWIN-0393 15-A1/A2/15-J: console start, port-change restart and one-click wizard live in Core/ServerAdmin and Core/ExchangeServerWizard.
+        Assert.Equal({"ExchangeNetworkSettings.vb", "ExchangeRunController.vb", "ExchangeServerWizard.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
         Dim wizardCallers As New List(Of String)()
         For Each wp As String In ExchangeTestSupport.CompanionSources()
             If Regex.IsMatch(ExchangeTestSupport.CodeOnly(File.ReadAllText(wp)), "ExchangeServerWizard\.RunAsync\(") Then wizardCallers.Add(Path.GetFileName(wp))
         Next
-        Assert.Equal({"Exchange_Server_Wizard_Form.vb"}, wizardCallers.ToArray())
-        Assert.Contains("ExchangeServerWizard.RunAsync(", ExchangeTestSupport.MethodBody(ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Exchange_Server_Wizard_Form.vb")), "Private Async Sub OnStartClicked("))
-        Dim form As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb"))
-        ' Inside it: the Start and Stop buttons (each hands the run controller its delegates) and the restart after a port change.
-        Assert.Equal(3,Regex.Matches(form, "ExchangeProcess\.Start\(").Count)
-        Assert.Contains("ExchangeProcess.Start()", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXStart()"))
-        Assert.Contains("ExchangeProcess.Start()", ExchangeTestSupport.MethodBody(form, "Private Async Function ApplyExchangePortAsync() As Task"))
+        Assert.Equal({"ServerSetupDialog.vb"}, wizardCallers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
     End Sub
 
     <Fact>
@@ -329,25 +239,11 @@ Public Class ExchangeGroupTests
             Dim n As Integer = Regex.Matches(code, "ExchangeFirewall\.(Enable|Withdraw)ViaElevation\(|ExchangeService\.(Manage|StartOrStop)\(|ExchangeElevation\.Run(Short)?Helper\(").Count
             If n > 0 Then byFile(Path.GetFileName(p)) = n
         Next
-        ' The form calls them; the Core modules call each other (service -> elevation, firewall -> elevation).
-        Assert.Contains("Share_Settings_Form.Exchange.vb", byFile.Keys)
+        ' Core/ServerAdmin/ExchangeServiceController.vb wraps the elevated helpers for the kit server window.
+        Assert.Contains("ExchangeServiceController.vb", byFile.Keys)
         For Each name As String In byFile.Keys
-            Assert.Contains(name, {"Share_Settings_Form.Exchange.vb", "ExchangeFirewall.vb", "ExchangeService.vb", "ExchangeFirstRunActions.vb"})
+            Assert.Contains(name, {"ExchangeServiceController.vb", "ExchangeFirewall.vb", "ExchangeService.vb", "ExchangeFirstRunActions.vb"})
         Next
-        Dim form As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb"))
-        Assert.Contains("EnableViaElevation", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXFirewallEnable()"))
-        Assert.Contains("WithdrawViaElevation", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXFirewallRemove()"))
-        ' The disruptive ones ask first, with the default on No.
-        Assert.Contains("MessageBoxDefaultButton.Button2", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXFirewallRemove()"))
-        Assert.Contains("MessageBoxDefaultButton.Button2", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXRegister()"))
-        Assert.Contains("MessageBoxDefaultButton.Button2", ExchangeTestSupport.MethodBody(form, "Private Async Sub OnXRemoveService()"))
-        ' ticket 168: every destructive or disruptive act of the administration rows asks first, naming the consequence, default No
-        Dim admin As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.ExchangeAdmin.vb"))
-        For Each handler As String In {"Private Async Sub OnXRemoveAccount()", "Private Async Sub OnXRevokeDevice()", "Private Async Sub OnXReplaceCertificate()", "Private Async Sub OnXImportCertificate()"}
-            Assert.Contains("MessageBoxDefaultButton.Button2", ExchangeTestSupport.MethodBody(admin, handler))
-        Next
-        ' replacing the identity asks TWICE
-        Assert.Equal(2, Regex.Matches(ExchangeTestSupport.MethodBody(admin, "Private Async Sub OnXReplaceCertificate()"), "MessageBoxDefaultButton\.Button2").Count)
     End Sub
 
     <Fact>
@@ -372,6 +268,25 @@ Public Class ExchangeGroupTests
         allowed = allowed.Concat({"Share_Settings_Form.ExchangeRemoteAdmin.vb", "Exchange_Admin_Browser_Form.vb"}).ToArray()
         ' ticket L0278: the remote dialogs reuse the group's password-floor sentences (ExchangeText); RemoteAdminSeparationTests denies the rest
         allowed = allowed.Concat({"Share_Settings_Form.RemoteExchangeActions.vb"}).ToArray()
+        ' tickets FMSWIN-0376..0379, FMSWIN-0399 (10-A1/10-B): the overview card, page breadcrumb table, welcome-replay task menu,
+        ' the read-only tray/overview snapshot reader (ManagerSnapshotInputs, replacing DiagnosticsRunner), and the kit installed-parts reader
+        allowed = allowed.Concat({"OverviewState.vb", "LocationLine.vb", "MainWindow.Diagnostics.vb",
+                                  "ManagerSnapshotInputs.vb", "ManagerInstalledParts.vb"}).ToArray()
+        ' ticket FMSWIN-0402 (13-E3): the kit account page reuses ExchangeText.CopyFingerprintButton() for acc-copy-fingerprint
+        allowed = allowed.Concat({"ExchangeAccountPage.vb"}).ToArray()
+        ' tickets FMSWIN-0404 / FMSWIN-0472 / FMSWIN-0473 (stage 15): Core/ServerAdmin, kit server window/pages/dialogs and opener
+        allowed = allowed.Concat({"ExchangeHostSettings.vb", "ExchangeRunController.vb", "ExchangeNetworkSettings.vb",
+                                  "ExchangeCertificateService.vb", "ExchangeServiceController.vb", "ExchangeVisibilityCheck.vb",
+                                  "ExchangeAccountOps.vb", "ExchangeInvitationOps.vb", "ExchangeRemoteAdminSettings.vb",
+                                  "ExchangeServerRows.vb", "IServerSetupDialogs.vb", "FormsServerSetupDialogs.vb",
+                                  "ServerAdminContext.vb", "ServerWindowSpec.vb", "ExchangePage.vb",
+                                  "ExchangeNetworkPage.vb", "ExchangeAccountsPage.vb", "ExchangeDevicesPage.vb",
+                                  "ExchangeInvitationsPage.vb", "PortRangeEditor.vb", "MainWindow.ServerWindow.vb",
+                                  "ServerSetupDialog.vb", "HandOverDialogs.vb", "ServerDialogs.vb",
+                                  "AccountDialog.vb", "LimitsDialog.vb", "InvitationDialogs.vb",
+                                  "LocalAccountPickerDialog.vb", "ExchangeRemoteAdminPage.vb",
+                                  "RemoteExchangePage.vb", "RemoteExchangeContext.vb",
+                                  "RemoteDialogs.vb"}).ToArray()
         For Each p As String In ExchangeTestSupport.CompanionSources()
             Dim name As String = Path.GetFileName(p)
             If name.StartsWith("Localization.", StringComparison.Ordinal) OrElse allowed.Contains(name) Then Continue For
@@ -406,17 +321,12 @@ Public Class ExchangeGroupTests
 
     <Fact>
     Public Sub The_clipboard_is_reached_only_through_the_one_door()
-        For Each file As String In {"Forms\Exchange_Password_Form.vb", "Forms\Share_Settings_Form.Exchange.vb", "Forms\Share_Settings_Form.ExchangeAdmin.vb", "Forms\Exchange_Server_Wizard_Form.vb", "Forms\Exchange_Account_Admin_Form.vb"}
+        For Each file As String In {"Ui\Dialogs\Server\HandOverDialogs.vb", "Ui\Pages\Server\ExchangePage.vb",
+                                    "Ui\Pages\Server\ExchangeAccountsPage.vb", "Ui\Dialogs\Server\ServerSetupDialog.vb",
+                                    "Ui\Dialogs\Server\AccountDialog.vb"}
             Dim code As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource(file))
             Assert.DoesNotContain("Clipboard.", code.Replace("SecureClipboard.", ""))
         Next
-        Assert.Contains("SecureClipboard.SetSecret(_txt.Text)", ExchangeTestSupport.ReadSource("Forms\Exchange_Password_Form.vb"))
-        Assert.Contains("SecureClipboard.TrySetDataObject", ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb"))
-        Assert.DoesNotContain("SetSecret", ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb")))
-        ' the wizard's password is a secret: only through SetSecret; its fingerprint is not, and goes through the plain door
-        Dim wizard As String = ExchangeTestSupport.ReadSource("Forms\Exchange_Server_Wizard_Form.vb")
-        Assert.Contains("SecureClipboard.SetSecret(_txtPassword.Text)", wizard)
-        Assert.Contains("SecureClipboard.TrySetDataObject", wizard)
     End Sub
 
     ''' <summary>The name is Latin and comes from ProductNames only: no table row, no code literal spells it
@@ -470,20 +380,7 @@ Public Class ExchangeGroupTests
     End Sub
 
     <Fact>
-    Public Sub The_state_line_is_re_read_when_the_service_moves_on_its_own_and_the_tray_logs_what_it_shows()
-        ' The poll tick used to refresh only while serving, so a service that stopped or restarted by itself left the
-        ' state line on the old words while the tray (read live) said the new ones.
-        Dim admin As String = ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.ExchangeAdmin.vb")
-        Dim tick As String = ExchangeTestSupport.MethodBody(admin, "Private Sub OnXAccountsTick(")
-        Dim drift As Integer = tick.IndexOf("CheckExchangeStateDriftAsync()", StringComparison.Ordinal)
-        Dim serving As Integer = tick.IndexOf("_exAccReading", StringComparison.Ordinal)
-        Assert.True(drift >= 0 AndAlso serving > drift, "the drift check must run before the serving gate can return")
-        Dim window As String = ExchangeTestSupport.ReadSource("Forms\Share_Settings_Form.Exchange.vb")
-        Dim check As String = ExchangeTestSupport.MethodBody(window, "Private Async Function CheckExchangeStateDriftAsync(")
-        Assert.Contains("ExchangeSnapshot.ReadCheap()", check)
-        Assert.Contains("Task.Run", check)
-        Assert.DoesNotContain("ExchangeProcess.Start", check)
-        Assert.Contains("LogExchangeState(snap, m)", ExchangeTestSupport.MethodBody(window, "Private Sub ApplyExchangeState("))
+    Public Sub The_tray_snapshot_reader_logs_failures()
         Dim inputsSrc As String = ExchangeTestSupport.ReadSource("Core\ManagerSnapshotInputs.vb")
         Assert.Contains("AppFileLogger.LogException", inputsSrc)
     End Sub
@@ -497,168 +394,5 @@ Public Class ExchangeGroupTests
         ' the header is the string that is written again after a rotation, so every file of the log carries the version
         Assert.Contains("If RotateIfOversized(p) AndAlso _sessionStarted Then File.AppendAllText(p, _sessionHeader)", logger)
     End Sub
-
-    ' --- the password dialog, headless ----------------------------------------------------------------------
-
-    Private Shared Function Field(Of T)(obj As Object, name As String) As T
-        Return DirectCast(obj.GetType().GetField(name, BindingFlags.Instance Or BindingFlags.NonPublic).GetValue(obj), T)
-    End Function
-
-    ''' <summary>The Save click, invoked directly: PerformClick does nothing on a form that was never shown.</summary>
-    Private Shared Sub Save(dlg As Exchange_Password_Form)
-        GetType(Exchange_Password_Form).GetMethod("OnSaveClicked", BindingFlags.Instance Or BindingFlags.NonPublic).
-            Invoke(dlg, New Object() {Nothing, EventArgs.Empty})
-    End Sub
-
-    <Fact>
-    Public Sub The_enter_dialog_refuses_a_weak_password_with_the_reason_beside_the_field_and_accepts_a_good_one()
-        ExchangeTestSupport.OnUi(Sub()
-                                     Using dlg As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Enter)
-                                         Dim txt As TextBox = Field(Of TextBox)(dlg, "_txt")
-                                         Dim reason As Label = Field(Of Label)(dlg, "_lblReason")
-                                         Dim ok As Button = Field(Of Button)(dlg, "_btnOk")
-                                         Assert.True(txt.UseSystemPasswordChar, "masked by default")
-                                         Assert.Equal("", reason.Text)
-
-                                         txt.Text = "Abcdefgh1"
-                                         Assert.NotEqual("", reason.Text)
-                                         Assert.Equal(ExchangeText.PolicyReason(ExchangePasswordPolicy.Verdict.TooShort), reason.Text)
-                                         Save(dlg)
-                                         Assert.Equal(DialogResult.None, dlg.DialogResult)
-
-                                         txt.Text = "abcdefghij1"
-                                         Assert.Equal(ExchangeText.PolicyReason(ExchangePasswordPolicy.Verdict.NoUpper), reason.Text)
-                                         Save(dlg)
-                                         Assert.Equal(DialogResult.None, dlg.DialogResult)
-
-                                         txt.Text = "Abcdefghi1"
-                                         Assert.Equal("", reason.Text)
-                                         Save(dlg)
-                                         Assert.Equal(DialogResult.OK, dlg.DialogResult)
-                                         Assert.Equal("Abcdefghi1", dlg.EnteredPassword)
-                                     End Using
-                                 End Sub)
-    End Sub
-
-    ''' <summary>The order a real caller has: OK, the window closes (the field is emptied), and only THEN does the caller read
-    ''' the password - <c>ShowDialog</c> has returned by then. Reading it from the field gave the server an empty password and a
-    ''' typed reset answered weak-password every time (the test host, 2026-10-12); the dialog above never closed, so it did not see it.</summary>
-    <Fact>
-    Public Sub A_typed_password_is_still_there_when_the_caller_reads_it_after_the_dialog_closed()
-        ExchangeTestSupport.OnUi(Sub()
-                                     Dim dlg As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Enter)
-                                     Try
-                                         Dim txt As TextBox = Field(Of TextBox)(dlg, "_txt")
-                                         txt.Text = "Qwerty7Zxcvbn"
-                                         Save(dlg)
-                                         ' A modal window is hidden, not disposed, when it closes: only FormClosed is raised (Close() on a
-                                         ' modeless one would dispose it, which is not the order a ShowDialog caller sees).
-                                         GetType(Form).GetMethod("OnFormClosed", BindingFlags.Instance Or BindingFlags.NonPublic).
-                                             Invoke(dlg, New Object() {New FormClosedEventArgs(CloseReason.None)})
-                                         Assert.Equal("", txt.Text)   ' the window's own copy is gone ..
-                                         Assert.Equal("Qwerty7Zxcvbn", dlg.EnteredPassword)   ' .. the one the caller takes is not
-                                     Finally
-                                         dlg.Dispose()
-                                     End Try
-                                     Assert.Equal("", dlg.EnteredPassword)   ' dropped with the dialog
-                                 End Sub)
-    End Sub
-
-    <Fact>
-    Public Sub The_generated_dialog_is_masked_until_revealed_per_dialog_read_only_and_wiped_on_close()
-        ExchangeTestSupport.OnUi(Sub()
-                                     Dim dlg As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Generated, "Hq7Tm2Zk9Xv4Bn8Rc3Wd")
-                                     Try
-                                         Dim txt As TextBox = Field(Of TextBox)(dlg, "_txt")
-                                         Dim show As CheckBox = Field(Of CheckBox)(dlg, "_chkShow")
-                                         Assert.True(txt.ReadOnly)
-                                         Assert.True(txt.UseSystemPasswordChar)
-                                         Assert.False(dlg.WasCopied)
-                                         show.Checked = True
-                                         Assert.False(txt.UseSystemPasswordChar)
-                                         dlg.Location = New Point(-5000, -5000)
-                                         dlg.StartPosition = FormStartPosition.Manual
-                                         dlg.ShowInTaskbar = False
-                                         dlg.Show()
-                                         dlg.Close()
-                                         Assert.Equal("", txt.Text)
-                                     Finally
-                                         dlg.Dispose()
-                                     End Try
-                                     ' A new dialog opens masked again - reveal is never remembered.
-                                     Using again As New Exchange_Password_Form(Exchange_Password_Form.DialogMode.Generated, "Hq7Tm2Zk9Xv4Bn8Rc3Wd")
-                                         Assert.True(Field(Of TextBox)(again, "_txt").UseSystemPasswordChar)
-                                     End Using
-                                 End Sub)
-    End Sub
-
-    <Fact>
-    Public Sub Closing_a_generated_password_unseen_and_uncopied_is_asked_about_with_the_safe_default()
-        Dim src As String = ExchangeTestSupport.ReadSource("Forms\Exchange_Password_Form.vb")
-        Dim body As String = ExchangeTestSupport.MethodBody(src, "Protected Overrides Sub OnFormClosing(")
-        Assert.Contains("Not _copied AndAlso Not _revealed", body)
-        Assert.Contains("MessageBoxDefaultButton.Button2", body)
-        Assert.Contains("e.Cancel = True", body)
-        Assert.Contains("DpiLayout.ApplyAutoScale(Me)", src)
-        Assert.Contains("DpiLayout.ClampToWorkingArea(Me)", src)
-        ' ApplyAutoScale is the LAST line of the builder.
-        Dim build As String = ExchangeTestSupport.MethodBody(src, "Private Sub BuildUi(")
-        Assert.EndsWith("DpiLayout.ApplyAutoScale(Me)   ' last, once every child exists - see DpiLayout", build.TrimEnd())
-    End Sub
-
-    ' --- layout, headless --------------------------------------------------------------------------------------
-
-    ''' <summary>The group, unfolded, in English, Russian and Arabic: no row asks for more width than the
-    ''' page the dialog fits (the prose wraps at the content width), and the section reports a real height.
-    ''' This is the headless half of the 142 T-7 acceptance; the 175 percent display, the dark theme and the
-    ''' right-to-left rendering still need a person (not done here).</summary>
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "Share_Settings_Form"), Trait("Form", "CollapsibleSection"), Trait("Form", "OptionRowHost")>
-    Public Sub The_unfolded_group_fits_the_page_in_english_russian_and_arabic()
-        ExchangeProcess.ExeDirectoryOverride = Component(withExe:=True)
-        Dim saved As String = Localization.CurrentCode
-        Try
-            For Each code As String In {"en", "ru", "ar"}
-                Localization.CurrentCode = code
-                ExchangeTestSupport.OnUi(Sub()
-                                             Using form As New Share_Settings_Form(destination:=SettingsDestination.ExchangeServer)
-                                                 Dim exchange As CollapsibleSection = SectionField(form, "_secExchange")
-                                                 exchange.Expanded = True
-                                                 ' The rail shows one group card at a time; this check is about the group's content, so every
-                                                 ' card of the page is put on show and measured together, as the section lays them out.
-                                                 For Each grp In ExchangeTestSupport.SettingsGroups(form, "exchange")
-                                                     grp.Card.Visible = True
-                                                     grp.Expanded = True
-                                                 Next
-                                                 form.PerformLayout()
-                                                 Assert.True(exchange.Body.PreferredSize.Height > 100, code & ": the unfolded group has no height")
-                                                 Dim limit As Integer = 560 + 40
-                                                 For Each c As Control In AllControls(exchange.Body)
-                                                     If Not c.Visible AndAlso c.Parent IsNot Nothing AndAlso c.Parent.Visible Then Continue For
-                                                     ' a multi-line text box (the statement of ticket 168) has a fixed size and scrolls; its "preferred" width is the unwrapped text
-                                                     If TypeOf c Is TextBox AndAlso DirectCast(c, TextBox).Multiline Then
-                                                         Assert.True(c.Width <= limit, code & ": the statement box is " & c.Width & " px wide")
-                                                         Continue For
-                                                     End If
-                                                     ' the caption and the explanation of a boolean option row are sized by the row at its own width
-                                                     ' (SetBounds, wrapped); their unwrapped "preferred" width says nothing - the row itself is checked
-                                                     If TypeOf c Is Label AndAlso TypeOf c.Parent Is OptionRowHost Then Continue For
-                                                     Assert.True(c.PreferredSize.Width <= limit, code & ": " & c.GetType().Name & " '" & c.Text & "' in " & c.Parent?.Name & " wants " & c.PreferredSize.Width & " px")
-                                                 Next
-                                             End Using
-                                         End Sub)
-            Next
-        Finally
-            Localization.CurrentCode = saved
-        End Try
-    End Sub
-
-    Private Shared Function AllControls(root As Control) As List(Of Control)
-        Dim list As New List(Of Control)()
-        For Each c As Control In root.Controls
-            list.Add(c)
-            list.AddRange(AllControls(c))
-        Next
-        Return list
-    End Function
 
 End Class

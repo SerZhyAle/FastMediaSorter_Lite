@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.4",
+  "cliVersion": "1.5",
   "commands": [
     {
       "name": "commands",
@@ -206,9 +206,46 @@
           "answers": false
         }
       ],
-      "summary": "Bring the Share Manager window forward, starting the program when it is not running.",
-      "synopsis": "show",
-      "args": [],
+      "summary": "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running.",
+      "synopsis": "show [--page <page>]",
+      "args": [
+        {
+          "name": "page",
+          "kind": "enum",
+          "required": false,
+          "values": [
+            "overview",
+            "folders",
+            "phone",
+            "internet",
+            "disks",
+            "exchange-account",
+            "exchange-publishing",
+            "exchange-clipboard",
+            "external-control",
+            "drive",
+            "live",
+            "broadcasts",
+            "startup",
+            "network",
+            "hosting",
+            "help",
+            "scheduled",
+            "scheduled-history",
+            "exchange",
+            "exchange-network",
+            "exchange-accounts",
+            "exchange-devices",
+            "exchange-invitations",
+            "exchange-remote-admin",
+            "remote-exchange",
+            "jump-scheduled",
+            "jump-exchange",
+            "jump-main"
+          ],
+          "description": "the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to"
+        }
+      ],
       "returns": [],
       "risk": "safe",
       "coldStart": "start",
@@ -219,15 +256,19 @@
       "exitCodes": [
         {
           "code": 0,
-          "meaning": "the window is forward"
+          "meaning": "the window is forward, on the page asked for"
         },
         {
           "code": 2,
           "meaning": "the running copy is older and must be restarted"
         },
         {
+          "code": 10,
+          "meaning": "--page names no page of this program"
+        },
+        {
           "code": 11,
-          "meaning": "busy: a question or a dialog is open in the running program"
+          "meaning": "busy: a question or a dialog is open in the running program, or the page asked for is not available here (reason target-missing)"
         }
       ],
       "examples": [
@@ -235,6 +276,11 @@
           "shell": "cmd",
           "line": "start /wait FastMediaSorterCompanion.exe show",
           "expect": "exit 0 and the window in front"
+        },
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorterCompanion.exe show --page scheduled",
+          "expect": "exit 0 and the scheduled operations window in front"
         }
       ],
       "since": "1.0",
@@ -246,7 +292,7 @@
     {
       "name": "quit",
       "aliases": [],
-      "summary": "Close the running Share Manager, as the tray menu Exit does.",
+      "summary": "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs.",
       "synopsis": "quit",
       "args": [],
       "returns": [],
@@ -522,7 +568,7 @@
           "answers": false
         }
       ],
-      "summary": "Open the live broadcast window with a path preselected.",
+      "summary": "Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected.",
       "synopsis": "broadcast open [--path <path>]",
       "args": [
         {

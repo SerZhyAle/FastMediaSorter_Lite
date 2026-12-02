@@ -53,8 +53,8 @@ Public Class ShareManagerCommandsTests
     Public Sub The_table_holds_the_nineteen_verbs_and_names_this_program()
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal("FastMediaSorterCompanion.exe", m.Exe)
-        ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6).
-        Assert.Equal("1.4", ShareManagerCommandTable.CliVersion)
+        ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6); 1.5 added show --page (FMSWIN-0393 30-A).
+        Assert.Equal("1.5", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
@@ -625,6 +625,56 @@ Public Class ShareManagerCommandsTests
         Next
         Dim json As String = CommandJson.ToLine(m.Find("start").ToJson())
         Assert.Contains("{""spelling"":""--tray"",""implies"":[""--silent""]}", json)
+    End Sub
+
+    ' --- 10-G2: show --page, quit, broadcast open ------------------------------------------------------------
+
+    <Fact>
+    Public Sub Show_page_enum_matches_ShareLanding_PageIds_and_rejects_unknown_page_with_exit_10()
+        Dim m As CommandManifest = ShareManagerCommandTable.Build()
+        Dim showSpec As CommandSpec = m.Find("show")
+        Dim pageArg As CommandArg = showSpec.Args.Find(Function(a) a.Name = "page")
+        Assert.NotNull(pageArg)
+        Assert.Equal("enum", pageArg.Kind)
+        Assert.False(pageArg.Required)
+        Assert.Equal(ShareLanding.PageIds, pageArg.Values)
+        Assert.True(showSpec.ExitCodes.Exists(Function(e) e.Code = 10))
+
+        Dim parsed As ParsedCommand = ParseOk("show", "--page", "scheduled")
+        Assert.Equal("scheduled", parsed.Value("page"))
+        Dim plan As LaunchPlan = LaunchArguments.FromCommand(parsed, "")
+        Assert.True(plan.WindowRequested)
+        Assert.Equal("scheduled", plan.PageId)
+
+        Dim badParsed As ParsedCommand = Nothing
+        Dim refusal As ParseRefusal = CommandLineParser.Parse({"show", "--page", "nonsense"}, m, badParsed)
+        Assert.NotNull(refusal)
+        Assert.Equal(CommandReasons.BadArgument, refusal.Reason)
+        Assert.Equal(10, CommandResponse.ForReason("req-1", refusal.Reason, "bad").ExitCode)
+    End Sub
+
+    <Fact>
+    Public Sub CheckInstalledForPage_returns_target_missing_exit_11_when_component_is_absent()
+        Dim noScheduling As New LandingFacts()
+        noScheduling.Installed.Add(ShareLanding.PartSharing)
+        Dim refused As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r1", "scheduled", noScheduling)
+        Assert.NotNull(refused)
+        Assert.Equal(CommandReasons.TargetMissing, refused.Reason)
+        Assert.Equal(11, refused.ExitCode)
+
+        Dim refusedJump As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r2", "jump-scheduled", noScheduling)
+        Assert.NotNull(refusedJump)
+        Assert.Equal(CommandReasons.TargetMissing, refusedJump.Reason)
+
+        Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r3", "overview", noScheduling))
+        Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r4", "folders", noScheduling))
+    End Sub
+
+    <Fact>
+    Public Sub Quit_and_broadcast_open_summaries_reflect_10_G2_behaviour()
+        Dim m As CommandManifest = ShareManagerCommandTable.Build()
+        Assert.Contains("without the question", m.Find("quit").Summary, StringComparison.Ordinal)
+        Assert.Contains("broadcasts page", m.Find("broadcast open").Summary, StringComparison.Ordinal)
     End Sub
 
 End Class

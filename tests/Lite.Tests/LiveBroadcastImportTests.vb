@@ -374,7 +374,7 @@ Public Class LiveBroadcastImportTests
         Dim callers As List(Of String) = Directory.GetFiles(src, "*.vb", SearchOption.AllDirectories).
             Where(Function(f) IO.File.ReadAllText(f).Contains("LiveBroadcastIngress.TryRead(")).
             Select(Function(f) Path.GetFileName(f)).OrderBy(Function(n) n).ToList()
-        Assert.Equal(New String() {"LiveBroadcast_Form.vb", "Main_Form.LiveBroadcast.vb"}, callers.ToArray())
+        Assert.Equal(New String() {"LiveOpenFlow.vb", "Main_Form.LiveBroadcast.vb"}, callers.ToArray())
     End Sub
 
     Private Shared Function FindSourceDirectory() As String
@@ -523,10 +523,9 @@ Public Class LiveBroadcastImportTests
     Public Sub The_Directory_List_And_The_Cast_Offer_Show_A_Refusal_Instead_Of_Dropping_The_Record()
         Dim src As String = FindSourceDirectory()
 
-        Dim form As String = IO.File.ReadAllText(Path.Combine(src, "LiveBroadcast_Form.vb"))
-        Assert.Contains("LiveBroadcastRecords.RowOf(record.Raw)", form, StringComparison.Ordinal)
+        Dim form As String = IO.File.ReadAllText(Path.Combine(src, "Ui", "Viewer", "Dialogs", "LiveOpenDialogs.vb"))
+        Assert.Contains("LiveBroadcastRecords.RowOf(rec.Raw)", form, StringComparison.Ordinal)
         Assert.DoesNotContain("If parsed.Status <> LiveReadStatus.Ok Then Continue For", form, StringComparison.Ordinal)
-        Assert.Contains("LiveBroadcastMessages.LogRefusal(", form, StringComparison.Ordinal)
         Assert.Contains("row.RefusalText", form, StringComparison.Ordinal)
 
         Dim main As String = IO.File.ReadAllText(Path.Combine(src, "Main_Form.LiveBroadcast.vb"))

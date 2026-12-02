@@ -462,7 +462,7 @@ Public Class ViewerBoxMappingTests
     Public Sub Every_ViewerBox_overload_with_buttons_asks_whether_it_is_a_question()
         Dim text As String = SourceText("ViewerBox.vb")
         Dim withButtons As Integer = Regex.Matches(text, "Friend Shared Function Show\([^)]*buttons As MessageBoxButtons").Count
-        Dim routed As Integer = Regex.Matches(text, "ViewerBoxMapping\.IsQuestion\(buttons\)").Count
+        Dim routed As Integer = Regex.Matches(text, "ViewerBoxAnswerSets\.IsRouted\(buttons\)").Count
         Assert.True(withButtons >= 6, "ViewerBox lost an overload? " & withButtons.ToString(CultureInfo.InvariantCulture))
         Assert.Equal(withButtons, routed)
     End Sub
@@ -495,7 +495,7 @@ Public Class ViewerBoxMappingTests
 
     <Fact>
     Public Sub The_net48_build_of_ViewerBox_never_names_the_question_window()
-        Dim outside As List(Of String) = OutsideTheModernBlock(SourceText("ViewerBox.vb"), New String() {"ViewerBoxMapping", "AskDialogs", "AskSpec", "Ask_Dialog"})
+        Dim outside As List(Of String) = OutsideTheModernBlock(SourceText("ViewerBox.vb"), New String() {"ViewerBoxMapping", "ViewerBoxAnswerSets", "AskDialogs", "AskSpec", "Ask_Dialog"})
         Assert.True(outside.Count = 0, "ViewerBox names the modern question window outside #If Not NETFRAMEWORK:" & vbLf & String.Join(vbLf, outside))
         Assert.StartsWith("#If Not NETFRAMEWORK Then", SourceText("ViewerBoxMapping.vb").TrimStart(), StringComparison.Ordinal)
     End Sub

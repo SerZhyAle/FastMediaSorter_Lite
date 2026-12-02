@@ -17,6 +17,7 @@ Namespace Streams
     Friend Class PlaylistParseResult
         Public Property Rows As New List(Of StreamCatalogRow)()
         Public Property Refusals As New List(Of StreamRefusal)()
+        Public Property Skipped As New List(Of StreamRefusal)()
         Public Property Folds As New List(Of StreamRefusal)()
         Public Property TotalEntriesFound As Integer = 0
     End Class
@@ -38,8 +39,8 @@ Namespace Streams
         ''' <summary>Leads the reason of a refusal of a whole file over <see cref="MaxPlaylistBytes"/> (`USER-PLAYLIST` section 8 item 1).</summary>
         Friend Const TooLargeStatus As String = "TooLarge"
 
-        ''' <summary>Leads the reason of a refusal of a whole file that is the structured JSON carrier (`USER-PLAYLIST` section 6 A).</summary>
-        Friend Const JsonCarrierStatus As String = "JsonCarrier"
+        ''' <summary>Leads the reason of a refusal of a whole file that is the structured JSON carrier (`USER-PLAYLIST` section 6 A and section 10 item 2).</summary>
+        Friend Const JsonCarrierStatus As String = "JsonCarrierUnread"
 
         Private Const ExtinfPrefix As String = "#EXTINF:"
         Private Const HlsTagPrefix As String = "#EXT-X-"
@@ -116,6 +117,7 @@ Namespace Streams
 
             Dim currentExtinf As String = Nothing
             Dim currentExtinfLine As Integer = 0
+            Dim seenExactKeys As New Dictionary(Of String, StreamCatalogRow)(StringComparer.Ordinal)
 
             For lineIndex = 0 To lines.Count - 1
                 Dim lineNumber As Integer = lineIndex + 1
@@ -139,7 +141,7 @@ Namespace Streams
                 ' We found a stream address line
                 result.TotalEntriesFound += 1
                 Dim entryLineNumber = If(currentExtinfLine > 0, currentExtinfLine, lineNumber)
-                ParseAndAddEntry(fileName, entryLineNumber, currentExtinf, rawLine, result)
+                ParseAndAddEntry(fileName, entryLineNumber, currentExtinf, rawLine, result, seenExactKeys)
 
                 currentExtinf = Nothing
                 currentExtinfLine = 0
@@ -203,7 +205,8 @@ Namespace Streams
             Return -1
         End Function
 
-        Private Sub ParseAndAddEntry(fileName As String, lineNumber As Integer, extinfLine As String, rawUrl As String, result As PlaylistParseResult)
+        Private Sub ParseAndAddEntry(fileName As String, lineNumber As Integer, extinfLine As String, rawUrl As String, result As PlaylistParseResult,
+                                     Optional seenExactKeys As Dictionary(Of String, StreamCatalogRow) = Nothing)
             ' 1. Check URL presence
             If String.IsNullOrWhiteSpace(rawUrl) Then
                 result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", "", "Missing stream URL", True))
@@ -307,6 +310,7 @@ Namespace Streams
             Dim languageFacet As String = ExtractLanguageFacet(attributes)
 
             ' 7. Build StreamCatalogRow
+            Dim exactKey As String = StreamIdentity.GetExactUrlKey(cleanedUrl)
             Dim row As New StreamCatalogRow() With {
                 .Name = decodedName,
                 .Url = StreamIdentity.CanonicalizeUrl(cleanedUrl),
@@ -316,10 +320,24 @@ Namespace Streams
                 .Language = languageFacet,
                 .SourceFile = fileName,
                 .SourceLine = lineNumber,
+                .ExactUrlKey = exactKey,
                 .NormalizedIdentity = StreamIdentity.GetIdentityKey(cleanedUrl),
                 .DeclaredKind = If(declaredKind, String.Empty),
                 .UnrecognizedDeclaredKind = If(unrecognizedDeclaredKind, String.Empty)
             }
+
+            ' USER-PLAYLIST rule 4 / section 10 item 1 / section 11: exact-URL in-file duplicate pass.
+            ' Only the first occurrence of an exact normalized URL key is imported; later occurrences
+            ' are counted as skipped and leave the existing row untouched.
+            Dim existingExact As StreamCatalogRow = Nothing
+            If seenExactKeys IsNot Nothing AndAlso seenExactKeys.TryGetValue(exactKey, existingExact) Then
+                result.Skipped.Add(New StreamRefusal(fileName, lineNumber, decodedName, cleanedUrl,
+                                                     "Skipped duplicate stream URL", False, existingExact.Url))
+                Return
+            End If
+            If seenExactKeys IsNot Nothing Then
+                seenExactKeys(exactKey) = row
+            End If
 
             result.Rows.Add(row)
         End Sub

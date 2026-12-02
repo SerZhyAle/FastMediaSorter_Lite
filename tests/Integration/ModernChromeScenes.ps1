@@ -56,6 +56,12 @@ static class Scenes {
  static Form[] Hosts(Main_Form form) => form.OwnedForms.Where(f=>f.Name.StartsWith("chrome_Row") || f.Name=="chrome_Status").ToArray();
  [STAThread] static int Main(string[] args) {
   Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+  var common=typeof(Main_Form).Assembly.GetType("fmsl.Common_Module");
+  var appNameField=common.GetField("App_name",BindingFlags.Public|BindingFlags.Static);
+  var priorAppName=(string)appNameField.GetValue(null);
+  var scratchProfile="FmsModernChromeScenes_"+Guid.NewGuid().ToString("N");
+  appNameField.SetValue(null,scratchProfile);
+  typeof(Main_Form).Assembly.GetType("fmsl.MultiWindowPolicy").GetMethod("MarkInstanceRole",BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic).Invoke(null,new object[]{false});
   try {
    using var form=new SceneWindow { StartPosition=FormStartPosition.Manual, Location=new Point(40,40), ClientSize=new Size(1000,680) };
    Call(form,"BuildModernLayout");
@@ -77,7 +83,6 @@ static class Scenes {
    using(var g=Graphics.FromImage(image)) { g.Clear(Color.SteelBlue); g.FillEllipse(Brushes.Gold,180,80,280,280); }
    picture.Image=image; picture.Show(); picture.BringToFront();
    form.Show(); form.Activate(); Call(form,"SyncMediaSurface"); Call(form,"ApplyModernChrome"); Pump();
-   var common=typeof(Main_Form).Assembly.GetType("fmsl.Common_Module");
    common.GetField("Is_Show_Recipients_Overlay",BindingFlags.Public|BindingFlags.Static).SetValue(null,true);
    var destinations=(string[])common.GetField("Hardkeys_to_move_mediafile",BindingFlags.Public|BindingFlags.Static).GetValue(null);
    destinations[1]=args[0];
@@ -187,8 +192,7 @@ static class Scenes {
    form.ClientSize=new Size(520,680); Call(form,"PlaceChromePanels"); Pump();
    Assert(Hosts(form).Any(h=>((System.Collections.IEnumerable)Get(Get(h,"Surface"),"OverflowItems")).Cast<object>().Any()),"Narrow window did not expose overflow");
    form.ClientSize=new Size(1000,680); Call(form,"PlaceChromePanels"); Pump();
-   // L0281: the movable panels. The secondary-instance mark turns every Save into a no-op, so no drop reaches the user's registry.
-   typeof(Main_Form).Assembly.GetType("fmsl.MultiWindowPolicy").GetMethod("MarkInstanceRole",BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic).Invoke(null,new object[]{false});
+   // L0281: the movable panels. Secondary-instance mark and scratch App_name were set at process start so no write reaches the user's registry.
    var placeProperty=prefs.GetType().GetProperty("ChromeRow1Place");
    var row1=Hosts(form).Single(h=>h.Name=="chrome_Row1");
    var row1Surface=(Control)Get(row1,"Surface");
@@ -316,6 +320,10 @@ static class Scenes {
    Console.WriteLine("Geometry, tooltips, ABC/XYZ folder order, mouse/keyboard menus, font handle recreation, scale, panel move (drag inside, resize, stored place, return), idle hide and the document panel (built, ring stop, pinned, faded, revealed, hidden) passed; DPI="+form.DeviceDpi);
    return 0;
   } catch(Exception e) { Console.WriteLine(e); return 1; }
+  finally {
+   appNameField.SetValue(null,priorAppName);
+   try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree("Software\\VB and VBA Program Settings\\"+scratchProfile,false); } catch { }
+  }
  }
 }
 '@ | Set-Content -LiteralPath (Join-Path $WorkDir 'ChromeScenes.cs') -Encoding utf8

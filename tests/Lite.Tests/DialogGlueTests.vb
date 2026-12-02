@@ -56,66 +56,6 @@ Public Class DialogGlueTests
         Return File.ReadAllText(Path.Combine(SourceDir(), fileName))
     End Function
 
-    ' --- the toast -------------------------------------------------------------------------------------
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "NotifyToast")>
-    Public Sub A_toast_shows_over_the_media_without_taking_the_keyboard_and_lets_clicks_through()
-        OnSta(Sub()
-                  Using owner As New Form()
-                      owner.StartPosition = FormStartPosition.Manual
-                      owner.Bounds = New Rectangle(20, 20, 900, 600)
-                      owner.Show()
-                      Using toast As New NotifyToast()
-                          Dim media As Rectangle = owner.RectangleToScreen(owner.ClientRectangle)
-                          toast.Present(owner, media, New NotifyMessage("The slot is offline", NotifyLevel.Error), NotifyRules.ToastMilliseconds(NotifyLevel.Error))
-                          Assert.True(toast.Visible)
-                          Assert.True(media.Contains(toast.Bounds), "the toast stays inside the media area")
-                          ' Centred horizontally, near the bottom.
-                          Assert.InRange(Math.Abs((toast.Left + toast.Width \ 2) - (media.Left + media.Width \ 2)), 0, 2)
-                          Assert.True(toast.Top > media.Top + media.Height \ 2, "the toast sits in the lower half")
-                          Dim exStyle As Integer = GetWindowLong(toast.Handle, -20)
-                          Assert.True((exStyle And WS_EX_NOACTIVATE) <> 0, "never activated")
-                          Dim hit As IntPtr = SendMessage(toast.Handle, WM_NCHITTEST, IntPtr.Zero, IntPtr.Zero)
-                          Assert.Equal(-1, hit.ToInt32())
-                          toast.DismissNow()
-                          Assert.False(toast.Visible)
-                      End Using
-                  End Using
-              End Sub)
-    End Sub
-
-    <DllImport("user32.dll", EntryPoint:="GetWindowLongW")>
-    Private Shared Function GetWindowLong(hWnd As IntPtr, index As Integer) As Integer
-    End Function
-
-    <Fact>
-    Public Sub A_toast_is_not_raised_for_information_or_empty_text()
-        OnSta(Sub()
-                  Using owner As New Form()
-                      owner.StartPosition = FormStartPosition.Manual
-                      owner.Show()
-                      Using toast As New NotifyToast()
-                          Dim media As Rectangle = owner.RectangleToScreen(owner.ClientRectangle)
-                          toast.Present(owner, media, New NotifyMessage("fine", NotifyLevel.Info), 0)
-                          Assert.False(toast.Visible, "information has no toast lifetime")
-                          toast.Present(owner, media, New NotifyMessage("", NotifyLevel.Error), 3000)
-                          Assert.False(toast.Visible)
-                      End Using
-                  End Using
-              End Sub)
-    End Sub
-
-    ''' <summary>A card of a fixed dark neutral: its text and its accent read on it whatever lies under the toast.</summary>
-    <Theory>
-    <InlineData(1)>
-    <InlineData(2)>
-    Public Sub The_toasts_text_and_accent_read_on_its_card(levelValue As Integer)
-        Dim level As NotifyLevel = CType(levelValue, NotifyLevel)
-        Assert.True(ChromeTheme.ContrastRatio(NotifyToast.CardInk, NotifyToast.CardFill) >= 7.0)
-        Dim accent As Color = NotifyRules.InkOnSurface(level, NotifyToast.CardFill, NotifyToast.CardInk)
-        Assert.True(ChromeTheme.ContrastRatio(accent, NotifyToast.CardFill) >= 4.5)
-    End Sub
-
     ' --- where the severity is wired ----------------------------------------------------------------------
 
     ''' <summary>Every write to the status label - the few hundred legacy "!" ones included - is classified in one place.</summary>
@@ -153,10 +93,10 @@ Public Class DialogGlueTests
         Assert.Contains("NotifyLevel.Error", body)
     End Sub
 
-    ''' <summary>The thumbnail panel reads the level, not a character.</summary>
+    ''' <summary>The file panel status helper reads the level, not a character.</summary>
     Private Shared Function PanelReadsTheLevel() As Boolean
-        Dim panel As String = Source("Image_Panel_Form.Modern.vb")
-        Return panel.Contains("Main_Form.StatusMessageNow") AndAlso Not panel.Contains("TrimStart(""!""c")
+        Dim panel As String = Source("Ui\Viewer\Pages\FilePanelStatus.vb")
+        Return panel.Contains(".StatusMessageNow") AndAlso Not panel.Contains("TrimStart(""!""c")
     End Function
 
     <Fact>
@@ -241,7 +181,7 @@ Public Class DialogGlueTests
     ''' <summary>UX-220: the settings file filter is a translatable sentence, not an English literal.</summary>
     <Fact>
     Public Sub The_settings_file_filter_is_localized()
-        Dim text As String = Source("Table_Form.ExpandedSettings.vb")
+        Dim text As String = Source("Main_Form.SettingsHost.vb")
         Assert.DoesNotContain(" settings|*.fms-settings.json""", text)
         Assert.Contains("Localization.TF(""{0} - настройки|*.fms-settings.json"", ProductNames.Compact)", text)
     End Sub

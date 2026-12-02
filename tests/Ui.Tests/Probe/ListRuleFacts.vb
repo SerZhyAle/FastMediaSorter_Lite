@@ -20,6 +20,11 @@ Public NotInheritable Class ListRuleFacts
 
     Private Shared Function CheckCustom(bodyFactory As Func(Of FrameworkElement),
                                         Optional state As String = "default") As List(Of ProbeFault)
+        Return CheckContent(Function() New CustomPage With {.Create = Function(s) bodyFactory()}, state)
+    End Function
+
+    Private Shared Function CheckContent(contentFactory As Func(Of PageContent),
+                                         Optional state As String = "default") As List(Of ProbeFault)
         Dim faults As List(Of ProbeFault) = Nothing
         Sta.Run(
             Sub()
@@ -27,7 +32,7 @@ Public NotInheritable Class ListRuleFacts
                     Dim host = FixtureHost.ForViewer()
                     Dim page As New PageNode("p", "P", "media.play") With {
                         .Purpose = "P",
-                        .Content = Function() New CustomPage With {.Create = Function(s) bodyFactory()}
+                        .Content = contentFactory
                     }
                     Dim spec As New WindowSpec("test-list", Function() "Test", Function() NavTree.Single(page)) With {
                         .Kind = WindowKind.SinglePage,
@@ -168,6 +173,36 @@ Public NotInheritable Class ListRuleFacts
     End Sub
 
     <StaFact>
+    Public Sub EmptyListMayBeAsTallAsItsMessage()
+        Dim faults = CheckCustom(Function() New FixtureWindows.FakeList With {
+            .ProbeId = "list8",
+            .ProbeFitsRows = True,
+            .ProbeRowCount = 0,
+            .ProbeRowHeight = 20,
+            .ProbeHeaderHeight = 0,
+            .ProbeStateHeight = 52,
+            .Width = 400,
+            .Height = 52
+        })
+        Assert.DoesNotContain(faults, Function(f) f.Code = FaultCode.F6)
+    End Sub
+
+    <StaFact>
+    Public Sub EmptyListTallerThanItsMessageIsF6()
+        Dim faults = CheckCustom(Function() New FixtureWindows.FakeList With {
+            .ProbeId = "list9",
+            .ProbeFitsRows = True,
+            .ProbeRowCount = 0,
+            .ProbeRowHeight = 20,
+            .ProbeHeaderHeight = 0,
+            .ProbeStateHeight = 52,
+            .Width = 400,
+            .Height = 200
+        })
+        Assert.Contains(faults, Function(f) f.Code = FaultCode.F6)
+    End Sub
+
+    <StaFact>
     Public Sub PlainScrollViewerIsF4()
         Dim faults = CheckCustom(Function() New ScrollViewer With {
             .Width = 200,
@@ -177,6 +212,47 @@ Public NotInheritable Class ListRuleFacts
             .Content = New Border With {.Width = 800, .Height = 30}
         })
         Assert.Contains(faults, Function(f) f.Code = FaultCode.F4)
+    End Sub
+
+    ''' <summary>FMSWIN-0454: a one-line text box scrolls its own long value with the caret and draws no bar.</summary>
+    <StaFact>
+    Public Sub OneLineTextBoxWithALongValueIsNotF4()
+        Dim faults = CheckCustom(Function() New TextBox With {
+            .Width = 120,
+            .HorizontalAlignment = HorizontalAlignment.Left,
+            .Text = New String("W"c, 80)
+        })
+        Assert.DoesNotContain(faults, Function(f) f.Code = FaultCode.F4)
+    End Sub
+
+    ''' <summary>FMSWIN-0454: a text box that draws its horizontal bar keeps F4.</summary>
+    <StaFact>
+    Public Sub TextBoxWithADrawnBarIsF4()
+        Dim faults = CheckCustom(Function() New TextBox With {
+            .Width = 120,
+            .Height = 60,
+            .HorizontalAlignment = HorizontalAlignment.Left,
+            .HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+            .Text = New String("W"c, 80)
+        })
+        Assert.Contains(faults, Function(f) f.Code = FaultCode.F4)
+    End Sub
+
+    ''' <summary>FMSWIN-0454: the kit one-line text row holding a pasted connection string (the dlg-signin case).</summary>
+    <StaFact>
+    Public Sub KitOneLineTextRowWithALongValueIsNotF4()
+        Dim value As String = "fmsx://exchange.example.org:8443/account/" & New String("a"c, 30)
+        Dim faults = CheckContent(Function() New SettingsPage With {
+            .Groups = New SettingGroup() {
+                New SettingGroup("g", "G") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New TextSetting("t_long", "T") With {
+                            .LtrValue = True,
+                            .Read = Function() value,
+                            .Write = Sub(v) value = v,
+                            .DefaultValue = Function() String.Empty}}}}})
+        Assert.DoesNotContain(faults, Function(f) f.Code = FaultCode.F4)
     End Sub
 
     <StaFact>

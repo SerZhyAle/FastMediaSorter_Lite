@@ -115,14 +115,10 @@ Partial Public Class Main_Form
 
         If Not MediaUrl.IsRemote(url) Then
             If MediaUrl.LooksLikeLocalPath(url) Then
-                ViewerBox.Show(Me,
-                    Localization.T("Это обычный путь, а не URL. Откройте его кнопкой ""Выбрать файл.."".") ,
-                    title, MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Notify(Localization.T("Это обычный путь, а не URL. Откройте его кнопкой ""Выбрать файл..""."), NotifyLevel.Info)
                 Return
             End If
-            ViewerBox.Show(Me,
-                Localization.TF("Не понимаю эту схему адреса. Поддерживаются: " & vbLf & "{0}", String.Join(", ", MediaUrl.Remote_Media_Schemes)),
-                title, MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Notify(Localization.TF("Не понимаю эту схему адреса. Поддерживаются: " & vbLf & "{0}", String.Join(", ", MediaUrl.Remote_Media_Schemes)), NotifyLevel.Info)
             Return
         End If
 
@@ -130,9 +126,9 @@ Partial Public Class Main_Form
         ' picture needs a decoded local bitmap, and VLC would only paint it.
         Dim guessed_Extension As String = MediaUrl.ExtensionOf(url)
         If guessed_Extension.Length > 0 AndAlso Image_File_Extensions.Contains(guessed_Extension) Then
-            ViewerBox.Show(Me,
+            ViewerBox.ShowNamed(Me, "AS-OK", "q.openurl-image",
                 Localization.T("По URL можно открыть только видео. Картинку скачайте и откройте файлом."),
-                Localization.T("Открыть URL"),
+                title,
                 MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If

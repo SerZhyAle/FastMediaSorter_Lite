@@ -5,12 +5,14 @@ Imports System.Threading.Tasks
 
 ''' <summary>One outcome line of a server action: the words and whether they are good news.</summary>
 Friend NotInheritable Class ServerActionResult
-    Friend Sub New(text As String, ok As Boolean)
+    Friend Sub New(text As String, ok As Boolean, Optional rowId As String = "")
         Me.Text = If(text, "")
         Me.Ok = ok
+        Me.RowId = If(rowId, "")
     End Sub
     Friend ReadOnly Property Text As String
     Friend ReadOnly Property Ok As Boolean
+    Friend ReadOnly Property RowId As String
 End Class
 
 ''' <summary>The console start and stop of the exchange server window, without the window. FMSWIN-0393 stage 15-A1.</summary>

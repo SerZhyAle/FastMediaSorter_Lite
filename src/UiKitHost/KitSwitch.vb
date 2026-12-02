@@ -7,7 +7,7 @@ Imports System.Text.RegularExpressions
 ''' <summary>Whether a window opens as its kit version. Read once per process from FMS_UI_KIT.</summary>
 Friend NotInheritable Class KitSwitch
 
-    Private Shared ReadOnly ValidId As New Regex("^[a-z0-9-]+$", RegexOptions.Compiled)
+    Private Shared ReadOnly ValidId As New Regex("^[a-z0-9.-]+$", RegexOptions.Compiled)
     Private Shared ReadOnly EnabledIds As HashSet(Of String) = Parse(Environment.GetEnvironmentVariable("FMS_UI_KIT"))
 
     Private Sub New()

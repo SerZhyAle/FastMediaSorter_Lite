@@ -3,6 +3,7 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Input
+Imports System.Windows.Threading
 Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
@@ -45,7 +46,7 @@ Namespace Lists
         Private ReadOnly _root As Grid
         Private ReadOnly _sharedRows As KitRows
         Private ReadOnly _aboveHost As ContentControl
-        Private ReadOnly _barRow As DockPanel
+        Private ReadOnly _barRow As Grid
         Private ReadOnly _viewSelectorPanel As StackPanel
         Private ReadOnly _commandBarHost As ContentControl
         Private ReadOnly _endInfoPanel As StackPanel
@@ -56,6 +57,7 @@ Namespace Lists
         Private _isActive As Boolean = True
         Private _wasDeactivated As Boolean
         Private _closed As Boolean
+        Private _subscription As IDisposable
         Private ReadOnly _loadCts As New System.Threading.CancellationTokenSource()
 
         Shared Sub New()
@@ -104,13 +106,17 @@ Namespace Lists
             barBorder.SetResourceReference(Border.BorderBrushProperty, "Theme.BorderDim")
             barBorder.BorderThickness = New Thickness(0, 0, 0, m.Border)
 
-            _barRow = New DockPanel With {.LastChildFill = True}
+            ' A grid, so the children stand in reading order and the keyboard visits them in that order.
+            _barRow = New Grid()
+            _barRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            _barRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            _barRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
             _viewSelectorPanel = New StackPanel With {
                 .Orientation = Orientation.Horizontal,
                 .VerticalAlignment = VerticalAlignment.Center,
                 .Margin = New Thickness(0, 0, m.Gap, 0)
             }
-            DockPanel.SetDock(_viewSelectorPanel, Dock.Left)
+            Grid.SetColumn(_viewSelectorPanel, 0)
             _barRow.Children.Add(_viewSelectorPanel)
 
             _endInfoPanel = New StackPanel With {
@@ -118,15 +124,15 @@ Namespace Lists
                 .VerticalAlignment = VerticalAlignment.Center,
                 .Margin = New Thickness(m.Gap, 0, 0, 0)
             }
-            DockPanel.SetDock(_endInfoPanel, Dock.Right)
-            _barRow.Children.Add(_endInfoPanel)
-
             _commandBarHost = New ContentControl With {
                 .Focusable = False,
                 .VerticalAlignment = VerticalAlignment.Center,
                 .HorizontalContentAlignment = HorizontalAlignment.Stretch
             }
+            Grid.SetColumn(_commandBarHost, 1)
             _barRow.Children.Add(_commandBarHost)
+            Grid.SetColumn(_endInfoPanel, 2)
+            _barRow.Children.Add(_endInfoPanel)
             barBorder.Child = _barRow
             Grid.SetRow(barBorder, 2)
             _root.Children.Add(barBorder)
@@ -151,6 +157,10 @@ Namespace Lists
 
             AddHandler _root.SizeChanged, AddressOf OnRootSizeChanged
             AddHandler _root.PreviewKeyDown, AddressOf OnRootPreviewKeyDown
+
+            If content.Subscribe IsNot Nothing Then
+                _subscription = content.Subscribe.Invoke(Sub() TriggerRefresh())
+            End If
         End Sub
 
         Friend ReadOnly Property List As KitList
@@ -319,6 +329,13 @@ Namespace Lists
                     v.List.StopLoading()
                 End If
             Next
+            If _subscription IsNot Nothing Then
+                Try
+                    _subscription.Dispose()
+                Catch
+                End Try
+                _subscription = Nothing
+            End If
         End Sub
 
         ''' <summary>Probe state target (spec 04 4.0.8): view:&lt;id&gt; opens that view, every other state goes to the open list.</summary>
@@ -381,6 +398,7 @@ Namespace Lists
             v.List = New KitList(v.Spec, _session, _stateId, _host) With {
                 .Frameless = True
             }
+            AutomationProperties.SetName(v.List, If(String.IsNullOrEmpty(v.Caption), If(_page?.Caption, ""), v.Caption))
             v.CommandBar = New KitCommandBar(v.Spec.Commands, AddressOf v.List.Context) With {
                 .Wraps = False,
                 .Look = CommandLook.Flat
@@ -516,6 +534,19 @@ Namespace Lists
 
         Private Sub OnRootSizeChanged(sender As Object, e As SizeChangedEventArgs)
             ArrangeContentArea()
+        End Sub
+
+        Private Sub TriggerRefresh()
+            If _closed Then Return
+            Dim disp As Dispatcher = _root.Dispatcher
+            If disp Is Nothing OrElse disp.HasShutdownStarted Then Return
+            Dim act As Action =
+                Sub()
+                    If Not _closed Then
+                        Dim unused = RefreshInPlace()
+                    End If
+                End Sub
+            If disp.CheckAccess() Then act() Else disp.BeginInvoke(act)
         End Sub
 
         Private Sub OnActiveListChanged(sender As Object, e As EventArgs)

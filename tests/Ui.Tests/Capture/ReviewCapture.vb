@@ -85,22 +85,15 @@ Public Class ReviewCapture
             Sub()
                 Dim hadError As Boolean = False
                 Dim firstError As String = Nothing
-                Dim program As String = Catalogs.ProgramOf(req.Window)
-                Dim baseHost = Catalogs.Host(program)
+                Dim programs As String() = Catalogs.ProgramsOf(req.Window)
 
-                Dim initialCatalog As KitCatalog
-                Using SceneLanguage.Apply("ru")
-                    initialCatalog = Catalogs.Build(program, "default")
-                End Using
-                KitApp.EnsureForTest(baseHost, initialCatalog)
-
-                Dim entries As List(Of Tuple(Of Boolean, String)) = ResolveEntries(initialCatalog, req)
+                Dim entries As List(Of Tuple(Of Boolean, String, String)) = ResolveEntries(programs, req)
                 If entries.Count = 0 Then
                     CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
                     Return
                 End If
 
-                Dim sets As List(Of String) = ResolveSets(initialCatalog, req)
+                Dim sets As List(Of String) = ResolveSets(programs, req)
                 If sets.Count = 0 Then
                     CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
                     Return
@@ -112,6 +105,17 @@ Public Class ReviewCapture
                 For Each entryPair In entries
                     Dim isDialog As Boolean = entryPair.Item1
                     Dim entryId As String = entryPair.Item2
+                    ' KIT_API 7.2: a window id may belong to both programs ("ask"); each entry renders
+                    ' against the catalog and host of the program that declares it.
+                    Dim program As String = entryPair.Item3
+                    Dim baseHost = Catalogs.Host(program)
+
+                    Dim initialCatalog As KitCatalog
+                    Using SceneLanguage.Apply("ru")
+                        initialCatalog = Catalogs.Build(program, "default")
+                    End Using
+                    KitApp.EnsureForTest(baseHost, initialCatalog)
+
                     For Each st As String In req.States
                         For Each setId As String In sets
                             For Each lang As String In req.Languages
@@ -131,29 +135,31 @@ Public Class ReviewCapture
                                         Dim outPath As String = Path.Combine(req.OutDir, CaptureName.FileName(req.Window, entryId, scene))
                                         Try
                                             Using SceneLanguage.Apply(lang)
-                                                Dim dataState As String = If(Catalogs.Produces(program, st), st, "default")
-                                                Dim cat As KitCatalog = Catalogs.Build(program, dataState)
-                                                Dim opts As New ProbeOptions With {.DataState = Catalogs.Produces(program, st)}
-                                                If isDialog Then
-                                                    Dim dlgScene = FindDialog(cat, req.Window, entryId)
-                                                    If dlgScene Is Nothing OrElse dlgScene.Build Is Nothing Then
-                                                        CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
-                                                        Continue For
+                                                Using ManagerAccount.EnterStateScope(program, st)
+                                                    Dim dataState As String = If(Catalogs.Produces(program, st), st, "default")
+                                                    Dim cat As KitCatalog = Catalogs.Build(program, dataState, setId)
+                                                    Dim opts As New ProbeOptions With {.DataState = Catalogs.Produces(program, st)}
+                                                    If isDialog Then
+                                                        Dim dlgScene = FindDialog(cat, req.Window, entryId)
+                                                        If dlgScene Is Nothing Then
+                                                            CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
+                                                            Continue For
+                                                        End If
+                                                        Dim dlgSpec = opts.BuildDialog(dlgScene, st)
+                                                        If dlgSpec Is Nothing Then
+                                                            CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
+                                                            Continue For
+                                                        End If
+                                                        PageRenderer.SaveDialogPng(dlgSpec, scene, baseHost, outPath, opts)
+                                                    Else
+                                                        Dim spec = cat.Find(req.Window)
+                                                        If spec Is Nothing Then
+                                                            CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
+                                                            Continue For
+                                                        End If
+                                                        PageRenderer.SavePng(spec, entryId, scene, baseHost, outPath, opts)
                                                     End If
-                                                    Dim dlgSpec = dlgScene.Build.Invoke(st)
-                                                    If dlgSpec Is Nothing Then
-                                                        CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
-                                                        Continue For
-                                                    End If
-                                                    PageRenderer.SaveDialogPng(dlgSpec, scene, baseHost, outPath, opts)
-                                                Else
-                                                    Dim spec = cat.Find(req.Window)
-                                                    If spec Is Nothing Then
-                                                        CaptureRequest.AppendResult(req.ResultFile, outPath, "not-applicable")
-                                                        Continue For
-                                                    End If
-                                                    PageRenderer.SavePng(spec, entryId, scene, baseHost, outPath, opts)
-                                                End If
+                                                End Using
                                             End Using
                                             CaptureRequest.AppendResult(req.ResultFile, outPath, "ok")
                                         Catch ex As BlankRenderException
@@ -176,84 +182,95 @@ Public Class ReviewCapture
             End Sub)
     End Sub
 
-    Friend Shared Function ResolveEntries(catalog As KitCatalog, req As CaptureRequest) As List(Of Tuple(Of Boolean, String))
-        Dim result As New List(Of Tuple(Of Boolean, String))()
-        Dim spec As WindowSpec = catalog.Find(req.Window)
+    ''' <summary>Resolves the requested entries across every program of the window (KIT_API 7.2: a window id may
+    ''' belong to both programs). Each entry is (dialog?, id, program), the program being the catalog that
+    ''' declares it; an id no catalog declares is left out, so the runner answers NOT APPLICABLE for it.</summary>
+    Friend Shared Function ResolveEntries(programs As String(), req As CaptureRequest) As List(Of Tuple(Of Boolean, String, String))
+        Dim result As New List(Of Tuple(Of Boolean, String, String))()
         Dim hasPages As Boolean = req.Pages IsNot Nothing AndAlso req.Pages.Length > 0
         Dim hasDialogs As Boolean = req.Dialogs IsNot Nothing AndAlso req.Dialogs.Length > 0
 
-        If Not hasPages AndAlso Not hasDialogs Then
-            If spec IsNot Nothing Then
+        For Each program As String In programs
+            Dim catalog As KitCatalog = Catalogs.Build(program, "default")
+            Dim spec As WindowSpec = catalog.Find(req.Window)
+
+            If Not hasPages AndAlso Not hasDialogs Then
+                If spec IsNot Nothing Then
+                    Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
+                    Dim firstId As String = spec.FirstPage
+                    If String.IsNullOrEmpty(firstId) Then
+                        Dim firstPage = ModelWalk.Pages(tree).FirstOrDefault()
+                        If firstPage IsNot Nothing Then firstId = firstPage.Id
+                    End If
+                    If Not String.IsNullOrEmpty(firstId) Then
+                        result.Add(Tuple.Create(False, firstId, program))
+                    End If
+                ElseIf catalog.Dialogs IsNot Nothing Then
+                    Dim firstDlg = catalog.Dialogs.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.WindowId, req.Window, StringComparison.Ordinal))
+                    If firstDlg IsNot Nothing Then
+                        result.Add(Tuple.Create(True, firstDlg.Id, program))
+                    End If
+                End If
+                If result.Count > 0 Then Return result
+                Continue For
+            End If
+
+            If hasPages AndAlso spec IsNot Nothing Then
                 Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
-                Dim firstId As String = spec.FirstPage
-                If String.IsNullOrEmpty(firstId) Then
-                    Dim firstPage = ModelWalk.Pages(tree).FirstOrDefault()
-                    If firstPage IsNot Nothing Then firstId = firstPage.Id
-                End If
-                If Not String.IsNullOrEmpty(firstId) Then
-                    result.Add(Tuple.Create(False, firstId))
-                End If
-            ElseIf catalog.Dialogs IsNot Nothing Then
-                Dim firstDlg = catalog.Dialogs.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.WindowId, req.Window, StringComparison.Ordinal))
-                If firstDlg IsNot Nothing Then
-                    result.Add(Tuple.Create(True, firstDlg.Id))
+                Dim allPages = ModelWalk.Pages(tree)
+                If req.Pages.Any(Function(p) String.Equals(p, "all", StringComparison.OrdinalIgnoreCase)) Then
+                    For Each p As PageNode In allPages
+                        If p IsNot Nothing AndAlso Not String.IsNullOrEmpty(p.Id) Then
+                            result.Add(Tuple.Create(False, p.Id, program))
+                        End If
+                    Next
+                Else
+                    For Each reqId As String In req.Pages
+                        If allPages.Any(Function(p) p IsNot Nothing AndAlso String.Equals(p.Id, reqId, StringComparison.Ordinal)) Then
+                            result.Add(Tuple.Create(False, reqId, program))
+                        End If
+                    Next
                 End If
             End If
-            Return result
-        End If
 
-        If hasPages AndAlso spec IsNot Nothing Then
-            Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
-            Dim allPages = ModelWalk.Pages(tree)
-            If req.Pages.Any(Function(p) String.Equals(p, "all", StringComparison.OrdinalIgnoreCase)) Then
-                For Each p As PageNode In allPages
-                    If p IsNot Nothing AndAlso Not String.IsNullOrEmpty(p.Id) Then
-                        result.Add(Tuple.Create(False, p.Id))
-                    End If
-                Next
-            Else
-                For Each reqId As String In req.Pages
-                    If allPages.Any(Function(p) p IsNot Nothing AndAlso String.Equals(p.Id, reqId, StringComparison.Ordinal)) Then
-                        result.Add(Tuple.Create(False, reqId))
-                    End If
-                Next
+            If hasDialogs AndAlso catalog.Dialogs IsNot Nothing Then
+                Dim winDialogs = catalog.Dialogs.Where(Function(d) d IsNot Nothing AndAlso String.Equals(d.WindowId, req.Window, StringComparison.Ordinal)).ToList()
+                If req.Dialogs.Any(Function(d) String.Equals(d, "all", StringComparison.OrdinalIgnoreCase)) Then
+                    For Each d As DialogScene In winDialogs
+                        result.Add(Tuple.Create(True, d.Id, program))
+                    Next
+                Else
+                    For Each reqId As String In req.Dialogs
+                        If winDialogs.Any(Function(d) String.Equals(d.Id, reqId, StringComparison.Ordinal)) Then
+                            result.Add(Tuple.Create(True, reqId, program))
+                        End If
+                    Next
+                End If
             End If
-        End If
-
-        If hasDialogs AndAlso catalog.Dialogs IsNot Nothing Then
-            Dim winDialogs = catalog.Dialogs.Where(Function(d) d IsNot Nothing AndAlso String.Equals(d.WindowId, req.Window, StringComparison.Ordinal)).ToList()
-            If req.Dialogs.Any(Function(d) String.Equals(d, "all", StringComparison.OrdinalIgnoreCase)) Then
-                For Each d As DialogScene In winDialogs
-                    result.Add(Tuple.Create(True, d.Id))
-                Next
-            Else
-                For Each reqId As String In req.Dialogs
-                    If winDialogs.Any(Function(d) String.Equals(d.Id, reqId, StringComparison.Ordinal)) Then
-                        result.Add(Tuple.Create(True, reqId))
-                    End If
-                Next
-            End If
-        End If
+        Next
 
         Return result
     End Function
 
-    Friend Shared Function ResolveSets(catalog As KitCatalog, req As CaptureRequest) As List(Of String)
+    Friend Shared Function ResolveSets(programs As String(), req As CaptureRequest) As List(Of String)
         If req.Sets IsNot Nothing AndAlso req.Sets.Length > 0 Then
             Return req.Sets.ToList()
         End If
-        Dim spec As WindowSpec = catalog.Find(req.Window)
-        If spec Is Nothing Then Return New List(Of String)()
-        Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
-        For Each s As String In SceneSets.Ids
-            If tree Is Nothing OrElse ModelWalk.Entries(tree, SceneSets.Parts(s)).Count > 0 Then
-                Return New List(Of String) From {s}
-            End If
+        For Each program As String In programs
+            Dim catalog As KitCatalog = Catalogs.Build(program, "default")
+            Dim spec As WindowSpec = catalog.Find(req.Window)
+            If spec Is Nothing Then Continue For
+            Dim tree As NavTree = If(spec.Tree IsNot Nothing, spec.Tree.Invoke(), Nothing)
+            For Each s As String In SceneSets.Ids
+                If tree Is Nothing OrElse ModelWalk.Entries(tree, SceneSets.Parts(s)).Count > 0 Then
+                    Return New List(Of String) From {s}
+                End If
+            Next
         Next
         Return New List(Of String)()
     End Function
 
-    Private Shared Function FindDialog(catalog As KitCatalog, windowId As String, dialogId As String) As DialogScene
+    Friend Shared Function FindDialog(catalog As KitCatalog, windowId As String, dialogId As String) As DialogScene
         If catalog Is Nothing OrElse catalog.Dialogs Is Nothing Then Return Nothing
         Return catalog.Dialogs.FirstOrDefault(Function(d) d IsNot Nothing AndAlso
                                                           String.Equals(d.WindowId, windowId, StringComparison.Ordinal) AndAlso

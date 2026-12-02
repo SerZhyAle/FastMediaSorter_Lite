@@ -51,14 +51,20 @@ Namespace Probe
                 End If
             End If
 
-            Using stage As ProbeStage = ProbeStage.ForPage(spec, pageId, scene, sceneHost, opts)
-                If Not stage.StateApplied Then
-                    applicable = False
-                    Return New List(Of ProbeFault)()
-                End If
+            Try
+                Using stage As ProbeStage = ProbeStage.ForPage(spec, pageId, scene, sceneHost, opts)
+                    If Not stage.StateApplied Then
+                        applicable = False
+                        Return New List(Of ProbeFault)()
+                    End If
+                    applicable = True
+                    Return Judge(stage, spec.Id, pageId, opts)
+                End Using
+            Catch ex As PageRenderException
                 applicable = True
-                Return Judge(stage, spec.Id, pageId, opts)
-            End Using
+                Return New List(Of ProbeFault) From {
+                    New ProbeFault(FaultCode.F13, spec.Id, pageId, pageId, ex.Message, scene)}
+            End Try
         End Function
 
         Friend Shared Function CheckDialog(spec As DialogSpec, scene As ProbeScene, host As IKitHost,
@@ -86,12 +92,14 @@ Namespace Probe
             Dim sink As New ProbeSink(windowId, pageId, stage.Scene)
 
             ' Geometry rules: F1, F2, F3, F7
+            ProbeTrail.Phase("Judge geometry rules")
             GeometryRules.Clipped(walk, sink, opts)
             GeometryRules.CutText(stage, walk, sink, opts)
             GeometryRules.Overlap(walk, sink, opts)
             GeometryRules.Blank(stage, walk, sink, opts)
 
             ' List rules: F4, F5, F6 + remove F2 on trimming cells of a Details list
+            ProbeTrail.Phase("Judge list rules")
             Dim lists = ListRules.ListsOf(walk, stage.Host.Metrics())
             Dim cachedColumns As New Dictionary(Of IProbeList, IReadOnlyList(Of ProbeColumn))()
             ListRules.HorizontalScroll(stage, walk, sink, opts, lists)
@@ -103,6 +111,7 @@ Namespace Probe
             End If
 
             ' Interaction & precision rules: F8, F9, F10, F11, F12
+            ProbeTrail.Phase("Judge interaction rules")
             InteractionRules.SmallTargets(stage, walk, sink, opts)
             InteractionRules.NoName(walk, sink)
             PrecisionRules.TraceErrors(stage, sink)

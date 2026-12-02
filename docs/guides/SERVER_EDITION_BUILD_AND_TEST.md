@@ -69,7 +69,7 @@ optional. Everything about it follows from "optional and de-emphasised, never hi
   `viewer-support\`. The children have no `Types:` either, so they start unticked; ticking the viewer
   ticks them and each can be cleared on its own. Staged by `tools\Stage-ServerViewerPayload.ps1`;
   the component-to-stage mapping of both installers is `tools\installer-components.json` (the
-  [build rules](../../.claude/rules/build-release.md) say how the pieces fit). The Inno script
+  build rules in local `.claude/rules/build-release.md` say how the pieces fit). The Inno script
   **refuses to compile** without the viewer, libvlc and PDFium (`#error`) and without the models unless the pair was
   built without them (`/DNoOcrModels`, an explicit choice of both installers: the wizard text then
   says the models download on first use); there is no longer a Server installer that silently omits

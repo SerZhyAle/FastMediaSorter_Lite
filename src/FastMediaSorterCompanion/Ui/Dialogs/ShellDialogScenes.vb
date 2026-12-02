@@ -28,7 +28,19 @@ Friend NotInheritable Class ShellDialogScenes
                                 New String() {Localization.TF("Операция по расписанию: {0}", SampleOperationName)}))) With {
                 .States = New String() {"default", "several"}},
             New DialogScene("counters-reset", "share-main", Function(state) ShellDialogs.CountersReset()) With {
-                .States = New String() {"default"}}}
+                .States = New String() {"default"}},
+            New DialogScene("qr-zoom", "share-main",
+                            Function(state) QrZoomDialog.Spec(
+                                Localization.T("QR-код для телефона"),
+                                AddressOf QrZoomDialog.SamplePicture,
+                                carriesAccess:=String.Equals(state, "access", StringComparison.Ordinal))) With {
+                .States = New String() {"default", "access"}},
+            New DialogScene("camera-scan", "share-main",
+                            Function(state) CameraScanDialog.Spec(
+                                Nothing,
+                                If(String.Equals(state, "unavailable", StringComparison.Ordinal),
+                                   Localization.T("Камера недоступна"), Nothing))) With {
+                .States = New String() {"default", "unavailable"}}}
     End Function
 
 End Class

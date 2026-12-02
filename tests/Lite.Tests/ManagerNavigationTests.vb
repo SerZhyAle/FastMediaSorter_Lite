@@ -753,14 +753,18 @@ Public Class ManagerNavigationTests
 
     ' ================================================================ no side effects ====
 
-    Private Shared Function PanelFileManagerSource() As String
+    Private Shared Function FilePanelSources() As String
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
         While dir IsNot Nothing
-            Dim candidate As String = Path.Combine(dir.FullName, "src", "Image_Panel_Form.FileManager.vb")
-            If File.Exists(candidate) Then Return File.ReadAllText(candidate)
+            Dim host As String = Path.Combine(dir.FullName, "src", "FilePanelViewerHost.vb")
+            If File.Exists(host) Then
+                Dim pages As String = Path.Combine(dir.FullName, "src", "Ui", "Viewer", "Pages")
+                Dim files As IEnumerable(Of String) = {host}.Concat(Directory.GetFiles(pages, "FilePanel*.vb", SearchOption.TopDirectoryOnly))
+                Return String.Join(vbLf, files.Select(Function(f) File.ReadAllText(f)))
+            End If
             dir = dir.Parent
         End While
-        Throw New FileNotFoundException("src\Image_Panel_Form.FileManager.vb not found above " & AppContext.BaseDirectory)
+        Throw New FileNotFoundException("src\FilePanelViewerHost.vb not found above " & AppContext.BaseDirectory)
     End Function
 
     Private Shared Function CodeLines(source As String) As List(Of String)
@@ -769,31 +773,25 @@ Public Class ManagerNavigationTests
     End Function
 
     ''' <summary>
-    ''' AC257-1 / AC257-5 as a reading: browsing, selecting and closing the manager never change the viewer's list or media. A form
-    ''' cannot be built in a test, so the partial that owns the mode is read for the calls that would.
+    ''' AC257-1 / AC257-5 as a reading: browsing, selecting and closing the manager never change the viewer's list or media.
     ''' </summary>
     <Fact>
     Public Sub The_manager_partial_never_touches_the_viewers_list_or_choice()
-        Dim code As String = String.Join(vbLf, CodeLines(PanelFileManagerSource()))
-        For Each forbidden As String In {"SnapshotFileList", "Choosen_Picture_From_Panel", "StartBatch", "ExecuteRecipientAction",
-                                         "PoMove", "BatchRunner", "FileManager.", "File.Delete", "File.Move", "File.Copy",
-                                         "Directory.Delete", "Directory.Move", "Process.Start", "AttachSession", "ActiveResourceSession"}
-            Assert.False(code.Contains(forbidden, StringComparison.Ordinal), "the file manager partial must not use " & forbidden)
+        ' The kit window is one class for the triage list and the file manager, so the triage reading and the triage
+        ' batch live in these files too: those are held to their one known route, everything else is absent.
+        Dim kit As List(Of String) = CodeLines(FilePanelSources())
+        Dim kitCode As String = String.Join(vbLf, kit)
+        For Each forbidden As String In {"Choosen_Picture_From_Panel", "ExecuteRecipientAction", "PoMove", "BatchRunner",
+                                         "FileManager.", "File.Delete", "File.Move", "File.Copy", "Directory.Delete",
+                                         "Directory.Move", "AttachSession", "ActiveResourceSession"}
+            Assert.False(kitCode.Contains(forbidden, StringComparison.Ordinal), "the file panel must not use " & forbidden)
         Next
-    End Sub
-
-    ''' <summary>Opening a picture in the main window stays exactly where it was: the triage branch of the one activation method.</summary>
-    <Fact>
-    Public Sub Only_the_triage_branch_opens_a_file_in_the_main_window()
-        Dim source As String = PanelFileManagerSource()
-        Dim code As List(Of String) = CodeLines(source)
-        Assert.Equal(1, code.Where(Function(l) l.Contains("OpenInMain(", StringComparison.Ordinal)).Count())
-
-        Dim start As Integer = source.IndexOf("Private Sub ActivateItem(", StringComparison.Ordinal)
-        Assert.True(start >= 0, "ActivateItem is missing")
-        Dim finish As Integer = source.IndexOf("End Sub", start, StringComparison.Ordinal)
-        Dim body As String = source.Substring(start, finish - start)
-        Assert.Matches(New Regex("If manager_Mode Then\s+ManagerActivate\(index\)\s+Else\s+OpenInMain\(index\)", RegexOptions.Singleline), body)
+        ' The lines of the host adapter's forwarding member, and the one caller in the pages.
+        Assert.Equal(3, kit.Where(Function(l) l.Contains("SnapshotFileList", StringComparison.Ordinal)).Count())
+        Assert.Equal(4, kit.Where(Function(l) l.Contains("StartBatch", StringComparison.Ordinal)).Count())
+        ' "Show in Explorer", the only process the panel starts itself.
+        Dim started As String = Assert.Single(kit.Where(Function(l) l.Contains("Process.Start", StringComparison.Ordinal)))
+        Assert.Contains("""explorer.exe""", started, StringComparison.Ordinal)
     End Sub
 
     ''' <summary>A new modern-only file must be whole-file "#If Not NETFRAMEWORK" and listed by hand in the old-style project.</summary>
@@ -807,7 +805,7 @@ Public Class ManagerNavigationTests
         Dim project As String = File.ReadAllText(Path.Combine(root.FullName, "src", "FastMediaSorter.vbproj"))
         For Each relativePath As String In {"FileManager\ManagerLocation.vb", "FileManager\ManagerEntry.vb", "FileManager\ManagerNavigation.vb",
                                             "FileManager\ManagerAddress.vb", "FileManager\ManagerBrowser.vb", "FileManager\ManagerProviderOpener.vb",
-                                            "Resources\IManagerDirectoryProvider.vb", "Image_Panel_Form.FileManager.vb"}
+                                            "Resources\IManagerDirectoryProvider.vb", "FilePanelViewerHost.vb"}
             Assert.Contains("<Compile Include=""" & relativePath & """", project, StringComparison.Ordinal)
             Dim text As String = File.ReadAllText(Path.Combine(root.FullName, "src", relativePath))
             Assert.StartsWith("#If Not NETFRAMEWORK Then", text.TrimStart(ChrW(&HFEFF)), StringComparison.Ordinal)

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Lays kit windows out without showing them, over the scene matrix, and reports layout faults F1 - F12.
+  Lays kit windows out without showing them, over the scene matrix, and reports layout faults F1 - F13.
   Contract of the switches and of the verdict line: KIT_API.md section 7.4 (ticket FMSWIN-0393).
 .EXAMPLE
   pwsh -NoProfile -File .\tools\Test-UiLayout.ps1 -Window settings -Page video -Languages ru,ar -Scales 175
@@ -80,11 +80,20 @@ $windows = @($rows | ForEach-Object window | Sort-Object -Unique).Count
 $pages = @($rows | Where-Object { $_.scenes -gt 0 }).Count
 $faults | Select-Object -First $MaxLines | ForEach-Object { Write-Host "  $_" }
 if ($faults.Count -gt $MaxLines) { Write-Host "  .. and $($faults.Count - $MaxLines) more: $faultFile" }
+$skipped = Get-UiNotApplicableReport $rows
+$skipped.Lines | Select-Object -First $MaxLines | ForEach-Object { Write-Host "  $_" }
+if ($skipped.Lines.Count -gt $MaxLines) {
+    Write-Host "  .. and $($skipped.Lines.Count - $MaxLines) more not applicable: $summaryFile"
+}
+$tail = ''
+if ($skipped.Scenes) { $tail += ", $($skipped.Scenes) scenes not applicable" }
+if ($skipped.Entries -eq 1) { $tail += ', 1 entry with no scene' }
+elseif ($skipped.Entries) { $tail += ", $($skipped.Entries) entries with no scene" }
 
 if ($broken) { Exit-Verdict 'Test-UiLayout' 2 ($broken -join '; ') }
 if (-not $rows) { Exit-Verdict 'Test-UiLayout' 2 'no page was laid out' }
 if (-not $scenes) { Exit-NotApplicable 'Test-UiLayout' 'no requested scene exists for these windows in the requested sets and states' }
 $w = if ($windows -eq 1) { '1 window' } else { "$windows windows" }
 $p = if ($pages -eq 1) { '1 page' } else { "$pages pages" }
-if ($faults.Count) { Exit-Verdict 'Test-UiLayout' 1 "$($faults.Count) faults in $faultScenes of $scenes scenes" }
-Exit-Verdict 'Test-UiLayout' 0 "$w, $p, $scenes scenes"
+if ($faults.Count) { Exit-Verdict 'Test-UiLayout' 1 "$($faults.Count) faults in $faultScenes of $scenes scenes$tail" }
+Exit-Verdict 'Test-UiLayout' 0 "$w, $p, $scenes scenes$tail"

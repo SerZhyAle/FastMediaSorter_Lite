@@ -47,30 +47,10 @@ Public Class ProfileResetWiringTests
     End Sub
 
     <Fact>
-    Public Sub Table_form_modern_layout_adds_reset_row_immediately_after_support_send_logs()
-        Dim path As String = System.IO.Path.Combine(RepoRoot(), "src", "Table_Form.ModernLayout.vb")
-        Dim lines As String() = File.ReadAllLines(path)
-
-        Dim supportRowLine As Integer = -1
-        Dim resetRowLine As Integer = -1
-
-        For i As Integer = 0 To lines.Length - 1
-            If lines(i).Contains("AddSettingRow(flow, ""support_send_logs""") Then
-                supportRowLine = i
-            ElseIf lines(i).Contains("AddSettingRow(flow, ""profile_reset_all""") Then
-                resetRowLine = i
-            End If
-        Next
-
-        Assert.True(supportRowLine >= 0, "support_send_logs row not found in Table_Form.ModernLayout.vb")
-        Assert.True(resetRowLine >= 0, "profile_reset_all row not found in Table_Form.ModernLayout.vb")
-        Assert.True(resetRowLine > supportRowLine, "profile_reset_all must be after support_send_logs")
-
-        ' Ensure there are no other AddSettingRow calls between them
-        For i As Integer = supportRowLine + 1 To resetRowLine - 1
-            Assert.False(lines(i).Contains("AddSettingRow"),
-                         "profile_reset_all row must be placed directly after support_send_logs without intervening rows")
-        Next
+    Public Sub General_page_declares_profile_reset_all_action()
+        Dim path As String = System.IO.Path.Combine(RepoRoot(), "src", "Ui", "Viewer", "Pages", "GeneralPage.vb")
+        Dim content As String = File.ReadAllText(path)
+        Assert.Contains("""profile_reset_all""", content, StringComparison.Ordinal)
     End Sub
 
     <Fact>

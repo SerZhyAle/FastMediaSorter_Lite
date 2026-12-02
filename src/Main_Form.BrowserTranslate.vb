@@ -200,10 +200,22 @@ Partial Public Class Main_Form
     End Sub
 
     Private Sub OfferInstallCompanion()
-        Dim result As DialogResult = ViewerBox.Show(Me,
+        Dim result As DialogResult
+#If Not NETFRAMEWORK Then
+        Dim answer As Integer = AskDialogs.Choose(Me, AskSpecs.BrowserTranslateInstall())
+        If answer = AskSpecs.BrowserTranslateInstallWinget Then
+            result = DialogResult.Yes
+        ElseIf answer = AskSpecs.BrowserTranslateInstallStore Then
+            result = DialogResult.No
+        Else
+            result = DialogResult.Cancel
+        End If
+#Else
+        result = ViewerBox.Show(Me,
             Localization.T("Установить бесплатный перевод изображения в браузере (doc-html-translate)?" & vbCrLf & "" & vbCrLf & "Да - установить через winget." & vbCrLf & "Нет - открыть страницу в магазине приложений."),
             Localization.T("Перевод в браузере"),
             MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question)
+#End If
 
         Select Case result
             Case DialogResult.Yes

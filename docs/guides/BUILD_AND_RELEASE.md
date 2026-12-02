@@ -324,7 +324,7 @@ another Share Manager runs, the tray one included, because a new launch would ha
 
 **A. Документация и сайт (до тега):**
 - [ ] **Release ledger (`RELEASE-LEDGER` 0.1):** run `pwsh -NoProfile -File tools/harness.ps1 releases/release-ledger probe` and `... show` to confirm the candidate version is strictly newer than every live or in-flight version across `github`, `winget`, `installer`, `msstore`, `winget-server`, and `installer-server`.
-- [ ] **Contracts first (L0323, owner order 2026-11-15):** before the version is cut, repeat the contract catch-up for the registry rows of the repository key `fms-lite` (`contract-lag.ps1 -Product fms-lite`); the steps and the done condition are in [build-release.md](../../.claude/rules/build-release.md) "Contract catch-up". The release is not cut on a `behind`, `partial`, `pending` or `unparsed` row without a dated reason in the row.
+- [ ] **Contracts first (L0323, owner order 2026-11-15):** before the version is cut, repeat the contract catch-up for the registry rows of the repository key `fms-lite` (`contract-lag.ps1 -Product fms-lite`); the steps and the done condition are in local `.claude/rules/build-release.md` "Contract catch-up". The release is not cut on a `behind`, `partial`, `pending` or `unparsed` row without a dated reason in the row.
 - [ ] Обновлены `README.md`, `README_RU.md`, `README_UK.md` если менялись фичи.
 - [ ] Обновлён сайт [index.html](../../index.html) / [docs/privacy.html](../privacy.html) по контенту.
       Версию руками НЕ править: её, ссылки на ассеты, `.sha256` и дату рисует `tools/Set-ReleaseManifest.ps1`

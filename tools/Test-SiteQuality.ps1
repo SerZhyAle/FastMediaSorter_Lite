@@ -240,7 +240,13 @@ $problems = [System.Collections.Generic.List[string]]::new()
 function Problem([string]$m) { $problems.Add($m) }
 
 # --- HTML helpers ---------------------------------------------------------------
-function Page-Html([string]$rel) { Get-Content (Join-Path $Root $rel) -Raw -Encoding UTF8 }
+$htmlCache = @{}
+function Page-Html([string]$rel) {
+    if ($htmlCache.ContainsKey($rel)) { return $htmlCache[$rel] }
+    $text = Get-Content (Join-Path $Root $rel) -Raw -Encoding UTF8
+    $htmlCache[$rel] = $text
+    $text
+}
 
 # Visible text: head scripts, styles and markup stripped, entities decoded. Titles are
 # page content the reader sees, so Page-Text includes the <title> unless told not to.
@@ -251,6 +257,13 @@ function Page-Text([string]$html, [switch]$NoTitle) {
     if ($NoTitle) { $t = [regex]::Replace($t, '(?is)<title\b.*?</title>', ' ') }
     $t = [Net.WebUtility]::HtmlDecode([regex]::Replace($t, '<[^>]+>', ' '))
     [regex]::Replace($t, '\s+', ' ')
+}
+$pageTextCache = @{}
+function Page-FileText([string]$rel) {
+    if ($pageTextCache.ContainsKey($rel)) { return $pageTextCache[$rel] }
+    $t = Page-Text (Page-Html $rel)
+    $pageTextCache[$rel] = $t
+    $t
 }
 function Page-Anchors([string]$html) {
     @([regex]::Matches($html, '(?i)\b(?:id|name)\s*=\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
@@ -264,16 +277,20 @@ function Attr([string]$html, [string]$pattern) {
 # also runs under Windows PowerShell.
 function CodePoints([string]$s) { $s.Length - [regex]::Matches($s, '[\uDC00-\uDFFF]').Count }
 
-$inventory = @(Get-WorkspaceFiles $Root)
+$inventorySet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($invPath in (Get-WorkspaceFiles $Root)) { [void]$inventorySet.Add($invPath) }
 
 $anchorCache = @{}
 function Target-Anchors([string]$rel) {
     if ($anchorCache.ContainsKey($rel)) { return $anchorCache[$rel] }
-    $a = Page-Anchors (Page-Html $rel)
-    $anchorCache[$rel] = $a
-    $a
+    $set = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($a in (Page-Anchors (Page-Html $rel))) { [void]$set.Add($a) }
+    $anchorCache[$rel] = $set
+    $set
 }
 
+$dirCheckCache = @{}
+$fileCheckCache = @{}
 # Resolve one reference the way GitHub Pages would serve it. Returns the repo-relative
 # path, or $null after reporting the problem.
 function Resolve-SiteLink([string]$page, [string]$url, [string]$what) {
@@ -298,12 +315,14 @@ function Resolve-SiteLink([string]$page, [string]$url, [string]$what) {
         Problem "${page}: $what points outside the site: $url"; return $null
     }
     # A directory URL ("./", "/lang/ru/") is served as its index page.
-    if (Test-Path -LiteralPath $full -PathType Container) { $full = Join-Path $full 'index.html' }
+    if (-not $dirCheckCache.ContainsKey($full)) { $dirCheckCache[$full] = Test-Path -LiteralPath $full -PathType Container }
+    if ($dirCheckCache[$full]) { $full = Join-Path $full 'index.html' }
     $rel2 = [IO.Path]::GetRelativePath($Root, $full).Replace('\', '/')
-    if (-not (Test-Path -LiteralPath $full)) { Problem "${page}: $what target missing: $url"; return $null }
-    if ($rel2 -notin $inventory) { Problem "${page}: $what target is not tracked - a clone would serve a 404: $url"; return $null }
+    if (-not $fileCheckCache.ContainsKey($full)) { $fileCheckCache[$full] = Test-Path -LiteralPath $full }
+    if (-not $fileCheckCache[$full]) { Problem "${page}: $what target missing: $url"; return $null }
+    if (-not $inventorySet.Contains($rel2)) { Problem "${page}: $what target is not tracked - a clone would serve a 404: $url"; return $null }
     if ($frag) {
-        if ($frag -cnotin (Target-Anchors $rel2)) { Problem "${page}: $what anchor missing: $url" }
+        if (-not (Target-Anchors $rel2).Contains($frag)) { Problem "${page}: $what anchor missing: $url" }
     }
     return $rel2
 }
@@ -444,7 +463,7 @@ foreach ($p in $pages) {
             if (-not $w -or -not $ht) { Problem "${rel}: screenshot without width/height attributes: $src"; continue }
             $png = [IO.Path]::GetFullPath((Join-Path (Split-Path (Join-Path $Root $rel) -Parent) ($src -replace '/', '\')))
             if (-not (Test-Path $png)) { Problem "${rel}: screenshot missing on disk: $src"; continue }
-            if ([IO.Path]::GetRelativePath($Root, $png).Replace('\', '/') -notin $inventory) { Problem "${rel}: screenshot not tracked: $src"; continue }
+            if (-not $inventorySet.Contains([IO.Path]::GetRelativePath($Root, $png).Replace('\', '/'))) { Problem "${rel}: screenshot not tracked: $src"; continue }
             try {
                 $bmp = [System.Drawing.Bitmap]::new($png)
                 try {
@@ -575,7 +594,7 @@ else {
             if ($t.everyPage) {
                 $needle = @($t.everyPage)
                 foreach ($p in $pages) {
-                    $hay = Page-Text (Page-Html $p.File)
+                    $hay = Page-FileText $p.File
                     foreach ($n in $needle) {
                         if ($hay.IndexOf($n, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
                             Problem "termbase: '$($t.id)' approved form missing on page $($p.File): $n"
@@ -592,7 +611,7 @@ else {
                     $c = $prop.Name
                     $hayPages = if ($t.scope -eq 'lang') { @($pages | Where-Object { $_.Lang -eq $c }) } else { $guides }
                     if ($hayPages.Count -eq 0) { continue }
-                    $hay = ($hayPages | ForEach-Object { Page-Text (Page-Html $_.File) }) -join ' '
+                    $hay = ($hayPages | ForEach-Object { Page-FileText $_.File }) -join ' '
                     $hit = @($prop.Value | Where-Object { $hay.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
                     if ($hit.Count -eq 0) {
                         Problem "termbase: '$($t.id)' approved form for '$c' appears on no page of its scope: $($prop.Value -join ' / ')"
@@ -600,7 +619,7 @@ else {
                 }
                 foreach ($c in $forbiddenByLocale.Keys) {
                     $hayPages = if ($t.scope -eq 'lang') { @($pages | Where-Object { $_.Lang -eq $c }) } else { $guides }
-                    $hay = ($hayPages | ForEach-Object { Page-Text (Page-Html $_.File) }) -join ' '
+                    $hay = ($hayPages | ForEach-Object { Page-FileText $_.File }) -join ' '
                     foreach ($bad in $forbiddenByLocale[$c]) {
                         if ($hay.IndexOf($bad, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
                             Problem "termbase: forbidden variant of '$($t.id)' in pages of '$c': $bad"
@@ -742,7 +761,7 @@ Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -File -Erro
 foreach ($c in ($codes | Where-Object { $_ -ne 'en' })) { foreach ($k in 'index', 'trust') { $ctlRels.Add("$LangDir/$c/$k.html") } }
 foreach ($rel in $ctlRels) {
     $fp = Join-Path $Root $rel
-    if (Test-Path -LiteralPath $fp) { $ctlHtml[$rel] = Get-Content -LiteralPath $fp -Raw -Encoding UTF8 }
+    if (Test-Path -LiteralPath $fp) { $ctlHtml[$rel] = Page-Html $rel }
 }
 # The stylesheets the site owns plus every page's inline <style>, comments removed: label -> css text.
 $ctlCss = [ordered]@{}

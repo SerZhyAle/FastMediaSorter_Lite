@@ -250,6 +250,35 @@ Public Module WorkerProcess
     ''' and <see cref="LastProblem"/> are always current.
     ''' </summary>
     Friend Function Exchange(request As WorkerRequest, timeoutMs As Integer, pipeName As String) As WorkerResponse
+#If FMS_DEBUG_LOGGING Then
+        ' Debug-logging build only: one line per exchange (request type, time, outcome) for the load study.
+        Dim watch As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
+        Dim outcome As String = "no-answer"
+        Try
+            Dim result As WorkerResponse = ExchangeCore(request, timeoutMs, pipeName)
+            If result IsNot Nothing Then
+                outcome = If(result.IsRefused, "refused", If(result.IsProblem, "problem", If(result.Ok, "ok", "failed")))
+            End If
+            Return result
+        Finally
+            AppFileLogger.LogStamped("Worker IPC: type=" & ExchangeTypeToken(request) & " ms=" &
+                                     watch.ElapsedMilliseconds.ToString(Globalization.CultureInfo.InvariantCulture) & " result=" & outcome)
+        End Try
+    End Function
+
+    ''' <summary>The request type as a log token: a plain identifier, anything else is "other" (no free
+    ''' text reaches the log).</summary>
+    Friend Function ExchangeTypeToken(request As WorkerRequest) As String
+        Dim t As String = If(request Is Nothing, Nothing, request.type)
+        If String.IsNullOrEmpty(t) OrElse t.Length > 40 Then Return "other"
+        For Each c As Char In t
+            If Not ((c >= "A"c AndAlso c <= "Z"c) OrElse (c >= "a"c AndAlso c <= "z"c)) Then Return "other"
+        Next
+        Return t
+    End Function
+
+    Private Function ExchangeCore(request As WorkerRequest, timeoutMs As Integer, pipeName As String) As WorkerResponse
+#End If
         Try
             Dim resp As WorkerResponse = WorkerIpc.Send(request, timeoutMs, pipeName)
             If String.Equals(pipeName, WorkerIpc.PipeName, StringComparison.Ordinal) Then

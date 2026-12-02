@@ -40,11 +40,46 @@ Friend Module AboutText
 
     ''' <summary>The names of the parts <paramref name="has"/> reports as missing, in the POSITIONING order, joined by
     ''' a comma and a space; "" when none is missing.</summary>
-    Friend Function NotInstalledList(has As Func(Of String, Boolean)) As String
+    Friend Function NotInstalledList(has As Func(Of String, Boolean),
+                                     Optional partNameResolver As Func(Of String, String) = Nothing) As String
+        Dim resolve As Func(Of String, String) = If(partNameResolver, PartName)
         Dim names As New List(Of String)()
         For Each id In PartIds
-            If Not has(id) Then names.Add(PartName(id))
+            If Not has(id) Then names.Add(resolve(id))
         Next
         Return String.Join(", ", names)
+    End Function
+
+    ''' <summary>Localized display name of a product part id (ticket FMSWIN-0401, slice 12-E).</summary>
+    Friend Function LocalizedPartName(id As String) As String
+        Select Case id
+            Case "viewer" : Return Localization.T("Медиа- и файловый менеджер")
+            Case "sharing" : Return Localization.T("Локальная раздача")
+            Case "scheduling" : Return Localization.T("Файловые операции по расписанию")
+            Case Else : Return id
+        End Select
+    End Function
+
+    Private _licenseCache As String
+
+    ''' <summary>Reads the bundled LICENSE asset once and caches it; falls back to the localized notice on failure.</summary>
+    Friend Function LicenseText() As String
+        If _licenseCache IsNot Nothing Then Return _licenseCache
+        Try
+            Using s As IO.Stream = CompanionAssets.OpenBundledAsset("LICENSE")
+                If s IsNot Nothing Then
+                    Using r As New IO.StreamReader(s, System.Text.Encoding.UTF8)
+                        Dim text As String = r.ReadToEnd().Trim()
+                        If text.Length > 0 Then
+                            _licenseCache = text
+                            Return text
+                        End If
+                    End Using
+                End If
+            End Using
+        Catch ex As Exception
+            AppFileLogger.LogException("Manager About: reading the licence", ex)
+        End Try
+        Return Localization.T("Текст лицензии не найден рядом с программой.")
     End Function
 End Module

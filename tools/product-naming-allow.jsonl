@@ -8,8 +8,6 @@
 {"path":"README.md","pattern":"FastMediaSorter LITE","reason":"States once that Add/Remove Programs and winget keep the frozen package name FastMediaSorter LITE."}
 {"path":"README_RU.md","pattern":"FastMediaSorter LITE","reason":"Same statement as README.md, in Russian."}
 {"path":"README_UK.md","pattern":"FastMediaSorter LITE","reason":"Same statement as README.md, in Ukrainian."}
-{"path":"CLAUDE.md","pattern":"FastMediaSorter LITE|\\bLite\\b|\\bLITE\\b","reason":"The naming rule names the frozen package-name anchors and the forbidden word for coding agents."}
-{"path":"AGENTS.md","pattern":"FastMediaSorter LITE|\\bLite\\b|\\bLITE\\b","reason":"The Product naming pointer quotes the forbidden word for coding agents."}
 {"path":"publishing/installer/FastMediaSorter.iss","pattern":"FastMediaSorter LITE","reason":"Frozen Add/Remove Programs name (AppNameArp) and the pre-rename Start-menu group the installer must delete on upgrade (Q-1)."}
 {"path":"publishing/installer/FastMediaSorter.iss","pattern":"Fast Media Sorter for Windows","reason":"The previous Start-menu group and shortcut names, spelled only so [InstallDelete] can remove them on upgrade."}
 {"path":"publishing/installer/FastMediaSorterServer.iss","pattern":"Fast Media Sorter for Windows","reason":"The previous shared Start-menu group; the Server installer removes only its own entries from it."}
@@ -35,8 +33,5 @@
 {"reason":"Names a translation endpoint the user configured, which may be a cloud API - Google is named when meant (206 section 3).","path":"src/OcrTranslateSettings.vb","pattern":"The cloud API key"}
 {"reason":"The same cloud translation API key as OcrTranslateSettings, in a wrapped comment line (206 section 3).","path":"src/Security/DpapiSecrets.vb","pattern":"the cloud API"}
 {"reason":"A wrapped line of a cloud-clipboard comment; the check works line by line, so its clipboard lookahead cannot see across the wrap (206 section 3).","path":"src/FastMediaSorterCompanion/Forms/Exchange_Password_Form.vb","pattern":"history and the cloud"}
-{"path":".claude/rules/naming-and-positioning.md","pattern":"FastMediaSorter LITE|\\bLite\\b|\\bLITE\\b","reason":"The area rule file that carries the naming rule of CLAUDE.md moved verbatim: it names the frozen package-name anchors and the forbidden word for coding agents."}
 {"path":"tests/Lite.Tests/ExchangeVocabularyTests.vb","pattern":"FastMediaSorter LITE","reason":"Specification 233 regression assertions preserve the reserved Store title and the two MSIX DisplayName anchors while descriptions change."}
 {"path":"tests/Lite.Tests/TestData/fdsec-vectors/names/PROVENANCE.txt","pattern":"FastMediaSorter LITE","reason":"A byte-identical vendored copy of the shared catalog's provenance note of the FDSEC-FORMAT 1.5 name vectors (specification 252 T-4): it names this product by its repository name as the second reader and is never edited here."}
-{"path":".claude/rules/build-release.md","pattern":"Lite\\.Tests","reason":"The path of the viewer test project, which keeps its old spelling; text moved from CLAUDE.md."}
-{"path":".claude/rules/viewer-mainform.md","pattern":"Lite\\.Tests","reason":"The path of the viewer test project, which keeps its old spelling; text moved from CLAUDE.md."}

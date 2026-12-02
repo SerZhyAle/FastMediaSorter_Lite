@@ -198,7 +198,10 @@ Public NotInheritable Class StorageAboutPagesTests
         Dim page As SettingsPage = CType(node.Content.Invoke(), SettingsPage)
         Assert.Null(page.Refresh)                                            ' rule 3.4: building the page contacts nothing
         Assert.Equal(New String() {"basic", "support", "links", "related"}, page.Groups.Select(Function(g) g.Id).ToArray())
-        Assert.Equal(New String() {"about_name", "about_intro", "about_version", "about_updates"}, IdsOf(page, "basic"))
+        Assert.Equal(New String() {"about_name", "about_intro", "about_version", "about_author", "about_updates"}, IdsOf(page, "basic"))
+        ' ABOUT-PAGE 1.1 rule 3: the name and the address are text of the row itself, and the block holds nothing else.
+        Assert.Equal(AboutAuthor.Line, Localization.PlainValue(RowOf(page, "about_author").Description))
+        Assert.Equal("https://sza.od.ua", AboutLinks.Address("about_author"))
         Assert.Equal(New String() {"support_send_logs", "project_help", "project_trust", "project_email"}, IdsOf(page, "support"))
         Assert.Equal(New String() {"project_site", "project_github", "project_releases", "project_privacy", "project_license", "project_notices"}, IdsOf(page, "links"))
         Assert.Equal(New String() {"doc_html_intro", "doc_html_site", "related_android", "related_portal"}, IdsOf(page, "related"))
@@ -214,16 +217,12 @@ Public NotInheritable Class StorageAboutPagesTests
 
     <Fact>
     Public Sub About_Holds_The_Inventory_Of_AboutItems()
-        ' Until 20-Z1c renames the ids, about_related is the group `related` and about_version stands beside about_intro.
         Dim page As SettingsPage = BuildAbout(New ViewerFixture())
         Dim ids = page.Groups.Select(Function(g) g.Id).Concat(page.Groups.SelectMany(Function(g) g.Rows).Select(Function(r) r.Id)).ToList()
         For Each item As String In AboutItems.Required
             Dim id As String = AboutItems.ViewerRow(item)
-            If id = "about_related" Then id = "related"
             Assert.True(ids.Contains(id), item & " -> " & id)
         Next
-        Assert.Contains("about_version", ids)
-        Assert.Contains("about_intro", ids)
     End Sub
 
     <Fact>
@@ -309,6 +308,6 @@ Public NotInheritable Class StorageAboutPagesTests
         Dim fixture As New ViewerFixture()
         Dim tree As NavTree = SettingsWindow.Spec(fixture.Context()).Tree.Invoke()
         Dim program As NavSection = tree.Sections.First(Function(s) s.Id = "program")
-        Assert.Equal(New String() {"storage", "about"}, program.Entries.Select(Function(e) e.Id).ToArray())
+        Assert.Equal(New String() {"hotkeys", "gestures", "storage", "about"}, program.Entries.Select(Function(e) e.Id).ToArray())
     End Sub
 End Class

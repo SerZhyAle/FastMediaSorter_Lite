@@ -11,7 +11,14 @@ Partial Public NotInheritable Class Localization
         Add("Папка входящих тикетов",
             "Ticket inbox folder", "Папка вхідних тікетів", "Ordner für eingehende Tickets", "Cartella dei ticket in arrivo",
             "Carpeta de tickets entrantes", "Dossier des tickets reçus", "Pasta de tickets recebidos", "مجلد التذاكر الواردة",
-            "आने वाले टिकटों का फ़ोल्डर", "আগত টিকিটের ফোল্ডার", "آنے والے ٹکٹوں کا فولڈر", "工单收件文件夹")
+            "आने वाले टिकटों का फ़ोल्डर", "आगত টিকিটের ফোল্ডার", "آنے والے ٹکٹوں کا فولڈر", "工单收件文件夹")
+        Add("Сюда компьютер кладёт тикеты, принятые с телефона",
+            "Tickets received from the phone are placed here", "Сюди комп'ютер кладе тікети, прийняті з телефона",
+            "Hier legt der Computer Tickets ab, die vom Telefon empfangen wurden", "Qui il computer inserisce i ticket ricevuti dal telefono",
+            "Aquí el PC deja los tickets recibidos del teléfono", "L'ordinateur y dépose les tickets reçus du téléphone",
+            "Aqui o computador coloca os tickets recebidos do telefone", "هنا يضع هذا الكمبيوتر التذاكر المستلمة من الهاتف",
+            "कंप्यूटर फ़ोन से मिले टिकट यहाँ रखता है", "কম্পিউটার ফোন থেকে পাওয়া টিকিট এখানে রাখে",
+            "یہاں کمپیوٹر فون سے موصول ہوئے ٹکٹ رکھتا ہے", "电脑会把从手机收到的工单放在这里")
         Add("Тикеты с телефона приходят в эту папку через ваш сервер обмена. Сервер хранит их запечатанными и не может прочитать; компьютер проверяет каждый файл, кладёт тикет в папку и отправляет телефону результат.",
             "Tickets from your phone arrive in this folder through your exchange server. The server keeps them sealed and cannot read them; this computer checks every file, puts the ticket in the folder and sends the result back to the phone.",
             "Тікети з телефона надходять у цю папку через ваш сервер обміну. Сервер зберігає їх запечатаними й не може прочитати; комп'ютер перевіряє кожен файл, кладе тікет у папку та надсилає телефону результат.",

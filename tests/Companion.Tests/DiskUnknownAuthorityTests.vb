@@ -80,12 +80,12 @@ Public Class DiskUnknownAuthorityTests
         Dim saved As String = Localization.CurrentCode
         Try
             Localization.CurrentCode = "en"
-            Assert.Equal("Error", Share_Disks_Form.StateText("failed"))
+            Assert.Equal("Error", DiskText.StateText("failed"))
             For Each unknown As String In {Nothing, "", "mounted", "FAILED", "frozen"}
-                Assert.Equal("Unknown", Share_Disks_Form.StateText(unknown))
+                Assert.Equal("Unknown", DiskText.StateText(unknown))
             Next
-            Assert.Equal("Open", Share_Disks_Form.StateText("open"))
-            Assert.Equal("Closed", Share_Disks_Form.StateText("closed"))
+            Assert.Equal("Open", DiskText.StateText("open"))
+            Assert.Equal("Closed", DiskText.StateText("closed"))
         Finally
             Localization.CurrentCode = saved
         End Try
@@ -101,21 +101,21 @@ Public Class DiskUnknownAuthorityTests
         Try
             For Each code As String In Localization.Codes
                 Localization.CurrentCode = code
-                Dim none As String = Share_Disks_Form.HolderText("none")
+                Dim none As String = DiskText.HolderText("none")
                 Dim unknown As String = Localization.T("Неизвестно")
                 Assert.NotEqual(none, unknown)
                 For Each holder As String In {Nothing, "", "ghost", "NONE", "Service", "fms"}
-                    Assert.Equal(unknown, Share_Disks_Form.HolderText(holder))
+                    Assert.Equal(unknown, DiskText.HolderText(holder))
                 Next
-                Assert.Equal(Localization.T("Служба Windows"), Share_Disks_Form.HolderText("service"))
-                Assert.Equal(Localization.T("Текущий сеанс"), Share_Disks_Form.HolderText("session"))
-                Assert.Equal("FileDO", Share_Disks_Form.HolderText("filedo"))
-                Assert.Equal("FileDO", Share_Disks_Form.HolderText("file-do"))
+                Assert.Equal(Localization.T("Служба Windows"), DiskText.HolderText("service"))
+                Assert.Equal(Localization.T("Текущий сеанс"), DiskText.HolderText("session"))
+                Assert.Equal("FileDO", DiskText.HolderText("filedo"))
+                Assert.Equal("FileDO", DiskText.HolderText("file-do"))
             Next
             Localization.CurrentCode = "en"
-            Assert.Equal("Nobody", Share_Disks_Form.HolderText("none"))
-            Assert.Equal("Unknown", Share_Disks_Form.HolderText("ghost"))
-            Assert.Equal("FileDO", Share_Disks_Form.HolderText("filedo"))
+            Assert.Equal("Nobody", DiskText.HolderText("none"))
+            Assert.Equal("Unknown", DiskText.HolderText("ghost"))
+            Assert.Equal("FileDO", DiskText.HolderText("filedo"))
         Finally
             Localization.CurrentCode = saved
         End Try
@@ -180,7 +180,7 @@ Public Class DiskUnknownAuthorityTests
         Assert.Equal("suspended", disk.State)
         Assert.False(DiskOperations.CanOpen(disk))
         Assert.False(DiskOperations.CanClose(disk))
-        Assert.Equal(Localization.T("Неизвестно"), Share_Disks_Form.HolderText(disk.Holder))
+        Assert.Equal(Localization.T("Неизвестно"), DiskText.HolderText(disk.Holder))
     End Sub
 
     ''' <summary>A response without its record leaves the record absent - Nothing, not an empty "closed" one.</summary>

@@ -245,7 +245,7 @@ Namespace Dialogs
             _stepCounterText.Text = If(strings IsNot Nothing,
                                        strings.StepOf(_stepIndex + 1, _spec.Steps.Length),
                                        $"Step {_stepIndex + 1} of {_spec.Steps.Length}")
-            _purposeText.Text = If(current.Purpose, "")
+            KitBidi.SetText(_purposeText, If(current.Purpose, ""))
             _purposeText.Visibility = If(String.IsNullOrEmpty(current.Purpose), Visibility.Collapsed, Visibility.Visible)
 
             _currentRows = New KitRows(current.Groups, _session, If(_host, Shell.KitApp.Host)) With {
@@ -328,6 +328,8 @@ Namespace Dialogs
             If result?.Issues Is Nothing OrElse result.Issues.Count = 0 Then Return
             Dim first = result.Issues(0)
             If Not String.IsNullOrEmpty(first.RowId) Then
+                ' The refused step may have made the row visible: draw first, Reveal skips a hidden row.
+                _currentRows?.RefreshInPlace()
                 _currentRows?.Reveal(first.RowId)
             End If
             _dialog?.ShowLine(first.Message, Tone.Danger)

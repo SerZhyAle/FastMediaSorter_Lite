@@ -150,7 +150,7 @@ Friend NotInheritable Class Landing
         Get
             Select Case Window
                 Case LandingWindow.W1 : Return "share-main"
-                Case LandingWindow.W2 : Return "scheduled-manager"
+                Case LandingWindow.W2 : Return If(NodeId = "scheduled-history", "scheduled-history", "scheduled-manager")
                 Case LandingWindow.W3 : Return "exchange-server"
                 Case Else : Return ""
             End Select
@@ -459,6 +459,81 @@ Friend Module ShareLanding
         landing.Dialog = dialog
         landing.DialogArg = arg
         Return landing
+    End Function
+
+    ''' <summary>Maps a cold-start <see cref="LaunchPlan"/> onto one <see cref="LandingRequest"/> in the priority
+    ''' order of <see cref="LaunchPlan.ForwardPayload"/> (spec 10-G1, structure/sm-shell.md 8.5).</summary>
+    Friend Function ColdStartRequest(plan As LaunchPlan) As LandingRequest
+        If plan Is Nothing Then Return New LandingRequest(LandingIntent.PlainStart, LandingSource.ColdStart)
+        If plan.ClipboardRequested Then
+            Return New LandingRequest(LandingIntent.NoWindow, LandingSource.ColdStart)
+        End If
+        If Not String.IsNullOrEmpty(plan.Folder) Then
+            Dim folderCmd As CompanionCommand = CompanionCommand.Parse(plan.Folder)
+            If folderCmd.Kind = CompanionCommandKind.ShareFolder Then
+                Return New LandingRequest(LandingIntent.Folder, LandingSource.ColdStart) With {.Folder = folderCmd.Folder}
+            End If
+        End If
+        If plan.AddResourceCameraRequested Then
+            Return New LandingRequest(LandingIntent.AddResourceCamera, LandingSource.ColdStart)
+        End If
+        If plan.AddResourceRequested Then
+            Return New LandingRequest(LandingIntent.AddResource, LandingSource.ColdStart)
+        End If
+        If Not String.IsNullOrEmpty(plan.SchedulePayload) Then
+            Dim schedCmd As CompanionCommand = CompanionCommand.Parse(plan.SchedulePayload)
+            If schedCmd.Kind = CompanionCommandKind.Schedule Then
+                If Not String.IsNullOrEmpty(schedCmd.TargetPath) Then
+                    Return New LandingRequest(LandingIntent.ScheduledFolder, LandingSource.ColdStart) With {.Folder = schedCmd.TargetPath}
+                End If
+                Return New LandingRequest(LandingIntent.Scheduled, LandingSource.ColdStart)
+            End If
+        End If
+        If Not String.IsNullOrEmpty(plan.BroadcastPayload) Then
+            Dim bcCmd As CompanionCommand = CompanionCommand.Parse(plan.BroadcastPayload)
+            If bcCmd.Kind = CompanionCommandKind.Broadcast AndAlso Not String.IsNullOrEmpty(bcCmd.TargetPath) Then
+                Return New LandingRequest(LandingIntent.BroadcastPath, LandingSource.ColdStart) With {.Path = bcCmd.TargetPath}
+            End If
+            Return New LandingRequest(LandingIntent.Broadcasts, LandingSource.ColdStart)
+        End If
+        If Not String.IsNullOrEmpty(plan.PageId) Then
+            Return New LandingRequest(LandingIntent.Page, LandingSource.ColdStart) With {.PageId = plan.PageId}
+        End If
+        If plan.WindowRequested Then
+            Return New LandingRequest(LandingIntent.Overview, LandingSource.ColdStart)
+        End If
+        Return New LandingRequest(LandingIntent.PlainStart, LandingSource.ColdStart) With {.Silent = plan.SilentTray}
+    End Function
+
+    ''' <summary>Maps one validated wake <see cref="CompanionCommand"/> onto a <see cref="LandingRequest"/>
+    ''' (structure/sm-shell.md 8.5 a).</summary>
+    Friend Function FromCompanionCommand(command As CompanionCommand,
+                                         Optional source As LandingSource = LandingSource.Marker) As LandingRequest
+        If command Is Nothing Then Return New LandingRequest(LandingIntent.NoWindow, source)
+        Select Case command.Kind
+            Case CompanionCommandKind.ShowWindow
+                Return New LandingRequest(LandingIntent.Overview, source)
+            Case CompanionCommandKind.PlainStart
+                Return New LandingRequest(LandingIntent.PlainStart, source)
+            Case CompanionCommandKind.ShareFolder
+                Return New LandingRequest(LandingIntent.Folder, source) With {.Folder = command.Folder}
+            Case CompanionCommandKind.Broadcast
+                If Not String.IsNullOrEmpty(command.TargetPath) Then
+                    Return New LandingRequest(LandingIntent.BroadcastPath, source) With {.Path = command.TargetPath}
+                End If
+                Return New LandingRequest(LandingIntent.Broadcasts, source)
+            Case CompanionCommandKind.Schedule
+                If Not String.IsNullOrEmpty(command.TargetPath) Then
+                    Return New LandingRequest(LandingIntent.ScheduledFolder, source) With {.Folder = command.TargetPath}
+                End If
+                Return New LandingRequest(LandingIntent.Scheduled, source)
+            Case CompanionCommandKind.AddResource
+                Return New LandingRequest(LandingIntent.AddResource, source)
+            Case CompanionCommandKind.AddResourceCamera
+                Return New LandingRequest(LandingIntent.AddResourceCamera, source)
+            Case Else
+                Return New LandingRequest(LandingIntent.NoWindow, source)
+        End Select
     End Function
 
     Private Function Has(facts As LandingFacts, part As String) As Boolean

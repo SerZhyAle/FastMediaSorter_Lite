@@ -3,6 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.IO
 Imports System.Linq
 Imports FastMediaSorterCompanion
 Imports Fms.UiKit.Model
@@ -59,7 +60,88 @@ Public Class ShellDialogsTests
             Assert.Contains("draft-leave", ids)
             Assert.Contains("exit-busy", ids)
             Assert.Contains("counters-reset", ids)
+            Assert.Contains("qr-zoom", ids)
+            Assert.Contains("camera-scan", ids)
         End Using
+    End Sub
+
+    <Fact>
+    Public Sub QrZoomDialog_spec_and_report_follow_contract()
+        Using SceneLanguage.Apply("ru")
+            Dim plain As HandOverDialog = QrZoomDialog.Spec(
+                Localization.T("QR-код подключения к серверу"),
+                AddressOf QrZoomDialog.SamplePicture,
+                carriesAccess:=False)
+            Assert.Equal("qr-zoom", plain.Id)
+            Assert.True(plain.ShowQr)
+            Assert.False(plain.ValueVisible)
+            Assert.False(plain.IsSecret)
+            Assert.Null(plain.Warning)
+            Assert.Null(plain.SaveFileName)
+            Assert.Null(plain.HelpSurface)
+            Assert.Equal(Localization.T("Сохранить файл"), plain.SaveCaption)
+            Assert.Equal(Localization.T("QR-код - клик увеличивает, сохраняет и копирует; Esc закрывает"), plain.Description)
+
+            Dim secret As HandOverDialog = QrZoomDialog.Spec(
+                Localization.T("QR-код для телефона"),
+                AddressOf QrZoomDialog.SamplePicture,
+                carriesAccess:=True)
+            Assert.True(secret.IsSecret)
+            Assert.Equal(Localization.T("Изображение содержит доступ к вашим папкам - не публикуйте его."), secret.Warning)
+
+            Dim both = QrZoomDialog.FormatReport(True, False, "fms-qr.png", True, True, Nothing)
+            Assert.Equal(Tone.Ok, both.Tone)
+            Assert.Contains("fms-qr.png", both.Text)
+
+            Dim fallback = QrZoomDialog.FormatReport(True, False, "fms-qr.png", False, True, "C:\Temp")
+            Assert.Equal(Tone.Warning, fallback.Tone)
+            Assert.Contains("C:\Temp", fallback.Text)
+
+            Dim failed = QrZoomDialog.FormatReport(True, True, Nothing, True, False, Nothing)
+            Assert.Equal(Tone.Danger, failed.Tone)
+            Assert.Contains(Localization.T("Не удалось сохранить изображение"), failed.Text)
+            Assert.Contains(Localization.T("Не удалось скопировать в буфер обмена"), failed.Text)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub CameraScanDialog_spec_and_frame_conversion_are_valid()
+        Using SceneLanguage.Apply("ru")
+            Dim spec As PickerDialog = CameraScanDialog.Spec(Nothing)
+            Assert.Equal("camera-scan", spec.Id)
+            Assert.Equal(PickerKind.LivePreview, spec.Kind)
+            Assert.Equal("camera-scan", spec.HelpSurface)
+            Assert.Equal(Localization.T("Наведите камеру на QR-код телефона"), spec.StatusText)
+
+            Assert.Null(CameraScanDialog.FrameToImageSource(Nothing))
+            Assert.Null(CameraScanDialog.FrameToImageSource(New LiveVideoFrame With {.Width = 2, .Height = 2, .Pixels = New Byte(3) {}}))
+
+            Dim valid As New LiveVideoFrame With {.Width = 2, .Height = 2, .Pixels = New Byte(15) {}}
+            Dim img = CameraScanDialog.FrameToImageSource(valid)
+            Assert.NotNull(img)
+            Assert.True(img.IsFrozen)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ShareMain_opens_by_default_and_no_code_opens_old_qr_or_camera_forms()
+        Dim companionDir As String = RepoRoot.Combine("src", "FastMediaSorterCompanion")
+        Dim tray As String = File.ReadAllText(Path.Combine(companionDir, "TrayContext.vb"))
+        Assert.DoesNotContain("KitSwitch.UseKit(""share-main"")", tray)
+        Assert.DoesNotContain("KitSwitch.UseKit(ServerWindowSpec.WindowId)", tray)
+        Assert.Contains("ShowExchangeServerKit(landing.NodeId)", tray)
+        Assert.Contains("ShowShareMainKit(", tray)
+
+        For Each vbPath As String In Directory.EnumerateFiles(companionDir, "*.vb", SearchOption.AllDirectories)
+            Dim name As String = Path.GetFileName(vbPath)
+            If String.Equals(name, "Qr_Zoom_Form.vb", StringComparison.OrdinalIgnoreCase) OrElse
+               String.Equals(name, "Camera_Scan_Form.vb", StringComparison.OrdinalIgnoreCase) Then
+                Continue For
+            End If
+            Dim text As String = File.ReadAllText(vbPath)
+            Assert.DoesNotContain("Qr_Zoom_Form.ShowImage(", text)
+            Assert.DoesNotContain("New Camera_Scan_Form(", text)
+        Next
     End Sub
 
 End Class

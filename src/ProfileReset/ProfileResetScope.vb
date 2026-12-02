@@ -108,6 +108,7 @@ Public NotInheritable Class ProfileResetScope
         "ChromeCornerRadius",
         "ChromePinned",
         "ChromeSize",
+        "ChromeScalePercent",
         "ChromeRow1Pinned",
         "ChromeRow2Pinned",
         "ChromeStatusPinned",
@@ -227,6 +228,10 @@ Public NotInheritable Class ProfileResetScope
         "FileManagerShowDevicePlaces",
         "FileManagerRememberSort",
         "FileManagerPlaceSorts",
+        "FilesTwoPanes",
+        "FilesPaneModeA",
+        "FilesPaneModeB",
+        "FilesShowTree",
         "Exchange_CommandSwitchViewer"
     })
 
@@ -250,7 +255,8 @@ Public NotInheritable Class ProfileResetScope
         "RunsCount",
         "mediaViewedCount",
         "UserAlreadyAskedForAssociations",
-        "AnimatedViaVideoFfmpegAsked"
+        "AnimatedViaVideoFfmpegAsked",
+        "Exchange_CommandSwitchShareManager"
     })
 
     ''' <summary>4.3: Transient names (operation marker).</summary>
@@ -288,8 +294,9 @@ Public NotInheritable Class ProfileResetScope
     Public Shared Function IsKeptName(name As String) As Boolean
         If String.IsNullOrEmpty(name) Then Return False
         If _keptSet.Contains(name) Then Return True
-        ' Every Share_* value belongs to the Share Manager
+        ' Every Share_* and Live_* value belongs to the Share Manager
         If name.StartsWith("Share_", StringComparison.OrdinalIgnoreCase) Then Return True
+        If name.StartsWith("Live_", StringComparison.OrdinalIgnoreCase) Then Return True
         Return False
     End Function
 

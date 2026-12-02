@@ -41,7 +41,15 @@
     # the heavy tessdata_best models; -InstallerSkipOcr bundles none of them (smallest
     # and quickest package - the models download on first OCR use instead).
     [switch]$InstallerIncludeBest,
-    [switch]$InstallerSkipOcr
+    [switch]$InstallerSkipOcr,
+    # The debug-logging flavour for a long-run load study, for the owner's own test machines - never
+    # for publication. The .NET 10 viewer and the Share Manager are published with
+    # -p:FmsDebugLogging=true (Release configuration, optimized, plus DEBUG so the viewer's
+    # Debug.WriteLine trace reaches current.log, and FMS_DEBUG_LOGGING: a load sample a minute, a line
+    # per worker exchange, 64 MB log caps); the exchange server gets a load sample a minute. The x86
+    # fallback viewer is built as always. FMS_LOAD_SAMPLE_SECONDS changes or stops the sampling on any
+    # build. tools\Release.ps1, Build-OfflineRelease.ps1 and release.yml never pass it.
+    [switch]$DebugLogging
 )
 
 $SolutionDir = $PSScriptRoot
@@ -314,6 +322,12 @@ if ($LASTEXITCODE -ne 0) {
 # here on: the exe's numeric FileVersion turns 26.7.30.0108 into 26.7.30.108.
 $BuildVersion = Get-Date -Format "yy.M.d.HHmm"
 Write-Host "Building Release (version $BuildVersion)..."
+# The extra publish property of the debug-logging flavour; empty for an ordinary build.
+$FlavourArgs = @()
+if ($DebugLogging) {
+    $FlavourArgs = @('-p:FmsDebugLogging=true')
+    Write-Host "DEBUG-LOGGING build: full trace and load samples - for test machines, not for publication." -ForegroundColor Yellow
+}
 
 & $msbuild $SolutionFile /p:Configuration=Release /p:Platform="Any CPU" /p:ReleaseVersion=$BuildVersion /t:Rebuild /v:minimal /nologo
 
@@ -345,7 +359,7 @@ if (-not $SkipCompanion) {
     Write-Host "Publishing Companion (net10, self-contained single-file).."
     Stop-Companion   # release a lock on the previous exe under bin\CompanionPublish
     Remove-Item $CompanionPublishDir -Recurse -Force -ErrorAction SilentlyContinue
-    & $dotnet publish $CompanionProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion -o $CompanionPublishDir -v minimal --nologo
+    & $dotnet publish $CompanionProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $CompanionPublishDir -v minimal --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Companion publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE
@@ -366,7 +380,7 @@ if (-not $SkipExchange) {
     Write-Host "Building the exchange server (Go, windows/amd64).."
     Stop-Exchange   # release a lock on the previous exe under bin\ExchangePublish
     Remove-Item $ExchangePublishDir -Recurse -Force -ErrorAction SilentlyContinue
-    & $ExchangeBuildScript -Version $BuildVersion -OutDir $ExchangePublishDir
+    & $ExchangeBuildScript -Version $BuildVersion -OutDir $ExchangePublishDir -DebugLogging:$DebugLogging
     switch ($LASTEXITCODE) {
         0 { $ExchangeBuilt = $true }
         2 {
@@ -392,7 +406,7 @@ if (-not $SkipModern) {
     if (-not $dotnet) { $dotnet = "dotnet" }
     Write-Host "Publishing modern viewer (net10 x64, self-contained single-file).."
     Remove-Item $ModernPublishDir -Recurse -Force -ErrorAction SilentlyContinue
-    & $dotnet publish $ModernProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion -o $ModernPublishDir -v minimal --nologo
+    & $dotnet publish $ModernProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $ModernPublishDir -v minimal --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Modern publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE

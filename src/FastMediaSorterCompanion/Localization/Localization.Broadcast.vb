@@ -439,6 +439,142 @@ Partial Public NotInheritable Class Localization
             "نشریے کا کوئی ایسا پتہ نہیں جس پر اسے کھولا جا سکے، اس لیے کوئی فائل، لنک یا QR کوڈ نہیں بنایا گیا۔ کمپیوٹر کا نیٹ ورک کنکشن چیک کریں۔",
             "该广播没有可以打开它的地址，因此未创建文件、链接或二维码。请检查计算机的网络连接。")
 
+        ' FMSWIN-0393 stage 16-B
+        Add("Ссылки на файлы и папки для StreamsPlayer: HTTP-шлюз и список трансляций.",
+            "Links to files and folders for StreamsPlayer: the HTTP gateway and the list of broadcasts.",
+            "Посилання на файли та папки для StreamsPlayer: HTTP-шлюз і список трансляцій.",
+            "Links zu Dateien und Ordnern für StreamsPlayer: das HTTP-Gateway und die Übertragungsliste.",
+            "Link a file e cartelle per StreamsPlayer: gateway HTTP ed elenco delle trasmissioni.",
+            "Enlaces a archivos y carpetas para StreamsPlayer: la puerta de enlace HTTP y la lista de transmisiones.",
+            "Liens vers des fichiers et dossiers pour StreamsPlayer : passerelle HTTP et liste des diffusions.",
+            "Links para arquivos e pastas no StreamsPlayer: o gateway HTTP e a lista de transmissões.",
+            "روابط الملفات والمجلدات لبرنامج StreamsPlayer: بوابة HTTP وقائمة البث.",
+            "StreamsPlayer के लिए फ़ाइलों और फ़ोल्डरों के लिंक: HTTP गेटवे और प्रसारणों की सूची।",
+            "StreamsPlayer-এর জন্য ফাইল ও ফোল্ডারের লিঙ্ক: HTTP গেটওয়ে এবং সম্প্রচারের তালিকা।",
+            "StreamsPlayer کے لیے فائلوں اور فولڈروں کے لنکس: HTTP گیٹ وے اور نشریات کی فہرست۔",
+            "供 StreamsPlayer 使用的文件和文件夹链接：HTTP 网关与广播列表。")
+
+        Add("Шлюз трансляций",
+            "Broadcast gateway", "Шлюз трансляцій",
+            "Übertragungs-Gateway", "Gateway trasmissioni",
+            "Puerta de enlace de transmisiones", "Passerelle de diffusion",
+            "Gateway de transmissões", "بوابة البث",
+            "प्रसारण गेटवे", "সম্প্রচার গেটওয়ে",
+            "نشریات گیٹ وے", "广播网关")
+
+        Add("Включите шлюз трансляций.",
+            "Turn on the broadcast gateway.", "Увімкніть шлюз трансляцій.",
+            "Schalten Sie das Übertragungs-Gateway ein.", "Attiva il gateway trasmissioni.",
+            "Active la puerta de enlace de transmisiones.", "Activez la passerelle de diffusion.",
+            "Ative o gateway de transmissões.", "قم بتشغيل بوابة البث.",
+            "प्रसारण गेटवे चालू करें।", "সম্প্রচার গেটওয়ে চালু করুন।",
+            "نشریات گیٹ وے آن کریں۔", "请开启广播网关。")
+
+        Add("Трансляция папки..",
+            "Broadcast a folder..", "Трансляція папки..",
+            "Ordner übertragen..", "Trasmetti una cartella..",
+            "Transmitir una carpeta..", "Diffuser un dossier..",
+            "Transmitir uma pasta..", "بث مجلد..",
+            "फ़ोल्डर प्रसारित करें..", "ফোল্ডার সম্প্রচার করুন..",
+            "فولڈر نشر کریں..", "广播文件夹..")
+
+        Add("Пересканировать папку",
+            "Rescan the folder", "Пересканувати папку",
+            "Ordner erneut einlesen", "Scansiona di nuovo la cartella",
+            "Volver a explorar la carpeta", "Réanalyser le dossier",
+            "Reexaminar a pasta", "إعادة فحص المجلد",
+            "फ़ोल्डर फिर से स्कैन करें", "ফোল্ডার পুনরায় স্ক্যান করুন",
+            "فولڈر دوبارہ اسکین کریں", "重新扫描文件夹")
+
+        Add("Только для трансляции папки.",
+            "Only for a folder broadcast.", "Лише для трансляції папки.",
+            "Nur für eine Ordnerübertragung.", "Solo per una trasmissione di cartella.",
+            "Solo para una transmisión de carpeta.", "Uniquement pour la diffusion d'un dossier.",
+            "Somente para transmissão de pasta.", "لبث المجلدات فقط.",
+            "केवल फ़ोल्डर प्रसारण के लिए।", "শুধুমাত্র ফোল্ডার সম্প্রচারের জন্য।",
+            "صرف فولڈر نشریات کے لیے۔", "仅适用于文件夹广播。")
+
+        Add("Передано",
+            "Sent", "Передано",
+            "Gesendet", "Inviati",
+            "Enviado", "Envoyé",
+            "Enviado", "المُرسَل",
+            "भेजा गया", "পাঠানো হয়েছে",
+            "بھیجا گیا", "已发送")
+
+        Add("Трансляций нет. Создайте трансляцию, чтобы получить ссылку на файл или папку.",
+            "No broadcasts. Create one to get a link to a file or a folder.",
+            "Трансляцій немає. Створіть трансляцію, щоб отримати посилання на файл або папку.",
+            "Keine Übertragungen. Erstellen Sie eine für einen Link.",
+            "Nessuna trasmissione. Creane una per ottenere un link a un file o a una cartella.",
+            "No hay transmisiones. Cree una para obtener un enlace a un archivo o una carpeta.",
+            "Aucune diffusion. Créez-en une pour obtenir un lien vers un fichier ou un dossier.",
+            "Nenhuma transmissão. Crie uma para obter um link para um arquivo ou pasta.",
+            "لا توجد عمليات بث. أنشئ بثًا للحصول على رابط لملف أو مجلد.",
+            "कोई प्रसारण नहीं है। किसी फ़ाइल या फ़ोल्डर का लिंक पाने के लिए एक प्रसारण बनाएँ।",
+            "কোনো সম্প্রচার নেই। কোনো ফাইল বা ফোল্ডারের লিঙ্ক পেতে একটি সম্প্রচার তৈরি করুন।",
+            "کوئی نشریات نہیں ہے۔ کسی فائل یا فولڈر کا لنک حاصل کرنے کے لیے ایک نشریات بنائیں۔",
+            "暂无广播。创建一个广播即可获得文件或文件夹链接。")
+
+        Add("Выбрать папку для трансляции",
+            "Choose a folder to broadcast", "Вибрати папку для трансляції",
+            "Ordner für Übertragung auswählen", "Scegli una cartella da trasmettere",
+            "Elegir una carpeta para transmitir", "Choisir un dossier à diffuser",
+            "Escolher uma pasta para transmitir", "اختر مجلدًا للبث",
+            "प्रसारण के लिए फ़ोल्डर चुनें", "সম্প্রচারের জন্য একটি ফোল্ডার বেছে নিন",
+            "نشر کرنے کے لیے فولڈر منتخب کریں", "选择要广播的文件夹")
+
+        ' FMSWIN-0393 stage 16-C
+        Add("Название канала",
+            "Channel name", "Назва каналу",
+            "Kanalname", "Nome canale",
+            "Nombre del canal", "Nom de la chaîne",
+            "Nome do canal", "اسم القناة",
+            "चैनल का नाम", "চ্যানেলের নাম",
+            "چینل کا نام", "频道名称")
+
+        Add("Через интернет лучше выбирать короткий срок: 1 час.",
+            "Over the internet a short lifetime is better: 1 hour.",
+            "Через інтернет краще обирати короткий термін: 1 година.",
+            "Über das Internet ist eine kurze Laufzeit besser: 1 Stunde.",
+            "Via Internet è preferibile una durata breve: 1 ora.",
+            "A través de Internet es mejor elegir una duración corta: 1 hora.",
+            "Sur Internet, une durée courte est préférable : 1 heure.",
+            "Pela internet é melhor escolher um prazo curto: 1 hora.",
+            "عبر الإنترنت يُفضَّل اختيار مدة قصيرة: ساعة واحدة.",
+            "इंटरनेट पर कम अवधि चुनना बेहतर है: 1 घंटा।",
+            "ইন্টারনেটের মাধ্যমে কম সময়সীমা বেছে নেওয়া ভালো: ১ ঘণ্টা।",
+            "انٹرنیٹ پر مختصر مدت منتخب کرنا بہتر ہے: 1 گھنٹہ۔",
+            "通过互联网广播建议选择较短有效期：1 小时。")
+
+        Add("В трансляцию войдут файлы подпапок.",
+            "Files in subfolders are included in the broadcast.",
+            "До трансляції увійдуть файли підпапок.",
+            "Dateien in Unterordnern werden in die Übertragung einbezogen.",
+            "I file nelle sottocartelle vengono inclusi nella trasmissione.",
+            "Los archivos de las subcarpetas se incluyen en la transmisión.",
+            "Les fichiers des sous-dossiers sont inclus dans la diffusion.",
+            "Os arquivos das subpastas são incluídos na transmissão.",
+            "يتم تضمين ملفات المجلدات الفرعية في البث.",
+            "सबफ़ोल्डरों की फ़ाइलें भी प्रसारण में शामिल होंगी।",
+            "সাবফোল্ডারের ফাইলগুলোও সম্প্রচারে অন্তর্ভুক্ত হবে।",
+            "ذیلی فولڈروں کی فائلیں بھی نشریات میں شامل ہوں گی۔",
+            "子文件夹中的文件也会包含在广播中。")
+
+        Add("Ссылка будет работать и за пределами вашей сети.",
+            "The link also works outside your network.",
+            "Посилання працюватиме і за межами вашої мережі.",
+            "Der Link funktioniert auch außerhalb Ihres Netzwerks.",
+            "Il link funziona anche al di fuori della tua rete.",
+            "El enlace también funciona fuera de su red.",
+            "Le lien fonctionne également en dehors de votre réseau.",
+            "O link também funciona fora da sua rede.",
+            "يعمل الرابط خارج شبكتك أيضًا.",
+            "लिंक आपके नेटवर्क के बाहर भी काम करेगा।",
+            "লিঙ্কটি আপনার নেটওয়ার্কের বাইরেও কাজ করবে।",
+            "لنک آپ کے نیٹ ورک سے باہر بھی کام کرے گا۔",
+            "该链接在您的网络之外也能使用。")
+
     End Sub
 
 End Class

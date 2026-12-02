@@ -33,6 +33,11 @@
       "capture": "settings-test",
       "source": "tests/Companion.Tests/SettingsDestinationTests.vb",
       "reason": "Settings overview captured by the Share Manager settings test with synthetic data."
+    },
+    {
+      "topic": "share-overview",
+      "capture": "none",
+      "reason": "The page overview of the kit window share-main ships behind FMS_UI_KIT until gate 6 acceptance (FMSWIN-0393 Q393-19); real-program captures across 13 locales are taken after the flip in stage 30-D."
     }
   ],
   "screenshots": [

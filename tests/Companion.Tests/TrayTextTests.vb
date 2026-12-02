@@ -116,6 +116,8 @@ Public Class TrayTextTests
     <Fact>
     Public Sub OnAir_reads_the_shipped_item_text_and_trims_only_the_source_name()
         Assert.Equal("Идёт живая трансляция - Экран 1.",
+                     TrayText.Tooltip(Snapshot(sharing:=False, onAir:=True, source:="Экран 1")))
+        Assert.Equal("Идёт живая трансляция - Экран 1. · общий доступ включён",
                      TrayText.Tooltip(Snapshot(sharing:=True, onAir:=True, source:="Экран 1")))
 
         For Each code As String In Localization.Codes
@@ -171,9 +173,6 @@ Public Class TrayTextTests
             Assert.Equal("", SharingFormat.LocalTime(bad))
             Assert.Equal("", SharingFormat.ShortTime(bad))
         Next
-        ' The old form's two functions forward to the module until slice 10-J.
-        Assert.Equal(SharingFormat.LocalTime(LastConnectionIso), Share_Status_Form.FormatTime(LastConnectionIso))
-        Assert.Equal(SharingFormat.ShortTime(LastConnectionIso), Share_Status_Form.ShortTime(LastConnectionIso))
     End Sub
 
 End Class

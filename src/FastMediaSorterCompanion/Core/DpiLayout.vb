@@ -69,8 +69,7 @@ Friend Module DpiLayout
         Dim baseDpi As Single = UiSizing.LogicalDpi / factor
         f.AutoScaleDimensions = New SizeF(baseDpi, baseDpi)
         f.AutoScaleMode = AutoScaleMode.Dpi
-        ' Settings has its own held layout pass and viewport-width fitting.
-        If Not TypeOf f Is Share_Settings_Form Then ConfigureCommandRows(f)
+        ConfigureCommandRows(f)
     End Sub
 
     ' --- M = U x T (ticket 369, D8) -------------------------------------------------------------------

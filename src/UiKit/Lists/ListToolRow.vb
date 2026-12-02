@@ -5,6 +5,7 @@ Imports System.Windows.Input
 Imports System.Windows.Threading
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Probe
 
 Namespace Lists
 
@@ -38,7 +39,7 @@ Namespace Lists
         End Function
 
         Friend Shared Function HasMultiplePresentations(spec As ListSpec) As Boolean
-            If spec Is Nothing Then Return False
+            If spec Is Nothing OrElse Not spec.PresentationSwitch Then Return False
             Dim p As Integer = CInt(spec.Presentations)
             Dim count As Integer = 0
             If (p And CInt(ListPresentation.Details)) <> 0 Then count += 1
@@ -195,6 +196,7 @@ Namespace Lists
                         .SelectedValuePath = NameOf(ChoiceItem.Id),
                         .ItemsSource = choices
                     }
+                    combo.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ComboBox")
                     AutomationProperties.SetAutomationId(combo, "facet:" & facetId)
                     AutomationProperties.SetName(combo, caption)
 
@@ -255,6 +257,7 @@ Namespace Lists
                     AddHandler _filterBox.TextChanged, AddressOf OnFilterTextChanged
                     AddHandler _filterBox.PreviewKeyDown, AddressOf OnFilterPreviewKeyDown
 
+                    ProbeHint.SetAllow(_filterPlaceholder, ProbeAllow.Overlap)   ' a hint drawn inside the empty box
                     inner.Children.Add(_filterPlaceholder)
                     inner.Children.Add(_filterBox)
                     border.Child = inner

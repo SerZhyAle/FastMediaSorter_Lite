@@ -45,7 +45,8 @@ Partial Public Class Main_Form
     Private status_Message As New NotifyMessage(String.Empty, NotifyLevel.Info)
     Private status_Message_Source As String = String.Empty
 
-    Private notify_Toast As NotifyToast
+    ''' <summary>The notice on screen (disposing it takes it down); Nothing when there is none.</summary>
+    Private notice_Handle As IDisposable
 
     ''' <summary>The status line, as words (no "!") and a level - what the chrome paints and a screen reader reads.</summary>
     Friend ReadOnly Property StatusMessage As NotifyMessage
@@ -111,11 +112,16 @@ Partial Public Class Main_Form
         Return panel_Media IsNot Nothing AndAlso panel_Media.IsHandleCreated AndAlso panel_Media.ClientSize.Width > 0
     End Function
 
+    ''' <summary>Raises the notice over the media area, in place of one already up (a second message never stacks).</summary>
     Private Sub ShowToast(message As NotifyMessage)
         Try
-            If notify_Toast Is Nothing OrElse notify_Toast.IsDisposed Then notify_Toast = New NotifyToast()
-            Dim media As Rectangle = panel_Media.RectangleToScreen(panel_Media.ClientRectangle)
-            notify_Toast.Present(Me, media, message, NotifyRules.ToastMilliseconds(message.Level), GetCurrentDpiScale())
+            DismissNotifyToast()
+            If message.Text.Length = 0 OrElse NotifyRules.ToastMilliseconds(message.Level) <= 0 Then Return
+            KitWindows.EnsureApp()
+            notice_Handle = Fms.UiKit.Dialogs.KitNotices.Show(ViewerNotices.Toast(
+                message, Handle, Function() panel_Media.RectangleToScreen(panel_Media.ClientRectangle)))
+            ' A window shown over the viewer hands the top back to an open popup chain (L0302).
+            ChromeMenu.RaiseOpenChain()
         Catch ex As Exception
             ' A toast is a courtesy over the status line: failing to raise it must never fail the action.
             AppFileLogger.LogException("Notify toast", ex)
@@ -124,7 +130,14 @@ Partial Public Class Main_Form
 
     ''' <summary>Takes the toast down. Any key does it (ProcessCmdKey) and so does the next status text.</summary>
     Friend Sub DismissNotifyToast()
-        If notify_Toast IsNot Nothing AndAlso Not notify_Toast.IsDisposed Then notify_Toast.DismissNow()
+        Dim shown As IDisposable = notice_Handle
+        If shown Is Nothing Then Return
+        notice_Handle = Nothing
+        Try
+            shown.Dispose()
+        Catch ex As Exception
+            AppFileLogger.LogException("Notify toast", ex)
+        End Try
     End Sub
 
     ' --- the empty state (UX-209) ---------------------------------------------------------------

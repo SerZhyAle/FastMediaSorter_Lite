@@ -42,10 +42,10 @@ Public Class ExchangeClientGuardTests
                 If name.StartsWith("ExchangeDevice", StringComparison.Ordinal) OrElse name = "ExchangeControlSession.vb" Then list.Add(f)
             Next
         End If
-        ' the client's windows: the sign-in dialog and the account group's partial (never the server-administration files of ticket 168)
-        Dim forms As String = Path.Combine(Root(), "src", "FastMediaSorterCompanion", "Forms")
-        For Each name As String In {"Exchange_Account_Form.vb", "Share_Settings_Form.ExchangeAccount.vb"}
-            Dim f As String = Path.Combine(forms, name)
+        ' the client's kit surfaces: the sign-in dialog and the account page (never the server-administration files of ticket 168)
+        Dim companionRoot As String = Path.Combine(Root(), "src", "FastMediaSorterCompanion")
+        For Each rel As String In {Path.Combine("Ui", "Dialogs", "SignInDialog.vb"), Path.Combine("Ui", "Pages", "ExchangeAccountPage.vb")}
+            Dim f As String = Path.Combine(companionRoot, rel)
             If File.Exists(f) Then list.Add(f)
         Next
         Return list
@@ -58,9 +58,10 @@ Public Class ExchangeClientGuardTests
         ' ticket 168 section 3.7: ExchangeServerWizard.vb is the "use this PC as my server" wizard, which enrols THIS PC's own agent. Its production
         ' ports ask the host (GetOrCreate reads the gate, and the wizard asks ExchangeFeatures.IsEnabled itself before it probes or enrols anything)
         Dim allowed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
-            "ExchangeDeviceAgent.vb", "TrayContext.vb", "Share_Settings_Form.ExchangeAccount.vb", "Share_Settings_Form.ExchangeAdmin.vb", "Exchange_Account_Form.vb", "ExchangeServerWizard.vb",
+            "ExchangeDeviceAgent.vb", "TrayContext.vb", "ExchangeServerWizard.vb",
             "ExchangeLocalJoin.vb",   ' 2026-10-12: the local join enrols THIS PC's agent in the server that runs on it; every entry asks ExchangeFeatures first, and GetOrCreate reads the gate
-            "Share_Settings_Form.Drive.vb"}   ' 2026-10-30 (ticket 269 P2.5): the Drive page tells the host that the Drive sign-in changed; the production DriveSignInChanged() reads ExchangeFeatures first
+            "ExchangeAccountOps.vb",  ' kit server admin checks whether this PC's account is already configured before local join
+            "ManagerPageContext.vb"}  ' kit account/drive page context bridges GetOrCreate and DriveSignInChanged behind the gate
         ' ticket 170: reading ExchangeDeviceHost.Current (the export and the producer rows) never constructs an agent, so it is not a use of the host
         Dim src As String = Path.Combine(Root(), "src")
         Dim users As New List(Of String)
@@ -81,11 +82,9 @@ Public Class ExchangeClientGuardTests
         Dim getOrCreate As Integer = host.IndexOf("Public Shared Function GetOrCreate()", StringComparison.Ordinal)
         Assert.True(getOrCreate > 0)
         Assert.Contains("ExchangeFeatures.IsEnabled()", host.Substring(getOrCreate, 300))
-        ' and the account group is built only behind the gate
-        Dim group As String = File.ReadAllText(Path.Combine(src, "FastMediaSorterCompanion", "Forms", "Share_Settings_Form.ExchangeAccount.vb"))
-        Dim create As Integer = group.IndexOf("Private Function CreateAccountSection()", StringComparison.Ordinal)
-        Assert.True(create > 0)
-        Assert.Contains("If Not ExchangeFeatures.IsEnabled() Then Return Nothing", group.Substring(create, 300))
+        ' and the account page is offered only behind the gate
+        Dim page As String = File.ReadAllText(Path.Combine(src, "FastMediaSorterCompanion", "Ui", "Pages", "ExchangeAccountPage.vb"))
+        Assert.Contains("If(ctx.ExchangeGateOpen, Availability.Ready, Availability.Absent)", page)
     End Sub
 
     ' ---------------------------------------------------------------- the gate

@@ -88,35 +88,27 @@ Public Class ContextHelpTests
     End Sub
 
     <Fact>
-    Public Sub TheHotkeysWindowControlsCarryTheNamesTheMapIsKeyedOn()
-        Dim source As String = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Hotkeys_Form.vb"))
-        Dim hotkeys = ContextHelp.Inventory.surfaces.Single(Function(s) s.id = "hotkeys")
-        For Each element In hotkeys.elements
-            Assert.Contains(".Name = """ & element.control & """", source)
+    Public Sub TheKitWindowRowsNameLiteralsTheCatalogsDeclare()
+        Dim root As String = RepositoryRoot()
+        Dim folders = {Path.Combine(root, "src", "Ui"), Path.Combine(root, "src", "FastMediaSorterCompanion", "Ui")}
+        Dim declarations As String = String.Join(vbLf, folders.
+            SelectMany(Function(folder) Directory.GetFiles(folder, "*.vb", SearchOption.AllDirectories)).
+            Select(Function(source) File.ReadAllText(source)))
+        Dim rows = ContextHelp.Inventory.surfaces.Where(Function(s) Not String.IsNullOrEmpty(s.window)).ToList()
+        Assert.NotEmpty(rows)
+        For Each row In rows
+            Assert.True(String.IsNullOrEmpty(row.type), $"Surface {row.id} has both type and window")
+            Assert.Contains("""" & row.window & """", declarations)
+            If row.elements Is Nothing Then Continue For
+            For Each element In row.elements
+                Assert.Contains("""" & element.control & """", declarations)
+            Next
         Next
     End Sub
 
-    <Fact>
-    Public Sub TheExternalControlRowsNameControlsTheSourcesCreate()
-        ' FMSWIN-0387: the window's five sections and the two Settings rows of both programs open the External control section.
-        Dim root As String = RepositoryRoot()
-        Dim window As String = File.ReadAllText(Path.Combine(root, "src", "ExternalControl", "ExternalControlForm.vb"))
-        For Each id In {"viewer-external-control", "manager-external-control"}
-            Dim row = ContextHelp.Inventory.surfaces.Single(Function(s) s.id = id)
-            For Each element In row.elements
-                Assert.Equal("external-control", element.anchor)
-                Assert.Contains("New ExternalControlGroup(""" & element.control & """", window)
-            Next
-        Next
-        Dim viewerSettings As String = File.ReadAllText(Path.Combine(root, "src", "Table_Form.RemoteControl.vb"))
-        Dim managerSettings As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "Forms", "Share_Settings_Form.ExternalControl.vb"))
-        For Each name In {"settingsExternalControlSwitch", "settingsExternalControlOpen"}
-            Assert.Equal("external-control", ContextHelp.ElementFor(ContextHelp.Inventory, "settings", {name}))
-            Assert.Equal("external-control", ContextHelp.ElementFor(ContextHelp.Inventory, "share-settings", {name}))
-            Assert.Contains("Name = """ & name & """", viewerSettings)
-            Assert.Contains("Name = """ & name & """", managerSettings)
-        Next
-    End Sub
+    Private Shared Function IsKitRow(id As String) As Boolean
+        Return Not String.IsNullOrEmpty(ContextHelp.Inventory.surfaces.Single(Function(s) s.id = id).window)
+    End Function
 
     Private Shared Function RepositoryRoot() As String
         Dim dir As String = AppContext.BaseDirectory

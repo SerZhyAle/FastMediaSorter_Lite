@@ -143,7 +143,7 @@ Public NotInheritable Class SceneHostFacts
         For Each id In {"settings", "files", "editor", "ask", "hotkeys", "spike-text"}
             Assert.Equal(Catalogs.Viewer, Catalogs.ProgramOf(id))
         Next
-        For Each id In {"share-main", "scheduled-manager", "exchange-server"}
+        For Each id In {"share-main", "scheduled-manager", "scheduled-history", "exchange-server"}
             Assert.Equal(Catalogs.Manager, Catalogs.ProgramOf(id))
         Next
         Assert.Equal(Catalogs.Fixture, Catalogs.ProgramOf(FixtureCatalog.WindowId))

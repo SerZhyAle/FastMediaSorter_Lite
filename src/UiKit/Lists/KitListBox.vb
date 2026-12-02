@@ -19,6 +19,9 @@ Imports Fms.UiKit.Probe
 Namespace Lists
 
     Friend NotInheritable Class ListLayoutSnapshot
+        ''' <summary>The picture edge of a tile whose spec declares none; the cell adds the caption and the air.</summary>
+        Friend Const DefaultTileEdge As Integer = 96
+
         Friend VisibleColumns As IReadOnlyList(Of ColumnInfo) = Array.Empty(Of ColumnInfo)()
         Friend Widths As ColumnResult() = Array.Empty(Of ColumnResult)()
         Friend HasCheckColumn As Boolean
@@ -99,8 +102,12 @@ Namespace Lists
 
         Friend Property GroupToggleAction As Action(Of KitRow)
 
-        Friend Sub New()
-            ProbeHint.SetSizeToken(Me, "RowHeight")
+        ''' <summary>The layout check holds a one-line row to Metric.RowHeight; a taller row or a tile has no token.</summary>
+        Friend Sub ApplySizeToken(snap As ListLayoutSnapshot)
+            Dim metrics = snap?.Host?.Metrics()
+            Dim oneLine As Boolean = snap IsNot Nothing AndAlso snap.Presentation <> ListPresentation.Tiles AndAlso
+                (metrics Is Nothing OrElse Math.Abs(snap.RowHeight - metrics.RowHeight) < 0.5)
+            ProbeHint.SetSizeToken(Me, If(oneLine, "RowHeight", ""))
         End Sub
 
         Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
@@ -337,7 +344,8 @@ Namespace Lists
         End Sub
 
         Private Function BuildTileElement(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
-            Dim edge As Double = 96.0 * Math.Max(0.5, snap.Factor)
+            Dim tileEdge As Integer = If(snap.Source Is Nothing, ListLayoutSnapshot.DefaultTileEdge, snap.Source.TileEdge)
+            Dim edge As Double = tileEdge * Math.Max(0.5, snap.Factor)
             Dim panel As New StackPanel With {
                 .Orientation = Orientation.Vertical,
                 .HorizontalAlignment = HorizontalAlignment.Center,
@@ -384,7 +392,7 @@ Namespace Lists
             If snap.Source IsNot Nothing Then
                 Dim cts As New CancellationTokenSource()
                 _tileImageCts = cts
-                Dim dpiPx As Integer = Math.Max(16, CInt(Math.Round(edge)))
+                Dim dpiPx As Integer = Math.Max(16, CInt(Math.Round(edge * VisualTreeHelper.GetDpi(Me).DpiScaleX)))
                 Dim unused = LoadTileImageAsync(snap.Source, r, dpiPx, cts.Token, img, gl)
             End If
 
@@ -416,11 +424,11 @@ Namespace Lists
                 .Background = Brushes.Transparent,
                 .BorderThickness = New Thickness(0),
                 .Padding = New Thickness(0),
-                .Width = snap.GlyphSide,
-                .Height = snap.GlyphSide,
                 .VerticalAlignment = VerticalAlignment.Center,
                 .Margin = New Thickness(0, 0, snap.CellPadX, 0)
             }
+            expander.SetResourceReference(FrameworkElement.MinWidthProperty, "Metric.TargetMin")
+            expander.SetResourceReference(FrameworkElement.MinHeightProperty, "Metric.TargetMin")
             Dim triGlyph As New TextBlock With {
                 .Text = If(r.IsCollapsed, ChrW(&H25B8), ChrW(&H25BE)),
                 .HorizontalAlignment = HorizontalAlignment.Center,
@@ -443,6 +451,7 @@ Namespace Lists
                     .VerticalAlignment = VerticalAlignment.Center,
                     .Margin = New Thickness(0, 0, snap.CellPadX, 0)
                 }
+                cb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CheckBox")
                 AddHandler cb.Click, Sub(s, e)
                                          e.Handled = True
                                          Dim nextVal As Boolean = Not r.IsChecked.GetValueOrDefault(False)
@@ -484,6 +493,7 @@ Namespace Lists
                 .HorizontalAlignment = HorizontalAlignment.Center,
                 .VerticalAlignment = VerticalAlignment.Center
             }
+            cb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CheckBox")
             If Not String.IsNullOrEmpty(snap.CheckCaption) Then
                 AutomationProperties.SetName(cb, snap.CheckCaption)
             End If
@@ -795,6 +805,7 @@ Namespace Lists
                     container.Height = snap.RowHeight
                 End If
             End If
+            container.ApplySizeToken(snap)
             Dim name As String
             If row.IsGroup Then
                 name = If(row.GroupCaption, "") & " (" & row.GroupCount.ToString(Globalization.CultureInfo.CurrentCulture) & ")"
@@ -822,6 +833,7 @@ Namespace Lists
                 If snap IsNot Nothing Then
                     container.Height = If(snap.Presentation = ListPresentation.Tiles, Double.NaN, snap.RowHeight)
                     container.ShowRowRule = snap.RowRule AndAlso snap.Presentation = ListPresentation.Details
+                    container.ApplySizeToken(snap)
                 End If
                 If row IsNot Nothing Then
                     container.IsMarkedRow = row.IsMarked
@@ -854,8 +866,9 @@ Namespace Lists
             Else
                 Dim factory As New FrameworkElementFactory(GetType(KitTilePanel))
                 factory.SetValue(KitTilePanel.ModeProperty, ListPresentation.Tiles)
-                factory.SetValue(KitTilePanel.CellWidthProperty, 120.0 * f)
-                factory.SetValue(KitTilePanel.CellHeightProperty, 136.0 * f)
+                Dim tileEdge As Integer = If(Layout?.Source Is Nothing, ListLayoutSnapshot.DefaultTileEdge, Layout.Source.TileEdge)
+                factory.SetValue(KitTilePanel.CellWidthProperty, (tileEdge + 24.0) * f)
+                factory.SetValue(KitTilePanel.CellHeightProperty, (tileEdge + 40.0) * f)
                 ItemsPanel = New ItemsPanelTemplate(factory)
                 ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
                 ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Auto)

@@ -65,6 +65,9 @@ Partial Public Class Main_Form
         End Try
     End Sub
 
+    ''' <summary>Optional hook wired by the modern host so toggling TopMost also moves open kit windows.</summary>
+    Friend Shared SyncKitTopMost As Action(Of IWin32Window, Boolean)
+
     ''' <summary>Mirrors the viewer's band onto every window already open, so
     ''' switching "поверх всех окон" on or off also moves the open settings /
     ''' thumbnail window instead of leaving it in the wrong band.</summary>
@@ -75,6 +78,9 @@ Partial Public Class Main_Form
             For Each opened As Form In Application.OpenForms
                 If opened IsNot Me Then PinToViewerBand(opened)
             Next
+            If Me.IsHandleCreated AndAlso SyncKitTopMost IsNot Nothing Then
+                SyncKitTopMost.Invoke(Me, Me.TopMost)
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("Main_Form sync pinned windows", ex)
         End Try

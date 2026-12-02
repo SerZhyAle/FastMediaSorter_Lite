@@ -431,11 +431,7 @@ Partial Public Class Main_Form
             EndTextEdit()
             Return True
         End If
-        Dim answer As Integer
-        Using dialog As New Ask_Dialog(AskSpecs.TextEditUnsaved(TextEditFileName()))
-            DialogLayer.ShowViewerDialog(dialog, Me)
-            answer = dialog.Answer
-        End Using
+        Dim answer As Integer = AskDialogs.Choose(Me, AskSpecs.TextEditUnsaved(TextEditFileName()))
         If Not text_Editing Then Return True
         Select Case answer
             Case AskSpecs.TextEditUnsavedSave
@@ -627,11 +623,7 @@ Partial Public Class Main_Form
                     Return TextEditWrite.NotWritten
                 End If
                 If outcome.Status = TextSaveStatus.Unencodable Then
-                    Dim answer As Integer
-                    Using dialog As New Ask_Dialog(AskSpecs.TextEditUnencodable(TextReaderLayout.EncodingName(encoding, withBom), outcome.UnencodableCharacters, outcome.UnencodableCount))
-                        DialogLayer.ShowViewerDialog(dialog, Me)
-                        answer = dialog.Answer
-                    End Using
+                    Dim answer As Integer = AskDialogs.Choose(Me, AskSpecs.TextEditUnencodable(TextReaderLayout.EncodingName(encoding, withBom), outcome.UnencodableCharacters, outcome.UnencodableCount))
                     If answer = AskSpecs.TextEditUnencodableUtf8 Then
                         encoding = New UTF8Encoding(False)
                         withBom = False
@@ -644,11 +636,7 @@ Partial Public Class Main_Form
                 End If
 
                 ' Another program's version of the file: nothing was written.
-                Dim conflict As Integer
-                Using dialog As New Ask_Dialog(If(outcome.TargetMissing, AskSpecs.TextEditMissing(Path.GetFileName(target)), AskSpecs.TextEditConflict(Path.GetFileName(target))))
-                    DialogLayer.ShowViewerDialog(dialog, Me)
-                    conflict = dialog.Answer
-                End Using
+                Dim conflict As Integer = AskDialogs.Choose(Me, If(outcome.TargetMissing, AskSpecs.TextEditMissing(Path.GetFileName(target)), AskSpecs.TextEditConflict(Path.GetFileName(target))))
                 If outcome.TargetMissing Then
                     If conflict = AskSpecs.TextEditMissingWrite Then
                         snapshot = Nothing
@@ -815,10 +803,7 @@ Partial Public Class Main_Form
     Private Function AskTextDraft(filePath As String, draft As TextDraft) As Integer
         text_Edit_Asking_Draft = True
         Try
-            Using dialog As New Ask_Dialog(AskSpecs.TextDraftFound(Path.GetFileName(filePath), draft.SavedAtUtc.ToLocalTime().ToString("g", Globalization.CultureInfo.CurrentCulture)))
-                DialogLayer.ShowViewerDialog(dialog, Me)
-                Return dialog.Answer
-            End Using
+            Return AskDialogs.Choose(Me, AskSpecs.TextDraftFound(Path.GetFileName(filePath), draft.SavedAtUtc.ToLocalTime().ToString("g", Globalization.CultureInfo.CurrentCulture)))
         Finally
             text_Edit_Asking_Draft = False
         End Try
@@ -977,12 +962,10 @@ Partial Public Class Main_Form
                 Dim number As Integer
                 If Not Integer.TryParse(value.Trim(), number) OrElse number < 1 OrElse number > highest Then Return range
                 Return Nothing
-            End Function)
+            End Function) With {.Id = "prompt-goto-line"}
         Dim answer As Integer
-        Using dialog As New Ask_Dialog(prompt)
-            DialogLayer.ShowViewerDialog(dialog, Me)
-            If dialog.Answer <> 0 OrElse Not Integer.TryParse(dialog.TypedText.Trim(), answer) Then Return
-        End Using
+        Dim typed As String = AskDialogs.Prompt(Me, prompt)
+        If typed Is Nothing OrElse Not Integer.TryParse(typed.Trim(), answer) Then Return
         If Not text_Editing Then Return
         text_Edit_Box.ShowAtTop(starts(Math.Max(0, Math.Min(highest - 1, answer - 1))))
         text_Edit_Box.Focus()

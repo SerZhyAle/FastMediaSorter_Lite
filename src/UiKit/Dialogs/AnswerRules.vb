@@ -18,23 +18,24 @@ Namespace Dialogs
                 ToArray()
         End Function
 
-        ''' <summary>The index Enter runs: declared IsDefault unless Destructive; else first Affirmative;
-        ''' else first Cancel; else first non-destructive (0); never a Destructive answer.</summary>
+        ''' <summary>The index Enter runs: declared IsDefault unless Destructive or disabled; else first enabled
+        ''' Affirmative; else first enabled Cancel; else first enabled non-destructive; never a Destructive or
+        ''' disabled answer.</summary>
         Friend Shared Function DefaultIndex(answers As IReadOnlyList(Of DialogAnswer)) As Integer
             If answers Is Nothing OrElse answers.Count = 0 Then Return -1
             For i As Integer = 0 To answers.Count - 1
-                If answers(i).IsDefault AndAlso answers(i).Role <> AnswerRole.Destructive Then
+                If answers(i).Enabled AndAlso answers(i).IsDefault AndAlso answers(i).Role <> AnswerRole.Destructive Then
                     Return i
                 End If
             Next
             For i As Integer = 0 To answers.Count - 1
-                If answers(i).Role = AnswerRole.Affirmative Then Return i
+                If answers(i).Enabled AndAlso answers(i).Role = AnswerRole.Affirmative Then Return i
             Next
             For i As Integer = 0 To answers.Count - 1
-                If answers(i).Role = AnswerRole.Cancel Then Return i
+                If answers(i).Enabled AndAlso answers(i).Role = AnswerRole.Cancel Then Return i
             Next
             For i As Integer = 0 To answers.Count - 1
-                If answers(i).Role <> AnswerRole.Destructive Then Return i
+                If answers(i).Enabled AndAlso answers(i).Role <> AnswerRole.Destructive Then Return i
             Next
             Return -1
         End Function
@@ -49,7 +50,8 @@ Namespace Dialogs
             Return -1
         End Function
 
-        ''' <summary>Problems reported by model check M21: empty answers, two defaults, or a Destructive default.</summary>
+        ''' <summary>Problems reported by model check M21: empty answers, two defaults, a Destructive or disabled
+        ''' default, or OnPress on the Cancel role.</summary>
         Friend Shared Function Problems(answers As IReadOnlyList(Of DialogAnswer)) As IReadOnlyList(Of String)
             Dim issues As New List(Of String)()
             If answers Is Nothing OrElse answers.Count = 0 Then
@@ -62,10 +64,16 @@ Namespace Dialogs
                     issues.Add("Null answer entry.")
                     Continue For
                 End If
+                If a.OnPress IsNot Nothing AndAlso a.Role = AnswerRole.Cancel Then
+                    issues.Add("Cancel answer cannot declare OnPress: " & a.Id)
+                End If
                 If a.IsDefault Then
                     defaultCount += 1
                     If a.Role = AnswerRole.Destructive Then
                         issues.Add("Destructive answer cannot be default: " & a.Id)
+                    End If
+                    If Not a.Enabled Then
+                        issues.Add("Disabled answer cannot be default: " & a.Id)
                     End If
                 End If
             Next
@@ -78,12 +86,13 @@ Namespace Dialogs
         ''' <summary>Default answers when DialogSpec.Answers is Nothing.</summary>
         Friend Shared Function Defaults(spec As DialogSpec, strings As IKitStrings) As DialogAnswer()
             Dim okText As String = If(strings?.Ok, "OK")
+            Dim acceptText As String = If(String.IsNullOrEmpty(spec?.AcceptCaption), okText, spec.AcceptCaption)
             Dim cancelText As String = If(strings?.Cancel, "Cancel")
             Dim closeText As String = If(strings?.Close, "Close")
             Dim saveText As String = If(strings?.Save, "Save")
 
             If TypeOf spec Is QuestionDialog Then
-                Return {New DialogAnswer("ok", okText, AnswerRole.Affirmative) With {.IsDefault = True}}
+                Return {New DialogAnswer("ok", acceptText, AnswerRole.Affirmative) With {.IsDefault = True}}
             End If
             If TypeOf spec Is ProgressDialog Then
                 Dim p = DirectCast(spec, ProgressDialog)
@@ -104,7 +113,7 @@ Namespace Dialogs
             If TypeOf spec Is SecretDialog Then
                 Return {
                     New DialogAnswer("cancel", cancelText, AnswerRole.Cancel),
-                    New DialogAnswer("ok", okText, AnswerRole.Affirmative) With {.IsDefault = True}
+                    New DialogAnswer("ok", acceptText, AnswerRole.Affirmative) With {.IsDefault = True}
                 }
             End If
             If TypeOf spec Is EditorDialog Then
@@ -115,15 +124,20 @@ Namespace Dialogs
                 }
             End If
             If TypeOf spec Is PickerDialog Then
-                Return {
-                    New DialogAnswer("cancel", cancelText, AnswerRole.Cancel),
-                    New DialogAnswer("ok", okText, AnswerRole.Affirmative) With {.IsDefault = True}
-                }
+                Dim p = DirectCast(spec, PickerDialog)
+                If p.Kind = PickerKind.LivePreview Then
+                    Return {New DialogAnswer("cancel", cancelText, AnswerRole.Cancel) With {.IsDefault = True}}
+                End If
+                Dim list As New List(Of DialogAnswer)()
+                If p.ExtraAnswer IsNot Nothing Then list.Add(p.ExtraAnswer)
+                list.Add(New DialogAnswer("cancel", cancelText, AnswerRole.Cancel))
+                list.Add(New DialogAnswer("ok", acceptText, AnswerRole.Affirmative) With {.IsDefault = True})
+                Return list.ToArray()
             End If
             If TypeOf spec Is HandOverDialog Then
                 Return {New DialogAnswer("close", closeText, AnswerRole.Cancel) With {.IsDefault = True}}
             End If
-            Return {New DialogAnswer("ok", okText, AnswerRole.Affirmative) With {.IsDefault = True}}
+            Return {New DialogAnswer("ok", acceptText, AnswerRole.Affirmative) With {.IsDefault = True}}
         End Function
 
         Private Shared Function RankOf(role As AnswerRole) As Integer

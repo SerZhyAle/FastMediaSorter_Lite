@@ -66,13 +66,13 @@ Public Class SendLogsHostingTests
 
     <Fact>
     Public Sub About_is_the_only_settings_entry_point_for_the_support_flow()
-        Dim forms As String = Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Forms")
-        Dim about As String = File.ReadAllText(Path.Combine(forms, "Share_Settings_Form.About.vb"))
-        Assert.Contains("SendLogsFlow.RunAsync(", about)
+        Dim pages As String = Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Ui", "Pages")
+        Dim helpPage As String = File.ReadAllText(Path.Combine(pages, "HelpPage.vb"))
+        Assert.Contains("SendLogsCommand.RunAsync(", helpPage)
         Dim tray As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "TrayContext.vb"))
-        Assert.DoesNotContain("SendLogsFlow.RunAsync(", tray)
-        For Each group As String In {"Share_Settings_Form.vb", "Share_Settings_Form.Exchange.vb", "Share_Settings_Form.Hosting.vb"}
-            Assert.DoesNotContain("SendLogsFlow.RunAsync(", File.ReadAllText(Path.Combine(forms, group)))
+        Assert.DoesNotContain("SendLogsCommand.RunAsync(", tray)
+        For Each group As String In {"HostingPage.vb", "StartupPage.vb", Path.Combine("Server", "ExchangePage.vb")}
+            Assert.DoesNotContain("SendLogsCommand.RunAsync(", File.ReadAllText(Path.Combine(pages, group)))
         Next
     End Sub
 
@@ -123,13 +123,12 @@ Public Class SendLogsHostingTests
         Dim mailto As Integer = src.IndexOf("""mailto:""", decision, StringComparison.Ordinal)
         Assert.True(clipboard > 0 AndAlso reveal > clipboard, "the clipboard drop and the folder reveal stay")
         Assert.True(decision > reveal AndAlso decision < mailto, "the handler check must sit between the reveal and the blind mailto")
-        ' 12-A4: the command returns the outcome; the window (SendLogsFlow) shows the full-path notice for it.
+        ' 12-A4: the command returns the outcome; the page (HelpPage.SendLogsNotice) shows the full-path notice for it.
         Assert.Contains("Return SendOutcome.NoMailHandler", src.Substring(decision, mailto - decision))
-        Dim flow As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Forms", "SendLogsFlow.vb"))
-        Dim noHandler As Integer = flow.IndexOf("SendOutcome.NoMailHandler", StringComparison.Ordinal)
-        Assert.True(noHandler > 0, "the window answers the no-handler outcome")
-        Assert.Contains("Полный путь к архиву: {0}", flow.Substring(noHandler, 300))
-        Assert.Contains("package.Path)", flow.Substring(noHandler, 300))
+        Dim helpPage As String = File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "src", "FastMediaSorterCompanion", "Ui", "Pages", "HelpPage.vb"))
+        Dim noHandler As Integer = helpPage.IndexOf("no-mail-handler", StringComparison.Ordinal)
+        Assert.True(noHandler > 0, "the page answers the no-handler outcome")
+        Assert.Contains("Полный путь к архиву: {0}", helpPage.Substring(noHandler, 300))
     End Sub
     ' ------------------------------------------------------------------ the helper's log, in the texts ----
 

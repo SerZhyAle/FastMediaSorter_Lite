@@ -84,6 +84,11 @@ Friend NotInheritable Class LiveBroadcastDescriptor
     Public Property Password As String
     Public Property IsLive As Boolean?
     Public Property TargetLatencyMs As Long?
+    ''' <summary>LIVE-BROADCAST 1.4 item S: the top-level <c>pending</c> member is present - the broadcast has not started yet.</summary>
+    Public Property IsPending As Boolean
+    ''' <summary>The <c>pending.until</c> instant (UTC) after which the link is no longer valid; Nothing when absent or not an
+    ''' RFC 3339 instant ("no deadline known": keep waiting while the waiting surface is visible).</summary>
+    Public Property PendingUntil As DateTimeOffset?
     Public ReadOnly Property Endpoints As New List(Of LiveBroadcastEndpoint)()
 End Class
 

@@ -328,5 +328,52 @@ Partial Public NotInheritable Class Localization
             "Elimina i dati temporanei creati dalla finestra di visualizzazione. I profili del browser non vengono toccati.", "Elimina los datos temporales que crea la ventana de vista. Los perfiles del navegador no se ven afectados.", "Supprime les données temporaires créées par la fenêtre d'affichage. Les profils du navigateur ne sont pas touchés.",
             "Exclui os dados temporários criados pela janela de visualização. Os perfis do navegador não são afetados.", "يحذف البيانات المؤقتة التي تنشئها نافذة العرض. لا تتأثر ملفات تعريف المتصفح.", "देखने वाली विंडो द्वारा बनाया गया अस्थायी डेटा हटाता है। ब्राउज़र प्रोफ़ाइल प्रभावित नहीं होतीं।",
             "দেখার উইন্ডো যে অস্থায়ী ডেটা তৈরি করে তা মুছে দেয়। ব্রাউজার প্রোফাইলে কোনো প্রভাব পড়ে না।", "دیکھنے والی ونڈو جو عارضی ڈیٹا بناتی ہے اسے حذف کرتا ہے۔ براؤزر پروفائلز متاثر نہیں ہوتیں۔", "删除查看窗口创建的临时数据。浏览器配置文件不受影响。")
+        ' FMSWIN-0477 (21-C3): documents-html kit settings page.
+        Add("Просмотр HTML-файлов как страниц в защищённом окне: вид, ссылки и поиск, данные просмотра.",
+            "Viewing HTML files as pages in a protected window: appearance, links and search, viewer data.",
+            "Перегляд HTML-файлів як сторінок у захищеному вікні: вигляд, посилання й пошук, дані перегляду.",
+            "Anzeige von HTML-Dateien als Seiten in einem geschützten Fenster: Darstellung, Links und Suche, Ansichtsdaten.",
+            "Visualizzazione dei file HTML come pagine in una finestra protetta: aspetto, collegamenti e ricerca, dati di visualizzazione.",
+            "Vista de archivos HTML como páginas en una ventana protegida: aspecto, enlaces y búsqueda, datos de vista.",
+            "Affichage des fichiers HTML sous forme de pages dans une fenêtre protégée : apparence, liens et recherche, données d'affichage.",
+            "Visualização de arquivos HTML como páginas em uma janela protegida: aparência, links e pesquisa, dados de visualização.",
+            "عرض ملفات HTML كصفحات في نافذة محمية: المظهر والروابط والبحث وبيانات العرض.",
+            "सुरक्षित विंडो में HTML फ़ाइलों को पेज के रूप में देखना: रूप, लिंक और खोज, देखने का डेटा।",
+            "সুরক্ষিত উইন্ডোতে HTML ফাইল পেজ হিসেবে দেখা: রূপ, লিংক ও অনুসন্ধান, দেখার ডেটা।",
+            "محفوظ ونڈو میں HTML فائلوں کو صفحات کے طور پر دیکھنا: ظاہری شکل، لنکس اور تلاش، دیکھنے کا ڈیٹا۔",
+            "在受保护的窗口中以页面形式查看 HTML 文件：样式、链接与搜索、查看数据。")
+        Add("Ссылки, поиск и позиция",
+            "Links, search and position", "Посилання, пошук і позиція", "Links, Suche und Position",
+            "Collegamenti, ricerca e posizione", "Enlaces, búsqueda y posición", "Liens, recherche et position",
+            "Links, pesquisa e posição", "الروابط والبحث والموضع", "लिंक, खोज और स्थिति",
+            "লিংক, অনুসন্ধান ও অবস্থান", "لنکس، تلاش اور مقام", "链接、搜索与位置")
+        Add("Включите просмотр HTML-страниц.",
+            "Turn on HTML page viewing.", "Увімкніть перегляд HTML-сторінок.", "Schalten Sie die Ansicht von HTML-Seiten ein.",
+            "Attiva la visualizzazione delle pagine HTML.", "Active la vista de páginas HTML.", "Activez l'affichage des pages HTML.",
+            "Ative a visualização de páginas HTML.", "فعّل عرض صفحات HTML.", "HTML पेज देखना चालू करें।",
+            "HTML পেজ দেখা চালু করুন।", "HTML صفحات دیکھنا آن کریں۔", "请开启 HTML 页面查看。")
+        Add("Данные страниц",
+            "Page data", "Дані сторінок", "Seitendaten",
+            "Dati delle pagine", "Datos de las páginas", "Données des pages",
+            "Dados das páginas", "بيانات الصفحات", "पेज का डेटा",
+            "পেজের ডেটা", "صفحات کا ڈیٹا", "页面数据")
+        Add("«Оригинал» показывает страницу так, как её оформил автор. «Режим чтения» применяет тему, шрифт, ширину и поля из группы «Оформление». Файл не изменяется.",
+            "«Original» shows the page the way its author styled it. «Reading mode» applies the theme, font, width and margins from the «Appearance» group. The file is not modified.",
+            "«Оригінал» показує сторінку так, як її оформив автор. «Режим читання» застосовує тему, шрифт, ширину та поля з групи «Оформлення». Файл не змінюється.",
+            "«Original» zeigt die Seite so, wie der Autor sie gestaltet hat. «Lesemodus» wendet Design, Schrift, Breite und Ränder aus der Gruppe «Darstellung» an. Die Datei wird nicht verändert.",
+            "«Originale» mostra la pagina come l'ha impostata l'autore. «Modalità lettura» applica tema, carattere, larghezza e margini dal gruppo «Aspetto». Il file non viene modificato.",
+            "«Original» muestra la página tal como la diseñó su autor. «Modo de lectura» aplica el tema, la fuente, el ancho y los márgenes del grupo «Apariencia». El archivo no se modifica.",
+            "«Original» affiche la page telle que son auteur l'a mise en forme. «Mode lecture» applique le thème, la police, la largeur et les marges du groupe «Apparence». Le fichier n'est pas modifié.",
+            "«Original» mostra a página como o autor a formatou. «Modo de leitura» aplica o tema, a fonte, a largura e as margens do grupo «Aparência». O arquivo não é alterado.",
+            "«الأصل» يعرض الصفحة كما نسّقها مؤلفها. «وضع القراءة» يطبّق السمة والخط والعرض والهوامش من مجموعة «المظهر». لا يتغيّر الملف.",
+            "«मूल» पेज को वैसे दिखाता है जैसा लेखक ने उसे सजाया है। «पठन मोड» «रूप» समूह की थीम, फ़ॉन्ट, चौड़ाई और हाशिये लागू करता है। फ़ाइल नहीं बदलती।",
+            "«মূল» পেজটি লেখকের সাজানো রূপেই দেখায়। «পড়ার মোড» «চেহারা» গ্রুপের থিম, ফন্ট, প্রস্থ ও মার্জিন প্রয়োগ করে। ফাইল বদলায় না।",
+            "«اصل» صفحہ کو اسی طرح دکھاتا ہے جیسے مصنف نے اسے ترتیب دیا ہے۔ «مطالعہ موڈ» «ظاہری شکل» گروپ کی تھیم، فونٹ، چوڑائی اور حاشیے لاگو کرتا ہے۔ فائل تبدیل نہیں ہوتی۔",
+            "「原始」按作者设定的样式显示页面。「阅读模式」应用「外观」组中的主题、字体、宽度和边距。文件不会被修改。")
+        Add("Вернуть оформление HTML-страниц к значениям по умолчанию?",
+            "Reset HTML page appearance to defaults?", "Повернути оформлення HTML-сторінок до значень за замовчуванням?", "Darstellung von HTML-Seiten auf Standardwerte zurücksetzen?",
+            "Ripristinare l'aspetto delle pagine HTML ai valori predefiniti?", "¿Restablecer la apariencia de las páginas HTML a los valores predeterminados?", "Rétablir l'apparence des pages HTML par défaut ?",
+            "Restaurar a aparência das páginas HTML para os padrões?", "هل تريد إعادة مظهر صفحات HTML إلى القيم الافتراضية؟", "क्या HTML पेज के रूप को डिफ़ॉल्ट पर लौटाएँ?",
+            "HTML পেজের রূপ ডিফল্ট মানে ফিরিয়ে আনবেন?", "کیا HTML صفحات کی ظاہری شکل کو طے شدہ قدروں پر لوٹائیں؟", "将 HTML 页面样式恢复为默认值？")
     End Sub
 End Class
