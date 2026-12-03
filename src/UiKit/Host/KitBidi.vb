@@ -138,10 +138,10 @@ Namespace Host
             Dim element As FrameworkElement = TryCast(d, FrameworkElement)
             If element Is Nothing Then Return
             Dim value As String = TryCast(e.NewValue, String)
-            If value Is Nothing Then
+            If String.IsNullOrEmpty(value) Then
                 element.ClearValue(FrameworkElement.ToolTipProperty)
             ElseIf HasMarks(value) Then
-                Dim tip As New TextBlock()
+                Dim tip As New TextBlock With {.TextWrapping = TextWrapping.Wrap}
                 Draw(tip, value)
                 element.ToolTip = tip
             Else
@@ -187,6 +187,20 @@ Namespace Host
             box.Background = Brushes.Transparent
             box.Padding = New Thickness(0)
             Return box
+        End Function
+
+    End Class
+
+    ''' <summary>Selects a wrapping, bidi-aware text template for plain String ToolTip content so U+202A..U+202C
+    ''' marks render in left-to-right runs inside every kit tooltip, while UIElement content renders directly.</summary>
+    Public NotInheritable Class ToolTipContentSelector
+        Inherits DataTemplateSelector
+
+        Public Property StringTemplate As DataTemplate
+
+        Public Overrides Function SelectTemplate(item As Object, container As DependencyObject) As DataTemplate
+            If TypeOf item Is String Then Return StringTemplate
+            Return Nothing
         End Function
 
     End Class

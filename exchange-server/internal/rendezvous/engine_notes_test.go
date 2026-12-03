@@ -239,7 +239,7 @@ func TestNotesFeatureIsListedOnlyWithTheStoreAndSealed(t *testing.T) {
 		want string
 	}{
 		{"the store and sealed", func(o *testkit.Options) {}, "directory,pairing,clipboard,sealed,notes"},
-		{"the store, sealed and settings", func(o *testkit.Options) { o.Settings = true }, "directory,pairing,clipboard,sealed,settings,notes"},
+		{"the store, sealed and settings", func(o *testkit.Options) { o.Settings = true }, "directory,pairing,clipboard,sealed,settings,settings-sealed,notes"},
 		{"sealed without the store", func(o *testkit.Options) { o.Notes = false }, "directory,pairing,clipboard,sealed"},
 		{"the store without sealed", func(o *testkit.Options) { o.Sealed = false }, "directory,pairing,clipboard"},
 	} {

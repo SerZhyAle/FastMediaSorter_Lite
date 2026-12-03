@@ -1,12 +1,15 @@
 package rendezvous_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/settings"
 	"fms/exchange-server/internal/testkit"
 	"fms/exchange-server/internal/wire"
@@ -18,9 +21,17 @@ import (
 
 const stdPayload = `{"version":1,"groups":{"appearance":{"theme":"dark"},"general":{"confirmDelete":true}}}`
 
+const sealedWebPayload = `{"version":2,"sealed":{"v":1,"from":"dev-web-a","fromKey":"BLsFOv1iiyddXnNtzpqF050HBwJsqT9BPUwH2i4psj6SBifrMrw9lWXBWVgKQJ6vW3Tzp3men1CEdAzsmi1Gsh0","n":"-SJMObUTZpTYLhji","ct":"QUOgXAnd_fO2ZB7dE6GSmDNr9CFLS00tGhkAd0XxxlPEWFmpePG7WwDJkHFdAnIL2t9HshYDXYZqKbdCl1PhU2Ts46D-Yvg57xQAgs7VrMcwPETEPo4YpqIwYODYzMvmAlM0Uo1CJEqUl4fdqEXJOn57","keys":[{"to":"dev-web-a","enc":"BPtqoXmytWtj4QoAqKRK5iGjgPDhEJJ3nSJLazq_LDtRvj4VcHygAImV5vKsSX53TEw5pl8lmqCgwRWHqpRdugQ","wk":"OoJSbnGmu2vYoHWnx64C4MWNoj9h6VslmMfn2fARCsJjl2CFE7YGASqzOAbHgRIQ"},{"to":"dev-web-b","enc":"BAMxynugIVanWygyjGjwwRK6ntYUoDuyO-c4X6xQVSB0cKN5HheSvsi8jO_01bSoDCz3pVovbjWy2bL2_nKI9ew","wk":"Uvx2Hh3H5sFccWV3WKZeZz79AFz8-BZZEosLHNhW0nkdMDaRdRbJ3pJLPfsYRJoT"}]}}`
+
 func settingsOpts(logins ...string) testkit.Options {
 	o := looseOpts(logins...)
 	o.Settings = true
+	return o
+}
+
+func settingsSealedOpts(logins ...string) testkit.Options {
+	o := settingsOpts(logins...)
+	o.Sealed = true
 	return o
 }
 
@@ -29,7 +40,12 @@ func strOf(s string) *string { return &s }
 
 func saveStd(t *testing.T, ctl *testkit.Control, app, payload string) wire.Envelope {
 	t.Helper()
-	ans, err := ctl.Request(&wire.SettingsSaveStandard{AppID: app, FormatVersion: intOf(1), SettingsPayload: strOf(payload)},
+	return saveStdV(t, ctl, app, 1, payload)
+}
+
+func saveStdV(t *testing.T, ctl *testkit.Control, app string, formatVersion int, payload string) wire.Envelope {
+	t.Helper()
+	ans, err := ctl.Request(&wire.SettingsSaveStandard{AppID: app, FormatVersion: intOf(formatVersion), SettingsPayload: strOf(payload)},
 		3*time.Second, wire.TypeSettingsSaved, wire.TypeRefused)
 	if err != nil {
 		t.Fatal(err)
@@ -223,5 +239,294 @@ func TestSettingsStoreCheckPayload(t *testing.T) {
 		if got := settings.CheckPayload(1, c.payload, wire.MaxSettingsPayload); got != c.want {
 			t.Errorf("%q: %v, want %v", c.payload, got, c.want)
 		}
+	}
+}
+
+func hasFeature(features []string, target string) bool {
+	for _, f := range features {
+		if f == target {
+			return true
+		}
+	}
+	return false
+}
+
+// TestSettingsSealedFeatureIsListedOnlyWithSettingsAndSealed verifies item HA feature advertisement:
+// `settings-sealed` appears in `enrolled.features` and `welcome.features` only when both `settings`
+// and `sealed` are listed, and formatVersion 2 is refused `version-incompatible` without `sealed`.
+func TestSettingsSealedFeatureIsListedOnlyWithSettingsAndSealed(t *testing.T) {
+	cases := []struct {
+		name               string
+		settings, sealed   bool
+		wantSettings       bool
+		wantSealed         bool
+		wantSettingsSealed bool
+	}{
+		{"neither", false, false, false, false, false},
+		{"settings-only", true, false, true, false, false},
+		{"sealed-only", false, true, false, true, false},
+		{"both", true, true, true, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := looseOpts("alice")
+			o.Settings = tc.settings
+			o.Sealed = tc.sealed
+			env := testkit.StartServer(t, o)
+			d := env.NewDevice("alice")
+			en := mustEnroll(t, d)
+			if hasFeature(en.Features, wire.FeatureSettings) != tc.wantSettings ||
+				hasFeature(en.Features, wire.FeatureSealed) != tc.wantSealed ||
+				hasFeature(en.Features, wire.FeatureSettingsSealed) != tc.wantSettingsSealed {
+				t.Fatalf("enrolled features %v mismatch for (%v,%v)", en.Features, tc.settings, tc.sealed)
+			}
+			conn, w, err := d.Hello()
+			if err != nil || conn == nil {
+				t.Fatalf("hello: %v", err)
+			}
+			defer conn.Close()
+			wl, ok := w.(*wire.Welcome)
+			if !ok {
+				t.Fatalf("want welcome, got %T", w)
+			}
+			if hasFeature(wl.Features, wire.FeatureSettings) != tc.wantSettings ||
+				hasFeature(wl.Features, wire.FeatureSealed) != tc.wantSealed ||
+				hasFeature(wl.Features, wire.FeatureSettingsSealed) != tc.wantSettingsSealed {
+				t.Fatalf("welcome features %v mismatch for (%v,%v)", wl.Features, tc.settings, tc.sealed)
+			}
+			if tc.settings && !tc.sealed {
+				ctl, err := d.OnlineQuietly()
+				if err != nil {
+					t.Fatal(err)
+				}
+				refusedWith(t, saveStdV(t, ctl, "fms_win", 2, sealedWebPayload), wire.ReasonVersionIncompatible)
+			}
+		})
+	}
+}
+
+// TestSettingsSealedWebRoundTripCheckOrderAndBounds covers DEVICE-EXCHANGE 1.28 items GY, GZ, HA and
+// conformance cases 15-18 over real TLS.
+func TestSettingsSealedWebRoundTripCheckOrderAndBounds(t *testing.T) {
+	env := testkit.StartServer(t, settingsSealedOpts("alice"))
+	if _, _, err := env.Ops.AddAccountKind("visitor", testkit.TestPassword, accounts.KindGuest); err != nil {
+		t.Fatal(err)
+	}
+
+	webA := env.NewDevice("alice")
+	webA.Product = "fms-web"
+	if _, err := webA.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlA, err := webA.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	webB := env.NewDevice("alice")
+	webB.Product = "fms-web"
+	if _, err := webB.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlB, err := webB.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Case 15: save formatVersion 2 for fms_web and read exact payload back from second device.
+	if v := savedVersion(t, saveStdV(t, ctlA, "fms_web", 2, sealedWebPayload)); v != 1 {
+		t.Fatalf("first v2 save: version %d, want 1", v)
+	}
+	ans, err := ctlB.Request(&wire.SettingsGetStandard{AppID: "fms_web"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := ans.(*wire.SettingsStandardPayload); !ok || p.FormatVersion != 2 || p.SettingsPayload != sealedWebPayload || p.AppID != "fms_web" {
+		t.Fatalf("get after v2 save: %+v", ans)
+	}
+
+	// Case 16: fms_web sending formatVersion 1 is refused version-incompatible without changing stored standard.
+	refusedWith(t, saveStdV(t, ctlA, "fms_web", 1, stdPayload), wire.ReasonVersionIncompatible)
+
+	// Deterministic check order step 2 before step 3: wrong appId with unsupported formatVersion -> app-id-mismatch.
+	refusedWith(t, saveStdV(t, ctlA, "fms_win", 99, sealedWebPayload), wire.ReasonAppIDMismatch)
+
+	// Deterministic check order step 1 before step 2: guest with wrong appId & formatVersion -> not-permitted.
+	guest := env.NewDevice("visitor")
+	guest.Product = "fms-web"
+	if _, err := guest.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlGuest, err := guest.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, saveStdV(t, ctlGuest, "unknown_app", 99, "[]"), wire.ReasonNotPermitted)
+	gGet, err := ctlGuest.Request(&wire.SettingsGetStandard{AppID: "fms_web"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedWith(t, gGet, wire.ReasonNotPermitted)
+
+	// Case 17: invalid-payload for malformed sealed wrapper, empty keys, 41 keys, overlong fields, > 122880 bytes.
+	makeV2 := func(from, fromKey, nonce, ct string, keyCount int) string {
+		keys := make([]map[string]string, keyCount)
+		for i := 0; i < keyCount; i++ {
+			keys[i] = map[string]string{"to": fmt.Sprintf("d-%02d", i), "enc": "e", "wk": "w"}
+		}
+		b, _ := json.Marshal(map[string]any{
+			"version": 2,
+			"sealed": map[string]any{
+				"v": 1, "from": from, "fromKey": fromKey, "n": nonce, "ct": ct, "keys": keys,
+			},
+		})
+		return string(b)
+	}
+	baseV2 := makeV2("dev-web-a", "fk", "nn", "", 1)
+	fill := wire.MaxSettingsPayloadSealed - len(baseV2)
+	exactV2 := makeV2("dev-web-a", "fk", "nn", strings.Repeat("d", fill), 1)
+	overV2 := makeV2("dev-web-a", "fk", "nn", strings.Repeat("d", fill+1), 1)
+
+	for _, bad := range []string{
+		`{"version":1,"sealed":{}}`,
+		`{"version":2,"groups":{}}`,
+		`{"version":2,"sealed":{"v":1,"from":"dev-web-a","fromKey":"fk","n":"nn","ct":"x","keys":[]}}`,
+		makeV2("dev-web-a", "fk", "nn", "x", 41),
+		makeV2(strings.Repeat("a", 129), "fk", "nn", "x", 1),
+		makeV2("dev-web-a", strings.Repeat("b", 129), "nn", "x", 1),
+		makeV2("dev-web-a", "fk", strings.Repeat("c", 33), "x", 1),
+		overV2,
+	} {
+		refusedWith(t, saveStdV(t, ctlA, "fms_web", 2, bad), wire.ReasonInvalidPayload)
+	}
+
+	// Stored v1 standard stayed intact across all refusals.
+	ans, err = ctlA.Request(&wire.SettingsGetStandard{AppID: "fms_web"}, 3*time.Second, wire.TypeSettingsStandardPayload, wire.TypeRefused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := ans.(*wire.SettingsStandardPayload); !ok || p.SettingsPayload != sealedWebPayload {
+		t.Fatalf("refusals altered stored payload: %+v", ans)
+	}
+
+	// Exact 122880-byte sealed payload succeeds and increments version to 2.
+	if v := savedVersion(t, saveStdV(t, ctlA, "fms_web", 2, exactV2)); v != 2 {
+		t.Fatalf("exact 122880-byte v2 save: version %d, want 2", v)
+	}
+
+	// Server logs never carry settingsPayload or box bytes (item HA / conformance case 19).
+	for _, line := range env.Log.Lines() {
+		if strings.Contains(line, "QUOgXAnd") || strings.Contains(line, "BLsFOv1iiydd") || strings.Contains(line, "BPtqoXmytWtj") {
+			t.Fatalf("server log leaked formatVersion 2 payload/box bytes: %s", line)
+		}
+	}
+}
+
+// TestSettingsSealedTransitionErasureAndOperatorOpacity covers monotonic version transitions between
+// formatVersion 1 and 2, operator metadata opacity, and erasure of both formats on guest downgrade and
+// account deletion (conformance case 19).
+func TestSettingsSealedTransitionErasureAndOperatorOpacity(t *testing.T) {
+	env := testkit.StartServer(t, settingsSealedOpts("alice", "bob"))
+	win := env.NewDevice("alice")
+	if _, err := win.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWin, err := win.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	web := env.NewDevice("alice")
+	web.Product = "fms-web"
+	if _, err := web.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlWeb, err := web.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bobWeb := env.NewDevice("bob")
+	bobWeb.Product = "fms-web"
+	if _, err := bobWeb.Enroll(); err != nil {
+		t.Fatal(err)
+	}
+	ctlBob, err := bobWeb.OnlineQuietly()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Monotonic counter across v1 -> v2 -> v1 for native fms_win.
+	if v := savedVersion(t, saveStdV(t, ctlWin, "fms_win", 1, stdPayload)); v != 1 {
+		t.Fatalf("native v1 save: %d", v)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWin, "fms_win", 2, sealedWebPayload)); v != 2 {
+		t.Fatalf("native v2 transition: %d", v)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWin, "fms_win", 1, stdPayload)); v != 3 {
+		t.Fatalf("native v1 transition: %d", v)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWeb, "fms_web", 2, sealedWebPayload)); v != 1 {
+		t.Fatalf("web v2 save: %d", v)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlBob, "fms_web", 2, sealedWebPayload)); v != 1 {
+		t.Fatalf("bob web v2 save: %d", v)
+	}
+
+	// Operator diagnostics expose only metadata, never payload/box bytes.
+	views, err := env.Ops.ListSettingsStandards("alice")
+	if err != nil || len(views) != 2 {
+		t.Fatalf("ListSettingsStandards(alice): %+v, err=%v", views, err)
+	}
+	viewJSON, _ := json.Marshal(views)
+	if strings.Contains(string(viewJSON), "QUOgXAnd") || strings.Contains(string(viewJSON), "confirmDelete") {
+		t.Fatalf("operator metadata leaked payload: %s", viewJSON)
+	}
+	if st, err := env.Settings.Get("alice", "fms_web"); err != nil || strings.Contains(fmt.Sprintf("%+v", st), "QUOgXAnd") {
+		t.Fatalf("Standard String/GoString leaked payload or missing: err=%v", err)
+	}
+
+	// Downgrade to guest erases both v1 and v2 standards for alice, leaving bob intact.
+	if changed, err := env.Ops.SetKind("alice", accounts.KindGuest); err != nil || !changed {
+		t.Fatalf("SetKind(guest): changed=%v err=%v", changed, err)
+	}
+	if _, err := env.Settings.Get("alice", "fms_win"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_win remained after guest downgrade: %v", err)
+	}
+	if _, err := env.Settings.Get("alice", "fms_web"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_web remained after guest downgrade: %v", err)
+	}
+	if _, err := env.Settings.Get("bob", "fms_web"); err != nil {
+		t.Fatalf("bob fms_web lost on alice guest downgrade: %v", err)
+	}
+
+	// Promote back to member, save both v1 and v2, then remove account -> both erased in memory & on disk.
+	if changed, err := env.Ops.SetKind("alice", accounts.KindMember); err != nil || !changed {
+		t.Fatalf("SetKind(member): changed=%v err=%v", changed, err)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWin, "fms_win", 1, stdPayload)); v != 1 {
+		t.Fatalf("native v1 after re-promote: %d", v)
+	}
+	if v := savedVersion(t, saveStdV(t, ctlWeb, "fms_web", 2, sealedWebPayload)); v != 1 {
+		t.Fatalf("web v2 after re-promote: %d", v)
+	}
+	if err := env.Ops.RemoveAccount("alice"); err != nil {
+		t.Fatalf("RemoveAccount(alice): %v", err)
+	}
+	if _, err := env.Settings.Get("alice", "fms_win"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_win remained after RemoveAccount: %v", err)
+	}
+	if _, err := env.Settings.Get("alice", "fms_web"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_web remained after RemoveAccount: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(env.DataDir, settings.File))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"account": "alice"`) {
+		t.Fatal("removed account standards remained on disk")
+	}
+	if _, err := env.Settings.Get("bob", "fms_web"); err != nil {
+		t.Fatalf("bob fms_web lost on alice RemoveAccount: %v", err)
 	}
 }

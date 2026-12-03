@@ -307,7 +307,7 @@ Public Class ChromeWindowControlsTests
         Dim slot As Integer = ChromeMetrics.MinTarget + ChromeMetrics.Gap
         Dim expectedWidth As Integer = 2 * pad + slot + slot + 4 * button + 3 * ChromeMetrics.Gap
         Assert.Equal(expectedWidth, ChromeMetrics.WindowControlsLogicalWidth())
-        Assert.Equal(224, ChromeMetrics.WindowControlsLogicalWidth())
+        Assert.Equal(184, ChromeMetrics.WindowControlsLogicalWidth())
         Assert.Equal(button + 2 * ChromeMetrics.PanelPadding, ChromeMetrics.WindowControlsLogicalHeight())
     End Sub
 

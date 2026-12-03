@@ -50,9 +50,10 @@
       rule 14 the external-destination marker: every target="_blank" link has rel noopener and noreferrer, no typed arrow
               in its caption and a localized screen-reader name saying it opens in a new tab (`externalLabel` of
               tools/site-copy.json); assets/fms-buttons.css draws the vector marker, mirrored for right-to-left;
-      rule 15 the theme control and the current locale: `themeLabel` and `externalLabel` exist in all 13 columns of
-              tools/site-copy.json; the theme button shows that label, exposes aria-pressed and its script keeps it in
-              step; the locale switcher marks the current language with aria-current (PAGE-STYLE 4.3, BUTTONS 2.0);
+      rule 15 the theme control and the current locale: `themeToLight`, `themeToDark` and `externalLabel` exist in all 13 columns of
+              tools/site-copy.json (`themeLabel` is removed); the theme button is icon-only (app.theme glyph, zero visible text, no
+              aria-pressed), carries localized aria-label and title, updates both in its script, and uses square padding:0 in
+              assets/fms-buttons.css; the locale switcher marks the current language with aria-current (PAGE-STYLE 4.3 3.14, BUTTONS 2.0);
       rule 16 the collapsible group (`details.sec`, COLLAPSIBLE-GROUP 1.1): assets/fms-buttons.css draws the leading state
               triangle (a mask in currentColor, down when open, mirrored for right-to-left by [dir="rtl"] and :dir(rtl)), gives
               the header its own background, 4 px corners and the --btn-min target, and switches the kit's trailing chevron off;
@@ -874,15 +875,20 @@ if ($btnCssText -notmatch '(?s)a\[target="_blank"\]::after\s*\{[^}]*mask[^}]*\}'
 if ($btnCssText -notmatch '\[dir="rtl"\]\s*a\[target="_blank"\]::after') { Problem 'assets/fms-buttons.css does not mirror the external-destination marker for right-to-left (rule 14)' }
 
 # --- rule 15: the theme control and the current locale -------------------------------------------------------------
-# PAGE-STYLE 4.3 / BUTTONS 2.0 section 2 rules 4 and 5: the theme control names itself in words (a localized label in
-# tools/site-copy.json, in every column) and, being a toggle with a stable label, exposes aria-pressed, which the page's
-# script keeps in step. The locale switcher marks the current language with aria-current.
+# PAGE-STYLE 4.3 (3.14) / BUTTONS 2.0 section 2 rule 4: the theme control is icon-only (app.theme glyph, no visible caption,
+# no aria-pressed), carries localized aria-label and title (`themeToLight` / `themeToDark` of tools/site-copy.json in all
+# 13 columns), updates both in its script, and uses square padding:0 in assets/fms-buttons.css. The locale switcher marks the
+# current language with aria-current.
 $expectedColumns = 'ru', 'en', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh'
 foreach ($col in $expectedColumns) {
     if ($col -notin $codes) { Problem "tools/site-copy.json has no '$col' column - all 13 languages are kept (rule 15)"; continue }
-    foreach ($key in 'themeLabel', 'externalLabel') {
+    foreach ($key in 'themeToLight', 'themeToDark', 'externalLabel') {
         if (-not [string]$copy.$col.$key) { Problem "tools/site-copy.json: '$col' has no '$key' - the theme and external-link names are a key in every column (rule 15)" }
     }
+    if ($copy.$col.PSObject.Properties['themeLabel']) { Problem "tools/site-copy.json: '$col' still carries deprecated 'themeLabel' (rule 15)" }
+}
+if ($btnCssText -notmatch '(?s)(?<![\w,\.-])\.theme-btn\s*\{[^}]*\bpadding\s*:\s*0\b') {
+    Problem 'assets/fms-buttons.css does not set padding:0 on .theme-btn for square icon-only sizing (rule 15)'
 }
 foreach ($rel in $ctlHtml.Keys) {
     $h = $ctlHtml[$rel]
@@ -891,15 +897,30 @@ foreach ($rel in $ctlHtml.Keys) {
     $btn = [regex]::Match($h, '(?is)<button\b(?<attrs>[^>]*\bid="themeBtn"[^>]*)>(?<inner>.*?)</button>')
     if ($btn.Success) {
         $a = $btn.Groups['attrs'].Value
-        if ($a -notmatch '\baria-pressed="(true|false)"') { Problem "${rel}: the theme control has no aria-pressed (rule 15)" }
-        if ($a -match '\baria-label=') { Problem "${rel}: the theme control carries an aria-label that replaces its visible name (rule 15)" }
-        $shown = Get-PlainText $btn.Groups['inner'].Value
+        $inner = $btn.Groups['inner'].Value
+        $shown = Get-PlainText $inner
+        if ($shown) { Problem "${rel}: the theme control must be icon-only with no visible text, found '$shown' (rule 15)" }
+        if ($inner -notmatch 'data-glyph="app\.theme"' -and $inner -notmatch '\bgi-theme\b') { Problem "${rel}: the theme control lacks the app.theme glyph (rule 15)" }
+        if ($inner.Contains([string][char]0x25D0)) { Problem "${rel}: the theme control uses the forbidden Unicode substitute (rule 15)" }
+        if ($a -match '\baria-pressed=') { Problem "${rel}: the icon-only action-naming theme control must not carry aria-pressed (rule 15)" }
+        $wantToLight = [string]$copy.$pageCode.themeToLight
+        $ariaM = [regex]::Match($a, '\baria-label="([^"]*)"')
+        $titleM = [regex]::Match($a, '\btitle="([^"]*)"')
+        $ariaVal = if ($ariaM.Success) { [Net.WebUtility]::HtmlDecode($ariaM.Groups[1].Value) } else { '' }
+        $titleVal = if ($titleM.Success) { [Net.WebUtility]::HtmlDecode($titleM.Groups[1].Value) } else { '' }
+        if (-not $ariaVal) { Problem "${rel}: the theme control has no aria-label (rule 15)" }
+        elseif ($wantToLight -and $ariaVal -ne $wantToLight) { Problem "${rel}: the theme control aria-label '$ariaVal' does not match '$wantToLight' ($pageCode) (rule 15)" }
+        if (-not $titleVal) { Problem "${rel}: the theme control has no title (rule 15)" }
+        elseif ($wantToLight -and $titleVal -ne $wantToLight) { Problem "${rel}: the theme control title '$titleVal' does not match '$wantToLight' ($pageCode) (rule 15)" }
+        if ($h -notmatch "(?s)getElementById\('themeBtn'\).{0,900}?setAttribute\('aria-label'") { Problem "${rel}: the page's script does not keep the theme control's aria-label in step (rule 15)" }
+        if ($h -notmatch "(?s)getElementById\('themeBtn'\).{0,900}?setAttribute\('title'") { Problem "${rel}: the page's script does not keep the theme control's title in step (rule 15)" }
         $want = if ($pageCode -ne 'en') { @($pageCode) } elseif ($isTri) { @('en', 'ru', 'uk') } else { @('en') }
         foreach ($w in $want) {
-            $label = [string]$copy.$w.themeLabel
-            if (-not $label -or -not $shown.Contains($label)) { Problem "${rel}: the theme control does not show '$label' ($w) as its visible name (rule 15)" }
+            foreach ($k in 'themeToLight', 'themeToDark') {
+                $v = [string]$copy.$w.$k
+                if ($v -and -not $h.Contains($v)) { Problem "${rel}: the page script does not carry '$v' ($w.$k) for theme toggle updates (rule 15)" }
+            }
         }
-        if ($h -notmatch "(?s)getElementById\('themeBtn'\).{0,700}?setAttribute\('aria-pressed'") { Problem "${rel}: the page's script does not keep the theme control's aria-pressed in step (rule 15)" }
     }
     # Every landing is one language on its own address (the English root since ticket 207 F9), so its locale links are plain
     # links and the current one carries aria-current. The other English root pages still switch in-page with buttons.
@@ -1021,4 +1042,4 @@ if ($problems.Count -gt 0) {
     $problems | ForEach-Object { Write-Host "  - $_" }
     Exit-Verdict 'Test-SiteQuality' 1 "$($problems.Count) defect(s): $($pages.Count) pages, $linkCount links, $imgCount images"
 }
-Exit-Verdict 'Test-SiteQuality' 0 "$($pages.Count) pages, $linkCount links, $imgCount images, $($codes.Count) locales, rules 1-7, the guides' interface words, the full-width rule, the keyboard-and-landmarks rule and the button rules 12-15 (retired classes, geometry and motion, external marker, theme label and current locale) and the collapsible-group rule 16 (leading marker with right-to-left mirror, no trailing chevron, no card padding, localized caption) held"
+Exit-Verdict 'Test-SiteQuality' 0 "$($pages.Count) pages, $linkCount links, $imgCount images, $($codes.Count) locales, rules 1-7, the guides' interface words, the full-width rule, the keyboard-and-landmarks rule and the button rules 12-15 (retired classes, geometry and motion, external marker, icon-only theme control and current locale) and the collapsible-group rule 16 (leading marker with right-to-left mirror, no trailing chevron, no card padding, localized caption) held"

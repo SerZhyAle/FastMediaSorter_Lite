@@ -227,8 +227,8 @@ Public Class ShownCapture
 
         Dim manager As Boolean = String.Equals(program, "manager", StringComparison.Ordinal)
         ' A dialog without a product command of its own is reached through a declared route (ProductRoutes.vb): the
-        ' product landing, then the controls named by automation ID. Only the viewer has routes so far.
-        Dim route As ProductRoute = If(isDialog AndAlso Not manager, ProductRoute.Find(req.Window, entryId), Nothing)
+        ' product landing, then the controls named by automation ID.
+        Dim route As ProductRoute = If(isDialog, ProductRoute.Find(req.Window, entryId), Nothing)
         Dim arguments As String() = If(route IsNot Nothing, route.Arguments,
                                        ProductArguments(req.Window, entryId, manager, isDialog))
         If arguments Is Nothing Then
@@ -377,7 +377,9 @@ Public Class ShownCapture
             Dim control As AutomationElement = Nothing
             Dim deadline As Long = Environment.TickCount64 + 5000
             While control Is Nothing AndAlso Environment.TickCount64 < deadline
-                control = RouteControl(hostWindow, routeStep)
+                control = If(routeStep.Kind = ProductRoute.StepKind.InvokeMenu,
+                             RouteMenuControl(processId, hostWindow, routeStep.AutomationId),
+                             RouteControl(hostWindow, routeStep))
                 If control Is Nothing Then Thread.Sleep(100)
             End While
             If control Is Nothing Then Return IntPtr.Zero
@@ -401,7 +403,8 @@ Public Class ShownCapture
     ''' </summary>
     Friend Shared Function RouteControl(window As IntPtr, routeStep As ProductRoute.RouteStep) As AutomationElement
         Try
-            Dim controlType As ControlType = If(routeStep.Kind = ProductRoute.StepKind.Invoke, ControlType.Button, ControlType.CheckBox)
+            Dim controlType As ControlType = If(routeStep.Kind = ProductRoute.StepKind.Invoke, ControlType.Button,
+                                                If(routeStep.Kind = ProductRoute.StepKind.InvokeMenu, ControlType.MenuItem, ControlType.CheckBox))
             Dim conditions As New AndCondition(
                 New PropertyCondition(AutomationElement.AutomationIdProperty, routeStep.AutomationId),
                 New PropertyCondition(AutomationElement.ControlTypeProperty, controlType),
@@ -414,10 +417,44 @@ Public Class ShownCapture
         End Try
     End Function
 
+    ''' <summary>
+    ''' The one enabled, on-screen menu item opened from an overflow menu: checked under the host window first and then
+    ''' across top-level popups owned by the process, because WPF ContextMenu popups sit in their own HWND.
+    ''' </summary>
+    Friend Shared Function RouteMenuControl(processId As Integer, window As IntPtr, automationId As String) As AutomationElement
+        Try
+            Dim conditions As New AndCondition(
+                New PropertyCondition(AutomationElement.AutomationIdProperty, automationId),
+                New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+                New PropertyCondition(AutomationElement.IsOffscreenProperty, False),
+                New PropertyCondition(AutomationElement.IsEnabledProperty, True))
+            Dim inside As AutomationElementCollection = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, conditions)
+            If inside.Count = 1 Then Return inside(0)
+            If inside.Count > 1 Then Return Nothing
+
+            Dim matches As New List(Of AutomationElement)()
+            Dim topWindows As AutomationElementCollection = AutomationElement.RootElement.FindAll(
+                TreeScope.Children, New PropertyCondition(AutomationElement.ProcessIdProperty, processId))
+            For Each topWindow As AutomationElement In topWindows
+                Try
+                    If New IntPtr(topWindow.Current.NativeWindowHandle) = window Then Continue For
+                    Dim found As AutomationElementCollection = topWindow.FindAll(TreeScope.Descendants, conditions)
+                    For Each item As AutomationElement In found
+                        matches.Add(item)
+                    Next
+                Catch ex As ElementNotAvailableException
+                End Try
+            Next
+            Return If(matches.Count = 1, matches(0), Nothing)
+        Catch ex As ElementNotAvailableException
+            Return Nothing
+        End Try
+    End Function
+
     Private Shared Function PressRouteControl(control As AutomationElement, kind As ProductRoute.StepKind) As Boolean
         Try
             Dim pattern As Object = Nothing
-            If kind = ProductRoute.StepKind.Invoke Then
+            If kind = ProductRoute.StepKind.Invoke OrElse kind = ProductRoute.StepKind.InvokeMenu Then
                 If Not control.TryGetCurrentPattern(InvokePattern.Pattern, pattern) Then Return False
                 DirectCast(pattern, InvokePattern).Invoke()
                 Return True

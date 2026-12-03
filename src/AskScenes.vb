@@ -11,6 +11,7 @@ Friend NotInheritable Class AskScenes
         Dim none As New AskFileFacts(1024, New Date(2026, 1, 2, 3, 4, 5))
         Return {
             QuestionScene("ask-name-collision", Function() AskSpecs.NameCollision("photo.jpg", none, none)),
+            QuestionScene("q.batch-collision", Function() AskSpecs.BatchNameCollision(3, 10)),
             QuestionScene("ask-replace-policy-warning", Function() AskSpecs.ReplacePolicyWarning("photo.jpg")),
             QuestionScene("ask-settings-import", Function() AskSpecs.SettingsImport("1")),
             QuestionScene("ask-hotkey-conflict", Function() AskSpecs.HotkeyConflict("Ctrl+K", "Action")),
@@ -18,7 +19,6 @@ Friend NotInheritable Class AskScenes
             QuestionScene("ask-reset-gesture-actions", Function() AskSpecs.ResetGestureActions()),
             QuestionScene("ask-clear-recent-list", Function() AskSpecs.ClearRecentList(False)),
             QuestionScene("ask-profile-reset-confirm", Function() AskSpecs.ProfileResetConfirm()),
-            QuestionScene("ask-editor-unsaved-close", Function() AskSpecs.EditorUnsavedClose()),
             QuestionScene("ask-text-edit-unsaved", Function() AskSpecs.TextEditUnsaved("note.txt")),
             QuestionScene("ask-text-edit-conflict", Function() AskSpecs.TextEditConflict("note.txt")),
             QuestionScene("ask-text-edit-missing", Function() AskSpecs.TextEditMissing("note.txt")),

@@ -73,8 +73,40 @@ Under `BUTTONS` 2.4 section 12, the 72-unit minimum applies to dialog answers an
 
 The navigation inventory is in FMSWIN-0393 `STRUCTURE_SM.md` sections 2 to 5. Under `SETTINGS-NAVIGATION` 2.5 items I to K, the Share Manager opens on Overview and keeps theme and language in the first always-present application settings destination. Work pages link to the one editor for each setting. About stays last. The separate Media Exchange Server window keeps the settings of that part and gives access to the main window through its return action. The remote-only build design uses its header return command. FMSWIN-0393 `ICON_MAP.md` holds the desktop header ink assignments. The release walk checks each page that has a destination glyph against its actual light and dark header background and captures its high-contrast system ink.
 
+### Tray popup menus - the system-menu variant (`UI-SIZING` section 8, FMSWIN-0549, 2026-12-03)
+
+The owner chose the system menu on 2026-12-02 (quiz on FMSWIN-0535). The product has two tray popup menus, both in the
+Share Manager; the viewer has none. Each is a `ContextMenuStrip` on a `NotifyIcon` that keeps `SystemFonts.MenuFont` and
+the platform geometry:
+
+| Menu | Rows | Source |
+| --- | --- | --- |
+| Share Manager tray menu | the resident manager's commands (content: FMSWIN-0393 `STRUCTURE_SM.md` 7.1) | `TrayContext.CreateMenuShell`, `src/FastMediaSorterCompanion/TrayContext.vb` |
+| Clipboard shortcut tray menu | one row, Cancel; shown while a clipboard shortcut runs with no manager | `ClipboardOneShot`, `src/FastMediaSorterCompanion/ClipboardOneShot.vb` |
+
+- **Item A, no font of its own.** Neither menu nor any row sets a font; the bold first row of the manager's menu was removed
+  by FMSWIN-0549. The manager's menu is held by
+  `TrayMenuTests.Tray_menu_rows_keep_the_system_menu_font_and_have_a_name`.
+- **Item B, measured Windows versions: none.** Text size and DPI scaling of these menus has not been measured on any
+  Windows version. A direct WinForms call on Windows 10.0.26200 under .NET 10.0.15 showed only that a default
+  `ContextMenuStrip` has the system menu font and does not take the program's `Application.SetDefaultFont`.
+- **Item C, theme palette roles.** Both processes initialise the theme (`Program.EnsureUiInitialized`; the clipboard cold
+  start since FMSWIN-0549). In the dark theme `ThemeService` puts `ThemedMenuRenderer` over `ThemePalette.Dark` into
+  `ToolStripManager.Renderer`; in the light theme the framework's own renderer stays.
+- **Item C, high contrast.** The theme resolves to light under Windows high contrast, so the dark renderer is not
+  installed there and the framework's own renderer draws the menu; `ThemeService` follows a live change.
+- **Item C, accessible names and keyboard.** Every row that does something is a `ToolStripMenuItem` with a localized
+  caption, which is its accessible name; keyboard navigation is the standard `ContextMenuStrip` handling, and neither menu
+  replaces it.
+- **Not observed on screen:** the dark theme, high contrast, the keyboard walk and the clipboard shortcut's menu. They
+  belong to the release walk (section 8).
+
+The tray **notifications** are not covered by this variant; they stay a recorded native exception.
+
 ## 3. Permanent variants to record (not expiring exceptions)
 
+- Both tray popup menus of the Share Manager keep the system menu font and platform geometry (`UI-SIZING` section 8; the
+  record, naming each menu, is in section 2).
 - The viewer chrome is one semantic toolbar reached through F10 (ring mode) rather than ordinary Tab stops
   (`BUTTONS` section 4 rule 6 permits one tab stop plus arrows).
 - Packed collapsed group headers are **off** in the viewer Settings window and the Share Manager; every
@@ -291,6 +323,7 @@ for the matrices of `BUTTONS` section 5, `BOOLEAN-OPTION` section 5, `COLLAPSIBL
 | 2026-11-15 | Ticket L0332: the two live broadcast moves of section 10.3 are built - the Manager settings page "Live broadcast" (viewers on my network, the cursor) and the viewer Settings row `live_auto_cast` (accept broadcasts automatically); both windows keep one link. Not built, not tested until the release. |
 | 2026-11-18 | Ticket L0351: every settings destination of the Share Manager carries its glyph (the owner order of 2026-11-18, the second exit of `SETTINGS-NAVIGATION` 2.2 item E). The rail child level draws one on every row (section 10.4), the flat rails of the server and remote administration windows draw theirs, the live page row takes `feature.live-broadcast` instead of the exchange identity, and the twelve meanings the vocabulary lacked ship provisionally under the ids of `PROPOSAL-2026-11-18-fms-settings-destination-glyphs.md` (ICON-SET section 15), declared in `tools/Sync-IconGlyphs.ps1`'s product-drawn list; `Sync-IconGlyphs.ps1 -Check` exits 0. Not built, not tested until the release. |
 | 2026-11-26 | Ticket FMSWIN-0420: the touch profile of the viewer chrome gained its naming route (`BUTTONS` 2.3 section 11, section 3 overflow policy item 8; sibling-set row in 10.4), and the stale sentence about glyph-free Share Manager child rows in section 3 was corrected. The late-page font scene of the Share Manager settings window was not run and no font heal was added there: ticket FMSWIN-0393 rebuilds that window on the WPF kit. Not built, not tested until the release. |
+| 2026-12-03 | Ticket FMSWIN-0549: both Share Manager tray popup menus are recorded by name as the `UI-SIZING` section 8 system-menu variant (section 2). The bold first row of the manager's tray menu was removed, and the clipboard shortcut's cold start now initialises the theme, so its menu follows the dark theme. No Windows version is measured. Not built, not tested until the release; nothing observed on screen. |
 
 
 ## 10. Inventories of ticket L0325 (2026-11-15)

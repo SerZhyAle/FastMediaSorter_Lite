@@ -116,6 +116,10 @@ Namespace Dialogs
             System.Diagnostics.Trace.TraceInformation("EditorSession {0}: SetTitleDetail ignored.", _dialog?.Spec?.Id)
         End Sub
 
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+            System.Diagnostics.Trace.TraceInformation("EditorSession {0}: SetStatus ignored.", _dialog?.Spec?.Id)
+        End Sub
+
     End Class
 
 End Namespace

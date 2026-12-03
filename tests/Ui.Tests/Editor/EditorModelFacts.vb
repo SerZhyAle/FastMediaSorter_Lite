@@ -103,6 +103,15 @@ Public Class EditorModelFacts
             Assert.Equal("cancel", q.Answers(defIdx).Id)
             Assert.Equal("Отмена", q.Answers(defIdx).Caption)
             Assert.Equal(AnswerRole.Cancel, q.Answers(defIdx).Role)
+            Assert.Null(q.Answers(defIdx).Glyph)
+
+            Dim saveAns = q.Answers.Single(Function(a) a.Id = "save")
+            Assert.Equal(AnswerRole.Affirmative, saveAns.Role)
+            Assert.Null(saveAns.Glyph)
+
+            Dim discardAns = q.Answers.Single(Function(a) a.Id = "discard")
+            Assert.Equal(AnswerRole.Destructive, discardAns.Role)
+            Assert.Null(discardAns.Glyph)
 
             Dim cancelIdx As Integer = AnswerRules.CancelIndex(q.Answers)
             Assert.Equal(defIdx, cancelIdx)
@@ -157,12 +166,16 @@ Public Class EditorModelFacts
     End Sub
 
     <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
-    Public Sub Probe_scenes_cover_all_seven_states()
+    Public Sub Probe_scenes_cover_all_eight_states()
         Using SceneLanguage.Apply("ru")
             Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
                 Dim model As New Global.fmsl.EditorModel(Nothing, doc)
                 Dim scenes = Global.fmsl.EditorScenes.All()
-                Assert.Equal(7, scenes.Length)
+                Assert.Equal(8, scenes.Length)
+
+                model.ApplyProbeScene("adjust")
+                Assert.True(model.Adjusting)
+                Assert.True(model.HasPendingAdjustment)
 
                 model.ApplyProbeScene("crop")
                 Assert.True(model.HasCropFrame)
@@ -203,13 +216,163 @@ Public Class EditorModelFacts
         End Using
     End Sub
 
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Toolbar_And_Answer_Commands_Expose_Checked_Swatches_Visible_And_Tone()
+        Using SceneLanguage.Apply("ru")
+            Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+                Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+                Dim cmds As KitCommand() = Global.fmsl.EditorWindow.Commands(model)
+
+                Dim brushCmd = cmds.First(Function(c) String.Equals(c.Id, "tool.brush", StringComparison.Ordinal))
+                Dim cropCmd = cmds.First(Function(c) String.Equals(c.Id, "tool.crop", StringComparison.Ordinal))
+                Dim applyCmd = cmds.First(Function(c) String.Equals(c.Id, "cmd.apply_crop", StringComparison.Ordinal))
+                Dim pickCmd = cmds.First(Function(c) String.Equals(c.Id, "color.pick", StringComparison.Ordinal))
+                Dim swatches = cmds.Where(Function(c) c.Id.StartsWith("color.swatch.", StringComparison.Ordinal)).ToArray()
+
+                Assert.True(brushCmd.Checked.Invoke())
+                Assert.False(cropCmd.Checked.Invoke())
+                Assert.False(applyCmd.Visible.Invoke())
+
+                model.SelectTool(Global.fmsl.EditorTool.Crop)
+                Assert.False(brushCmd.Checked.Invoke())
+                Assert.True(cropCmd.Checked.Invoke())
+
+                model.UpdateCropFrame(New Rectangle(10, 10, 100, 80))
+                Assert.True(applyCmd.Visible.Invoke())
+
+                Assert.NotNull(pickCmd.Swatch)
+                Assert.True(pickCmd.Swatch.Invoke().HasValue)
+                Assert.False(pickCmd.HideCaption)
+                Assert.All(swatches, Sub(sw)
+                                         Assert.NotNull(sw.Swatch)
+                                         Assert.True(sw.Swatch.Invoke().HasValue)
+                                         Assert.True(sw.HideCaption)
+                                     End Sub)
+
+                Dim answers As KitCommand() = Global.fmsl.EditorWindow.AnswerCommands(model)
+                Assert.Equal({"cmd.undo", "cmd.redo", "cmd.save", "cmd.save_as", "cmd.close"},
+                             answers.Select(Function(c) c.Id).ToArray())
+
+                Assert.Equal(Tone.Neutral, model.CurrentStatusTone())
+                model.ApplyProbeScene("saving")
+                Assert.Equal(Tone.Info, model.CurrentStatusTone())
+                model.ApplyProbeScene("failed")
+                Assert.Equal(Tone.Danger, model.CurrentStatusTone())
+            End Using
+        End Using
+    End Sub
+
+    ' ---------------------- half turn, colour adjustments, text and eraser (FMSWIN-0545) ----
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Adjustment_panel_blocks_editing_and_apply_is_one_step()
+        Using SceneLanguage.Apply("ru")
+            Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+                Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+                Dim halfTurn As KitCommand = Global.fmsl.EditorWindow.Commands(model).
+                    First(Function(c) String.Equals(c.Id, "cmd.rotate_180", StringComparison.Ordinal))
+                Dim ctx As New CommandContext(Nothing, Nothing, Nothing)
+                Dim before As Color = doc.Bitmap.GetPixel(5, 5)
+
+                model.OpenAdjustments()
+                Assert.True(model.Adjusting)
+                Assert.False(model.CanEdit)
+                Assert.False(model.CanSaveAs())
+                Assert.False(halfTurn.CanRun.Invoke(ctx))
+                Assert.Equal("Сначала примените или отмените коррекцию", halfTurn.DisabledReason.Invoke(ctx))
+                model.CommitBrush(New Point() {New Point(10, 10), New Point(30, 10)})
+                model.RotateHalf()
+                Assert.Equal(0, doc.EditsMade)
+
+                model.SetAdjustment(New Global.fmsl.EditorAdjustment(brightness:=20))
+                Assert.NotNull(model.PreviewBitmap)
+                Assert.True(model.HasPendingAdjustment)
+                Assert.False(model.CanCloseImmediately())
+                Assert.Equal(before, doc.Bitmap.GetPixel(5, 5))
+
+                Assert.True(model.ApplyAdjustments())
+                Assert.False(model.Adjusting)
+                Assert.Null(model.PreviewBitmap)
+                Assert.Equal(1, doc.UndoCount)
+                Assert.NotEqual(before, doc.Bitmap.GetPixel(5, 5))
+            End Using
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Escape_cancels_the_adjustment_and_neutral_values_add_no_step()
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+
+            model.OpenAdjustments()
+            Assert.True(model.CanCloseImmediately())
+            model.SetAdjustment(New Global.fmsl.EditorAdjustment(filter:=Global.fmsl.EditorColorFilter.Negative))
+            Assert.True(model.HandleEscapePeel())
+            Assert.False(model.Adjusting)
+            Assert.False(doc.Changed)
+            Assert.False(doc.CanUndo)
+            Assert.True(model.CanCloseImmediately())
+
+            model.OpenAdjustments()
+            Assert.True(model.ApplyAdjustments())
+            Assert.False(doc.CanUndo)
+        End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Async Function Text_dialog_places_what_it_saves_and_nothing_on_cancel() As Task
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+            model.SelectTool(Global.fmsl.EditorTool.Text)
+
+            ' A cancelled dialog never runs its save.
+            Dim session As New FakePageSession()
+            Await model.PlaceTextAsync(session, New Point(40, 40))
+            Assert.Equal(1, session.ShowCount)
+            Assert.False(doc.Changed)
+
+            session.OnShow = Async Function(dialog As DialogSpec)
+                                 Dim editor As EditorDialog = DirectCast(dialog, EditorDialog)
+                                 Dim draft As New DraftValues()
+                                 draft.SetValue("text", "Hello")
+                                 draft.SetValue("size", 48)
+                                 Await editor.Save.Invoke(draft, CancellationToken.None)
+                             End Function
+            Await model.PlaceTextAsync(session, New Point(40, 40))
+            Assert.Equal(1, doc.UndoCount)
+            Assert.True(doc.Changed)
+        End Using
+    End Function
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Eraser_stroke_through_the_model_puts_the_picture_back()
+        Using doc As Global.fmsl.EditorDocument = Global.fmsl.EditorDocument.Probe()
+            Dim model As New Global.fmsl.EditorModel(Nothing, doc)
+            Dim before As Color = doc.Bitmap.GetPixel(20, 10)
+            Dim stroke As Point() = {New Point(10, 10), New Point(30, 10)}
+
+            model.CommitBrush(stroke)
+            Assert.NotEqual(before, doc.Bitmap.GetPixel(20, 10))
+
+            model.SelectTool(Global.fmsl.EditorTool.Eraser)
+            Assert.NotNull(model.EraserUnderlay())
+            model.CommitErase(stroke)
+            Assert.Equal(before, doc.Bitmap.GetPixel(20, 10))
+            Assert.Equal(2, doc.UndoCount)
+        End Using
+    End Sub
+
     Private NotInheritable Class FakePageSession
         Implements IPageSession
 
+        ''' <summary>What the person does while a dialog is up; Nothing leaves it untouched.</summary>
+        Friend Property OnShow As Func(Of DialogSpec, Task)
         Friend Property NextAnswerId As String = "cancel"
         Friend Property ShowCount As Integer
         Friend Property Closed As Boolean
         Friend Property ClosedResult As Object
+        Friend Property LastStatusText As String
+        Friend Property LastStatusTone As Tone = Tone.Neutral
 
         Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
             Get
@@ -236,14 +399,15 @@ Public Class EditorModelFacts
         Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
         End Sub
 
-        Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+        Public Async Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
             ShowCount += 1
+            If OnShow IsNot Nothing Then Await OnShow.Invoke(dialog)
             Dim role As AnswerRole = AnswerRole.Cancel
             If dialog?.Answers IsNot Nothing Then
                 Dim match = dialog.Answers.FirstOrDefault(Function(a) String.Equals(a.Id, NextAnswerId, StringComparison.Ordinal))
                 If match IsNot Nothing Then role = match.Role
             End If
-            Return Task.FromResult(New DialogOutcome(NextAnswerId, role, False, Nothing, Nothing))
+            Return New DialogOutcome(NextAnswerId, role, False, Nothing, Nothing)
         End Function
 
         Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
@@ -260,6 +424,11 @@ Public Class EditorModelFacts
         End Function
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+            LastStatusText = text
+            LastStatusTone = tone
         End Sub
 
     End Class

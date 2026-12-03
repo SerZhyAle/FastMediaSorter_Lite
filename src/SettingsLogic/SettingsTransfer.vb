@@ -16,26 +16,42 @@ Imports System.Linq
 ''' </summary>
 Friend NotInheritable Class SettingsTransferPlan
 
-    Friend Sub New(failed As CommandResult, nothingToChange As Boolean, replaceCount As Integer, mergeCount As Integer,
-                   replaceLines As IReadOnlyList(Of String), replace As ModernViewerPreferences, merge As ModernViewerPreferences)
+    ''' <summary>A file that was refused.</summary>
+    Friend Sub New(failed As CommandResult)
         Me.Failed = failed
-        Me.NothingToChange = nothingToChange
+        Me.Summary = ""
+        Me.DetailLines = Array.Empty(Of String)()
+    End Sub
+
+    Friend Sub New(replaceCount As Integer, mergeCount As Integer, skippedCount As Integer, summary As String,
+                   detailLines As IReadOnlyList(Of String), replace As ModernViewerPreferences, merge As ModernViewerPreferences)
         Me.ReplaceCount = replaceCount
         Me.MergeCount = mergeCount
-        Me.ReplaceLines = If(replaceLines, Array.Empty(Of String)())
+        Me.SkippedCount = skippedCount
+        Me.Summary = summary
+        Me.DetailLines = detailLines
         Me.Replace = replace
         Me.Merge = merge
     End Sub
 
     ''' <summary>The danger answer when the file could not be read; Nothing otherwise.</summary>
     Friend ReadOnly Property Failed As CommandResult
-    ''' <summary>The file equals the live settings: report it, do not ask.</summary>
+    ''' <summary>Neither Replace nor Merge would change a setting: report <see cref="Summary"/>, do not ask.</summary>
     Friend ReadOnly Property NothingToChange As Boolean
+        Get
+            Return Failed Is Nothing AndAlso ReplaceCount = 0 AndAlso MergeCount = 0
+        End Get
+    End Property
     Friend ReadOnly Property ReplaceCount As Integer
     Friend ReadOnly Property MergeCount As Integer
-    ''' <summary>The first 12 lines of what Replace would change.</summary>
-    Friend ReadOnly Property ReplaceLines As IReadOnlyList(Of String)
-    ''' <summary>The document as it is (Replace takes everything it describes).</summary>
+    ''' <summary>How many keys of the file are not imported.</summary>
+    Friend ReadOnly Property SkippedCount As Integer
+    ''' <summary>What was found, in counts: the text of the question, or of the notice when there is nothing to ask.</summary>
+    Friend ReadOnly Property Summary As String
+    ''' <summary>The preview: a headed section for what Replace would change, what Merge would change and
+    ''' which keys are not imported. An empty section is left out.</summary>
+    Friend ReadOnly Property DetailLines As IReadOnlyList(Of String)
+    ''' <summary>The model Replace would apply.</summary>
     Friend ReadOnly Property Replace As ModernViewerPreferences
     ''' <summary>The model Merge would apply.</summary>
     Friend ReadOnly Property Merge As ModernViewerPreferences
@@ -51,18 +67,21 @@ Friend NotInheritable Class SettingsTransferOutcome
     End Sub
 
     Friend ReadOnly Property Result As CommandResult
-    ''' <summary>The backup path when the settings were applied but could not be written to the registry;
-    ''' Nothing otherwise.</summary>
+    ''' <summary>The backup path when the new settings could not be written to the registry and the change was
+    ''' taken back; Nothing otherwise.</summary>
     Friend ReadOnly Property WriteFailedPath As String
 End Class
 
 ''' <summary>
-''' Export, import and restore-defaults of the settings profile, without a window. The bodies are copied from
+''' Export, import and restore-defaults of the settings profile, without a window. The bodies come from
 ''' <c>Table_Form.ExpandedSettings.vb</c> (export, defaults, <c>ImportSettings</c>,
-''' <c>ApplyImportedPreferencesWithBackup</c>) with every Russian key unchanged; the dialogs, the question and the
-''' window restart stay with the caller.
+''' <c>ApplyImportedPreferencesWithBackup</c>); the dialogs, the question and the window restart stay with the
+''' caller.
 ''' </summary>
 Friend NotInheritable Class SettingsTransfer
+
+    ''' <summary>The most keys not imported the preview names one by one.</summary>
+    Friend Const MaxSkippedLines As Integer = 50
 
     Private Sub New()
     End Sub
@@ -86,20 +105,63 @@ Friend NotInheritable Class SettingsTransfer
     ''' <summary>Reads and validates a file, then works out what Replace and Merge would change against
     ''' <paramref name="live"/>. Nothing is written.</summary>
     Friend Shared Function ReadImport(path As String, live As ModernViewerPreferences) As SettingsTransferPlan
-        Dim imported As ModernViewerPreferences
+        Dim document As SettingsDocument
         Try
-            imported = ModernViewerPreferences.FromJson(File.ReadAllText(path))
+            document = SettingsDocument.Parse(SettingsDocument.ReadText(path))
         Catch ex As Exception
             AppFileLogger.LogException("Settings import", ex)
             Return New SettingsTransferPlan(
-                CommandResult.Danger(Localization.TF("Не удалось импортировать настройки: {0}", FailureText.Describe(ex))),
-                False, 0, 0, Nothing, Nothing, Nothing)
+                CommandResult.Danger(Localization.TF("Не удалось импортировать настройки: {0}", RefusalReason(ex))))
         End Try
 
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(live, imported)
-        Return New SettingsTransferPlan(Nothing, plan.ReplaceChanges.Count = 0, plan.ReplaceChanges.Count, plan.MergeChanges.Count,
-                                        plan.ReplaceChanges.Take(12).ToList(), imported, plan.Merged)
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(live, document)
+        Return New SettingsTransferPlan(plan.ReplaceChanges.Count, plan.MergeChanges.Count, plan.Skipped.Count,
+                                        Summarize(plan), Preview(plan), plan.Replaced, plan.Merged)
     End Function
+
+    Private Shared Function RefusalReason(ex As Exception) As String
+        Dim refused As SettingsDocumentException = TryCast(ex, SettingsDocumentException)
+        If refused Is Nothing Then Return FailureText.Describe(ex)
+        Select Case refused.Fault
+            Case SettingsDocumentFault.TooLarge
+                Return Localization.TF("Файл больше {0} МБ.", SettingsDocument.MaxBytes \ (1024 * 1024))
+            Case SettingsDocumentFault.RepeatedKey
+                Return Localization.TF("В файле дважды встречается ключ «{0}».",
+                                       Localization.LtrValue(SettingsImportPlan.Shown(refused.Key)))
+            Case SettingsDocumentFault.NewerVersion
+                Return Localization.T("Файл создан более новой версией программы.")
+            Case Else
+                Return FailureText.Describe(ex)
+        End Select
+    End Function
+
+    Private Shared Function Summarize(plan As SettingsImportPlan.Plan) As String
+        Dim lines As New List(Of String)()
+        If plan.ReplaceChanges.Count = 0 AndAlso plan.MergeChanges.Count = 0 Then
+            lines.Add(Localization.T("Файл прочитан. Отличий от текущих настроек нет."))
+        Else
+            lines.Add(Localization.TF("Файл прочитан. Изменится параметров: {0}.", plan.ReplaceChanges.Count))
+            lines.Add(Localization.TF("При объединении изменится параметров: {0}.", plan.MergeChanges.Count))
+        End If
+        If plan.Skipped.Count > 0 Then lines.Add(Localization.TF("Не будет импортировано ключей из файла: {0}.", plan.Skipped.Count))
+        Return String.Join(Environment.NewLine, lines)
+    End Function
+
+    Private Shared Function Preview(plan As SettingsImportPlan.Plan) As IReadOnlyList(Of String)
+        Dim lines As New List(Of String)()
+        AddSection(lines, Localization.T("При замене:"), plan.ReplaceChanges)
+        AddSection(lines, Localization.T("При объединении:"), plan.MergeChanges)
+        Dim skipped As List(Of String) = plan.Skipped.Take(MaxSkippedLines).Select(Function(key) SettingsImportPlan.Shown(key)).ToList()
+        If plan.Skipped.Count > MaxSkippedLines Then skipped.Add(Localization.TF("..и ещё {0}", plan.Skipped.Count - MaxSkippedLines))
+        AddSection(lines, Localization.T("Не будет импортировано:"), skipped)
+        Return lines
+    End Function
+
+    Private Shared Sub AddSection(lines As List(Of String), heading As String, items As IReadOnlyList(Of String))
+        If items.Count = 0 Then Return
+        lines.Add(heading)
+        lines.AddRange(items.Select(Function(item) "  " & item))
+    End Sub
 
     ''' <summary>A new default profile that keeps the three histories of <paramref name="live"/>.</summary>
     Friend Shared Function Defaults(live As ModernViewerPreferences) As ModernViewerPreferences
@@ -110,11 +172,13 @@ Friend NotInheritable Class SettingsTransfer
         Return result
     End Function
 
-    ''' <summary>Takes the app-private backup of <paramref name="live"/> (no backup, no import), then calls
-    ''' <paramref name="apply"/> (the caller replaces the live object and persists; True = persisted).
+    ''' <summary>Takes the app-private backup of <paramref name="live"/> (no backup, no import), then gives
+    ''' <paramref name="incoming"/> to <paramref name="apply"/> (the caller replaces the live object and persists;
+    ''' True = persisted). When that fails or throws, the previous profile is applied again, so neither the
+    ''' running program nor the registry is left with the change (SETTINGS-BACKUP 2.2 rule 4).
     ''' <paramref name="backup"/> replaces the backup writer in a test.</summary>
     Friend Shared Function ApplyWithBackup(live As ModernViewerPreferences, incoming As ModernViewerPreferences,
-                                           apply As Func(Of Boolean),
+                                           apply As Func(Of ModernViewerPreferences, Boolean),
                                            Optional backup As Func(Of ModernViewerPreferences, String) = Nothing) As SettingsTransferOutcome
         Dim backupPath As String
         Try
@@ -129,15 +193,39 @@ Friend NotInheritable Class SettingsTransfer
                 CommandResult.Danger(Localization.TF("Не удалось создать резервную копию: {0}", FailureText.Describe(ex))), Nothing)
         End Try
 
-        Dim persisted As Boolean = apply()
+        Dim previous As ModernViewerPreferences = SettingsImportPlan.Clone(live)
+        Dim persisted As Boolean
+        Try
+            persisted = apply(incoming)
+        Catch ex As Exception
+            AppFileLogger.LogException("Settings import apply", ex)
+            persisted = False
+        End Try
         If persisted Then
             Return New SettingsTransferOutcome(
                 CommandResult.Ok(Localization.TF("Настройки импортированы. Резервная копия: {0}", backupPath) & vbCrLf &
                                  Localization.T("Масштаб интерфейса и режим запуска применятся после перезапуска.")), Nothing)
         End If
-        Return New SettingsTransferOutcome(
-            CommandResult.Warning(Localization.TF("Настройки применены, но записать их не удалось. Повторная попытка будет сделана автоматически. Резервная копия: {0}", backupPath)),
-            backupPath)
+        Return New SettingsTransferOutcome(RollBack(live, previous, apply, backupPath), backupPath)
+    End Function
+
+    ''' <summary>Applies the previous profile again. The live object holds it afterwards whatever happens; when
+    ''' it cannot be written either, the caller's ordinary save retry is left to finish the job.</summary>
+    Private Shared Function RollBack(live As ModernViewerPreferences, previous As ModernViewerPreferences,
+                                     apply As Func(Of ModernViewerPreferences, Boolean), backupPath As String) As CommandResult
+        Dim written As Boolean
+        Try
+            written = apply(previous)
+        Catch ex As Exception
+            AppFileLogger.LogException("Settings import rollback", ex)
+            live.CopyFrom(previous)
+            Return CommandResult.Danger(Localization.TF("Не удалось записать настройки и вернуть прежние значения. Восстановите их из резервной копии: {0}", backupPath))
+        End Try
+        live.CopyFrom(previous)
+        If written Then
+            Return CommandResult.Warning(Localization.TF("Записать настройки не удалось - изменения отменены. Резервная копия: {0}", backupPath))
+        End If
+        Return CommandResult.Warning(Localization.TF("Записать настройки не удалось - изменения отменены, запись прежних значений будет повторена автоматически. Резервная копия: {0}", backupPath))
     End Function
 
 End Class

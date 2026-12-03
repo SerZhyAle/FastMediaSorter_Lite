@@ -65,18 +65,10 @@ Friend NotInheritable Class PanelColourMetrics
     Public Const AccentChromaCap As Double = 0.13R
     Public Const AccentStep As Double = 0.01R
 
-    ' R-7 destructive family: the palettes' Danger hue at a fixed lightness and chroma per tone.
-    Public Shared ReadOnly DangerHueDark As Color = Color.FromArgb(255, 255, 140, 130)
-    Public Shared ReadOnly DangerHueLight As Color = Color.FromArgb(255, 178, 34, 34)
-    Public Const DarkDestructiveL As Double = 0.38R
-    Public Const DarkDestructiveC As Double = 0.1R
-    Public Const LightDestructiveL As Double = 0.92R
-    Public Const LightDestructiveC As Double = 0.04R
-    ''' <summary>The themed menus' fixed destructive family (ChromeTheme.ForMenu / FromScheme; menus are
-    ''' outside the model, R-13) - declared here so the panel files carry no colour literal (section 6.9).</summary>
-    Public Shared ReadOnly MenuDestructiveRest As Color = Color.FromArgb(96, 32, 32)
-    Public Shared ReadOnly MenuDestructiveHover As Color = Color.FromArgb(140, 44, 44)
-    Public Shared ReadOnly MenuDestructivePressed As Color = Color.FromArgb(170, 50, 50)
+    ' R-7 destructive role (STYLE_FINAL 8.7 / AM-14 / FMSWIN-0530): neutral panel face (fill, hover,
+    ' pressed) with ink solved from ThemePalette.Danger. Floating panels keep their translucent
+    ' content-tinted fill under APP-STYLE rule 5 (recorded exception); inks and destructive colour come
+    ' from the palette roles.
     ''' <summary>The surface a chrome panel shows before its first sample (ThemePalette.Dark SurfaceWindow).</summary>
     Public Shared ReadOnly InitialPanelFill As Color = Color.FromArgb(32, 32, 32)
 
@@ -289,12 +281,6 @@ Friend NotInheritable Class PanelColourModel
         Dim checkedFill As Color = SolveStatefulFill(BandedAccentL(accent, tone),
                                                      Math.Min(OkLch(Opaque(accent))(1), PanelColourMetrics.AccentChromaCap),
                                                      OkLch(Opaque(accent))(2), tone, checkedInk)
-        Dim dangerHue As Double = OkLch(If(dark, PanelColourMetrics.DangerHueDark, PanelColourMetrics.DangerHueLight))(2)
-        Dim destructiveInk As Color = Nothing
-        Dim destructiveFill As Color = SolveStatefulFill(
-                                                         If(dark, PanelColourMetrics.DarkDestructiveL, PanelColourMetrics.LightDestructiveL),
-                                                         If(dark, PanelColourMetrics.DarkDestructiveC, PanelColourMetrics.LightDestructiveC),
-                                                         dangerHue, tone, destructiveInk)
 
         Dim textNeeded As Double = 0.0R
         Dim glyphNeeded As Double = 0.0R
@@ -302,6 +288,9 @@ Friend NotInheritable Class PanelColourModel
             textNeeded = Math.Max(textNeeded, OpacityNeeded(f, ink, PanelColourMetrics.TextFloor))
             glyphNeeded = Math.Max(glyphNeeded, OpacityNeeded(f, ink, PanelColourMetrics.GlyphFloor))
         Next
+
+        Dim destructiveInk As Color = SolveDangerInk(If(dark, ThemePalette.Dark.Danger, ThemePalette.Light.Danger),
+                                                     ink, {fill, hover, pressed}, textNeeded)
 
         Dim setOpacity As Double = percent / 100.0R
         Dim stateFills As Color() = {fill, hover}
@@ -325,9 +314,9 @@ Friend NotInheritable Class PanelColourModel
             checkedInkValue:=checkedInk,
             checkedHoverValue:=StateStep(checkedFill, tone, False),
             checkedPressedValue:=StateStep(checkedFill, tone, True),
-            destructiveValue:=destructiveFill,
-            destructiveHoverValue:=StateStep(destructiveFill, tone, False),
-            destructivePressedValue:=StateStep(destructiveFill, tone, True),
+            destructiveValue:=fill,
+            destructiveHoverValue:=hover,
+            destructivePressedValue:=pressed,
             destructiveInkValue:=destructiveInk,
             warningInkValue:=warning,
             errorInkValue:=errorInk,
@@ -480,6 +469,28 @@ Friend NotInheritable Class PanelColourModel
         Dim candidate As Color = Opaque(role)
         Dim share As Single = 0.0F
         While WorstCaseContrast(fill, candidate, textOpacity) < target AndAlso share < 1.0F
+            share = Math.Min(1.0F, share + PanelColourMetrics.StatusInkStep)
+            candidate = Blend(Opaque(role), ink, share)
+        End While
+        Return candidate
+    End Function
+
+    ''' <summary>R-7 destructive ink (STYLE_FINAL 8.7 / AM-14 / FMSWIN-0530): Danger role ink on the neutral
+    ''' panel face (fill, hover, pressed), moved toward the panel ink only as far as needed to hold the text
+    ''' floor both opaque and across worst-case translucency.</summary>
+    Private Shared Function SolveDangerInk(role As Color, ink As Color, fills As Color(), textOpacity As Double) As Color
+        Dim target As Double = PanelColourMetrics.TextFloor + PanelColourMetrics.FloorMargin
+        Dim candidate As Color = Opaque(role)
+        Dim share As Single = 0.0F
+        While share < 1.0F
+            Dim ok As Boolean = True
+            For Each f As Color In fills
+                If ContrastRatio(candidate, f) < target OrElse WorstCaseContrast(f, candidate, textOpacity) < target Then
+                    ok = False
+                    Exit For
+                End If
+            Next
+            If ok Then Return candidate
             share = Math.Min(1.0F, share + PanelColourMetrics.StatusInkStep)
             candidate = Blend(Opaque(role), ink, share)
         End While

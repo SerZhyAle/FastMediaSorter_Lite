@@ -15,7 +15,8 @@ Partial Friend NotInheritable Class ScheduledWindow
     End Sub
 
     ''' <summary>pageId = "scheduled", "scheduled-history" or "scheduled:add"; folder = a source to prefill a new operation with, or "".</summary>
-    Friend Shared Function Open(owner As IWin32Window, pageId As String, Optional folder As String = "") As KitWindow
+    Friend Shared Function Open(owner As IWin32Window, pageId As String, Optional folder As String = "",
+                                Optional initialAction As ScheduledAction = ScheduledAction.Copy) As KitWindow
         If Not ScheduledHost.IsOffered() Then Return Nothing
         Dim openNew As Boolean = String.Equals(pageId, "scheduled:add", StringComparison.Ordinal)
         Dim targetPage As String = If(openNew OrElse Not String.IsNullOrEmpty(folder) OrElse String.IsNullOrEmpty(pageId),
@@ -28,10 +29,11 @@ Partial Friend NotInheritable Class ScheduledWindow
         If window IsNot Nothing AndAlso (openNew OrElse Not String.IsNullOrEmpty(folder)) Then
             Dim targetWindow As KitWindow = window
             Dim targetFolder As String = If(folder, "")
+            Dim action As ScheduledAction = initialAction
             targetWindow.Dispatcher.BeginInvoke(
                 System.Windows.Threading.DispatcherPriority.Loaded,
                 New Action(Sub()
-                               Dim ignored As Task = ctx.EditOperationAsync(targetWindow.Session, Nothing, targetFolder)
+                               Dim ignored As Task = ctx.EditOperationAsync(targetWindow.Session, Nothing, targetFolder, action)
                            End Sub))
         End If
         Return window

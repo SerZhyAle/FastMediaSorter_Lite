@@ -156,6 +156,27 @@ func generateSettingsTranscript() (data []byte, err error) {
 	return data, err
 }
 
+// generateSettingsSealedTranscript runs the sealed settings scenario of DEVICE-EXCHANGE 1.28
+// (ticket FMSWIN-0519, section 52, items GY to HC) and renders the rung 2 transcript file and its boxes.
+// Separate from the adopted 1.1 corpus: generate never runs it, so frames-v2.json keeps its bytes.
+func generateSettingsSealedTranscript() (data []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if f, ok := r.(genFailure); ok {
+				err = f
+				return
+			}
+			panic(r)
+		}
+	}()
+	tr, cases := scenarioSettingsSealed()
+	data, err = render(settingsSealedDocument(tr, cases))
+	if err == nil {
+		err = closeErr
+	}
+	return data, err
+}
+
 // generateNotesTranscript runs the notes scenario of DEVICE-EXCHANGE 1.13 (ticket L0321) and the four
 // conformance vectors of item GB (DEVICE-EXCHANGE 1.17, ticket L0322), and renders the file: the transcripts
 // and the boxes they carry. Like the settings transcript it is separate from the adopted 1.1 corpus: generate

@@ -33,6 +33,8 @@ Friend Module Program
     ''' <summary>Tag for WM_COPYDATA messages to a Share Manager - one value for the viewer's wake
     ''' and this program's own second-instance forward (see <see cref="CopyDataTransport"/>).</summary>
     Friend Const CopyDataTag As Integer = CopyDataTransport.CompanionTag
+
+    Private _uiInitialized As Boolean
     Friend ReadOnly Property CopyDataTagPointer As IntPtr
         Get
             Return New IntPtr(CopyDataTag)
@@ -69,6 +71,10 @@ Friend Module Program
     Public Const ClipboardGetCommand As String = "::fms-clipboard-get::"
     Public Const ClipboardSendFlag As String = "--clipboard-send"
     Public Const ClipboardGetFlag As String = "--clipboard-get"
+
+    ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3).</summary>
+    Public Const ExchangeServerCommand As String = CompanionCommand.ExchangeCommand
+    Public Const ExchangeServerFlag As String = "--exchange-server"
 
     ''' <summary>Held by the one cold-start operation of the clipboard functions: a second shortcut press while one runs
     ''' is told so in a sentence instead of starting a second operation.</summary>
@@ -181,6 +187,7 @@ Friend Module Program
             If role = InstanceRole.Unavailable Then
                 AppFileLogger.WriteLine("Share Manager not started: the single-instance mutex could not be examined")
                 CompanionGlobals.LoadLanguage()
+                EnsureUiInitialized()
                 ManagerBox.Show(Localization.T("Не удалось определить, запущен ли Share Manager. Второй экземпляр не запускается."),
                                 ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Error)
                 Return
@@ -239,19 +246,13 @@ Friend Module Program
             ' it reads the migrated value instead of racing it.
             AutostartManager.OfferForSystemServiceHostOnce()
 
-            PrepareUi()
-            ' The application theme shared with the viewer (spec 060) - after the rendering
-            ' defaults above (it creates a control), before the tray menu and the first window.
-            ThemeService.Initialize()
-            ' The glyph before a dialog button's caption (WINDOWS-UI section 11) reads the same bundled
-            ' catalog files the main window does.
-            ButtonGlyphs.AssetOpener = AddressOf CompanionAssets.OpenBundledAsset
+            EnsureUiInitialized()
 
             ' Who decides whether the window shows: an EXPLICIT request always wins (a
             ' folder to share, or --show from the viewer's Share Manager button), and every
             ' other launch - logon autostart, a double-click on the exe, a script -
             ' obeys the "Open the manager window at startup" option, off by default.
-            Using ctx As New TrayContext(folder, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId)
+            Using ctx As New TrayContext(folder, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId, plan.ExchangeServerRequested)
                 Application.Run(ctx)
             End Using
         Finally
@@ -263,6 +264,15 @@ Friend Module Program
                 mtx.Dispose()
             End If
         End Try
+    End Sub
+
+    ''' <summary>Initializes WinForms visual/DPI defaults, theme service, and glyph opener once before any kit dialog or window.</summary>
+    Private Sub EnsureUiInitialized()
+        If _uiInitialized Then Return
+        _uiInitialized = True
+        PrepareUi()
+        ThemeService.Initialize()
+        ButtonGlyphs.AssetOpener = AddressOf CompanionAssets.OpenBundledAsset
     End Sub
 
     ''' <summary>What every process that shows anything needs before its first control: crash logging, visual styles, DPI mode
@@ -320,7 +330,8 @@ Friend Module Program
             Catch ex As Exception
                 AppFileLogger.LogException("Clipboard one-shot mutex", ex)
             End Try
-            PrepareUi()
+            ' The theme too: this process shows a tray menu, and the palette must reach it (UI-SIZING section 8).
+            EnsureUiInitialized()
             Return ClipboardOneShot.Run(isSend, alreadyRunning, outcome)
         Finally
             If oneShot IsNot Nothing Then
@@ -379,6 +390,7 @@ Friend Module Program
             Function(sendTimeoutMs) SendOnce(bytes, sendTimeoutMs, manualAdvice))
         If outcome = ForwardOutcome.Delivered AndAlso manualAdvice Then
             CompanionGlobals.LoadLanguage()
+            EnsureUiInitialized()
             ManagerBox.Show(Localization.TF("Share Manager старой версии не умеет безопасно принимать папку отсюда. Обновите его или добавьте папку в нём вручную:" & vbCrLf & "{0}", payload),
                             ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
         End If
@@ -427,9 +439,17 @@ Friend Module Program
         If command.Kind = CompanionCommandKind.AddResource AndAlso Not ShareActivationPolicy.IsAddResourceCapable(receiverVersion) Then Return ShowWindowCommand
         ' Ticket 222: the schedule intent likewise never reaches a receiver that is not known to understand it.
         If command.Kind = CompanionCommandKind.Schedule AndAlso Not ShareActivationPolicy.IsScheduleCapable(receiverVersion) Then Return ShowWindowCommand
+        ' FMSWIN-0518: downgrade scheduled-backup prefill to plain schedule (or plain wake) on older receivers.
+        If command.Kind = CompanionCommandKind.ScheduleBackup AndAlso Not ShareActivationPolicy.IsScheduleBackupCapable(receiverVersion) Then
+            Return If(ShareActivationPolicy.IsScheduleCapable(receiverVersion),
+                      CompanionCommand.ScheduleCommandPrefix & command.TargetPath,
+                      ShowWindowCommand)
+        End If
         ' Spec 230: the clipboard intents likewise - an older receiver would refuse the unknown payload, so it gets the plain wake.
         If (command.Kind = CompanionCommandKind.ClipboardSend OrElse command.Kind = CompanionCommandKind.ClipboardGet) AndAlso
            Not ShareActivationPolicy.IsClipboardCapable(receiverVersion) Then Return ShowWindowCommand
+        ' FMSWIN-0521: the exchange-server window intent never reaches a receiver not known to understand it.
+        If command.Kind = CompanionCommandKind.ExchangeServer AndAlso Not ShareActivationPolicy.IsExchangeWindowCapable(receiverVersion) Then Return ShowWindowCommand
         Return payload
     End Function
 
@@ -456,6 +476,7 @@ Friend Module Program
     Private Sub ReportForwardFailure()
         Try
             CompanionGlobals.LoadLanguage()
+            EnsureUiInitialized()
             ManagerBox.Show(Localization.T("Share Manager уже запущен, но не ответил на запрос. Подождите немного и повторите; второй экземпляр не запускается."),
                             ProductNames.ShareManager, MessageBoxButtons.OK, MessageBoxIcon.Information)
         Catch ex As Exception

@@ -149,6 +149,7 @@ Namespace Dialogs
         Public Sub Closed() Implements IDialogView.Closed
             RemoveHandler _draft.Changed, AddressOf OnDraftChanged
             CancelPendingSave()
+            _rows?.Close()
             _session?.CancelSession()
             _draft.WipeSecrets()
         End Sub

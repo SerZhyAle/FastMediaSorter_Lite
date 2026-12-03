@@ -18,7 +18,7 @@ Public Class PanelColourSourceTests
     ''' <summary>The files of sections 4.1-4.2 that paint a floating panel or its ink.</summary>
     Private Shared ReadOnly PanelFiles As String() = {
         "Chrome\ChromeTheme.vb", "Chrome\ChromeMetrics.vb", "Chrome\ChromeHost.vb", "Chrome\ChromeSurface.vb",
-        "Chrome\ChromePathBox.vb", "Chrome\ChromeEditBox.vb", "Chrome\ChromeMenu.vb",
+        "Chrome\ChromePathBox.vb", "Chrome\ChromeToolTip.vb", "Chrome\ChromeEditBox.vb", "Chrome\ChromeMenu.vb",
         "Main_Form.Chrome.vb", "Main_Form.VideoControls.vb", "Main_Form.RecipientsOverlay.vb",
         "Main_Form.ModernLayout.vb", "DialogRules.vb"}
 

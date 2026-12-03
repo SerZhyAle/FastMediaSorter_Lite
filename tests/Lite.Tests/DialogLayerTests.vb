@@ -19,7 +19,7 @@ Public Class DialogLayerTests
     Private Shared ReadOnly NativeDialogTypes As String() = {"OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "ColorDialog", "FontDialog",
         "Microsoft.Win32.OpenFileDialog", "Microsoft.Win32.SaveFileDialog", "Microsoft.Win32.OpenFolderDialog", "OpenFolderDialog"}
 
-    Private Shared ReadOnly NativeReceivers As String() = {"ofd", "sfd", "fbd", "openFileDialog", "saveFileDialog", "folder_Browser_Dialog", "folderBrowse", "TaskDialog"}
+    Private Shared ReadOnly NativeReceivers As String() = {"ofd", "sfd", "fbd", "openFileDialog", "saveFileDialog", "folder_Browser_Dialog", "folderBrowse"}
 
     ''' <summary>Shows that are allowed without the layer, each with the reason.</summary>
     Private Shared ReadOnly Allowed As (File As String, Fragment As String, Reason As String)() = {

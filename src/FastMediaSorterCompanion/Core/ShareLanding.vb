@@ -17,6 +17,7 @@ Friend Enum LandingIntent
     AddResourceCamera
     Scheduled
     ScheduledFolder
+    ScheduledBackupFolder
     Broadcasts
     BroadcastPath
     Live
@@ -61,6 +62,8 @@ Friend Enum LandingDialog
     BroadcastCreate
     ''' <summary>D5, the scheduled operation editor with the source filled.</summary>
     ScheduledEditor
+    ''' <summary>D5, the scheduled operation editor pre-filled as Backup with the source filled (FMSWIN-0518).</summary>
+    ScheduledBackupEditor
 End Enum
 
 ''' <summary>What the person is told besides the landing: <see cref="NotInstalled"/> = «Компонент недоступен.
@@ -310,9 +313,12 @@ Friend Module ShareLanding
                 If Not facts.GateOpen Then Return WithDialog(Substitute(OnW1("folders")), LandingDialog.CameraScan, "")
                 Return WithDialog(OnW1("phone", "intake"), LandingDialog.CameraScan, "")
 
-            Case LandingIntent.Scheduled, LandingIntent.ScheduledFolder
+            Case LandingIntent.Scheduled, LandingIntent.ScheduledFolder, LandingIntent.ScheduledBackupFolder
                 If Not Has(facts, PartScheduling) Then Return NoSecondWindow(request.Source)
                 Dim w2 As New Landing With {.Window = LandingWindow.W2, .NodeId = "scheduled"}
+                If request.Intent = LandingIntent.ScheduledBackupFolder Then
+                    Return WithDialog(w2, LandingDialog.ScheduledBackupEditor, If(request.Folder, ""))
+                End If
                 If request.Intent = LandingIntent.ScheduledFolder Then
                     Return WithDialog(w2, LandingDialog.ScheduledEditor, If(request.Folder, ""))
                 End If
@@ -482,6 +488,12 @@ Friend Module ShareLanding
         End If
         If Not String.IsNullOrEmpty(plan.SchedulePayload) Then
             Dim schedCmd As CompanionCommand = CompanionCommand.Parse(plan.SchedulePayload)
+            If schedCmd.Kind = CompanionCommandKind.ScheduleBackup Then
+                If Not String.IsNullOrEmpty(schedCmd.TargetPath) Then
+                    Return New LandingRequest(LandingIntent.ScheduledBackupFolder, LandingSource.ColdStart) With {.Folder = schedCmd.TargetPath}
+                End If
+                Return New LandingRequest(LandingIntent.Scheduled, LandingSource.ColdStart)
+            End If
             If schedCmd.Kind = CompanionCommandKind.Schedule Then
                 If Not String.IsNullOrEmpty(schedCmd.TargetPath) Then
                     Return New LandingRequest(LandingIntent.ScheduledFolder, LandingSource.ColdStart) With {.Folder = schedCmd.TargetPath}
@@ -495,6 +507,9 @@ Friend Module ShareLanding
                 Return New LandingRequest(LandingIntent.BroadcastPath, LandingSource.ColdStart) With {.Path = bcCmd.TargetPath}
             End If
             Return New LandingRequest(LandingIntent.Broadcasts, LandingSource.ColdStart)
+        End If
+        If plan.ExchangeServerRequested Then
+            Return New LandingRequest(LandingIntent.Exchange, LandingSource.ColdStart)
         End If
         If Not String.IsNullOrEmpty(plan.PageId) Then
             Return New LandingRequest(LandingIntent.Page, LandingSource.ColdStart) With {.PageId = plan.PageId}
@@ -527,10 +542,17 @@ Friend Module ShareLanding
                     Return New LandingRequest(LandingIntent.ScheduledFolder, source) With {.Folder = command.TargetPath}
                 End If
                 Return New LandingRequest(LandingIntent.Scheduled, source)
+            Case CompanionCommandKind.ScheduleBackup
+                If Not String.IsNullOrEmpty(command.TargetPath) Then
+                    Return New LandingRequest(LandingIntent.ScheduledBackupFolder, source) With {.Folder = command.TargetPath}
+                End If
+                Return New LandingRequest(LandingIntent.Scheduled, source)
             Case CompanionCommandKind.AddResource
                 Return New LandingRequest(LandingIntent.AddResource, source)
             Case CompanionCommandKind.AddResourceCamera
                 Return New LandingRequest(LandingIntent.AddResourceCamera, source)
+            Case CompanionCommandKind.ExchangeServer
+                Return New LandingRequest(LandingIntent.Exchange, source)
             Case Else
                 Return New LandingRequest(LandingIntent.NoWindow, source)
         End Select

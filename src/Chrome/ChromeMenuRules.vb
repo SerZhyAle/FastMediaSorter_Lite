@@ -346,7 +346,7 @@ Friend NotInheritable Class ChromeMenuRules
             Not OverflowEntryIsActionable(item.Kind) Then Return False
         If item.IsPin Then Return True
         If item.PreferredWidth > 0 OrElse item.ShowCaptionWithGlyph Then Return False
-        Return item.GlyphId.Length > 0 OrElse item.Image IsNot Nothing OrElse item.CustomGlyph <> ChromeCustomGlyph.None OrElse
+        Return item.GlyphId.Length > 0 OrElse item.Image IsNot Nothing OrElse
             item.CaptionIsSymbol OrElse item.Caption.Length = 0
     End Function
 

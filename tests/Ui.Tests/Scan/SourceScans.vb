@@ -32,7 +32,7 @@ Public Class SourceScans
         RegexOptions.Compiled)
     Private Shared ReadOnly ControlsNsRx As New Regex("\bSystem\.Windows\.(?:Controls|Forms)\.", RegexOptions.Compiled)
     Private Shared ReadOnly SharedModelRx As New Regex(
-        "^\s*(?:Public|Friend|Private|Protected)?\s*Shared\s+(?:ReadOnly\s+)?(?!Function\b|Sub\b|Property\b|Event\b|Operator\b|Narrowing\b|Widening\b)[A-Za-z_][A-Za-z0-9_]*\s+As\s+(?:New\s+)?(?:Fms\.UiKit\.Model\.)?(?:WindowSpec|NavTree|NavSection|PageNode|JumpNode|SettingsPage|ListPage|CustomPage|SettingGroup|BoolSetting|ChoiceSetting|RadioSetting|TextSetting|NumberSetting|DecimalSetting|OptionalNumberSetting|TimeSetting|DurationSetting|PathSetting|SecretSetting|PickSetting|ShortcutSetting|SliderSetting|InfoSetting|StateSetting|StepSetting|ActionSetting|LinkSetting|ListSetting|CustomSetting|KitCommand|DialogSpec|QuestionDialog|EditorDialog|ListSpec)\b",
+        "^\s*(?:Public|Friend|Private|Protected)?\s*Shared\s+(?:ReadOnly\s+)?(?!Function\b|Sub\b|Property\b|Event\b|Operator\b|Narrowing\b|Widening\b)[A-Za-z_][A-Za-z0-9_]*\s+As\s+(?:New\s+)?(?:Fms\.UiKit\.Model\.)?(?:WindowSpec|NavTree|NavSection|PageNode|JumpNode|SettingsPage|ListPage|CustomPage|SettingGroup|BoolSetting|ChoiceSetting|RadioSetting|TextSetting|NumberSetting|NumberRangeSetting|DecimalSetting|OptionalNumberSetting|TimeSetting|DurationSetting|PathSetting|SecretSetting|PickSetting|ShortcutSetting|SliderSetting|InfoSetting|StateSetting|StepSetting|ActionSetting|LinkSetting|ListSetting|LevelMeterSetting|CustomSetting|KitCommand|DialogSpec|QuestionDialog|EditorDialog|ListSpec)\b",
         RegexOptions.Compiled Or RegexOptions.IgnoreCase)
     Private Shared ReadOnly IoCallRx As New Regex(
         "\b(?:File\.|Directory\.|FileStream\b|My\.Computer\.FileSystem\b|Registry\.|RegistryKey\b|Process\.|HttpClient\b|WebRequest\b|TcpClient\b|Socket\b|Dns\.)",
@@ -501,10 +501,11 @@ Public Class SourceScans
                 Next
             End If
         Next
-        ' Common WPF FrameworkElement / Control properties bound via RelativeSource TemplatedParent / Self
+        ' WPF properties bound via RelativeSource to controls, including ancestor MenuItems.
         For Each wpfProp As String In {
             "ActualWidth", "ActualHeight", "Width", "Height", "Text", "Content", "Header", "ToolTip",
-            "IsEnabled", "IsChecked", "IsSelected", "IsFocused", "IsKeyboardFocused", "IsMouseOver",
+            "IsEnabled", "IsChecked", "IsSelected", NameOf(System.Windows.Controls.MenuItem.IsHighlighted),
+            "IsFocused", "IsKeyboardFocused", "IsMouseOver",
             "Visibility", "Background", "Foreground", "BorderBrush", "BorderThickness", "Padding", "Margin",
             "FontSize", "FontWeight", "FontFamily", "HorizontalContentAlignment", "VerticalContentAlignment",
             "Orientation", "PlacementTarget", "TemplatedParent", "DataContext", "Tag", "Command", "CommandParameter",

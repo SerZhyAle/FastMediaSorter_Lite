@@ -52,7 +52,7 @@ Friend NotInheritable Class ExchangeNetworkPage
             Async Function(d As DraftValues) As Task(Of DraftResult)
                 Dim port As Integer = d.Get(Of Integer)("exchange.ports.port")
                 Dim endpoint As String = d.Get(Of String)("exchange.ports.endpoint")
-                Dim range As PortRange = d.Get(Of PortRange)("exchange.ports.range")
+                Dim range As NumberRange = d.Get(Of NumberRange)("exchange.ports.range")
                 Dim results As IReadOnlyList(Of ServerActionResult) = Await s.Network.ApplyAsync(
                     port, endpoint, range.Low, range.High, s.Model, CancellationToken.None)
                 Dim combinedText As String = String.Join(Environment.NewLine, results.Select(Function(r) r.Text).Where(Function(t) t.Length > 0))

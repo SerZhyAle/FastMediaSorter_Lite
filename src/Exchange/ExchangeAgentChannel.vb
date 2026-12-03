@@ -41,7 +41,7 @@ Friend Enum ExchangeAgentState
     ''' <summary>The certificate is not the pinned one. Never retried, never re-pinned.</summary>
     PinMismatch = 5
     ''' <summary>`version-unsupported`: the program and the server speak different versions of the exchange (item CZ asks for no
-    ''' update: release 46 has no minimum program version, item CK). Never retried.</summary>
+    ''' update: release 50 has no minimum program version, item CK). Never retried.</summary>
     UpdateNeeded = 6
     ''' <summary>A defect of this program (`tls-required` on a TLS stream): logged, not retried.</summary>
     Defect = 7

@@ -18,6 +18,7 @@ import (
 	"fms/exchange-server/internal/logx"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/password"
+	"fms/exchange-server/internal/settings"
 	"fms/exchange-server/internal/wire"
 )
 
@@ -195,7 +196,7 @@ func TestPasswordChangeSignOutRevokesEveryDeviceOfTheAccountOnly(t *testing.T) {
 	e1 := enroll(t, o, "alice", a1)
 	enroll(t, o, "alice", a2)
 	eb := enroll(t, o, "bobby", b1)
-	// From release 46 a reset signs every device of the account out (19 item AT) and keeps the records
+	// From release 50 a reset signs every device of the account out (19 item AT) and keeps the records
 	call(Request{Op: OpAccountPasswd, Login: "alice", Password: "N3wPassword!x"})
 	if _, st := o.Accounts.Hello(a1, e1.Token); st != accounts.HelloSignedOut {
 		t.Fatalf("a reset must sign the devices out: %v", st)
@@ -937,4 +938,96 @@ func TestSetPolicyKeepsTheNotesDefaultAndNamesTheNotesMembersOnTheWire(t *testin
 			t.Fatalf("the policy answer does not show %s: %s", want, b)
 		}
 	}
+}
+
+func TestSetKindErasesSettingsStandardsOnlyOnTheWayToAGuest(t *testing.T) {
+	o, log := newOps(t)
+	dir := t.TempDir()
+	ss, err := settings.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Settings = ss
+	for _, l := range []string{"alice", "bobby"} {
+		if _, err := o.AddAccount(l, pw1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := o.AddAccountKind("gina", pw1, accounts.KindGuest); err != nil {
+		t.Fatal(err)
+	}
+
+	v1 := `{"version":1,"groups":{"general":{"SETTINGSSECRET":true}}}`
+	v2 := `{"version":2,"sealed":{"v":1,"from":"dev-web-a","fromKey":"k","n":"n","ct":"SETTINGSSECRET2","keys":[{"to":"dev-web-a","enc":"e","wk":"w"}]}}`
+	if _, err := ss.Save("alice", "fms_win", 1, v1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ss.Save("alice", "fms_web", 2, v2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ss.Save("bobby", "fms_web", 2, v2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ss.Save("gina", "fms_win", 1, v1); err != nil {
+		t.Fatal(err)
+	}
+
+	// Operator metadata view shows metadata only, never settingsPayload or box bytes.
+	views, err := o.ListSettingsStandards("alice")
+	if err != nil {
+		t.Fatalf("ListSettingsStandards: %v", err)
+	}
+	if len(views) != 2 || views[0].AppID != "fms_web" || views[0].FormatVersion != 2 || views[0].Bytes != len(v2) ||
+		views[1].AppID != "fms_win" || views[1].FormatVersion != 1 || views[1].Bytes != len(v1) {
+		t.Fatalf("unexpected SettingsStandardView slice: %+v", views)
+	}
+	viewJSON, _ := json.Marshal(views)
+	if strings.Contains(string(viewJSON), "SETTINGSSECRET") || strings.Contains(string(viewJSON), "general") {
+		t.Fatalf("ListSettingsStandards leaked payload: %s", viewJSON)
+	}
+
+	// No change of kind keeps standards.
+	if changed, err := o.SetKind("alice", accounts.KindMember); changed || err != nil {
+		t.Fatalf("member->member: changed=%v err=%v", changed, err)
+	}
+	if got := len(ss.Metas("alice")); got != 2 {
+		t.Fatalf("alice kept %d standards, want 2", got)
+	}
+
+	// guest->member keeps standards (only downgrade to guest erases).
+	if changed, err := o.SetKind("gina", accounts.KindMember); !changed || err != nil {
+		t.Fatalf("guest->member: changed=%v err=%v", changed, err)
+	}
+	if got := len(ss.Metas("gina")); got != 1 {
+		t.Fatalf("gina kept %d standards, want 1", got)
+	}
+
+	// member->guest erases both v1 and v2 standards in memory and on disk.
+	if changed, err := o.SetKind("alice", accounts.KindGuest); !changed || err != nil {
+		t.Fatalf("member->guest: changed=%v err=%v", changed, err)
+	}
+	if _, err := ss.Get("alice", "fms_win"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_win after guest downgrade: %v", err)
+	}
+	if _, err := ss.Get("alice", "fms_web"); err != settings.ErrNotFound {
+		t.Fatalf("alice fms_web after guest downgrade: %v", err)
+	}
+	if _, err := ss.Get("bobby", "fms_web"); err != nil {
+		t.Fatalf("bobby fms_web after alice downgrade: %v", err)
+	}
+	reopened, err := settings.Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(reopened.Metas("alice")); got != 0 {
+		t.Fatalf("alice kept %d standards on disk after guest downgrade", got)
+	}
+	if _, err := reopened.Get("bobby", "fms_web"); err != nil {
+		t.Fatalf("bobby fms_web missing on disk: %v", err)
+	}
+	erased := linesWith(log, "settings-erased")
+	if len(erased) != 1 || !strings.Contains(erased[0], "standards=2") {
+		t.Fatalf("want one settings-erased line with standards=2, got %q", erased)
+	}
+	log.AssertNone(t, "SETTINGSSECRET", "SETTINGSSECRET2", "alice")
 }

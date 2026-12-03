@@ -5,10 +5,11 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports fmsl
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
-' FMSWIN-0476 (21-D1, 21-D3): page `hotkeys` and single-page window `hotkeys`.
+' FMSWIN-0476 (21-D1): Hotkeys in the Settings window.
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class HotkeysPageTests
 
@@ -87,10 +88,11 @@ Public NotInheritable Class HotkeysPageTests
 
         Dim cat As KitCatalog = ViewerUiCatalog.Catalog(fixture.Context())
         Assert.Null(cat.Find("spike-text"))
-        Dim hotkeysWin As WindowSpec = cat.Find("hotkeys")
-        Assert.NotNull(hotkeysWin)
-        Assert.Equal(WindowKind.SinglePage, hotkeysWin.Kind)
-        Assert.Single(hotkeysWin.Tree.Invoke().Sections(0).Entries)
+        Dim settings As WindowSpec = cat.Find(SettingsWindow.Id)
+        Assert.NotNull(settings)
+        Dim hotkeys As PageNode = NavRailBuilder.FindPage(settings.Tree.Invoke(), "hotkeys")
+        Assert.NotNull(hotkeys)
+        Assert.Equal("hotkeys", hotkeys.HelpId)
     End Sub
 
     Private NotInheritable Class StubSession
@@ -137,6 +139,9 @@ Public NotInheritable Class HotkeysPageTests
         End Function
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
         End Sub
     End Class
 

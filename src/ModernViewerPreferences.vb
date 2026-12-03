@@ -583,6 +583,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.LoadHtmlPreferences()
         p.LoadTextPreferences()
         p.LoadGesturePreferences()
+        p.LoadExplorerMenuPreferences()
         Return p
     End Function
 
@@ -705,6 +706,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         SaveHtmlPreferences()
         SaveTextPreferences()
         SaveGesturePreferences()
+        SaveExplorerMenuPreferences()
     End Sub
 
     Public Function ExportJson(Optional includePersonalData As Boolean = False) As String
@@ -713,14 +715,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
         If Not includePersonalData Then
             ' Paths and resume positions are personal data. The normal export is safe to
             ' share; an explicit future UI opt-in can use includePersonalData:=True.
-            exported.FolderZoomHistory = "[]"
-            exported.VideoPositionHistory = "[]"
-            exported.DocumentPageHistory = "[]"
-            exported.DocumentBookmarks = "[]"
-            exported.DocumentAppearanceHistory = "[]"
-            exported.DocumentConverterLocation = ""
-            exported.VideoFramesFolder = ""
-            exported.FileManagerPlaceSorts = "{}"
+            Dim blank As New ModernViewerPreferences()
+            For Each prop As Reflection.PropertyInfo In WritableProperties().Where(Function(item) PersonalDataNames.Contains(item.Name))
+                prop.SetValue(exported, prop.GetValue(blank))
+            Next
         End If
         Return JsonSerializer.Serialize(New SettingsExport With {.SchemaVersion = 1, .Preferences = exported},
                                         New JsonSerializerOptions With {.WriteIndented = True})
@@ -846,15 +844,17 @@ Partial Public NotInheritable Class ModernViewerPreferences
         Return New List(Of DocumentPageEntry)()
     End Function
 
+    ''' <summary>The preferences that hold the person's own paths and reading records: a shareable export writes
+    ''' them blank (the factory value), and an import that carries them blank or not at all leaves the local ones
+    ''' alone (SETTINGS-BACKUP 2.2 rule 3).</summary>
+    Friend Shared ReadOnly PersonalDataNames As IReadOnlyList(Of String) = New String() {
+        NameOf(FolderZoomHistory), NameOf(VideoPositionHistory), NameOf(DocumentPageHistory), NameOf(DocumentBookmarks),
+        NameOf(DocumentAppearanceHistory), NameOf(DocumentConverterLocation), NameOf(VideoFramesFolder), NameOf(FileManagerPlaceSorts)}
+
+    ''' <summary>The model an exported document describes, normalized. Throws for anything
+    ''' <see cref="SettingsDocument.Parse"/> refuses.</summary>
     Public Shared Function FromJson(json As String) As ModernViewerPreferences
-        Dim document As SettingsExport = JsonSerializer.Deserialize(Of SettingsExport)(json)
-        If document Is Nothing OrElse document.SchemaVersion <> 1 OrElse document.Preferences Is Nothing Then
-            Throw New FormatException("Unsupported settings document.")
-        End If
-        Dim p As ModernViewerPreferences = document.Preferences
-        If p Is Nothing Then Throw New FormatException("Settings document is empty.")
-        p.Normalize()
-        Return p
+        Return SettingsDocument.Parse(json).Preferences
     End Function
 
     ''' <summary>The scalar preferences, which is every property the profile stores. The
@@ -968,6 +968,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         NormalizeHtmlPreferences()
         NormalizeTextPreferences()
         NormalizeGesturePreferences()
+        NormalizeExplorerMenuPreferences()
     End Sub
 
     Private Shared Function ReadString(key As String, defaultValue As String) As String

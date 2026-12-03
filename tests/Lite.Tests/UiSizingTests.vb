@@ -9,7 +9,7 @@ Imports Xunit
 ''' The shared size-token resolver (UI-SIZING 1.1 sections 2 and 5; BUTTONS 2.0 section 3; BOOLEAN-OPTION 2.0
 ''' section 2; COLLAPSIBLE-GROUP 1.1 section 3; ticket 243 slice T-3): the token table, the composition with the
 ''' interface factor, the independent text factor on glyphs, and the pins that hold the first adopters
-''' (ButtonGlyphs, SettingsCheckBox, SettingsCollapsibleGroup) and the viewer chrome constants to the table.
+''' (ButtonGlyphs, SettingsCheckBox) and the viewer chrome constants to the table.
 ''' Whole-file "#If Not NETFRAMEWORK" like the code under test.
 ''' </summary>
 Public Class UiSizingTests
@@ -388,21 +388,14 @@ Public Class UiSizingTests
     End Sub
 
     <Fact>
-    Public Sub The_collapsible_group_takes_marker_tier_and_gap_from_the_table()
-        Dim t As UiSizeTokens = UiSizing.Tokens(UiInputProfile.Pointer, UiDensity.Ordinary)
-        Assert.Equal(t.MarkerTier, SettingsCollapsibleGroup.MarkerTierLogical)
-        Assert.Equal(t.GlyphGap, SettingsCollapsibleGroup.MarkerGapLogical)
-    End Sub
-
-    <Fact>
     Public Sub The_viewer_chrome_constants_are_pinned_to_the_table_until_the_chrome_slice_adopts_it()
-        ' T-9 owns the chrome; until then these three equalities are the only coupling, and they fail loudly
-        ' when either side moves alone. UiScale.TouchPreset is 48 / 28 (owner decision 2026-10-30, ticket 279 T-2):
-        ' the chrome's "large targets" size reaches exactly the touch row, so no deviation is recorded.
+        ' FMSWIN-0532: the floating chrome aligned its compact button height and minimum target to 24 logical px
+        ' (STYLE_FINAL 8.7; UI-SIZING 1.5 section 10; ICON-RENDER 0.27 section 36), while keeping TouchPreset = 48 / 24
+        ' so "touch" reaches UiSizing.TouchTarget (48) and GlyphSize stays at Pointer GlyphTier (16).
         Dim t As UiSizeTokens = UiSizing.Tokens(UiInputProfile.Pointer, UiDensity.Ordinary)
-        Assert.Equal(t.Target, ChromeMetrics.ItemHeight)
+        Assert.Equal(24, ChromeMetrics.ItemHeight)
+        Assert.Equal(24, ChromeMetrics.MinTarget)
         Assert.Equal(t.GlyphTier, ChromeMetrics.GlyphSize)
-        Assert.Equal(UiSizing.CompactTargetFloor, ChromeMetrics.MinTarget)
         Assert.Equal(UiSizing.TouchTarget, UiScale.Px(ChromeMetrics.MinTarget, UiScale.TouchPreset))
     End Sub
 

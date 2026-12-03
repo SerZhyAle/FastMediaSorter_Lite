@@ -64,6 +64,10 @@ Friend NotInheritable Class EditorUndoStack
     ''' left instead of the window disposing it.</summary>
     Private ReadOnly redo_Snapshots As New List(Of Bitmap)()
 
+    ''' <summary>The caller's note about a held picture (what it was made of), kept beside the bitmap
+    ''' itself so eviction and the move between the two stacks cannot part them (FMSWIN-0545).</summary>
+    Private ReadOnly tags As New System.Runtime.CompilerServices.ConditionalWeakTable(Of Bitmap, Object)()
+
     Private total_Bytes As Long
     Private redo_Bytes As Long
 
@@ -135,7 +139,7 @@ Friend NotInheritable Class EditorUndoStack
     ''' The redo stack is NOT touched here: a gesture that will end as a stray click has
     ''' not earned that. The window calls <see cref="ClearRedo"/> when the edit commits.
     ''' </summary>
-    Friend Sub Push(image As Bitmap)
+    Friend Sub Push(image As Bitmap, Optional tag As Object = Nothing)
         If image Is Nothing Then Return
 
         Dim snapshot As Bitmap
@@ -147,6 +151,7 @@ Friend NotInheritable Class EditorUndoStack
             Return
         End Try
 
+        SetTag(snapshot, tag)
         snapshots.Add(snapshot)
         total_Bytes += SnapshotBytes(snapshot.Width, snapshot.Height)
         EvictWhileOverBudget()
@@ -179,11 +184,12 @@ Friend NotInheritable Class EditorUndoStack
     ''' and must NOT dispose what it passed here. Nothing when there is nothing to undo,
     ''' in which case <paramref name="current"/> is left alone.
     ''' </summary>
-    Friend Function Undo(current As Bitmap) As Bitmap
+    Friend Function Undo(current As Bitmap, Optional currentTag As Object = Nothing) As Bitmap
         Dim previous As Bitmap = Pop()
         If previous Is Nothing Then Return Nothing
 
         If current IsNot Nothing Then
+            SetTag(current, currentTag)
             redo_Snapshots.Add(current)
             redo_Bytes += SnapshotBytes(current.Width, current.Height)
             ' The redo side grows here, so this is where the shared budget can overflow
@@ -205,7 +211,7 @@ Friend NotInheritable Class EditorUndoStack
     ''' <paramref name="current"/> is handed over and must NOT be disposed by the caller.
     ''' Nothing when there is nothing to redo.
     ''' </summary>
-    Friend Function Redo(current As Bitmap) As Bitmap
+    Friend Function Redo(current As Bitmap, Optional currentTag As Object = Nothing) As Bitmap
         If redo_Snapshots.Count = 0 Then Return Nothing
 
         Dim last As Integer = redo_Snapshots.Count - 1
@@ -215,6 +221,7 @@ Friend NotInheritable Class EditorUndoStack
         If redo_Bytes < 0 Then redo_Bytes = 0
 
         If current IsNot Nothing Then
+            SetTag(current, currentTag)
             snapshots.Add(current)
             total_Bytes += SnapshotBytes(current.Width, current.Height)
             ' The just-returned state is the NEWEST undo entry and eviction only takes
@@ -241,6 +248,18 @@ Friend NotInheritable Class EditorUndoStack
         snapshots.Clear()
         total_Bytes = 0
         ClearRedo()
+    End Sub
+
+    ''' <summary>The tag stored with a picture this history handed back; Nothing when it carries none.</summary>
+    Friend Function TagOf(image As Bitmap) As Object
+        Dim value As Object = Nothing
+        If image IsNot Nothing AndAlso tags.TryGetValue(image, value) Then Return value
+        Return Nothing
+    End Function
+
+    Private Sub SetTag(image As Bitmap, tag As Object)
+        tags.Remove(image)
+        If tag IsNot Nothing Then tags.Add(image, tag)
     End Sub
 
     ''' <summary>What a snapshot of this size costs. Public to the tests for the same

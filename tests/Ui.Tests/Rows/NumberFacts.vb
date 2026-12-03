@@ -2,6 +2,7 @@ Option Strict On
 
 Imports System.Windows.Controls
 Imports System.Windows.Input
+Imports System.Threading.Tasks
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
 Imports Ui.Tests.Rows
@@ -145,6 +146,62 @@ Public NotInheritable Class NumberFacts
                 dm.Minor = 4D
                 dm.CommitEdit()
                 Assert.Equal(52, durVal)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Number_range_clamps_endpoints_keeps_order_for_validate_and_commits_draft()
+        Sta.Run(
+            Sub()
+                Dim stored As New NumberRange(40000, 40100)
+                Dim validatedRange As NumberRange? = Nothing
+                Dim draftSet As New DraftSet("net", "Apply", Function(v) Task.FromResult(DraftResult.Applied))
+                Dim grp As New SettingGroup("g3", "Range") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New NumberRangeSetting("ports", "Ports") With {
+                            .Minimum = 1024,
+                            .Maximum = 65535,
+                            .LowLabel = "from",
+                            .HighLabel = "to",
+                            .Apply = ApplyMode.Draft,
+                            .DraftSet = "net",
+                            .Read = Function() stored,
+                            .Validate = Function(v)
+                                            validatedRange = v
+                                            If v.Low > v.High Then Return "Low must not exceed high"
+                                            Return Nothing
+                                        End Function
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, draftSets:={draftSet})
+                Dim lowBox = TryCast(bench.Editor("ports.low"), NumberBox)
+                Dim highBox = TryCast(bench.Editor("ports.high"), NumberBox)
+                Assert.NotNull(lowBox)
+                Assert.NotNull(highBox)
+
+                Dim rm As NumberRangeRowModel = DirectCast(bench.Groups(0).Find("ports"), NumberRangeRowModel)
+                Assert.Equal(40000D, rm.Low)
+                Assert.Equal(40100D, rm.High)
+
+                ' Inverted order reaches Validate after clamping bounds
+                rm.Low = 70000D
+                rm.High = 500D
+                rm.CommitEdit()
+                Assert.Equal(New NumberRange(65535, 1024), validatedRange)
+                Assert.True(rm.IsRefused)
+                Assert.Equal("Low must not exceed high", rm.StateText)
+
+                ' Valid range clears refusal and keeps pending draft value
+                rm.Low = 41000D
+                rm.High = 41100D
+                rm.CommitEdit()
+                Assert.False(rm.IsRefused)
+                Assert.Equal(New NumberRange(41000, 41100), rm.Value)
+                Assert.True(rm.IsPending)
+                Assert.Equal(New NumberRange(40000, 40100), stored)
             End Sub)
     End Sub
 

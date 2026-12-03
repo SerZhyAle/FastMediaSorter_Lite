@@ -4,13 +4,16 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Collections.Generic
 Imports System.IO
+Imports System.Linq
 Imports Xunit
 
 ''' <summary>
 ''' Export, import and restore-defaults of the settings profile without a window (FMSWIN-0393 specs/20 slice
-''' 20-A1): an unchanged file is "nothing to change", an unreadable one is a danger answer, the defaults keep the
-''' three histories, and a failed registry write names the backup.
+''' 20-A1): an unchanged file is "nothing to change", an unreadable or refused one is a danger answer, the
+''' preview lists Replace, Merge and the keys not imported, the defaults keep the three histories, and a failed
+''' registry write takes the change back and names the backup.
 ''' </summary>
 <Collection("AppFileLogger")>
 Public Class SettingsTransferTests
@@ -30,29 +33,61 @@ Public Class SettingsTransferTests
             Assert.Null(plan.Failed)
             Assert.True(plan.NothingToChange)
             Assert.Equal(0, plan.ReplaceCount)
-            Assert.Empty(plan.ReplaceLines)
+            Assert.Equal(0, plan.SkippedCount)
+            Assert.Empty(plan.DetailLines)
         Finally
             If File.Exists(path) Then File.Delete(path)
         End Try
     End Sub
 
-    <Fact>
-    Public Sub ReadImport_of_a_changed_file_counts_and_caps_the_lines()
-        Dim live As New ModernViewerPreferences()
-        Dim changed As New ModernViewerPreferences() With {.InterfaceScaleRelativePercent = 125}
+    Private Shared Function Read(json As String, live As ModernViewerPreferences) As SettingsTransferPlan
         Dim path As String = TempFile()
         Try
-            File.WriteAllText(path, changed.ExportJson(True))
-            Dim plan As SettingsTransferPlan = SettingsTransfer.ReadImport(path, live)
-            Assert.Null(plan.Failed)
-            Assert.False(plan.NothingToChange)
-            Assert.True(plan.ReplaceCount >= 1)
-            Assert.True(plan.ReplaceLines.Count <= 12)
-            Assert.NotNull(plan.Replace)
-            Assert.NotNull(plan.Merge)
+            File.WriteAllText(path, json)
+            Return SettingsTransfer.ReadImport(path, live)
         Finally
             If File.Exists(path) Then File.Delete(path)
         End Try
+    End Function
+
+    <Fact>
+    Public Sub The_preview_lists_what_replace_changes_what_merge_changes_and_what_is_not_imported()
+        Dim live As New ModernViewerPreferences() With {.RecentFilesLimit = 33}
+        Dim plan As SettingsTransferPlan = Read("{""SchemaVersion"":1,""Preferences"":{""RecentFoldersLimit"":11,""FutureSetting"":1}}", live)
+        Assert.Null(plan.Failed)
+        Assert.False(plan.NothingToChange)
+        Assert.Equal(2, plan.ReplaceCount)
+        Assert.Equal(1, plan.MergeCount)
+        Assert.Equal(1, plan.SkippedCount)
+        ' Three headed sections: two replace lines, one merge line, one key.
+        Assert.Equal(7, plan.DetailLines.Count)
+        Assert.Equal("  FutureSetting", plan.DetailLines(6))
+        Assert.Equal(2, plan.DetailLines.Where(Function(line) line.StartsWith("  RecentFoldersLimit:", StringComparison.Ordinal)).Count())
+        Assert.Equal(11, plan.Replace.RecentFoldersLimit)
+        Assert.Equal(33, plan.Merge.RecentFilesLimit)
+    End Sub
+
+    <Fact>
+    Public Sub A_file_with_only_unknown_keys_has_nothing_to_change_and_names_a_bounded_number_of_them()
+        Dim keys As String = String.Join(",", Enumerable.Range(1, SettingsTransfer.MaxSkippedLines + 10).Select(
+            Function(i) """K" & i.ToString(Globalization.CultureInfo.InvariantCulture) & """:1"))
+        Dim plan As SettingsTransferPlan = Read("{""SchemaVersion"":1,""Preferences"":{" & keys & "}}", New ModernViewerPreferences())
+        Assert.True(plan.NothingToChange)
+        Assert.Equal(SettingsTransfer.MaxSkippedLines + 10, plan.SkippedCount)
+        Assert.Equal(SettingsTransfer.MaxSkippedLines + 2, plan.DetailLines.Count) ' a heading, the keys, "and N more"
+    End Sub
+
+    <Theory>
+    <InlineData("{""SchemaVersion"":1,""Preferences"":{""RecentFilesLimit"":9,""RecentFilesLimit"":10}}")>
+    <InlineData("{""SchemaVersion"":2,""Preferences"":{}}")>
+    <InlineData("{not json")>
+    Public Sub A_refused_file_is_a_danger_answer_with_nothing_to_apply(json As String)
+        Dim plan As SettingsTransferPlan = Read(json, New ModernViewerPreferences())
+        Assert.NotNull(plan.Failed)
+        Assert.Equal("danger", plan.Failed.Tone)
+        Assert.False(plan.NothingToChange)
+        Assert.Null(plan.Replace)
+        Assert.Null(plan.Merge)
     End Sub
 
     <Fact>
@@ -82,18 +117,37 @@ Public Class SettingsTransferTests
         Assert.Equal(New ModernViewerPreferences().InterfaceScaleRelativePercent, result.InterfaceScaleRelativePercent)
     End Sub
 
-    <Fact>
-    Public Sub ApplyWithBackup_with_a_failed_write_returns_the_backup_path()
+    ' What each write attempt does: True/False is the answer of the host, Nothing throws.
+    <Theory>
+    <InlineData(False, True, "warning")>
+    <InlineData(Nothing, True, "warning")>
+    <InlineData(False, False, "warning")>
+    <InlineData(False, Nothing, "danger")>
+    <InlineData(Nothing, Nothing, "danger")>
+    Public Sub A_failed_write_puts_the_previous_settings_back_and_names_the_backup(first As Boolean?, second As Boolean?, tone As String)
+        Dim live As New ModernViewerPreferences() With {.RecentFilesLimit = 7}
+        Dim attempts As New List(Of Integer)()
         Dim result As SettingsTransferOutcome = SettingsTransfer.ApplyWithBackup(
-            New ModernViewerPreferences(), New ModernViewerPreferences(), Function() False, Function(p) "C:\backup\b.fms-settings.json")
+            live, New ModernViewerPreferences() With {.RecentFilesLimit = 9},
+            Function(incoming)
+                live.CopyFrom(incoming) ' as the host does before it writes
+                attempts.Add(incoming.RecentFilesLimit)
+                Dim answer As Boolean? = If(attempts.Count = 1, first, second)
+                If Not answer.HasValue Then Throw New IOException("registry refused")
+                Return answer.Value
+            End Function,
+            Function(p) "C:\backup\b.fms-settings.json")
+        Assert.Equal(New Integer() {9, 7}, attempts)
+        Assert.Equal(7, live.RecentFilesLimit)
+        Assert.Equal(tone, result.Result.Tone)
         Assert.Equal("C:\backup\b.fms-settings.json", result.WriteFailedPath)
-        Assert.Equal("warning", result.Result.Tone)
+        Assert.Contains("C:\backup\b.fms-settings.json", result.Result.Text)
     End Sub
 
     <Fact>
     Public Sub ApplyWithBackup_with_a_persisted_write_is_ok_and_names_no_failed_path()
         Dim result As SettingsTransferOutcome = SettingsTransfer.ApplyWithBackup(
-            New ModernViewerPreferences(), New ModernViewerPreferences(), Function() True, Function(p) "C:\backup\b.fms-settings.json")
+            New ModernViewerPreferences(), New ModernViewerPreferences(), Function(incoming) True, Function(p) "C:\backup\b.fms-settings.json")
         Assert.Null(result.WriteFailedPath)
         Assert.Equal("ok", result.Result.Tone)
         Assert.Contains("C:\backup\b.fms-settings.json", result.Result.Text)
@@ -104,7 +158,7 @@ Public Class SettingsTransferTests
         Dim applied As Boolean = False
         Dim result As SettingsTransferOutcome = SettingsTransfer.ApplyWithBackup(
             New ModernViewerPreferences(), New ModernViewerPreferences(),
-            Function()
+            Function(incoming)
                 applied = True
                 Return True
             End Function,

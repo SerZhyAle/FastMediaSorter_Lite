@@ -45,11 +45,19 @@ Partial Public NotInheritable Class Localization
             "Unisci", "Combinar", "Fusionner",
             "Mesclar", "دمج", "मर्ज करें",
             "একত্র করুন", "ضم کریں", "合并")
-        Add("Заменить - взять все настройки из файла. Объединить - взять только то, что отличается от значений по умолчанию.",
-            "Replace - take every setting from the file. Merge - take only what differs from the defaults.", "Замінити - взяти всі налаштування з файлу. Об'єднати - взяти лише те, що відрізняється від типових значень.", "Ersetzen - alle Einstellungen aus der Datei übernehmen. Zusammenführen - nur übernehmen, was von den Standardwerten abweicht.",
-            "Sostituisci - prende tutte le impostazioni dal file. Unisci - prende solo ciò che differisce dai valori predefiniti.", "Reemplazar - toma todos los ajustes del archivo. Combinar - toma solo lo que difiere de los valores predeterminados.", "Remplacer - reprend tous les réglages du fichier. Fusionner - ne reprend que ce qui diffère des valeurs par défaut.",
-            "Substituir - usa todas as configurações do arquivo. Mesclar - usa apenas o que difere dos valores padrão.", "استبدال - أخذ كل الإعدادات من الملف. دمج - أخذ ما يختلف عن القيم الافتراضية فقط.", "बदलें - फ़ाइल की सभी सेटिंग्स लें। मर्ज करें - केवल वही लें जो डिफ़ॉल्ट से अलग है।",
-            "প্রতিস্থাপন - ফাইলের সব সেটিংস নিন। একত্র করুন - শুধু যা ডিফল্ট থেকে আলাদা তা নিন।", "تبدیل کریں - فائل کی تمام سیٹنگز لیں۔ ضم کریں - صرف وہ لیں جو طے شدہ اقدار سے مختلف ہے۔", "替换 - 采用文件中的全部设置。合并 - 只采用与默认值不同的设置。")
+        Add("Заменить - взять настройки из файла; не указанные в нём вернутся к значениям по умолчанию. Объединить - взять только то, что есть в файле. История, закладки и личные пути, которых нет в файле, сохраняются.",
+            "Replace - take the settings from the file; those it does not list return to their defaults. Merge - take only what the file holds. History, bookmarks and personal paths the file does not hold are kept.",
+            "Замінити - взяти налаштування з файлу; не вказані в ньому повернуться до типових значень. Об'єднати - взяти лише те, що є у файлі. Історія, закладки та особисті шляхи, яких немає у файлі, зберігаються.",
+            "Ersetzen - die Einstellungen aus der Datei übernehmen; nicht aufgeführte kehren zu den Standardwerten zurück. Zusammenführen - nur übernehmen, was die Datei enthält. Verlauf, Lesezeichen und persönliche Pfade, die die Datei nicht enthält, bleiben erhalten.",
+            "Sostituisci - prende le impostazioni dal file; quelle non elencate tornano ai valori predefiniti. Unisci - prende solo ciò che il file contiene. Cronologia, segnalibri e percorsi personali non presenti nel file vengono mantenuti.",
+            "Reemplazar - toma los ajustes del archivo; los que no figuran vuelven a sus valores predeterminados. Combinar - toma solo lo que contiene el archivo. El historial, los marcadores y las rutas personales que el archivo no contiene se conservan.",
+            "Remplacer - reprend les réglages du fichier ; ceux qui n'y figurent pas reviennent aux valeurs par défaut. Fusionner - ne reprend que ce que contient le fichier. L'historique, les signets et les chemins personnels absents du fichier sont conservés.",
+            "Substituir - usa as configurações do arquivo; as não listadas voltam aos valores padrão. Mesclar - usa apenas o que o arquivo contém. O histórico, os favoritos e os caminhos pessoais que o arquivo não contém são mantidos.",
+            "استبدال - أخذ الإعدادات من الملف؛ وتعود الإعدادات غير المذكورة فيه إلى قيمها الافتراضية. دمج - أخذ ما يحتويه الملف فقط. يُحتفظ بالسجل والإشارات المرجعية والمسارات الشخصية غير الموجودة في الملف.",
+            "बदलें - फ़ाइल से सेटिंग्स लें; जो उसमें नहीं हैं वे डिफ़ॉल्ट मानों पर लौटेंगी। मर्ज करें - केवल वही लें जो फ़ाइल में है। इतिहास, बुकमार्क और निजी पथ जो फ़ाइल में नहीं हैं, बने रहते हैं।",
+            "প্রতিস্থাপন - ফাইল থেকে সেটিংস নিন; যেগুলি ফাইলে নেই সেগুলি ডিফল্ট মানে ফিরবে। একত্র করুন - শুধু ফাইলে যা আছে তা নিন। ইতিহাস, বুকমার্ক ও ব্যক্তিগত পাথ যা ফাইলে নেই, সেগুলি থেকে যায়।",
+            "تبدیل کریں - سیٹنگز فائل سے لیں؛ جو اس میں درج نہیں وہ طے شدہ اقدار پر واپس آ جائیں گی۔ ضم کریں - صرف وہ لیں جو فائل میں موجود ہے۔ تاریخچہ، بک مارکس اور ذاتی راستے جو فائل میں نہیں، برقرار رہتے ہیں۔",
+            "替换 - 采用文件中的设置；文件未列出的设置恢复默认值。合并 - 只采用文件中包含的内容。文件中没有的历史记录、书签和个人路径会保留。")
         Add("Обменять сочетания",
             "Swap shortcuts", "Обміняти сполучення", "Tastenkürzel tauschen",
             "Scambia le scorciatoie", "Intercambiar atajos", "Échanger les raccourcis",
@@ -356,6 +364,11 @@ Partial Public NotInheritable Class Localization
             "पाठ फ़ाइल में पाठ चुनें (Esc हटाता है)",
             "টেক্সট ফাইলে লেখা নির্বাচন করুন (Esc সরায়)", "متنی فائل میں متن منتخب کریں (Esc ہٹاتا ہے)",
             "在文本文件中选择文本（Esc 取消选择）")
+        Add("Загрузка компонента",
+            "Downloading a component", "Завантаження компонента", "Komponente herunterladen",
+            "Download del componente", "Descarga de componente", "Téléchargement du composant",
+            "Download de componente", "تنزيل مكوّن", "घटक डाउनलोड हो रहा है",
+            "উপাদান ডাউনলোড হচ্ছে", "جزو ڈاؤن لوڈ ہو رہا ہے", "正在下载组件")
     End Sub
 
 End Class

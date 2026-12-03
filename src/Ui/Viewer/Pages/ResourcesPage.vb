@@ -24,10 +24,9 @@ Friend NotInheritable Class ResourcesPage
                (ctx.Host.SharingComponentInstalled() OrElse ctx.Host.SchedulingComponentInstalled())
     End Function
 
-    Private Shared Function Managed(c As CommandContext) As Boolean
-        If c.SelectedRows Is Nothing OrElse c.SelectedRows.Count = 0 Then Return False
-        Dim row As ResourceRow = TryCast(c.SelectedRows(0), ResourceRow)
-        Return row IsNot Nothing AndAlso (row.IsManaged OrElse row.IsManagedDisk)
+    Private Shared Function SelectedResource(c As CommandContext) As ResourceRow
+        If c.SelectedRows.Count <> 1 Then Return Nothing
+        Return TryCast(c.SelectedRows(0), ResourceRow)
     End Function
 
     Friend Shared Function Build(ctx As ViewerPageContext, source As ResourceListSource) As ListPage
@@ -119,7 +118,7 @@ Friend NotInheritable Class ResourcesPage
 
     Private Shared Function Commands(ctx As ViewerPageContext, source As ResourceListSource,
                                      noSelection As String, managedReason As String) As KitCommand()
-        Dim selected As Func(Of CommandContext, ResourceRow) = Function(c) DirectCast(c.SelectedRows(0), ResourceRow)
+        Dim selected As Func(Of CommandContext, ResourceRow) = AddressOf SelectedResource
         Dim rowPlace As CommandPlace = CommandPlace.Bar Or CommandPlace.RowMenu
         Dim morePlace As CommandPlace = CommandPlace.More Or CommandPlace.RowMenu
         Return New KitCommand() {
@@ -144,9 +143,15 @@ Friend NotInheritable Class ResourcesPage
                 .SingleSelection = True,
                 .Place = rowPlace,
                 .Glyph = "action.edit",
-                .CanRun = Function(c) Not Managed(c) AndAlso Not selected(c).IsDrive,
-                .DisabledReason = Function(c) If(c.SelectedKeys.Count = 0, noSelection,
-                                                 If(Managed(c), managedReason, ExchangeResourceText.DriveEditRefused()))},
+                .CanRun = Function(c)
+                              Dim row As ResourceRow = selected(c)
+                              Return row IsNot Nothing AndAlso Not (row.IsManaged OrElse row.IsManagedDisk OrElse row.IsDrive)
+                          End Function,
+                .DisabledReason = Function(c)
+                                      Dim row As ResourceRow = selected(c)
+                                      If row Is Nothing Then Return noSelection
+                                      Return If(row.IsManaged OrElse row.IsManagedDisk, managedReason, ExchangeResourceText.DriveEditRefused())
+                                  End Function},
             New KitCommand("res_Test", Localization.T("Проверить"),
                 Async Function(c)
                     c.Session.Notify(Localization.T("Проверка.."), Tone.Info)
@@ -182,7 +187,10 @@ Friend NotInheritable Class ResourcesPage
                 .Shortcut = "Delete",
                 .Rank = CommandRank.Destructive,
                 .Glyph = "action.delete",
-                .CanRun = Function(c) Not Managed(c),
+                .CanRun = Function(c)
+                              Dim row As ResourceRow = selected(c)
+                              Return row IsNot Nothing AndAlso Not (row.IsManaged OrElse row.IsManagedDisk)
+                          End Function,
                 .DisabledReason = Function(c) If(c.SelectedKeys.Count = 0, noSelection, managedReason),
                 .Confirm = Function(c) KitAskConvert.ToQuestion(AskSpecs.RemoveResource(selected(c).Descriptor.DisplayName))},
             ResourceIntakeCommandsFor.Link("sftp_guide", Localization.T("Инструкция по подключению"), ProductLinks.Guide),
@@ -217,11 +225,12 @@ Friend Module ResourceIntakeCommandsFor
             .Glyph = "action.share",
             .CanRun = Function(c)
                           Dim r As ResourceRow = selected(c)
-                          Return Not (r.IsManaged OrElse r.IsManagedDisk OrElse r.IsDrive)
+                          Return r IsNot Nothing AndAlso Not (r.IsManaged OrElse r.IsManagedDisk OrElse r.IsDrive)
                       End Function,
             .DisabledReason = Function(c)
-                                  If c.SelectedKeys.Count = 0 Then Return noSelection
-                                  Return If(selected(c).IsDrive, ExchangeResourceText.DriveExportRefused(), managedReason)
+                                  Dim row As ResourceRow = selected(c)
+                                  If row Is Nothing Then Return noSelection
+                                  Return If(row.IsDrive, ExchangeResourceText.DriveExportRefused(), managedReason)
                               End Function}
     End Function
 
@@ -283,9 +292,12 @@ Friend Module ResourceIntakeCommandsFor
             .SingleSelection = True,
             .Place = place,
             .Glyph = "action.test-connection",
-            .CanRun = Function(c) Not String.IsNullOrEmpty(selected(c).Descriptor.Host) AndAlso
-                                  Not (selected(c).IsManaged OrElse selected(c).IsManagedDisk OrElse selected(c).IsDrive),
-            .DisabledReason = Function(c) If(c.SelectedKeys.Count = 0, noSelection,
+            .CanRun = Function(c)
+                          Dim row As ResourceRow = selected(c)
+                          Return row IsNot Nothing AndAlso Not String.IsNullOrEmpty(row.Descriptor.Host) AndAlso
+                                 Not (row.IsManaged OrElse row.IsManagedDisk OrElse row.IsDrive)
+                      End Function,
+            .DisabledReason = Function(c) If(selected(c) Is Nothing, noSelection,
                                              Localization.T("У этого ресурса нет адреса сервера."))}
     End Function
 

@@ -40,6 +40,7 @@ Partial Public Class Main_Form
 
         Select Case outcome.Status
             Case ProfileResetStatus.Applied
+                RemoveExplorerContextMenu()
                 ViewerBox.ShowNamed(Me, "AS-OK", "q.reset-done",
                     Localization.TF("Настройки сброшены к значениям по умолчанию. Прежние значения сохранены в файле: {0}. Чтобы вернуть их, закройте программу и откройте этот файл двойным щелчком.", outcome.BackupPath),
                     Localization.T("Сброс настроек"),
@@ -54,6 +55,7 @@ Partial Public Class Main_Form
                     MessageBoxIcon.Warning)
 
             Case ProfileResetStatus.PartialSuccess
+                RemoveExplorerContextMenu()
                 ViewerBox.ShowNamed(Me, "AS-OK", "q.reset-partial",
                     Localization.TF("Настройки сброшены не полностью: не удалось сбросить {0} из {1} значений. Прежние значения сохранены в файле: {2}. Отправьте журнал автору: «Настройки» - «О программе» - «Собрать и отправить».", outcome.FailedCount, outcome.TotalCount, outcome.BackupPath),
                     Localization.T("Сброс настроек"),

@@ -18,6 +18,42 @@ Namespace Dialogs
         Friend ReadOnly Property Answer As DialogAnswer
     End Class
 
+    ''' <summary>Gives both answer groups the full line to measure. If they cannot share it,
+    ''' the trailing answers move to a line below the leading commands.</summary>
+    Friend NotInheritable Class AnswerSlots
+        Inherits Panel
+
+        Private _separateLines As Boolean
+
+        Protected Overrides Function MeasureOverride(availableSize As Size) As Size
+            Dim start = InternalChildren(0)
+            Dim finish = InternalChildren(1)
+            start.Measure(availableSize)
+            finish.Measure(availableSize)
+
+            Dim combinedWidth As Double = start.DesiredSize.Width + finish.DesiredSize.Width
+            _separateLines = combinedWidth > availableSize.Width
+            If _separateLines Then
+                Return New Size(Math.Max(start.DesiredSize.Width, finish.DesiredSize.Width),
+                                start.DesiredSize.Height + finish.DesiredSize.Height)
+            End If
+            Return New Size(combinedWidth, Math.Max(start.DesiredSize.Height, finish.DesiredSize.Height))
+        End Function
+
+        Protected Overrides Function ArrangeOverride(finalSize As Size) As Size
+            Dim start = InternalChildren(0)
+            Dim finish = InternalChildren(1)
+            Dim startHeight As Double = If(_separateLines, start.DesiredSize.Height, finalSize.Height)
+            Dim finishTop As Double = If(_separateLines, startHeight, 0.0)
+            Dim finishWidth As Double = finish.DesiredSize.Width
+
+            start.Arrange(New Rect(0.0, 0.0, start.DesiredSize.Width, startHeight))
+            finish.Arrange(New Rect(finalSize.Width - finishWidth, finishTop, finishWidth,
+                                    Math.Max(0.0, finalSize.Height - finishTop)))
+            Return finalSize
+        End Function
+    End Class
+
     ''' <summary>Single dialog answer bar: leading commands and Other answers at reading start,
     ''' standard answers in AnswerRules.Order at reading end.</summary>
     Friend NotInheritable Class AnswerBar

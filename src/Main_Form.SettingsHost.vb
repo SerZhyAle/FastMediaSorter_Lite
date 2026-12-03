@@ -285,9 +285,10 @@ Friend NotInheritable Class MainFormSettingsHost
     Private ReadOnly _viewer As Main_Form = Main_Form
 
     ''' <summary>Runs off the UI thread (the clear of the page `storage` runs in Task.Run); the disk delete needs no window.</summary>
-    Public Sub ClearOcrDiskCache() Implements ISettingsViewerHost.ClearOcrDiskCache
-        If _viewer IsNot Nothing Then _viewer.ClearOcrResultCacheOnDisk()
-    End Sub
+    Public Function ClearOcrDiskCache() As CacheCleanupResult Implements ISettingsViewerHost.ClearOcrDiskCache
+        If _viewer Is Nothing Then Return CacheCleanupResult.Empty
+        Return _viewer.ClearOcrResultCacheOnDisk()
+    End Function
 
     ''' <summary>The in-memory results belong to the viewer window: marshalled to its thread (structure 13.3, "on the UI thread").</summary>
     Public Sub ClearOcrMemoryCache() Implements ISettingsViewerHost.ClearOcrMemoryCache
@@ -441,6 +442,18 @@ Friend NotInheritable Class MainFormSettingsHost
         Main_Form.OpenShareManagerWindow()
     End Sub
 
+    Public Function ExchangeServerComponentInstalled() As Boolean Implements ISettingsViewerHost.ExchangeServerComponentInstalled
+        Return Main_Form.ExchangeServerComponentInstalled()
+    End Function
+
+    Public Sub OpenScheduledOperationsWindow() Implements ISettingsViewerHost.OpenScheduledOperationsWindow
+        Main_Form.ActivateScheduleWindowEntryPoint()
+    End Sub
+
+    Public Sub OpenExchangeServerWindow() Implements ISettingsViewerHost.OpenExchangeServerWindow
+        Main_Form.ActivateExchangeServerEntryPoint()
+    End Sub
+
     Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor) Implements ISettingsViewerHost.ConnectAndEnterResource
         Main_Form.ConnectAndEnterResource(descriptor, String.Empty)
     End Sub
@@ -488,6 +501,14 @@ Friend NotInheritable Class MainFormSettingsHost
 
     Public Function CreateExternalControlPorts() As ExternalControlPorts Implements ISettingsViewerHost.CreateExternalControlPorts
         Return ExternalControlViewerHost.CreatePorts(Nothing)
+    End Function
+
+    Public Function SyncExplorerContextMenu() As Boolean Implements ISettingsViewerHost.SyncExplorerContextMenu
+        Return Main_Form.SyncExplorerContextMenu()
+    End Function
+
+    Public Function RemoveExplorerContextMenu() As Boolean Implements ISettingsViewerHost.RemoveExplorerContextMenu
+        Return Main_Form.RemoveExplorerContextMenu()
     End Function
 
 End Class

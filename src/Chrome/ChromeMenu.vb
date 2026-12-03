@@ -203,7 +203,7 @@ Friend NotInheritable Class ChromeMenu
                 .Enabled = source.Enabled AndAlso Not source.IsSeparator, .Checked = source.Checked, .Destructive = source.Destructive,
                 .Hint = source.Hint, .Chevron = source.HasSubmenu,
                 .Tag = source, .Image = source.Image, .GlyphId = source.GlyphId,
-                .CustomGlyph = source.CustomGlyph, .MirrorInRtl = source.MirrorInRtl}
+                .MirrorInRtl = source.MirrorInRtl}
             If source.HasSubmenu Then
                 row.Action = Sub() OpenSubmenu(source, row, False)
             Else
@@ -581,8 +581,6 @@ Friend NotInheritable Class ChromeMenuItem
     End Sub
     Public ReadOnly Property Id As String
     Public Property GlyphId As String = ""
-    ''' <summary>A picture drawn as an ink shape instead of a glyph (the window commands).</summary>
-    Public Property CustomGlyph As ChromeCustomGlyph = ChromeCustomGlyph.None
     ''' <summary>The glyph points along the reading direction and is mirrored under right-to-left.</summary>
     Public Property MirrorInRtl As Boolean
     Public Property Caption As String = ""

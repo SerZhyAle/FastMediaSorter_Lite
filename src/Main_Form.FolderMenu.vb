@@ -1,8 +1,6 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports System.Drawing
-Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 
 ' The folder box's right-click menu - modern build only, like the Share entry point it
@@ -35,14 +33,8 @@ Partial Public Class Main_Form
     Private folder_Menu_Schedule_Window_Item As ToolStripMenuItem
     Private folder_Menu_Resources_Item As ToolStripMenuItem
     Private folder_Menu_StreamCatalog_Item As ToolStripMenuItem
-    Private folder_Combo_Edit_Hook As ComboEditContextMenuHook
 
-    <DllImport("user32.dll", CharSet:=CharSet.Auto, SetLastError:=True)>
-    Private Shared Function FindWindowEx(hwndParent As IntPtr, hwndChildAfter As IntPtr,
-                                         lpszClass As String, lpszWindow As String) As IntPtr
-    End Function
-
-    ''' <summary>Builds the folder-box context menu and makes sure it actually shows up.
+    ''' <summary>Builds the folder-box command data used by the painted ChromeMenu.
     ''' Called once from Form1_Load.</summary>
     Friend Sub InitializeFolderMenu()
         If folder_Context_Menu Is Nothing Then
@@ -100,29 +92,12 @@ Partial Public Class Main_Form
             folder_Menu_StreamCatalog_Item = New ToolStripMenuItem()
             AddHandler folder_Menu_StreamCatalog_Item.Click, Sub() BuildStreamCatalogViaDialog()
             folder_Context_Menu.Items.Add(folder_Menu_StreamCatalog_Item)
-
-            AddHandler folder_Context_Menu.Opening,
-                Sub()
-                    ApplyFolderMenuVisibility()
-                    RebuildResourceMenu(folder_Menu_Resources_Item)
-                End Sub
-
-            ' The label answers a right-click by itself, so the plain assignment works
-            ' there. The combo needs the hook below.
-            If lbl_Folder IsNot Nothing Then lbl_Folder.ContextMenuStrip = folder_Context_Menu
-            If cmbox_Media_Folder IsNot Nothing Then
-                cmbox_Media_Folder.ContextMenuStrip = folder_Context_Menu
-                HookFolderComboEdit()
-                ' Reparenting or a style change recreates the inner EDIT and silently
-                ' drops the hook with it - take it again when that happens.
-                AddHandler cmbox_Media_Folder.HandleCreated, Sub() HookFolderComboEdit()
-            End If
         End If
         LocalizeFolderMenu()
     End Sub
 
     ''' <summary>Which rows of the folder menu exist right now - decided fresh on every open, so the state can never
-    ''' go stale. The native menu's Opening event and the painted menu (Main_Form.Chrome.vb) both ask here.</summary>
+    ''' go stale. Asked by the painted menu (Main_Form.Chrome.vb).</summary>
     Private Sub ApplyFolderMenuVisibility()
         If folder_Context_Menu Is Nothing Then Return
         Dim plainFolder As Boolean = Not IsArchiveMode() AndAlso Not IsArchiveOpenPending()
@@ -136,25 +111,6 @@ Partial Public Class Main_Form
         folder_Menu_Schedule_Window_Item.Visible = scheduling
         folder_Menu_Broadcast_Item.Visible = plainFolder AndAlso sharing
         folder_Menu_StreamCatalog_Item.Visible = plainFolder
-    End Sub
-
-    ''' <summary>Subclasses the ComboBox's inner EDIT so the right-click on the folder
-    ''' path opens our menu instead of Windows' Cut/Copy/Paste.</summary>
-    Private Sub HookFolderComboEdit()
-        Try
-            If cmbox_Media_Folder Is Nothing OrElse Not cmbox_Media_Folder.IsHandleCreated Then Return
-
-            Dim edit_Handle As IntPtr = FindWindowEx(cmbox_Media_Folder.Handle, IntPtr.Zero, "EDIT", Nothing)
-            If edit_Handle = IntPtr.Zero Then Return   ' a non-editable combo has none
-
-            If folder_Combo_Edit_Hook IsNot Nothing Then folder_Combo_Edit_Hook.Detach()
-            folder_Combo_Edit_Hook = New ComboEditContextMenuHook(edit_Handle, cmbox_Media_Folder, folder_Context_Menu)
-            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2520: folder combo edit hooked for the context menu")
-        Catch ex As Exception
-            ' Worst case the old behaviour returns (the native edit menu) - never a crash.
-            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2521: folder combo hook failed: " & ex.Message)
-            AppFileLogger.LogException("Folder combo context-menu hook", ex)
-        End Try
     End Sub
 
     Friend Sub LocalizeFolderMenu()
@@ -214,57 +170,6 @@ Partial Public Class Main_Form
             folder_Menu_StreamCatalog_Item.ToolTipText = Localization.T("Создать stream-catalog.zip из плейлистов в этой папке")
         End If
     End Sub
-
-    ''' <summary>
-    ''' Answers the right-click for a ComboBox's inner EDIT.
-    '''
-    ''' NativeWindow rather than a ComboBox subclass on purpose: the EDIT is created by
-    ''' the ComboBox itself, is not a WinForms control, and never routes its
-    ''' WM_CONTEXTMENU to the parent - it just runs its own menu and stops.
-    ''' </summary>
-    Private NotInheritable Class ComboEditContextMenuHook
-        Inherits NativeWindow
-
-        Private Const WM_CONTEXTMENU As Integer = &H7B
-
-        Private ReadOnly _menu As ContextMenuStrip
-        Private ReadOnly _owner As Control
-
-        Public Sub New(edit_Handle As IntPtr, owner As Control, menu As ContextMenuStrip)
-            _owner = owner
-            _menu = menu
-            AssignHandle(edit_Handle)
-        End Sub
-
-        Public Sub Detach()
-            Try
-                ReleaseHandle()
-            Catch
-            End Try
-        End Sub
-
-        Protected Overrides Sub WndProc(ByRef m As Message)
-            If m.Msg = WM_CONTEXTMENU AndAlso _menu IsNot Nothing Then
-                _menu.Show(ScreenPointFor(m.LParam))
-                Return   ' swallowed: no native Cut/Copy/Paste behind ours
-            End If
-            MyBase.WndProc(m)
-        End Sub
-
-        ''' <summary>Where to put the menu. lParam carries the screen position, except
-        ''' for the keyboard's own menu key, which sends (-1,-1) - then drop it under the
-        ''' control, where the mouse would have opened it.</summary>
-        Private Function ScreenPointFor(lParam As IntPtr) As Point
-            Dim raw As Long = lParam.ToInt64()
-            Dim x As Integer = CInt(CShort(raw And &HFFFFL))
-            Dim y As Integer = CInt(CShort((raw >> 16) And &HFFFFL))
-            If x = -1 AndAlso y = -1 Then
-                Return _owner.PointToScreen(New Point(0, _owner.Height))
-            End If
-            Return New Point(x, y)
-        End Function
-
-    End Class
 
 End Class
 #End If

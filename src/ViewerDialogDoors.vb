@@ -79,7 +79,7 @@ Friend NotInheritable Class ViewerDialogDoors
 
     Friend Shared Property AskPasswordDoor As Func(Of IWin32Window, String, String, Boolean, Boolean, SecretAnswer)
     Friend Shared Property ChangePasswordDoor As Func(Of IWin32Window, String, ExchangePasswordChangeAnswer)
-    Friend Shared Property StandardDoor As Func(Of IWin32Window, Boolean, String, IReadOnlyList(Of String))
+    Friend Shared Property StandardDoor As Func(Of IWin32Window, Boolean, String, Boolean, IReadOnlyList(Of String))
     Friend Shared Property ConnectDoor As Func(Of IWin32Window, String, ExchangeEntry, ExchangeEntry)
     Friend Shared Property ReceivePhoneCodeDoor As Func(Of IWin32Window, String)
     Friend Shared Property ExportDoor As Action(Of IWin32Window, ResourceDescriptor, IResourceSecretStore)
@@ -114,9 +114,9 @@ Friend NotInheritable Class ViewerDialogDoors
         Return Nothing
     End Function
 
-    Friend Shared Function Standard(owner As IWin32Window, save As Boolean, serverName As String) As IReadOnlyList(Of String)
+    Friend Shared Function Standard(owner As IWin32Window, save As Boolean, serverName As String, Optional sealedMode As Boolean = False) As IReadOnlyList(Of String)
         Dim door = StandardDoor
-        If door IsNot Nothing Then Return door(owner, save, serverName)
+        If door IsNot Nothing Then Return door(owner, save, serverName, sealedMode)
         Return Nothing
     End Function
 

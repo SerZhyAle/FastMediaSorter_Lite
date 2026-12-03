@@ -125,6 +125,11 @@ Public Module SitePages
         Return DocHtmlTranslateSiteRoot
     End Function
 
+    ''' <summary>Canonical sibling product roots (SITE-FAMILY-MAP section 2).</summary>
+    Public Const WebAppSiteRoot As String = "https://serzhyale.github.io/FastMediaSorter_WEB/"
+    Public Const CyrFlipSiteRoot As String = "https://serzhyale.github.io/CyrFlip/"
+    Public Const FileDoSiteRoot As String = "https://serzhyale.github.io/FileDO/"
+
 End Module
 
 ''' <summary>
@@ -254,6 +259,9 @@ Public NotInheritable Class ProductLinks
     Public Const Portal As String = "portal"
     Public Const PortalHome As String = "portal_home"
     Public Const DocHtml As String = "dochtml"
+    Public Const WebApp As String = "webapp"
+    Public Const CyrFlip As String = "cyrflip"
+    Public Const FileDo As String = "filedo"
     ''' <summary>The author's site (<see cref="AboutAuthor.SiteUrl"/>), the one address of the author block.</summary>
     Public Const Author As String = "author"
 
@@ -319,6 +327,9 @@ Public NotInheritable Class ProductLinks
             Case Portal : Return SitePages.ExchangePortalUrl("", languageCode)
             Case PortalHome : Return SitePages.ExchangePortalUrl("home-network", languageCode)
             Case DocHtml : Return SitePages.DocHtmlTranslateSiteUrl(languageCode)
+            Case WebApp : Return SitePages.WebAppSiteRoot
+            Case CyrFlip : Return SitePages.CyrFlipSiteRoot
+            Case FileDo : Return SitePages.FileDoSiteRoot
             Case Author : Return AboutAuthor.SiteUrl
             Case Else : Return ""
         End Select

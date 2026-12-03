@@ -16,6 +16,8 @@ Friend NotInheritable Class FixtureSession
     Public Property Responder As Func(Of DialogSpec, Task(Of DialogOutcome))
     Public Property CloseResult As Object
     Public Property TitleDetail As String
+    Public Property LastStatusText As String
+    Public Property LastStatusTone As Tone = Tone.Neutral
     Public Property RefreshCount As Integer
 
     Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
@@ -68,6 +70,11 @@ Friend NotInheritable Class FixtureSession
 
     Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
         TitleDetail = text
+    End Sub
+
+    Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        LastStatusText = text
+        LastStatusTone = tone
     End Sub
 
     Private NotInheritable Class FixtureProgressSink

@@ -238,7 +238,19 @@ Partial Public Class Main_Form
         rows.Add(Tuple.Create(-1, ChrW(215) & "  " & Localization.T("Удалить")))
 #End If
 
-        If recipients_ToolTip Is Nothing Then recipients_ToolTip = New ToolTip()
+        If recipients_ToolTip Is Nothing Then
+#If Not NETFRAMEWORK Then
+            recipients_ToolTip = New ToolTip() With {.ShowAlways = True}
+            ChromeToolTip.Attach(recipients_ToolTip,
+                                 Function() If(chrome_Text_Font, If(recipients_Overlay_Font, Me.Font)),
+                                 Function() ChromeScale(),
+                                 Function() Localization.IsRightToLeft(),
+                                 Function() ThemeService.Palette,
+                                 Function() chrome_High_Contrast OrElse SystemInformation.HighContrast)
+#Else
+            recipients_ToolTip = New ToolTip()
+#End If
+        End If
 
         ' Held in a field so the NEXT rebuild can dispose it (see ApplyRecipientsOverlay).
 #If NETFRAMEWORK Then
@@ -1076,6 +1088,7 @@ Partial Public Class Main_Form
 
         ''' <summary>The frame's width in device pixels.</summary>
         Public Property FocusRingWidth As Integer = 2
+        Public Property FocusRingScale As Single
 
         ''' <summary>Tells assistive technology the ring arrived here (the control is not focusable, so the framework
         ''' would never say it).</summary>
@@ -1158,9 +1171,13 @@ Partial Public Class Main_Form
             End Using
             If ringColor <> Color.Empty Then
                 Dim ringWidth As Integer = Math.Max(1, FocusRingWidth)
-                Using pen As New Pen(ringColor, ringWidth)
-                    g.DrawRectangle(pen, ringWidth \ 2, ringWidth \ 2, Width - ringWidth, Height - ringWidth)
-                End Using
+                If FocusRingScale > 0.0F Then
+                    PaintTransportFocus(g, ClientRectangle, ringColor, ringWidth, FocusRingScale)
+                Else
+                    Using pen As New Pen(ringColor, ringWidth)
+                        g.DrawRectangle(pen, ringWidth \ 2, ringWidth \ 2, Width - ringWidth, Height - ringWidth)
+                    End Using
+                End If
             End If
             Dim host As RecipientsOverlayWindow = InkHost()
             If host IsNot Nothing Then

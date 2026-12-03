@@ -49,15 +49,11 @@ Namespace Shell
             For Each pair As Tuple(Of KitCommand, Button) In _buttons
                 Dim cmd As KitCommand = pair.Item1
                 Dim btn As Button = pair.Item2
-                Dim enabled As Boolean = True
-                If cmd.CanRun IsNot Nothing Then
-                    Try
-                        enabled = cmd.CanRun.Invoke(ctx)
-                    Catch
-                        enabled = False
-                    End Try
-                End If
+                Dim reason As String = Nothing
+                Dim enabled As Boolean = Evaluate(cmd, ctx, reason)
                 btn.IsEnabled = enabled
+                ' A refused command says why in its tooltip (the same as KitCommandButton).
+                btn.ToolTip = If(String.IsNullOrEmpty(reason), Nothing, reason)
                 If cmd.LiveCaption IsNot Nothing Then
                     Dim label As String = cmd.LiveCaption.Invoke()
                     Dim textBlock As AccessText = FindAccessText(btn.Content)
@@ -68,6 +64,28 @@ Namespace Shell
                 End If
             Next
         End Sub
+
+        ''' <summary>Whether the command may run now: its Availability must be Ready (the same rule as
+        ''' CommandRunner.Evaluate - a header button used to read CanRun alone, so a command that states
+        ''' only an Availability stayed pressable while its page said it could not run) and CanRun must agree.
+        ''' <paramref name="reason"/> is the Availability's sentence when it refuses.</summary>
+        Private Shared Function Evaluate(cmd As KitCommand, ctx As CommandContext, ByRef reason As String) As Boolean
+            reason = Nothing
+            Try
+                Dim available As Availability = If(cmd.Availability Is Nothing, Nothing, cmd.Availability.Invoke())
+                If available IsNot Nothing AndAlso available.State <> PartState.Ready Then
+                    reason = available.Reason
+                    Return False
+                End If
+                If cmd.CanRun IsNot Nothing AndAlso Not cmd.CanRun.Invoke(ctx) Then
+                    If cmd.DisabledReason IsNot Nothing Then reason = cmd.DisabledReason.Invoke(ctx)
+                    Return False
+                End If
+                Return True
+            Catch
+                Return False
+            End Try
+        End Function
 
         Friend Function FocusFirstEnabled() As Boolean
             For Each pair As Tuple(Of KitCommand, Button) In _buttons
@@ -112,6 +130,7 @@ Namespace Shell
                 .VerticalAlignment = VerticalAlignment.Center
             }
             btn.SetResourceReference(StyleProperty, "Shell.CommandButton")
+            ToolTipService.SetShowOnDisabled(btn, True)
             AutomationProperties.SetAutomationId(btn, cmd.Id)
             AutomationProperties.SetName(btn, If(ShellRules.PlainCaption(cmd.Caption), cmd.Id))
 
@@ -120,7 +139,8 @@ Namespace Shell
                 Async Sub(s, e)
                     If capturedCmd.Run Is Nothing Then Return
                     Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
-                    If capturedCmd.CanRun IsNot Nothing AndAlso Not capturedCmd.CanRun.Invoke(ctx) Then Return
+                    Dim refusal As String = Nothing
+                    If Not Evaluate(capturedCmd, ctx, refusal) Then Return
                     Try
                         Await capturedCmd.Run.Invoke(ctx)
                     Catch

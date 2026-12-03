@@ -353,9 +353,9 @@ Friend NotInheritable Class DocumentPanelRules
         End Select
     End Function
 
-    ''' <summary>A history arrow points the other way under right-to-left reading.</summary>
+    ''' <summary>Mirrors glyphs whose catalog vocabulary record specifies <c>rtl: mirror</c>.</summary>
     Friend Shared Function MirrorsInRtl(id As String) As Boolean
-        Return id = IdBack OrElse id = IdForward
+        Return IconMap.MirrorsInRtl(GlyphId(id))
     End Function
 
     ' --- the position box -----------------------------------------------------------------------------------------

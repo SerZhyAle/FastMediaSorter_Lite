@@ -265,13 +265,34 @@ Namespace Lists
         Public Async Function RefreshInPlace() As Task Implements IPageBody.RefreshInPlace
             If _closed Then Return
             _sharedRows?.RefreshInPlace()
-            If _activeView IsNot Nothing Then
-                _activeView.AboveRows?.RefreshInPlace()
-                If _activeView.List IsNot Nothing Then
-                    Await _activeView.List.RefreshAsync()
+            Dim view As ViewRuntime = _activeView
+            If view IsNot Nothing Then
+                view.AboveRows?.RefreshInPlace()
+                If view.List IsNot Nothing Then
+                    Await view.List.RefreshAsync()
+                    ' The rows above the list (a head line with counts) read the same source the list just loaded,
+                    ' so they are read again AFTER the load: before it they show the previous answer.
+                    RefreshAboveRows(view)
                 End If
             End If
         End Function
+
+        ''' <summary>One list load followed by a re-read of the rows above it (see <see cref="RefreshInPlace"/>).</summary>
+        Private Async Function RefreshViewAsync(v As ViewRuntime) As Task
+            If v?.List Is Nothing Then Return
+            Await v.List.RefreshAsync()
+            RefreshAboveRows(v)
+        End Function
+
+        Private Sub RefreshAboveRows(v As ViewRuntime)
+            If _closed OrElse v?.AboveRows Is Nothing Then Return
+            Dim disp As Dispatcher = _root.Dispatcher
+            If disp Is Nothing OrElse disp.HasShutdownStarted Then Return
+            Dim act As Action = Sub()
+                                    If Not _closed Then v.AboveRows.RefreshInPlace()
+                                End Sub
+            If disp.CheckAccess() Then act() Else disp.BeginInvoke(act)
+        End Sub
 
         Public Function CaptureState() As PageState Implements IPageBody.CaptureState
             Return New PageState With {
@@ -298,7 +319,7 @@ Namespace Lists
             Dim shouldRefresh As Boolean = _wasDeactivated AndAlso Not _isActive
             _isActive = True
             If shouldRefresh AndAlso _activeView?.List IsNot Nothing Then
-                Dim unused = _activeView.List.RefreshAsync()
+                Dim unused = RefreshViewAsync(_activeView)
             End If
         End Sub
 
@@ -356,7 +377,7 @@ Namespace Lists
         Private Sub StartInitialRefresh()
             If _activeView?.List IsNot Nothing Then
                 _activeView.Loaded = True
-                Dim unused = _activeView.List.RefreshAsync()
+                Dim unused = RefreshViewAsync(_activeView)
             End If
         End Sub
 
@@ -478,7 +499,7 @@ Namespace Lists
 
             If startLoad AndAlso Not v.Loaded AndAlso Not _closed Then
                 v.Loaded = True
-                Dim unused = v.List.RefreshAsync()
+                Dim unused = RefreshViewAsync(v)
             End If
             RaiseEvent StateChanged(Me, EventArgs.Empty)
         End Sub

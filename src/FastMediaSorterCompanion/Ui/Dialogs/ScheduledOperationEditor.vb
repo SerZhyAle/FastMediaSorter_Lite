@@ -19,11 +19,12 @@ Friend NotInheritable Class ScheduledOperationEditor
     ''' <summary>stored = Nothing for a new operation; prefill = a folder of the wake, or "".
     ''' <paramref name="initialPreview"/> lets a dialog scene pre-populate the preview group without running a scan.</summary>
     Friend Shared Function Build(ctx As ManagerPageContext, stored As ScheduledOperation, prefill As String,
-                                 Optional initialPreview As ScheduledEditorSides.PreviewHolder = Nothing) As EditorDialog
+                                 Optional initialPreview As ScheduledEditorSides.PreviewHolder = Nothing,
+                                 Optional initialAction As ScheduledAction = ScheduledAction.Copy) As EditorDialog
         Dim basis As ScheduledOperation = If(stored IsNot Nothing, stored.Clone(), Nothing)
         Dim start As ScheduledOperationDraft = If(stored IsNot Nothing,
                                                   ScheduledOperationDraft.FromOperation(stored),
-                                                  ScheduledOperationDraft.NewDefault(prefill, ctx.ScheduledNow()))
+                                                  ScheduledOperationDraft.NewDefault(prefill, ctx.ScheduledNow(), initialAction))
         Dim d As New DraftValues()
         Dim notes As New ScheduledEditorNotes(ctx.CreateVolumeProbe())
         Dim previewHolder As ScheduledEditorSides.PreviewHolder = If(initialPreview, New ScheduledEditorSides.PreviewHolder())

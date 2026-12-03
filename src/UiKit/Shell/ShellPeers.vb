@@ -40,6 +40,7 @@ Namespace Shell
         Inherits ListBoxItemAutomationPeer
         Implements IInvokeProvider
         Implements ISelectionItemProvider
+        Implements IExpandCollapseProvider
 
         Private ReadOnly _row As NavRailRow
         Private ReadOnly _parent As NavRailPeer
@@ -77,7 +78,7 @@ Namespace Shell
 
         Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
             If _row IsNot Nothing AndAlso _row.Kind = RailRowKind.Heading Then
-                Return AutomationControlType.Text
+                Return If(_row.IsCollapsible, AutomationControlType.ListItem, AutomationControlType.Text)
             End If
             Return AutomationControlType.ListItem
         End Function
@@ -109,7 +110,12 @@ Namespace Shell
             If _row Is Nothing Then Return MyBase.GetPattern(patternInterface)
             Select Case _row.Kind
                 Case RailRowKind.Heading
-                    If patternInterface = PatternInterface.SelectionItem OrElse patternInterface = PatternInterface.Invoke Then
+                    If _row.IsCollapsible AndAlso patternInterface = PatternInterface.ExpandCollapse Then
+                        Return Me
+                    End If
+                    If patternInterface = PatternInterface.SelectionItem OrElse
+                       patternInterface = PatternInterface.Invoke OrElse
+                       patternInterface = PatternInterface.ExpandCollapse Then
                         Return Nothing
                     End If
                 Case RailRowKind.Jump, RailRowKind.Hit
@@ -153,6 +159,29 @@ Namespace Shell
         End Sub
 
         Public Sub RemoveFromSelection() Implements ISelectionItemProvider.RemoveFromSelection
+        End Sub
+
+        Public ReadOnly Property ExpandCollapseState As ExpandCollapseState Implements IExpandCollapseProvider.ExpandCollapseState
+            Get
+                If _row IsNot Nothing AndAlso _row.Kind = RailRowKind.Heading AndAlso _row.IsCollapsible Then
+                    Return If(_row.IsExpanded, ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)
+                End If
+                Return ExpandCollapseState.LeafNode
+            End Get
+        End Property
+
+        Public Sub Expand() Implements IExpandCollapseProvider.Expand
+            Dim rail As NavRail = TryCast(_parent.Owner, NavRail)
+            If rail IsNot Nothing AndAlso _row IsNot Nothing AndAlso _row.Kind = RailRowKind.Heading AndAlso _row.IsCollapsible Then
+                rail.RequestSectionExpanded(_row, True)
+            End If
+        End Sub
+
+        Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
+            Dim rail As NavRail = TryCast(_parent.Owner, NavRail)
+            If rail IsNot Nothing AndAlso _row IsNot Nothing AndAlso _row.Kind = RailRowKind.Heading AndAlso _row.IsCollapsible Then
+                rail.RequestSectionExpanded(_row, False)
+            End If
         End Sub
 
     End Class

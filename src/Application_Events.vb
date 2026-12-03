@@ -355,6 +355,9 @@ Namespace My
             ' The glyph before a dialog button's caption (WINDOWS-UI section 11) reads the same bundled
             ' catalog files the toolbars do.
             ButtonGlyphs.AssetOpener = AddressOf RuntimeBootstrap.OpenBundledAsset
+            ' Install the kit dialog/question seam before Main_Form is constructed so no early dialog
+            ' can observe an uninstalled seam (FMSWIN-0534).
+            ViewerDialogPrep.Install()
 #End If
         End Sub
 

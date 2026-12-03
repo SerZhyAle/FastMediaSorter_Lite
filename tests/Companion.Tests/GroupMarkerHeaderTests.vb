@@ -14,9 +14,8 @@ Imports FastMediaSorterCompanion
 Imports Xunit
 
 ''' <summary>
-''' COLLAPSIBLE-GROUP 1.1 section 3 in the Share Manager (ticket 243, T-11c-a): the two collapsible header kinds
-''' of the Manager - the group card of the settings pages (<c>SettingsGroupCard</c>) and the section header of the
-''' main window and of the pages (<c>CollapsibleSection</c>, in its single-line and its wrapping form) - carry the
+''' COLLAPSIBLE-GROUP 1.1 section 3 in the Share Manager (ticket 243, T-11c-a): the collapsible section headers
+''' of the Manager (<c>CollapsibleSection</c>, in its single-line and its wrapping form) carry the
 ''' FILLED STATE TRIANGLE the viewer's settings groups carry: at the reading start, right when collapsed, down when
 ''' open, left when collapsed under RTL, in the caption's own ink, tier 16 scaled with the window, 8 logical px from
 ''' the caption, which wraps instead of running under it. The whole header stays the one toggle.
@@ -40,7 +39,7 @@ Public Class GroupMarkerHeaderTests
     Private Shared Function SendMessage(handle As IntPtr, message As UInteger, wParam As IntPtr, lParam As IntPtr) As IntPtr
     End Function
 
-    Private Shared ReadOnly Kinds As String() = {"card", "section", "section-wrap"}
+    Private Shared ReadOnly Kinds As String() = {"section", "section-wrap"}
     Private Const LongRussian As String = "Дополнительные параметры подключения и безопасности сервера обмена файлами"
     Private Const LongGerman As String = "Erweiterte Verbindungs- und Sicherheitseinstellungen des Dateiaustauschservers"
 
@@ -130,16 +129,6 @@ Public Class GroupMarkerHeaderTests
         ' Keeps the focus off the header, so no focus rectangle is drawn into the picture.
         Dim holder As New TextBox() With {.Dock = DockStyle.Bottom, .TabIndex = 0}
         Select Case kind
-            Case "card"
-                Dim card As New SettingsGroupCard(caption, expanded)
-                card.Body.ResumeLayout(False)
-                card.ResumeLayout(False)
-                AddHandler card.ExpandedChanged, Sub() rig.Toggles += 1
-                rig.IsExpanded = Function() card.Expanded
-                rig.Header = card.Header
-                rig.Background = SettingsGroupCard.HeaderFill(palette)
-                rig.Ink = ThemePalette.ReadableText(palette.TextPrimary, rig.Background)
-                form.Controls.Add(card)
             Case Else
                 form.BackColor = If(dark, Color.Black, Color.White)
                 Dim section As New CollapsibleSection("test", caption)
@@ -306,7 +295,7 @@ Public Class GroupMarkerHeaderTests
 
     ' --- the headers --------------------------------------------------------------------------------
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub Both_header_kinds_draw_the_state_triangle_at_the_reading_start_pointing_by_state()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -330,7 +319,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub The_marker_cell_is_16_px_at_100_percent_and_28_px_at_175_percent_and_stays_inside_the_header()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -353,7 +342,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub The_marker_is_drawn_in_the_caption_ink_in_a_light_and_a_dark_palette()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -383,7 +372,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub The_marker_mirrors_under_rtl()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -422,10 +411,10 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub A_long_russian_or_german_caption_wraps_beside_the_marker_instead_of_running_under_it()
         OnUi(Sub()
-                 For Each kind In {"card", "section-wrap"}
+                 For Each kind In {"section-wrap"}
                      For Each caption In {LongRussian, LongGerman}
                          For Each rtl In {False, True}
                              Dim what As String = kind & If(rtl, " rtl ", " ltr ") & caption.Substring(0, 8)
@@ -463,7 +452,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub A_one_line_caption_keeps_the_marker_centred_and_clear_of_the_text()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -486,7 +475,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub A_click_anywhere_on_the_header_toggles_it_once()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -514,7 +503,7 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub Space_and_enter_toggle_and_the_arrows_follow_the_reading_direction_and_the_state_reaches_assistive_tech()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -548,7 +537,7 @@ Public Class GroupMarkerHeaderTests
 
     ' --- spacing and hit height (COLLAPSIBLE-GROUP section 3 rule 6) -------------------------------
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub Every_header_kind_is_at_least_the_32_px_pointer_hit_height_at_100_150_and_200_percent()
         OnUi(Sub()
                  For Each kind In Kinds
@@ -562,17 +551,14 @@ Public Class GroupMarkerHeaderTests
              End Sub)
     End Sub
 
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsGroupCard"), Trait("Form", "CollapsibleSection")>
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "CollapsibleSection")>
     Public Sub Two_sibling_groups_stand_8_logical_px_apart()
         OnUi(Sub()
                  Dim section As New CollapsibleSection("gap", "Gap")
-                 Dim card As New SettingsGroupCard("Gap", False)
                  Try
                      ' The hosts stack groups in table rows, which add the lower margin of one and the upper of the next.
                      Assert.Equal(8, section.Margin.Bottom + section.Margin.Top)
-                     Assert.Equal(8, card.Margin.Bottom + card.Margin.Top)
                  Finally
-                     card.Dispose()
                      section.Dispose()
                  End Try
              End Sub)
@@ -583,7 +569,7 @@ Public Class GroupMarkerHeaderTests
     <Fact>
     Public Sub Neither_header_draws_the_disclosure_chevron_any_more()
         Dim forms As String = Path.Combine(CompanionSourceDir(), "Forms")
-        For Each name In {"SettingsGroupCard.vb", "CollapsibleSection.vb"}
+        For Each name In {"CollapsibleSection.vb"}
             Dim source As String = File.ReadAllText(Path.Combine(forms, name))
             Assert.DoesNotContain("collapsibleSection", source)
             Assert.DoesNotContain("GlyphRenderer", source)

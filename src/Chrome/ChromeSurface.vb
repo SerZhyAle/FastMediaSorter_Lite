@@ -246,20 +246,12 @@ Friend NotInheritable Class ChromeSurface
         TabStop = False
         Dock = DockStyle.Fill
         overflowItem.Action = Sub() RaiseEvent OverflowRequested(Me, EventArgs.Empty)
-        AddHandler toolTip.Popup, Sub(sender, args)
-                                     args.ToolTipSize = TextRenderer.MeasureText(shownTip, If(textFont, Font),
-                                         New Size(Px(ChromeMetrics.TooltipWidth), Integer.MaxValue), TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix) +
-                                         New Size(2 * PanelPadding(), 2 * PanelPadding())
-                                 End Sub
-        AddHandler toolTip.Draw, Sub(sender, args)
-                                    args.Graphics.Clear(chromeTheme.PanelFill)
-                                    Using pen As New Pen(chromeTheme.Hairline)
-                                        args.Graphics.DrawRectangle(pen, 0, 0, args.Bounds.Width - 1, args.Bounds.Height - 1)
-                                    End Using
-                                    Dim area As Rectangle = Rectangle.Inflate(args.Bounds, -PanelPadding(), -PanelPadding())
-                                    TextRenderer.DrawText(args.Graphics, args.ToolTipText, If(textFont, Font), area, chromeTheme.Foreground,
-                                        TextFormatFlags.WordBreak Or TextFormatFlags.NoPrefix Or If(isRightToLeft, TextFormatFlags.RightToLeft, TextFormatFlags.Default))
-                                End Sub
+        ChromeToolTip.Attach(toolTip,
+                             Function() If(textFont, Font),
+                             Function() currentScale,
+                             Function() isRightToLeft,
+                             Function() ChromeToolTip.ResolvePalette(chromeTheme),
+                             Function() chromeTheme.IsHighContrast OrElse SystemInformation.HighContrast)
     End Sub
 
     ' --- state handed over by the controller --------------------------------------------------
@@ -289,7 +281,7 @@ Friend NotInheritable Class ChromeSurface
     End Property
 
     Public Sub SetItems(newItems As IEnumerable(Of ChromeItem))
-        overflowItem = New ChromeItem(OverflowId, ChromeItemKind.MenuButton) With {.Caption = "»", .Action = Sub() RaiseEvent OverflowRequested(Me, EventArgs.Empty)}
+        overflowItem = New ChromeItem(OverflowId, ChromeItemKind.MenuButton) With {.GlyphId = "nav.more", .Caption = "»", .Action = Sub() RaiseEvent OverflowRequested(Me, EventArgs.Empty)}
         EndPanelMoveMode()
         itemList.Clear()
         accessibleChildren.Clear()
@@ -339,7 +331,7 @@ Friend NotInheritable Class ChromeSurface
     ''' longer than a Russian one, so it is measured, never assumed).</summary>
     Public Function MeasureItemWidth(item As ChromeItem) As Integer
         If item.IsSeparator Then Return 0
-        Dim square As Integer = Math.Max(Px(ChromeMetrics.ItemHeight), MinTargetPx())
+        Dim square As Integer = If(VerticalLayout, ItemHeight(), Math.Max(Px(ChromeMetrics.ItemHeight), MinTargetPx()))
         If item.PreferredWidth > 0 Then Return Px(item.PreferredWidth)
         Dim chevron As Integer = If(ShowsMenuChevron(item), ChevronStrip(), 0)
         ' A text that reserves a width (a zoom value that is not on screen right now) is measured, not a bare square.
@@ -364,9 +356,10 @@ Friend NotInheritable Class ChromeSurface
             If item.Chevron Then tail += ChevronStrip()
         End If
         ' A menu row keeps the glyph column for an ink shape too (the window commands in the "»" list).
+        Dim hasLeadingSlot As Boolean = VerticalLayout AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0 OrElse item.Checked OrElse MenuHasGlyphColumn())
+        Dim hasToolbarGlyphSlot As Boolean = Not VerticalLayout AndAlso item.ShowCaptionWithGlyph AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0)
         Return Math.Max(square, text + tail + 2 * Px(ChromeMetrics.CaptionPadding) + chevron +
-                        If((VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso (item.Image IsNot Nothing OrElse item.GlyphId.Length > 0 OrElse
-                           (VerticalLayout AndAlso (item.Checked OrElse item.CustomGlyph <> ChromeCustomGlyph.None))), square, 0))
+                        If(hasLeadingSlot OrElse hasToolbarGlyphSlot, square, 0))
     End Function
 
     ''' <summary>The smallest a hit target gets: <see cref="ChromeMetrics.MinTarget"/> scaled, but never under
@@ -385,17 +378,38 @@ Friend NotInheritable Class ChromeSurface
         Return Px(ChromeMetrics.ChevronWidth)
     End Function
 
+    Private Function ItemCornerPx() As Integer
+        Return Px(If(VerticalLayout, ChromeMetrics.MenuItemCorner, ChromeMetrics.ItemCorner))
+    End Function
+
+    Private Function MenuHasGlyphColumn() As Boolean
+        If Not VerticalLayout Then Return False
+        For Each entry As ChromeItem In itemList
+            If Not entry.Visible OrElse entry.IsSeparator Then Continue For
+            If entry.Image IsNot Nothing OrElse entry.GlyphId.Length > 0 OrElse entry.Checked Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Function IsCurrentMenuRow(item As ChromeItem) As Boolean
+        Return VerticalLayout AndAlso chromeTheme.IsMenu AndAlso item.Enabled AndAlso (item.HoverLevel > 0.5F OrElse (inKeyboardMode AndAlso item Is focusedItem))
+    End Function
+
     Public Function ItemHeight() As Integer
-        Return Math.Max(Math.Max(Px(ChromeMetrics.ItemHeight), MinTargetPx()), If(textFont Is Nothing, 0, textFont.Height + 2 * Px(ChromeMetrics.Gap)))
+        If VerticalLayout Then
+            Return Math.Max(Px(ChromeMetrics.MenuRowHeight), If(textFont Is Nothing, 0, textFont.Height + 2 * Px(ChromeMetrics.MenuRowPaddingY)))
+        End If
+        Return Math.Max(Math.Max(Px(ChromeMetrics.ItemHeight), MinTargetPx()), If(textFont Is Nothing, 0, textFont.Height + 2 * Px(ChromeMetrics.ItemPaddingY)))
     End Function
 
     ''' <summary>The height of one row of a vertical layout: a separator is a hairline's worth.</summary>
     Private Function RowHeight(item As ChromeItem) As Integer
-        Return If(item.IsSeparator, ChromeMenuRules.SeparatorHeight(Px(ChromeMetrics.Gap)), ItemHeight())
+        Return If(item.IsSeparator, ChromeMenuRules.SeparatorHeight(Px(If(VerticalLayout, ChromeMetrics.MenuPanelPadding, ChromeMetrics.Gap))), ItemHeight())
     End Function
 
     Public Function PanelPadding() As Integer
-        Return Px(ChromeMetrics.PanelPadding + Math.Max(0, ExtraPadding))
+        Dim basePadding As Integer = If(VerticalLayout, ChromeMetrics.MenuPanelPadding, ChromeMetrics.PanelPadding)
+        Return Px(basePadding + Math.Max(0, ExtraPadding))
     End Function
 
     ''' <summary>The padding at a horizontal panel's top and bottom edges.</summary>
@@ -621,15 +635,16 @@ Friend NotInheritable Class ChromeSurface
         If Not above AndAlso Not below Then Return
         Dim cue As Integer = Px(ChromeMetrics.ScrollCueHeight)
         Dim ink As Color = chromeTheme.Foreground
-        If above Then PaintScrollCue(g, New Rectangle(0, viewOffset, Width, cue), ChrW(&H25B4), ink)
-        If below Then PaintScrollCue(g, New Rectangle(0, viewOffset + viewHeight - cue, Width, cue), ChrW(&H25BE), ink)
+        If above Then PaintScrollCue(g, New Rectangle(0, viewOffset, Width, cue), ChromeMetrics.ScrollCueUpGlyph, ink)
+        If below Then PaintScrollCue(g, New Rectangle(0, viewOffset + viewHeight - cue, Width, cue), ChromeMetrics.ScrollCueDownGlyph, ink)
     End Sub
 
-    Private Sub PaintScrollCue(g As Graphics, area As Rectangle, symbol As Char, ink As Color)
+    Private Sub PaintScrollCue(g As Graphics, area As Rectangle, glyphId As String, ink As Color)
         Using brush As New SolidBrush(chromeTheme.PanelFill)
             g.FillRectangle(brush, area)
         End Using
-        PaintAccessory(g, symbol, area, ink)
+        Dim side As Integer = Math.Max(1, Math.Min(area.Height, Px(ChromeMetrics.GlyphSize)))
+        PaintMarkerGlyph(g, glyphId, area, ink, side, False)
     End Sub
 
     ''' <summary>
@@ -679,7 +694,7 @@ Friend NotInheritable Class ChromeSurface
         Dim solid As Color = Color.FromArgb(255, fill)
         Dim alpha As Integer = CInt(Math.Round(PanelColourModel.ScrimAlpha(solid, Color.FromArgb(255, ink), floor, scrimOpacityValue) * 255.0R))
         If alpha <= 0 Then Return
-        Using path As GraphicsPath = RoundedRect(New RectangleF(area.X, area.Y, area.Width, area.Height), Px(ChromeMetrics.ItemCorner))
+        Using path As GraphicsPath = RoundedRect(New RectangleF(area.X, area.Y, area.Width, area.Height), ItemCornerPx())
             Using brush As New SolidBrush(Color.FromArgb(Math.Min(255, alpha), solid))
                 g.FillPath(brush, path)
             End Using
@@ -700,7 +715,7 @@ Friend NotInheritable Class ChromeSurface
         If VerticalLayout AndAlso item.Hint.Length > 0 Then Return True
         If item.Caption.Length = 0 Then Return False
         If VerticalLayout OrElse item.ShowCaptionWithGlyph Then Return True
-        Return item.CustomGlyph = ChromeCustomGlyph.None AndAlso item.Image Is Nothing AndAlso item.GlyphId.Length = 0
+        Return item.Image Is Nothing AndAlso item.GlyphId.Length = 0
     End Function
 
     ''' <summary>The ink the item's glyph or caption is painted in.</summary>
@@ -717,7 +732,7 @@ Friend NotInheritable Class ChromeSurface
 
     Private Sub PaintItemFill(g As Graphics, item As ChromeItem)
         Dim r As Rectangle = item.Bounds
-        Dim itemCorner As Integer = Px(ChromeMetrics.ItemCorner)
+        Dim itemCorner As Integer = ItemCornerPx()
 
         If item.IsPin Then
             ' The pin in the panel's corner is an ambient, low-profile control:
@@ -770,8 +785,9 @@ Friend NotInheritable Class ChromeSurface
         Dim down As Color = chromeTheme.FillFor(item.Enabled, item.Checked, item.Destructive, True, True)
         Dim fill As Color = If(rest.IsEmpty, chromeTheme.PanelFill, rest)
         touched = Not rest.IsEmpty
-        If item.HoverLevel > 0.0F AndAlso Not hot.IsEmpty Then
-            fill = ChromeTheme.Blend(fill, hot, item.HoverLevel) : touched = True
+        Dim effectiveHover As Single = If(IsCurrentMenuRow(item), 1.0F, item.HoverLevel)
+        If effectiveHover > 0.0F AndAlso Not hot.IsEmpty Then
+            fill = ChromeTheme.Blend(fill, hot, effectiveHover) : touched = True
         End If
         If item.PressLevel > 0.0F AndAlso Not down.IsEmpty Then
             fill = ChromeTheme.Blend(fill, down, item.PressLevel) : touched = True
@@ -781,7 +797,7 @@ Friend NotInheritable Class ChromeSurface
 
     ''' <summary>The ink of an ordinary item: its state's ink, a status role, the move handle's quiet ink.</summary>
     Private Function ItemInk(item As ChromeItem) As Color
-        Dim ink As Color = chromeTheme.InkFor(item.Enabled, item.Checked, item.Destructive, item.HoverLevel > 0.5F)
+        Dim ink As Color = chromeTheme.InkFor(item.Enabled, item.Checked, item.Destructive, item.HoverLevel > 0.5F OrElse IsCurrentMenuRow(item))
         ' A status line that carries a warning or an error is written in the theme's role colour, contrast-checked
         ' against the panel (124 UX-206, Q124-2); under high contrast the system pair is left alone.
         If item.Tone <> NotifyLevel.Info AndAlso item.Enabled AndAlso Not chromeTheme.IsHighContrast Then
@@ -815,28 +831,11 @@ Friend NotInheritable Class ChromeSurface
         Dim r As Rectangle = bounds
         Dim chevronRoom As Integer = If(ShowsMenuChevron(item), ChevronStrip(), 0)
         If chevronRoom > 0 AndAlso r.Width > chevronRoom Then r = New Rectangle(If(isRightToLeft, r.X + chevronRoom, r.X), r.Y, r.Width - chevronRoom, r.Height)
-        Dim itemCorner As Integer = Px(ChromeMetrics.ItemCorner)
+        Dim itemCorner As Integer = ItemCornerPx()
         Dim ink As Color = ItemInk(item)
         Dim drawn As Boolean = False
-        ' An ink shape fills a toolbar button, and the glyph column of a menu row (the caption stands beside it).
-        Dim shape As Rectangle = If(VerticalLayout, New Rectangle(If(isRightToLeft, r.Right - ItemHeight(), r.X), r.Y, ItemHeight(), r.Height), r)
         If item.IsPin Then
             PaintPin(g, item.Checked, r, PinInk(item), currentScale)
-            drawn = True
-        ElseIf item.CustomGlyph = ChromeCustomGlyph.OnTop Then
-            PaintOnTop(g, item.Checked, shape, ink, currentScale)
-            drawn = True
-        ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowMinimize Then
-            PaintWindowMinimize(g, shape, ink, currentScale)
-            drawn = True
-        ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowMaximize Then
-            PaintWindowMaximize(g, shape, ink, currentScale, False)
-            drawn = True
-        ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowRestore Then
-            PaintWindowMaximize(g, shape, ink, currentScale, True)
-            drawn = True
-        ElseIf item.CustomGlyph = ChromeCustomGlyph.WindowClose Then
-            PaintWindowClose(g, shape, ink, currentScale)
             drawn = True
         ElseIf item.Kind = ChromeItemKind.Toggle AndAlso item.GlyphId.Length = 0 AndAlso item.Caption.Length = 0 Then
             Dim side As Integer = Px(ChromeMetrics.GlyphSize)
@@ -861,7 +860,19 @@ Friend NotInheritable Class ChromeSurface
             drawn = True
         End If
         If VerticalLayout AndAlso (item.Hint.Length > 0 OrElse item.Chevron) Then r = PaintMenuRowTail(g, item, r, ink)
-        If (VerticalLayout OrElse item.ShowCaptionWithGlyph) AndAlso drawn Then
+        If VerticalLayout Then
+            If item.Caption.Length > 0 Then
+                Dim hPad As Integer = Px(ChromeMetrics.CaptionPadding)
+                Dim captionRect As Rectangle
+                If drawn OrElse MenuHasGlyphColumn() Then
+                    Dim glyphWidth As Integer = ItemHeight()
+                    captionRect = New Rectangle(r.X + If(isRightToLeft, hPad, glyphWidth), r.Y, Math.Max(0, r.Width - glyphWidth - hPad), r.Height)
+                Else
+                    captionRect = New Rectangle(r.X + hPad, r.Y, Math.Max(0, r.Width - 2 * hPad), r.Height)
+                End If
+                PaintCaption(g, item, captionRect, ink)
+            End If
+        ElseIf item.ShowCaptionWithGlyph AndAlso drawn Then
             Dim glyphWidth As Integer = ItemHeight()
             Dim captionRect As New Rectangle(r.X + If(isRightToLeft, 0, glyphWidth), r.Y, Math.Max(0, r.Width - glyphWidth), r.Height)
             PaintCaption(g, item, captionRect, ink)
@@ -870,46 +881,73 @@ Friend NotInheritable Class ChromeSurface
         End If
         If chevronRoom > 0 Then PaintMarker(g, ChromeMetrics.MenuMarkerGlyph, New Rectangle(If(isRightToLeft, bounds.X, bounds.Right - chevronRoom), bounds.Y, chevronRoom, bounds.Height), ink, False, ChrW(&H25BE))
 
-        ' A checked toggle says so without colour (BUTTONS 2.0 section 3 rule 5): exactly one mark, chosen by
-        ' CheckedMarkFor - the bar in the item's own ink, the high-contrast frame, or the check box the item already is.
-        Select Case CheckedMarkFor(item, chromeTheme.IsHighContrast)
-            Case ChromeCheckedMark.Frame
-                Using pen As New Pen(chromeTheme.Foreground, Math.Max(1, Px(ChromeMetrics.FocusRingWidth)))
-                    Dim box As Rectangle = Rectangle.Inflate(r, -Px(ChromeMetrics.FocusRingInset), -Px(ChromeMetrics.FocusRingInset))
-                    g.DrawRectangle(pen, box)
-                End Using
-            Case ChromeCheckedMark.Bar
-                Dim bar As Rectangle = CheckedBarBounds(bounds, currentScale, VerticalLayout OrElse item.ShowCaptionWithGlyph, ItemHeight(), isRightToLeft)
-                If Not bar.IsEmpty Then
-                    Using brush As New SolidBrush(ink)
-                        g.FillRectangle(brush, bar)
-                    End Using
-                End If
-        End Select
-        If item.SecondaryAction IsNot Nothing Then PaintSecondaryMark(g, bounds, ink, currentScale, isRightToLeft)
-        If inKeyboardMode AndAlso item Is focusedItem Then
-            Dim inset As Integer = Px(ChromeMetrics.FocusRingInset)
-            Dim ring As Rectangle = Rectangle.Inflate(bounds, -inset + 1, -inset + 1)
-            Dim ringWidth As Integer = Math.Max(1, Px(ChromeMetrics.FocusRingWidth))
-            ' Two contours (UX-105 of 123): the foreground ink outside and the accent inside. A checked button
-            ' (the slideshow, "on top") is filled with the accent and a bluish panel scheme is close to it, so
-            ' a lone accent ring merged with the fill or the panel and the focus vanished; the ink contour
-            ' always differs from both.
-            Using outerPath As GraphicsPath = RoundedRect(New RectangleF(ring.X, ring.Y, ring.Width, ring.Height), itemCorner)
-                Using pen As New Pen(chromeTheme.Foreground, ringWidth)
-                    g.DrawPath(pen, outerPath)
+        ' Default button ring (STYLE_FINAL 8.7 .btn.default): 2-unit AccentRing inside bounds on a neutral face.
+        If item.IsDefault AndAlso item.Enabled AndAlso Not VerticalLayout AndAlso Not item.IsPin AndAlso Not item.IsPanelHandle Then
+            Dim ringW As Integer = Math.Max(2, Px(ChromeMetrics.DefaultRingWidth))
+            Dim half As Single = ringW / 2.0F
+            Dim ringColor As Color = If(chromeTheme.IsHighContrast, SystemColors.Highlight, chromeTheme.FocusRing)
+            Using ringPath As GraphicsPath = RoundedRect(New RectangleF(bounds.X + half, bounds.Y + half, Math.Max(1.0F, bounds.Width - ringW), Math.Max(1.0F, bounds.Height - ringW)), itemCorner)
+                Using pen As New Pen(ringColor, ringW)
+                    g.DrawPath(pen, ringPath)
                 End Using
             End Using
-            Dim innerRing As Rectangle = Rectangle.Inflate(ring, -ringWidth, -ringWidth)
-            If innerRing.Width > 2 AndAlso innerRing.Height > 2 Then
-                Using innerPath As GraphicsPath = RoundedRect(New RectangleF(innerRing.X, innerRing.Y, innerRing.Width, innerRing.Height), Math.Max(0, itemCorner - ringWidth))
-                    Using pen As New Pen(chromeTheme.FocusRing, ringWidth)
-                        g.DrawPath(pen, innerPath)
+        End If
+
+        ' A checked toggle says so without colour (BUTTONS 2.0 section 3 rule 5; STYLE_FINAL 8.7 .tb.on): exactly one mark,
+        ' chosen by CheckedMarkFor - neutral frame + bottom AccentRing bar, the high-contrast frame, or the check box.
+        ' Menu rows use the leading glyph column check mark instead of the toolbar bottom bar.
+        If Not (VerticalLayout AndAlso chromeTheme.IsMenu) Then
+            Select Case CheckedMarkFor(item, chromeTheme.IsHighContrast)
+                Case ChromeCheckedMark.Frame
+                    Using pen As New Pen(chromeTheme.Foreground, Math.Max(1, Px(ChromeMetrics.FocusRingWidth)))
+                        Dim box As New Rectangle(r.X + 1, r.Y + 1, Math.Max(1, r.Width - 3), Math.Max(1, r.Height - 3))
+                        g.DrawRectangle(pen, box)
                     End Using
-                End Using
+                Case ChromeCheckedMark.Bar
+                    Using framePath As GraphicsPath = RoundedRect(New RectangleF(bounds.X + 0.5F, bounds.Y + 0.5F, Math.Max(1.0F, bounds.Width - 1.0F), Math.Max(1.0F, bounds.Height - 1.0F)), itemCorner)
+                        Using framePen As New Pen(chromeTheme.Hairline, 1.0F)
+                            g.DrawPath(framePen, framePath)
+                        End Using
+                    End Using
+                    Dim bar As Rectangle = CheckedBarBounds(bounds, currentScale, VerticalLayout OrElse item.ShowCaptionWithGlyph, ItemHeight(), isRightToLeft)
+                    If Not bar.IsEmpty Then
+                        Dim barColor As Color = If(ChromeTheme.ContrastRatio(chromeTheme.FocusRing, CurrentFill(item)) >= 3.0R, chromeTheme.FocusRing, ink)
+                        Using brush As New SolidBrush(barColor)
+                            g.FillRectangle(brush, bar)
+                        End Using
+                    End If
+            End Select
+        End If
+        If item.SecondaryAction IsNot Nothing Then PaintSecondaryMark(g, bounds, ink, currentScale, isRightToLeft)
+        If inKeyboardMode AndAlso item Is focusedItem AndAlso Not (VerticalLayout AndAlso chromeTheme.IsMenu) Then
+            Dim focusRect As Rectangle = FocusRectBounds(bounds, currentScale)
+            If Not focusRect.IsEmpty Then
+                Dim prevSmooth As SmoothingMode = g.SmoothingMode
+                Dim prevOffset As PixelOffsetMode = g.PixelOffsetMode
+                g.SmoothingMode = SmoothingMode.None
+                g.PixelOffsetMode = PixelOffsetMode.Default
+                Try
+                    Using pen As New Pen(ink, Math.Max(1, Px(ChromeMetrics.FocusRingWidth)))
+                        pen.DashStyle = DashStyle.Custom
+                        pen.DashPattern = New Single() {1.0F, 2.0F}
+                        g.DrawRectangle(pen, focusRect)
+                    End Using
+                Finally
+                    g.SmoothingMode = prevSmooth
+                    g.PixelOffsetMode = prevOffset
+                End Try
             End If
         End If
     End Sub
+
+    ''' <summary>The 1-unit dotted focus rectangle, inset 3 logical units inside the button (STYLE_FINAL 8.7; UI-50).
+    ''' Clear of both the outer 2-unit default ring and the bottom 2-unit held-toggle bar. Empty when too small.</summary>
+    Friend Shared Function FocusRectBounds(bounds As Rectangle, scale As Single) As Rectangle
+        Dim inset As Integer = UiScale.Px(ChromeMetrics.FocusRingInset, scale)
+        Dim inner As Rectangle = Rectangle.Inflate(bounds, -inset, -inset)
+        If inner.Width < 2 OrElse inner.Height < 2 Then Return Rectangle.Empty
+        Return New Rectangle(inner.X, inner.Y, inner.Width - 1, inner.Height - 1)
+    End Function
 
     ''' <summary>Which non-colour mark a CHECKED toggle wears (BUTTONS 2.0 section 3 rule 5; 243 T-9). Pure. The corner pin keeps its
     ''' own picture (upright and filled against tilted and outlined) and, under high contrast, the frame it always had; a toggle
@@ -920,7 +958,7 @@ Friend NotInheritable Class ChromeSurface
         ' The corner pin keeps what it had: its own picture, and under high contrast the frame.
         If item.IsPin Then Return If(highContrast, ChromeCheckedMark.Frame, ChromeCheckedMark.None)
         ' The same test PaintItemInk uses to draw the box and the tick.
-        If item.GlyphId.Length = 0 AndAlso item.Caption.Length = 0 AndAlso item.CustomGlyph = ChromeCustomGlyph.None Then Return ChromeCheckedMark.OwnTick
+        If item.GlyphId.Length = 0 AndAlso item.Caption.Length = 0 Then Return ChromeCheckedMark.OwnTick
         Return If(highContrast, ChromeCheckedMark.Frame, ChromeCheckedMark.Bar)
     End Function
 
@@ -932,8 +970,8 @@ Friend NotInheritable Class ChromeSurface
                                             rightToLeft As Boolean) As Rectangle
         Dim thickness As Integer = Math.Max(1, UiScale.Px(ChromeMetrics.CheckedMarkThickness, scale))
         Dim inset As Integer = UiScale.Px(ChromeMetrics.CheckedMarkInset, scale)
-        Dim edge As Integer = UiScale.Px(ChromeMetrics.FocusRingInset, scale)
-        If bounds.Height < 2 * (inset + thickness) OrElse bounds.Width < 2 * edge + 1 Then Return Rectangle.Empty
+        Dim edge As Integer = UiScale.Px(ChromeMetrics.CheckedMarkInset, scale)
+        If bounds.Height <= 2 * (inset + thickness) OrElse bounds.Width < 2 * edge + 1 Then Return Rectangle.Empty
         Dim length As Integer = Math.Min(UiScale.Px(ChromeMetrics.CheckedMarkLength, scale), bounds.Width - 2 * edge)
         Dim x As Integer
         If startAligned Then
@@ -950,23 +988,9 @@ Friend NotInheritable Class ChromeSurface
     Friend Shared Sub PaintMenuCheckMark(g As Graphics, r As Rectangle, ink As Color, scale As Single,
                                          glyphColumn As Integer, rightToLeft As Boolean)
         Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
-        Dim unit As Single = side / 16.0F
         Dim column As Integer = Math.Max(side, Math.Min(glyphColumn, r.Width))
-        Dim cx As Single = If(rightToLeft, r.Right - column / 2.0F, r.Left + column / 2.0F)
-        Dim cy As Single = r.Y + r.Height / 2.0F
-        Dim previousSmoothing As SmoothingMode = g.SmoothingMode
-        g.SmoothingMode = SmoothingMode.AntiAlias
-        Try
-            Using pen As New Pen(ink, Math.Max(1.5F, 1.8F * unit)) With {
-                .StartCap = LineCap.Round, .EndCap = LineCap.Round, .LineJoin = LineJoin.Round}
-                g.DrawLines(pen, New PointF() {
-                    New PointF(cx - 4.5F * unit, cy + 0.5F * unit),
-                    New PointF(cx - 1.0F * unit, cy + 4.0F * unit),
-                    New PointF(cx + 5.0F * unit, cy - 3.5F * unit)})
-            End Using
-        Finally
-            g.SmoothingMode = previousSmoothing
-        End Try
+        Dim glyphArea As New Rectangle(If(rightToLeft, r.Right - column, r.Left), r.Y, column, r.Height)
+        PaintMarkerGlyph(g, ChromeMetrics.MenuCheckGlyph, glyphArea, ink, side, False)
     End Sub
 
     ''' <summary>The corner tick of an item that answers a right click (125 UX-306). Shared with the path box,
@@ -1011,76 +1035,8 @@ Friend NotInheritable Class ChromeSurface
         End Try
     End Function
 
-    ''' <summary>"Always on top" from lines: two stacked windows, the front one filled while the mode is on
-    ''' and only outlined while it is off. The catalogue has no glyph for it yet (125 UX-311).</summary>
-    Friend Shared Sub PaintOnTop(g As Graphics, onTop As Boolean, r As Rectangle, ink As Color, scale As Single)
-        Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
-        Dim unit As Single = side / 16.0F
-        Dim cx As Single = r.X + r.Width / 2.0F
-        Dim cy As Single = r.Y + r.Height / 2.0F
-        Dim back As New RectangleF(cx - 7.0F * unit, cy - 7.0F * unit, 10.0F * unit, 9.0F * unit)
-        Dim front As New RectangleF(cx - 3.0F * unit, cy - 2.0F * unit, 10.0F * unit, 9.0F * unit)
-        Using pen As New Pen(ink, Math.Max(1.0F, 1.2F * unit))
-            g.DrawRectangle(pen, back.X, back.Y, back.Width, back.Height)
-            If onTop Then
-                Using brush As New SolidBrush(ink)
-                    g.FillRectangle(brush, front)
-                End Using
-            Else
-                g.DrawRectangle(pen, front.X, front.Y, front.Width, front.Height)
-            End If
-        End Using
-    End Sub
-
-    ''' <summary>The caption row's commands, drawn from lines like <see cref="PaintOnTop"/> (the catalogue
-    ''' has no glyphs for them yet, 188 §5). They mean the physical window, so nothing here mirrors.</summary>
-    Friend Shared Sub PaintWindowMinimize(g As Graphics, r As Rectangle, ink As Color, scale As Single)
-        Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
-        Dim unit As Single = side / 16.0F
-        Dim cx As Single = r.X + r.Width / 2.0F
-        Dim cy As Single = r.Y + r.Height / 2.0F
-        Using pen As New Pen(ink, Math.Max(1.0F, 1.4F * unit))
-            g.DrawLine(pen, cx - 5.0F * unit, cy + 4.0F * unit, cx + 5.0F * unit, cy + 4.0F * unit)
-        End Using
-    End Sub
-
-    ''' <summary>Maximize: one square. <paramref name="restored"/> draws the restore pair instead -
-    ''' the front square outlined in full, the back one as its top and right edges, so the pair reads
-    ''' without any occlusion fill (188 §5).</summary>
-    Friend Shared Sub PaintWindowMaximize(g As Graphics, r As Rectangle, ink As Color, scale As Single, restored As Boolean)
-        Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
-        Dim unit As Single = side / 16.0F
-        Dim cx As Single = r.X + r.Width / 2.0F
-        Dim cy As Single = r.Y + r.Height / 2.0F
-        Using pen As New Pen(ink, Math.Max(1.0F, 1.2F * unit))
-            If Not restored Then
-                g.DrawRectangle(pen, cx - 5.0F * unit, cy - 5.0F * unit, 10.0F * unit, 10.0F * unit)
-                Return
-            End If
-            Dim backX As Single = cx - 3.0F * unit
-            Dim backY As Single = cy - 6.0F * unit
-            Dim backRight As Single = cx + 5.0F * unit
-            Dim backBottom As Single = cy + 2.0F * unit
-            g.DrawLine(pen, backX, backY, backRight, backY)
-            g.DrawLine(pen, backRight, backY, backRight, backBottom)
-            g.DrawRectangle(pen, cx - 5.0F * unit, cy - 4.0F * unit, 8.0F * unit, 8.0F * unit)
-        End Using
-    End Sub
-
-    ''' <summary>Close: the diagonal cross.</summary>
-    Friend Shared Sub PaintWindowClose(g As Graphics, r As Rectangle, ink As Color, scale As Single)
-        Dim side As Integer = UiScale.Px(ChromeMetrics.GlyphSize, scale)
-        Dim unit As Single = side / 16.0F
-        Dim cx As Single = r.X + r.Width / 2.0F
-        Dim cy As Single = r.Y + r.Height / 2.0F
-        Using pen As New Pen(ink, Math.Max(1.0F, 1.4F * unit))
-            g.DrawLine(pen, cx - 4.5F * unit, cy - 4.5F * unit, cx + 4.5F * unit, cy + 4.5F * unit)
-            g.DrawLine(pen, cx + 4.5F * unit, cy - 4.5F * unit, cx - 4.5F * unit, cy + 4.5F * unit)
-        End Using
-    End Sub
-
     Private Sub PaintSeparator(g As Graphics, r As Rectangle)
-        Dim inset As Integer = Px(ChromeMetrics.CaptionPadding)
+        Dim inset As Integer = If(VerticalLayout, 0, Px(ChromeMetrics.CaptionPadding))
         Dim y As Integer = r.Y + r.Height \ 2
         Using pen As New Pen(chromeTheme.Hairline, 1.0F)
             g.DrawLine(pen, r.Left + inset, y, r.Right - inset, y)
@@ -1120,7 +1076,10 @@ Friend NotInheritable Class ChromeSurface
         If item.Hint.Length > 0 AndAlso font IsNot Nothing Then
             Dim hintWidth As Integer = TextRenderer.MeasureText(item.Hint, font, New Size(Integer.MaxValue, Integer.MaxValue),
                 TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPrefix).Width
-            Dim hintInk As Color = If(item.Enabled, ChromeTheme.Blend(If(item.Destructive, chromeTheme.DestructiveForeground, chromeTheme.Foreground), chromeTheme.PanelFill, 0.45F), ink)
+            Dim hintInk As Color = If(Not item.Enabled, ink,
+                                      If(IsCurrentMenuRow(item), ink,
+                                         If(Not chromeTheme.MutedForeground.IsEmpty, chromeTheme.MutedForeground,
+                                            ChromeTheme.Blend(If(item.Destructive, chromeTheme.DestructiveForeground, chromeTheme.Foreground), chromeTheme.PanelFill, 0.45F))))
             Dim hintRect As New Rectangle(If(isRightToLeft, remaining.Left + pad, remaining.Right - pad - hintWidth), r.Y, hintWidth, r.Height)
             If inkPainting Then
                 DrawCaptionWithAlpha(g, item.Hint, font, hintRect, hintInk, False, False)
@@ -1160,8 +1119,8 @@ Friend NotInheritable Class ChromeSurface
             bitmap = GlyphRenderer.Render(item.GlyphId, size, ink, AddressOf RuntimeBootstrap.OpenBundledAsset)
             Dim x As Integer = If(VerticalLayout OrElse item.ShowCaptionWithGlyph, If(isRightToLeft, r.Right - ItemHeight(), r.Left) + (ItemHeight() - size) \ 2, r.X + (r.Width - size) \ 2)
             Dim y As Integer = r.Y + (r.Height - size) \ 2
-            If item.MirrorInRtl AndAlso isRightToLeft Then
-                ' "Back" and "forward" follow the reading direction; every other glyph is left alone.
+            If isRightToLeft AndAlso (IconMap.MirrorsInRtl(item.GlyphId) OrElse item.MirrorInRtl) Then
+                ' Mirroring follows the icon vocabulary's rtl flag (UI-45; ICON-RENDER rule 7).
                 Dim state As GraphicsState = g.Save()
                 g.TranslateTransform(x + size, y)
                 g.ScaleTransform(-1.0F, 1.0F)

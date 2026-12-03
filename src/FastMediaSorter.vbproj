@@ -400,6 +400,10 @@
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="Main_Form.ExplorerMenu.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Main_Form.NativeMethods.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -919,7 +923,6 @@
     <Compile Include="ShareActivationPolicy.vb" />
     <Compile Include="SettingsPersistence.vb" />
     <Compile Include="SettingsUiContext.vb" />
-    <Compile Include="SettingsCollapsibleGroup.vb" />
     <!-- Ticket 243 T-7a: the settings page rail (modern shell). Both are whole-file "#If Not NETFRAMEWORK" and
          compile to nothing here - listed so the two projects keep one source tree. SettingsRailRules is pure
          and depends on Chrome\UiSizing.vb only. -->
@@ -1021,9 +1024,6 @@
     <Compile Include="AskModel.vb" />
     <Compile Include="AskSpecs.vb" />
     <Compile Include="Ask_Dialog.vb" />
-    <!-- Ticket 243 T-8a: the one dialog button row (content-fit widths, whole-button wrap, reading-order answers).
-         Whole file is #If Not NETFRAMEWORK, so it compiles to nothing here; listed to keep one source tree. -->
-    <Compile Include="DialogButtonRow.vb" />
     <!-- Ticket 219: the pure geometry of the recipients overlay's free position. Whole file
          is #If Not NETFRAMEWORK, so it compiles to nothing here; listed anyway like the other
          modern-only files above. -->
@@ -1050,6 +1050,7 @@
     <Compile Include="Chrome\ChromeMenu.vb" />
     <Compile Include="Chrome\ChromePathCompletion.vb" />
     <Compile Include="Chrome\ChromePathBox.vb" />
+    <Compile Include="Chrome\ChromeToolTip.vb" />
     <Compile Include="Chrome\ChromeEditBox.vb" />
     <Compile Include="Main_Form.ChromeMenus.vb" />
     <Compile Include="Main_Form.Chrome.vb">
@@ -1066,6 +1067,11 @@
     </Compile>
     <Compile Include="Localization\Localization.ProfileReset.vb" />
     <Compile Include="ProfileReset\ProfileResetScope.vb" />
+    <Compile Include="ExplorerMenu\ExplorerContextMenuModel.vb" />
+    <Compile Include="ExplorerMenu\ExplorerContextMenuRegistry.vb" />
+    <Compile Include="ExplorerMenu\ExplorerLaunchArguments.vb" />
+    <Compile Include="ModernViewerPreferences.ExplorerMenu.vb" />
+    <Compile Include="Localization\Localization.ExplorerMenu.vb" />
     <Compile Include="ProfileReset\ProfileResetStore.vb" />
     <Compile Include="ProfileReset\RegBackup.vb" />
     <Compile Include="ProfileReset\ProfileResetRunner.vb" />

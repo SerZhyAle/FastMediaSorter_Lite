@@ -36,7 +36,12 @@ Public Class LocalizationCoverageTests
         For Each srcPath In Directory.GetFiles(srcDir, "*.vb", SearchOption.AllDirectories)
             If Skip(srcPath) Then Continue For
 
-            Dim text = BlankComments(File.ReadAllText(srcPath))
+            Dim rawText = File.ReadAllText(srcPath)
+#If NETFRAMEWORK Then
+            ' Whole-file modern-only sources are excluded from the net48 build; their keys live in modern-only tables.
+            If rawText.TrimStart(ChrW(&HFEFF), " "c, ChrW(13), ChrW(10)).StartsWith("#If Not NETFRAMEWORK Then", StringComparison.Ordinal) Then Continue For
+#End If
+            Dim text = BlankComments(rawText)
             Dim covered = CoveredSpans(text)
 
             For Each m As Match In literal.Matches(text)
@@ -91,6 +96,10 @@ Public Class LocalizationCoverageTests
         If srcPath.IndexOf("\bin\", StringComparison.OrdinalIgnoreCase) >= 0 Then Return True
         If srcPath.IndexOf("\Localization\", StringComparison.OrdinalIgnoreCase) >= 0 Then Return True
         If srcPath.IndexOf("\FastMediaSorterCompanion\", StringComparison.OrdinalIgnoreCase) >= 0 Then Return True
+#If NETFRAMEWORK Then
+        ' Mouse gestures (src\Gestures\*.vb and Localization.Gestures.vb) are mainline-only and not compiled by src\FastMediaSorter.vbproj.
+        If srcPath.IndexOf("\Gestures\", StringComparison.OrdinalIgnoreCase) >= 0 Then Return True
+#End If
         Return Exempt.Any(Function(n) Path.GetFileName(srcPath).Equals(n, StringComparison.OrdinalIgnoreCase))
     End Function
 

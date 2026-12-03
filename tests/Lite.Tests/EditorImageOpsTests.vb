@@ -221,7 +221,143 @@ Public Class EditorImageOpsTests
     Public Sub Nothing_in_gives_nothing_out_for_the_turns_too()
         Assert.Null(EditorImageOps.Rotate90(Nothing, True))
         Assert.Null(EditorImageOps.Mirror(Nothing, True))
+        Assert.Null(EditorImageOps.Rotate180(Nothing))
+        Assert.Null(EditorImageOps.Adjust(Nothing, EditorAdjustment.Neutral))
+        Assert.Null(EditorImageOps.ReducedCopy(Nothing, 100))
     End Sub
+
+    ' ---------------------- half turn, colour adjustments, text and eraser (FMSWIN-0545) ----
+
+    <Fact>
+    Public Sub A_half_turn_equals_two_quarters_and_leaves_the_source_alone()
+        Using source As Bitmap = Coordinates(24, 12)
+            Using half As Bitmap = EditorImageOps.Rotate180(source)
+                Assert.Equal(source.Size, half.Size)
+                For y As Integer = 0 To source.Height - 1
+                    For x As Integer = 0 To source.Width - 1
+                        Assert.Equal(source.GetPixel(x, y), half.GetPixel(source.Width - 1 - x, source.Height - 1 - y))
+                    Next
+                Next
+            End Using
+            Assert.Equal(Color.FromArgb(255, 0, 0, 7), source.GetPixel(0, 0))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Neutral_values_leave_every_pixel_as_it_was()
+        Using source As New Bitmap(3, 1, PixelFormat.Format32bppArgb)
+            source.SetPixel(0, 0, Color.FromArgb(255, 1, 128, 254))
+            source.SetPixel(1, 0, Color.FromArgb(128, 200, 40, 80))
+            source.SetPixel(2, 0, Color.FromArgb(255, 255, 0, 17))
+            Using same As Bitmap = EditorImageOps.Adjust(source, EditorAdjustment.Neutral)
+                For x As Integer = 0 To 2
+                    Assert.Equal(source.GetPixel(x, 0), same.GetPixel(x, 0))
+                Next
+            End Using
+        End Using
+    End Sub
+
+    <Theory>
+    <InlineData(50, 100, 100, 0, 100, 200, 250, 150, 250, 255)>
+    <InlineData(-50, 100, 100, 0, 100, 200, 30, 50, 150, 0)>
+    <InlineData(0, 0, 100, 0, 100, 200, 30, 128, 128, 128)>
+    <InlineData(0, 100, 0, 0, 255, 0, 0, 54, 54, 54)>
+    <InlineData(0, 100, 100, 1, 255, 0, 0, 54, 54, 54)>
+    <InlineData(0, 100, 100, 2, 255, 255, 255, 255, 255, 239)>
+    <InlineData(0, 100, 100, 3, 10, 20, 30, 245, 235, 225)>
+    Public Sub The_colour_values_give_the_expected_pixel(brightness As Integer, contrast As Integer,
+                                                         saturation As Integer, filter As Integer,
+                                                         red As Integer, green As Integer, blue As Integer,
+                                                         expectedRed As Integer, expectedGreen As Integer,
+                                                         expectedBlue As Integer)
+        Dim values As New EditorAdjustment(brightness, contrast, saturation, CType(filter, EditorColorFilter))
+        Using source As New Bitmap(1, 1, PixelFormat.Format32bppArgb)
+            source.SetPixel(0, 0, Color.FromArgb(128, red, green, blue))
+            Using adjusted As Bitmap = EditorImageOps.Adjust(source, values)
+                Assert.Equal(Color.FromArgb(128, expectedRed, expectedGreen, expectedBlue), adjusted.GetPixel(0, 0))
+            End Using
+            Assert.Equal(Color.FromArgb(128, red, green, blue), source.GetPixel(0, 0))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub The_colour_values_stay_inside_their_ranges()
+        Dim wild As New EditorAdjustment(500, -1, 900)
+        Assert.Equal(100, wild.Brightness)
+        Assert.Equal(0, wild.ContrastPercent)
+        Assert.Equal(200, wild.SaturationPercent)
+        Assert.False(wild.IsNeutral)
+        Assert.True(New EditorAdjustment().IsNeutral)
+        Assert.False(EditorAdjustment.Neutral.WithFilter(EditorColorFilter.Sepia).IsNeutral)
+        Assert.True(EditorAdjustment.Neutral.WithBrightness(5).WithBrightness(0).IsNeutral)
+        Assert.Equal(40, EditorAdjustment.Neutral.WithContrast(40).ContrastPercent)
+        Assert.Equal(160, EditorAdjustment.Neutral.WithSaturation(160).SaturationPercent)
+    End Sub
+
+    <Fact>
+    Public Sub A_preview_copy_is_reduced_only_when_the_picture_is_longer_than_asked()
+        Using wide As New Bitmap(400, 100, PixelFormat.Format32bppArgb)
+            Using reduced As Bitmap = EditorImageOps.ReducedCopy(wide, 100)
+                Assert.Equal(New Size(100, 25), reduced.Size)
+            End Using
+            Using kept As Bitmap = EditorImageOps.ReducedCopy(wide, 1600)
+                Assert.Equal(wide.Size, kept.Size)
+                Assert.NotSame(wide, kept)
+            End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub The_offered_text_size_follows_the_picture_height()
+        Assert.Equal(12, EditorImageOps.DefaultTextSize(100))
+        Assert.Equal(40, EditorImageOps.DefaultTextSize(1000))
+        Assert.Equal(EditorImageOps.Max_Text_Size, EditorImageOps.DefaultTextSize(100000))
+    End Sub
+
+    <Fact>
+    Public Sub Text_is_drawn_from_its_origin_and_blank_text_draws_nothing()
+        Using target As New Bitmap(80, 40, PixelFormat.Format32bppArgb)
+            EditorImageOps.DrawText(target, "   ", New Point(10, 5), Color.Red, 24)
+            Assert.Equal(0, PaintedPixels(target, New Rectangle(0, 0, 80, 40)))
+
+            EditorImageOps.DrawText(target, "HH", New Point(20, 5), Color.Red, 24)
+            Assert.True(PaintedPixels(target, New Rectangle(20, 5, 40, 30)) > 0)
+            Assert.Equal(0, PaintedPixels(target, New Rectangle(0, 0, 19, 40)))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub The_eraser_puts_the_picture_underneath_back_only_under_its_stroke()
+        Using underneath As Bitmap = Coordinates(20, 20)
+            Using drawn As New Bitmap(underneath)
+                Using g As Graphics = Graphics.FromImage(drawn)
+                    g.Clear(Color.Black)
+                End Using
+                Dim stroke As Point() = {New Point(4, 10), New Point(8, 10)}
+
+                Assert.True(EditorImageOps.RestoreStroke(drawn, underneath, stroke, 4, apply:=False))
+                Assert.Equal(Color.Black.ToArgb(), drawn.GetPixel(6, 10).ToArgb())
+
+                Assert.True(EditorImageOps.RestoreStroke(drawn, underneath, stroke, 4, apply:=True))
+                Assert.Equal(underneath.GetPixel(6, 10), drawn.GetPixel(6, 10))
+                Assert.Equal(Color.Black.ToArgb(), drawn.GetPixel(6, 2).ToArgb())
+                Assert.Equal(Color.Black.ToArgb(), drawn.GetPixel(18, 10).ToArgb())
+
+                ' A second pass over the same place has nothing left to put back.
+                Assert.False(EditorImageOps.RestoreStroke(drawn, underneath, stroke, 4, apply:=True))
+            End Using
+        End Using
+    End Sub
+
+    Private Shared Function PaintedPixels(map As Bitmap, area As Rectangle) As Integer
+        Dim count As Integer = 0
+        For y As Integer = area.Top To area.Bottom - 1
+            For x As Integer = area.Left To area.Right - 1
+                If map.GetPixel(x, y).A > 0 Then count += 1
+            Next
+        Next
+        Return count
+    End Function
 
 End Class
 #End If

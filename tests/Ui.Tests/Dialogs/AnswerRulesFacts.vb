@@ -56,4 +56,18 @@ Public NotInheritable Class AnswerRulesFacts
         Assert.NotEmpty(AnswerRules.Problems(twoDefaults))
     End Sub
 
+    <Fact>
+    Public Sub Reading_end_answers_forbid_glyphs_while_Other_allows_them()
+        Dim otherWithGlyph = {
+            New DialogAnswer("open", "Открыть", AnswerRole.Other) With {.Glyph = "nav.open-external"},
+            New DialogAnswer("cancel", "Отмена", AnswerRole.Cancel) With {.IsDefault = True}
+        }
+        Assert.Empty(AnswerRules.Problems(otherWithGlyph))
+
+        For Each role As AnswerRole In {AnswerRole.Cancel, AnswerRole.Negative, AnswerRole.Apply, AnswerRole.Affirmative, AnswerRole.Destructive}
+            Dim bad = {New DialogAnswer("id", "Caption", role) With {.Glyph = "action.confirm"}}
+            Assert.NotEmpty(AnswerRules.Problems(bad))
+        Next
+    End Sub
+
 End Class

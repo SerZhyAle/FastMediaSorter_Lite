@@ -317,7 +317,7 @@ Public Class ChromeMenuRulesTests
         Assert.False(ChromeMenuRules.HasNamingMenu("chrome_WindowControls"))
 
         Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("glyph", ChromeItemKind.Button) With {.GlyphId = "action.edit"}))
-        Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("shape", ChromeItemKind.Button) With {.CustomGlyph = ChromeCustomGlyph.WindowClose}))
+        Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("shape", ChromeItemKind.Button) With {.GlyphId = "nav.close"}))
         Assert.True(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("pin", ChromeItemKind.Toggle) With {.IsPin = True}))
         Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(Nothing))
         Assert.False(ChromeMenuRules.IsGlyphOnlyCommand(New ChromeItem("words", ChromeItemKind.Button) With {.Caption = "Open"}))

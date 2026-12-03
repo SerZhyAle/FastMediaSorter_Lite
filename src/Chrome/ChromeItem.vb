@@ -19,25 +19,12 @@ End Enum
 Friend Enum ChromeItemKind
     ''' <summary>A push button.</summary>
     Button
-    ''' <summary>A button with a checked state and an accent fill - a mode, not an action.</summary>
+    ''' <summary>A held toggle (<c>.tb.on</c>): neutral control face, hairline frame and a 2-unit AccentRing bar at its bottom.</summary>
     Toggle
     ''' <summary>Opens a menu (phase 4).</summary>
     MenuButton
     ''' <summary>A live value that is read, not pressed (phase 5).</summary>
     Text
-End Enum
-
-''' <summary>Pictures the surface paints itself (no catalogue glyph exists for them yet).</summary>
-Friend Enum ChromeCustomGlyph
-    None
-    ''' <summary>"Always on top": two stacked windows, the front one filled while the mode is on.</summary>
-    OnTop
-    ''' <summary>Window controls (188 §5): the caption row's three commands, drawn from lines.
-    ''' They mean the PHYSICAL window, so they never mirror in a right-to-left language.</summary>
-    WindowMinimize
-    WindowMaximize
-    WindowRestore
-    WindowClose
 End Enum
 
 ''' <summary>
@@ -84,6 +71,10 @@ Friend NotInheritable Class ChromeItem
     ''' <summary>The red family: the only element that means "this destroys".</summary>
     Public Property Destructive As Boolean
 
+    ''' <summary>The one default button of a bar (STYLE_FINAL 8.7 <c>.btn.default</c>): carries a 2-unit AccentRing
+    ''' inside its bounds on a neutral face, no fill, no size change.</summary>
+    Public Property IsDefault As Boolean
+
     ''' <summary>How much the text of this item matters (the status line: a warning or an error is written in the
     ''' theme's own role colour instead of the plain ink, 124 UX-206). Information changes nothing.</summary>
     Public Property Tone As NotifyLevel = NotifyLevel.Info
@@ -113,9 +104,6 @@ Friend NotInheritable Class ChromeItem
 
     ''' <summary>The row opens a submenu: a chevron at its end, and Right / Enter open it (125 UX-322).</summary>
     Public Property Chevron As Boolean
-
-    ''' <summary>A glyph the surface draws from lines because the catalogue has none yet (125 UX-311).</summary>
-    Public Property CustomGlyph As ChromeCustomGlyph = ChromeCustomGlyph.None
 
     ''' <summary>A text that sets the width this item reserves (it keeps its place while its own text changes
     ''' length - a counter, a zoom value; 125 UX-313b). Empty = the caption's own width.</summary>
@@ -148,7 +136,8 @@ Friend NotInheritable Class ChromeItem
     ''' <summary>True when caption text should align to the start/left edge rather than centered.</summary>
     Public Property AlignLeft As Boolean
 
-    ''' <summary>A direction ("back"/"forward"): drawn mirrored when the UI language reads right to left.</summary>
+    ''' <summary>Explicit per-item override when a glyph with <c>rtl: fixed</c> must mirror in a document-paging context;
+    ''' ordinary vocabulary mirroring is taken automatically from <see cref="IconMap.MirrorsInRtl"/>.</summary>
     Public Property MirrorInRtl As Boolean
 
     ''' <summary>What a click does.</summary>

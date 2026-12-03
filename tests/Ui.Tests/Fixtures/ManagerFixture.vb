@@ -22,7 +22,8 @@ Friend NotInheritable Class ManagerFixture
         "declined", "installer", "port", "no-port", "running", "done",
         "within-limit", "over-limit", "partial",
         "build-failed", "reveal-failed", "no-mail-handler", "mailto-failed",
-        "several"
+        "several", "access", "unavailable",
+        "file", "folder", "external", "result"
     }
     Private Shared ReadOnly FixedNow As New DateTime(2026, 11, 25, 14, 2, 0, DateTimeKind.Local)
 

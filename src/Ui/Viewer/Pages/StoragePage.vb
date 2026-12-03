@@ -98,10 +98,15 @@ Friend NotInheritable Class StoragePage
         Return New KitCommand(id, Localization.T("Очистить"),
             Async Function(c)
                 Try
-                    Await Task.Run(Sub() StorageMeasurements.Clear(id, Locations.Invoke(),
-                                                                   AddressOf ctx.Host.ClearOcrDiskCache,
-                                                                   AddressOf ctx.Host.ClearOcrMemoryCache))
-                    c.Session.Notify(StorageMeasurements.DoneText(id), Tone.Ok)
+                    Dim result As CacheCleanupResult = Await Task.Run(Function() StorageMeasurements.Clear(
+                        id, Locations.Invoke(),
+                        AddressOf ctx.Host.ClearOcrDiskCache,
+                        AddressOf ctx.Host.ClearOcrMemoryCache))
+                    If result Is Nothing Then result = CacheCleanupResult.Empty
+                    For Each failure As CacheCleanupFailure In result.Failures
+                        AppFileLogger.LogException("Settings: clearing " & id & " (" & failure.Path & ")", failure.Cause)
+                    Next
+                    c.Session.Notify(StorageMeasurements.OutcomeText(id, result), ToneFor(result))
                 Catch ex As Exception
                     AppFileLogger.LogException("Settings: clearing " & id, ex)
                     c.Session.Notify(FailureText.Describe(ex), Tone.Danger)
@@ -114,6 +119,13 @@ Friend NotInheritable Class StoragePage
             .DisabledReason = Function(c) If(sizes.IsEmpty(id), Localization.T("Очищать нечего: кэш пуст."), Nothing),
             .Confirm = Function(c) PageRows.Question(id, Localization.T("Хранилище"), StorageMeasurements.ConfirmText(id),
                                                     Localization.T("Очистить"), destructive:=True)}
+    End Function
+
+    ''' <summary>Maps a cleanup outcome to the notification tone (STORAGE-MANAGEMENT 0.1 section 2.4 rule 3).</summary>
+    Friend Shared Function ToneFor(result As CacheCleanupResult) As Tone
+        If result Is Nothing OrElse result.IsComplete Then Return Tone.Ok
+        If result.HasFailures AndAlso result.DeletedCount = 0 AndAlso Not result.HasSkippedActive Then Return Tone.Danger
+        Return Tone.Warning
     End Function
 
     ''' <summary>D-sto-2: the limit's description, one space, the description of the old usage row.</summary>

@@ -245,8 +245,7 @@
     <Compile Include="..\UiTimingBudget.vb" Link="Core\UiTimingBudget.vb" />
     <Compile Include="..\UiTiming.vb" Link="Core\UiTiming.vb" />
     <!-- The state marker of a collapsible group header (COLLAPSIBLE-GROUP 1.1 section 3, ticket 243 T-11c): the filled
-         triangle the viewer's settings groups draw, here for the two Manager header kinds (SettingsGroupCard,
-         CollapsibleSection). Whole-file "#If Not NETFRAMEWORK"; needs only UiSizing above. -->
+         triangle the viewer's settings groups draw, here for CollapsibleSection. Whole-file "#If Not NETFRAMEWORK"; needs only UiSizing above. -->
     <Compile Include="..\Chrome\GroupMarker.vb" Link="Core\GroupMarker.vb" />
     <!-- The grip under the folder list (pull the table taller or shorter) and its pure height arithmetic; the viewer's
          Settings "Resources" table uses the same file. Whole-file "#If Not NETFRAMEWORK"; no further dependency. -->
@@ -255,9 +254,6 @@
          glyph, gap, rail width, focus movement. Pure, shared with the viewer's settings window. -->
     <Compile Include="..\Support\SettingsRailRules.vb" Link="Core\SettingsRailRules.vb" />
     <Compile Include="..\Icons\ButtonGlyphs.vb" Link="Core\ButtonGlyphs.vb" />
-    <!-- The one answer row of the secondary windows (BUTTONS 2.0 sections 3 and 4, ticket 243 T-8a/T-8b): the viewer's
-         control, whole-file "#If Not NETFRAMEWORK", needs only UiSizing and ButtonGlyphs above - no DialogLayout. -->
-    <Compile Include="..\DialogButtonRow.vb" Link="Core\DialogButtonRow.vb" />
     <!-- The boolean option row (BOOLEAN-OPTION 2.0 sections 2 and 3, ticket 243 T-11c-b): the viewer's owner-drawn 20 px box
          over a stock CheckBox, its caption/explanation row host and the row's arithmetic, linked whole (each file is
          "#If Not NETFRAMEWORK"). SettingsCheckBox.ArrangeRow names OptionHeading (the optional heading glyph and `?` target),
@@ -266,13 +262,11 @@
     <Compile Include="..\OptionHelpSource.vb" Link="Core\OptionHelpSource.vb" />
     <Compile Include="..\OptionHelpUi.vb" Link="Core\OptionHelpUi.vb" />
     <Compile Include="..\SettingsCheckBox.vb" Link="Core\SettingsCheckBox.vb" />
-    <Compile Include="..\DialogOptionRow.vb" Link="Core\DialogOptionRow.vb" />    <!-- The product-owned QUESTION window (BUTTONS 2.0 section 1, ticket 243 T-12b): the viewer's Ask_Dialog with its pure
-         model and the MessageBox-to-AskSpec mapping, linked whole - each is "#If Not NETFRAMEWORK", which this net10 project
-         never defines. Ask_Dialog names only DialogLayout.ApplyAutoScale / ClampToWorkingArea (the forwarding class in
-         Core\DpiLayout.vb), Localization, ButtonGlyphs and ProductNames, all of which are linked above; the viewer's
-         AskDialogs / DialogLayer (the viewer's band) are NOT linked - Core\ManagerBox.vb shows the window itself. -->
+    <Compile Include="..\DialogOptionRow.vb" Link="Core\DialogOptionRow.vb" />
+    <!-- Pure question model and MessageBox-to-AskSpec mapping (BUTTONS 2.0 section 1, FMSWIN-0534):
+         questions and notices route through the kit seam (KitChoose/KitPrompt, Core\ManagerBox.vb); the legacy WinForms
+         Ask_Dialog fallback is retired from the Share Manager build. -->
     <Compile Include="..\AskModel.vb" Link="Core\AskModel.vb" />
-    <Compile Include="..\Ask_Dialog.vb" Link="Core\Ask_Dialog.vb" />
     <Compile Include="..\RemoteConsentPrompt.vb" Link="Core\RemoteConsentPrompt.vb" />
     <Compile Include="..\ViewerBoxMapping.vb" Link="Core\ViewerBoxMapping.vb" />
     <Compile Include="..\Icons\ExchangeMark.vb" Link="Core\ExchangeMark.vb" />
@@ -315,7 +309,7 @@
       window itself (ExternalControlForm, ExternalControlGroup, ExternalControlLogForm, ExternalControlPorts). It replaces
       the former modal RemoteControlSettingsForm; Forms\ExternalControlLauncher.vb fills its ports. Whole-file
       "#If Not NETFRAMEWORK", linked here and compiled into the modern viewer by its ..\**\*.vb glob; the net48 project
-      lists none of it. The window needs only files linked above (Ask_Dialog / AskModel, ButtonGlyphs, GroupMarker,
+      lists none of it. The window needs only files linked above (AskModel, ButtonGlyphs, GroupMarker,
       WindowPlacement, ContextHelpUi, the forwarding DialogLayout and the Companion's own AppFileLogger).
     -->
     <Compile Include="..\ExternalControl\*.vb" Link="ExternalControl\%(Filename)%(Extension)" />

@@ -43,7 +43,12 @@ Namespace Host
             "LockTint",
             "MarkBack",
             "DangerFrame",
-            "RowAlternate"
+            "RowAlternate",
+            "PhotoSurround",
+            "CropFrameInk",
+            "CropShade",
+            "CropOutlineLight",
+            "CropOutlineDark"
         })
 
         Private Shared ReadOnly FallbackDarkAccent As Color = Color.FromRgb(&H0, &H67, &HC0)
@@ -168,6 +173,11 @@ Namespace Host
                 _colors("MarkBack") = surfaceSelected
                 _colors("DangerFrame") = textPrimary
                 _colors("RowAlternate") = surfaceWindow
+                _colors("PhotoSurround") = surfaceWindow
+                _colors("CropFrameInk") = border
+                _colors("CropShade") = surfaceWindow
+                _colors("CropOutlineLight") = textPrimary
+                _colors("CropOutlineDark") = surfaceWindow
                 Return
             End If
 
@@ -194,6 +204,11 @@ Namespace Host
             _colors("MarkBack") = Blend(warning, surfaceRaised, 0.45)
             _colors("DangerFrame") = Blend(danger, border, 0.6)
             _colors("RowAlternate") = If(_isDark, Blend(surfaceWindow, surfaceRaised, 0.55), Blend(surfaceSunken, surfaceRaised, 0.35))
+            _colors("PhotoSurround") = Color.FromRgb(32, 32, 32)
+            _colors("CropFrameInk") = Color.FromRgb(90, 90, 90)
+            _colors("CropShade") = Color.FromArgb(120, 0, 0, 0)
+            _colors("CropOutlineLight") = Colors.White
+            _colors("CropOutlineDark") = Colors.Black
         End Sub
 
         Private Function ComputeSelectionFill(accent As Color, surfaceRaised As Color, accentInk As Color) As Color

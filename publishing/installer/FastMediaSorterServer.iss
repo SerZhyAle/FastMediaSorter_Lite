@@ -756,6 +756,21 @@ begin
   RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'FastMediaSorterShare');
 end;
 
+procedure RemoveExplorerContextMenu;
+var
+  Subkeys: TArrayOfString;
+  I: Integer;
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\FastMediaSorter.ExplorerMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\FastMediaSorter.ExplorerMenu');
+  if RegGetSubkeyNames(HKCU, 'Software\Classes\SystemFileAssociations', Subkeys) then
+  begin
+    for I := 0 to GetArrayLength(Subkeys) - 1 do
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\SystemFileAssociations\' + Subkeys[I] + '\shell\FastMediaSorter.ExplorerMenu');
+  end;
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\FastMediaSorter.ExplorerMenu');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
@@ -773,5 +788,6 @@ begin
   RemoveExchangeServiceAndRule;
 #endif
   StopEverything(ExpandConstant('{app}\stop-companion.ps1'));
+  RemoveExplorerContextMenu;
   RemoveShareManagerAutostart;
 end;

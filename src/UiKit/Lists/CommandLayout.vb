@@ -33,6 +33,7 @@ Namespace Lists
                                        hasPart As Func(Of String, Boolean)) As IEnumerable(Of KitCommand)
             Return If(commands, Array.Empty(Of KitCommand)()).Where(
                 Function(item) item IsNot Nothing AndAlso (item.Place And place) <> 0 AndAlso
+                    (item.Visible Is Nothing OrElse item.Visible.Invoke()) AndAlso
                     (String.IsNullOrEmpty(item.Part) OrElse (hasPart IsNot Nothing AndAlso hasPart(item.Part))))
         End Function
 

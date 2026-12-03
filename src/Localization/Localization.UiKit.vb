@@ -266,11 +266,6 @@ Partial Public NotInheritable Class Localization
             "Impronta della chiave: {0}", "Huella de la clave: {0}", "Empreinte de la clé : {0}",
             "Impressão digital da chave: {0}", "بصمة المفتاح: {0}", "कुंजी फ़िंगरप्रिंट: {0}",
             "কী ফিংগারপ্রিন্ট: {0}", "کلید کا فنگر پرنٹ: {0}", "密钥指纹：{0}")
-        Add("Загрузка компонента",
-            "Downloading a component", "Завантаження компонента", "Komponente herunterladen",
-            "Download del componente", "Descarga de componente", "Téléchargement du composant",
-            "Download de componente", "تنزيل مكوّن", "घटक डाउनलोड हो रहा है",
-            "উপাদান ডাউনলোড হচ্ছে", "جزو ڈاؤن لوڈ ہو رہا ہے", "正在下载组件")
         Add("Установка компонента Windows",
             "Installing a Windows component", "Встановлення компонента Windows", "Windows-Komponente installieren",
             "Installazione componente di Windows", "Instalación de un componente de Windows", "Installation d'un composant Windows",

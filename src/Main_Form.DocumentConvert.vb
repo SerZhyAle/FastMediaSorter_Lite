@@ -656,6 +656,19 @@ Partial Public Class Main_Form
         Return cleared
     End Function
 
+    ''' <summary>Opens the conversion/translation parameter dialog for a document launched from Explorer.</summary>
+    Friend Sub OpenExplorerDocumentConversion(filePath As String)
+        If String.IsNullOrWhiteSpace(filePath) Then Return
+        Dim ext As String = IO.Path.GetExtension(filePath)
+        If String.Equals(ext, FdSecFormat.Extension, StringComparison.OrdinalIgnoreCase) OrElse
+           ArchiveEntryFilter.IsArchivePath(filePath) Then
+            Notify(Localization.T("Этот тип файла нельзя передать в doc-html-translate."), NotifyLevel.Warning)
+            Return
+        End If
+        SlideShowStop()
+        BeginDocumentConversion(filePath)
+    End Sub
+
     ''' <summary>The viewer closes: the job it started ends with it, so no converter keeps writing into a cache
     ''' nobody reads (the producer offers no safe detachment, OCR-INVOCATION 1.2 item H).</summary>
     Private Sub StopDocumentJobOnClose(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed

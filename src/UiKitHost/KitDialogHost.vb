@@ -73,6 +73,9 @@ Friend NotInheritable Class KitDialogHost
 
         Dim targetContext = UiContext
         If targetContext Is Nothing Then
+            If Thread.CurrentThread.GetApartmentState() = ApartmentState.STA Then
+                Return ShowOnUiThread(owner, spec)
+            End If
             Throw New InvalidOperationException("KitDialogHost.Show called off the UI thread before UiContext was established for dialog '" & spec.Id & "'.")
         End If
 

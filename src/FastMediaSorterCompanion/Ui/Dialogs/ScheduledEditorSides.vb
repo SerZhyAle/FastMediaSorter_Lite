@@ -8,8 +8,6 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports System.Windows
-Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Model
 
 ''' <summary>The resource side, Google Drive side and preview groups of D5 «Операция по расписанию»
@@ -114,8 +112,6 @@ Friend NotInheritable Class ScheduledEditorSides
                 New ListColumn(Of PreviewLine)("line", Localization.T("Файлы"), Function(l) l.Text) With {
                     .LtrValue = True, .Trim = ColumnTrim.Middle, .Required = True, .Sortable = False}}}
 
-        ' Interim for UiKit RowModelFactory (src/UiKit/Rows/RowModelFactory.vb:76 throws NotSupportedException for ListSetting):
-        ' host the real KitList through CustomSetting with an 8-row height cap until RowModelFactory maps ListSetting.
         Return New SettingGroup("preview", Localization.T("Что будет выполнено сейчас")) With {
             .InitiallyOpen = False,
             .Flow = GroupFlow.OneColumn,
@@ -126,24 +122,13 @@ Friend NotInheritable Class ScheduledEditorSides
                     .HelpAnchor = "preview",
                     .Value = Function() holder.SummaryText(),
                     .Tone = Function() holder.SummaryTone()},
-                New CustomSetting("preview-list", Localization.T("Файлы")) With {
-                    .Create = Function() BuildPreviewList(listSpec, holder),
+                New ListSetting("preview-list", Localization.T("Файлы")) With {
+                    .List = listSpec,
+                    .MaxRows = 8,
                     .VisibleWhen = Function() holder.Lines().Count > 0},
                 New InfoSetting("preview-truncated", Localization.T("Файлы")) With {
                     .VisibleWhen = Function() holder.Truncated,
                     .Value = Function() Localization.TF("Показаны первые {0}.", ScheduledExecutor.PreviewLineCap)}}}
-    End Function
-
-    Private Shared Function BuildPreviewList(listSpec As ListSpec(Of PreviewLine), holder As PreviewHolder) As FrameworkElement
-        Dim list As New KitList(listSpec, Nothing, Nothing) With {.MaxHeight = 224}
-        System.Windows.Automation.AutomationProperties.SetName(list, Localization.T("Файлы"))
-        Dim onChanged As EventHandler = Sub(sender, e)
-                                            Dim ignored As Task = list.RefreshAsync()
-                                        End Sub
-        AddHandler holder.Changed, onChanged
-        AddHandler list.Unloaded, Sub(sender, e) RemoveHandler holder.Changed, onChanged
-        Dim initial As Task = list.RefreshAsync()
-        Return list
     End Function
 
     Friend Shared Function PreviewCommand(ctx As ManagerPageContext, holder As PreviewHolder,
@@ -158,11 +143,13 @@ Friend NotInheritable Class ScheduledEditorSides
                     ScheduledOperationEditor.ToDraft(ctx, s.Values, start), basis, s.Cancel)
                 If s.Cancel.IsCancellationRequested Then
                     holder.Finish(New ScheduledPreviewOutcome(ScheduledPreviewKind.Cancelled, Nothing, Nothing))
+                    s.Refresh()
                     Return
                 End If
                 holder.Finish(outcome)
                 If outcome.Kind = ScheduledPreviewKind.Issues AndAlso outcome.Issues.Count > 0 Then
                     s.Notify(ScheduledText.IssueText(outcome.Issues(0)), Tone.Warning)
+                    s.Refresh()
                 ElseIf outcome.Kind <> ScheduledPreviewKind.Cancelled Then
                     s.Reveal("preview")
                 End If
@@ -303,7 +290,6 @@ Friend NotInheritable Class ScheduledEditorSides
         Friend Property HasRun As Boolean
         Friend Property Outcome As ScheduledPreviewOutcome
         Friend Property Truncated As Boolean
-        Friend Event Changed As EventHandler
 
         Friend Sub Begin()
             Busy = True
@@ -311,7 +297,6 @@ Friend NotInheritable Class ScheduledEditorSides
             Outcome = Nothing
             _lines = Array.Empty(Of PreviewLine)()
             Truncated = False
-            RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
         Friend Sub Finish(result As ScheduledPreviewOutcome)
@@ -323,7 +308,6 @@ Friend NotInheritable Class ScheduledEditorSides
                 HasRun = False
                 _lines = Array.Empty(Of PreviewLine)()
                 Truncated = False
-                RaiseEvent Changed(Me, EventArgs.Empty)
                 Return
             End If
             HasRun = True
@@ -339,7 +323,6 @@ Friend NotInheritable Class ScheduledEditorSides
                 _lines = Array.Empty(Of PreviewLine)()
                 Truncated = False
             End If
-            RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
         Friend Function Lines() As IReadOnlyList(Of PreviewLine)

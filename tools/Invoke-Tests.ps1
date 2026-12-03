@@ -9,14 +9,15 @@
     message line, the totals, the elapsed time and the log path. Grep the log for more; do not
     re-run to see more.
 
-    The engineering fast tier checks placement, documentation and contract pointers without compiling. Other areas without a measured
-    fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
+    The engineering fast tier checks placement, documentation and contract pointers without compiling;
+    the ui fast tier checks the UI standard source scan (KIT_API 8.5 W2/W3/W8) without compiling.
+    Other areas without a measured fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
 
 .PARAMETER Fast
     Run only the measured check for -Area, without a build or test suite.
 
 .PARAMETER Area
-    The affected area. Currently only engineering has a measured fast check.
+    The affected area. Measured fast checks exist for 'engineering' and 'ui'.
 
 .PARAMETER Build
     modern    src\Modern\FastMediaSorter.Modern.vbproj  (the net10 x64 mainline, Debug)
@@ -80,15 +81,22 @@ function Stop-Run([int]$code, [string]$detail) {
 }
 
 if ($Fast) {
-    if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -ne 'engineering') {
-        Stop-Run 2 'fast checks require -Area engineering alone; other areas have no measured fast check'
+    if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -notin 'engineering', 'ui') {
+        Stop-Run 2 'fast checks require -Area engineering or -Area ui alone; other areas have no measured fast check'
     }
-    Write-Subject 'Invoke-Tests' "fast engineering placement, documentation and contract pointers; $(Get-TreeLabel $root)"
-    $checks = @(
-        Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-CheckPlacement.ps1')
-        Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-DocRegistry.ps1')
-        Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-ContractPointers.ps1')
-    )
+    if ($Area -eq 'ui') {
+        Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8); $(Get-TreeLabel $root)"
+        $checks = @(
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-UiStandard.ps1')
+        )
+    } else {
+        Write-Subject 'Invoke-Tests' "fast engineering placement, documentation and contract pointers; $(Get-TreeLabel $root)"
+        $checks = @(
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-CheckPlacement.ps1')
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-DocRegistry.ps1')
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-ContractPointers.ps1')
+        )
+    }
     $code = if (@($checks | Where-Object { $_.Code -eq 1 }).Count) { 1 } elseif (@($checks | Where-Object { $_.Code -ne 0 }).Count) { 2 } else { 0 }
     Stop-Run $code (($checks | ForEach-Object { $_.Verdict }) -join '; ')
 }

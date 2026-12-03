@@ -59,11 +59,14 @@ Public NotInheritable Class SettingsRouteTests
     <InlineData("documents/html.online", Nothing)>
     <InlineData("file-types", Nothing)>
     <InlineData("file-types", "live_auto_cast")>
+    <InlineData("explorer-menu", Nothing)>
+    <InlineData("explorer-menu", "explorer_menu_enabled")>
     <InlineData("files/advanced", Nothing)>
     <InlineData("history", Nothing)>
     <InlineData("Hotkeys", Nothing)>
     <InlineData("gestures", Nothing)>
     <InlineData("resources", Nothing)>
+    <InlineData("companion-programs", Nothing)>
     <InlineData("resources/server", Nothing)>
     <InlineData("devices", Nothing)>
     <InlineData("resources/devices", Nothing)>
@@ -101,8 +104,8 @@ Public NotInheritable Class SettingsRouteTests
     Public Sub AcceptedNodeIds_Lists_Every_Settings_Page_Drawn_Or_Old()
         Dim ids = SettingsRoute.AcceptedNodeIds(Spec(), AllParts)
         For Each required As String In {"general", "recipients", "images", "video", "audio", "files", "file-types",
-                                        "history", "file-manager", "ocr", "translation", "hotkeys", "gestures",
-                                        "storage", "about", "documents", "resources", "devices", "external-control"}
+                                        "explorer-menu", "history", "file-manager", "ocr", "translation", "hotkeys", "gestures",
+                                        "storage", "companion-programs", "about", "documents", "resources", "devices", "external-control"}
             Assert.Contains(required, ids)
         Next
     End Sub

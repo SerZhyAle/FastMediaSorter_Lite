@@ -64,6 +64,8 @@ Namespace Host
         Public Property DetailsBesideMinPage As Double
         Public Property PlaceholderHeight As Double
         Public Property TipMaxWidth As Double
+        Public Property TipPadX As Double
+        Public Property TipPadY As Double
         Public Property DialogNarrow As Double
         Public Property DialogMedium As Double
         Public Property DialogWide As Double
@@ -137,6 +139,8 @@ Namespace Host
                 .DetailsBesideMinPage = 900.0 * f,
                 .PlaceholderHeight = 28.0 * f,
                 .TipMaxWidth = 480.0 * f,
+                .TipPadX = 6.0 * f,
+                .TipPadY = 2.0 * f,
                 .DialogNarrow = 400.0 * f,
                 .DialogMedium = 480.0 * f,
                 .DialogWide = 640.0 * f,

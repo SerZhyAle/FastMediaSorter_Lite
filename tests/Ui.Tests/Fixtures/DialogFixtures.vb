@@ -20,7 +20,7 @@ Friend NotInheritable Class DialogFixtures
             .SkippedAnswer = "delete",
             .Answers = {
                 New DialogAnswer("cancel", "Отмена", AnswerRole.Cancel) With {.IsDefault = True},
-                New DialogAnswer("delete", "Удалить", AnswerRole.Destructive) With {.Glyph = "action.delete"}}}
+                New DialogAnswer("delete", "Удалить", AnswerRole.Destructive)}}
     End Function
 
     Friend Shared Function Notice() As QuestionDialog

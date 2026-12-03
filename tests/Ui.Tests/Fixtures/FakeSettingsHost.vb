@@ -124,6 +124,20 @@ Namespace Fixtures
             Return SecureWriteResult
         End Function
 
+        Friend ExplorerMenuRegistered As Boolean
+        Friend ExplorerMenuWriteResult As Boolean = True
+
+        Public Function SyncExplorerContextMenu() As Boolean Implements ISettingsViewerHost.SyncExplorerContextMenu
+            Calls.Add("SyncExplorerContextMenu")
+            Return ExplorerMenuWriteResult
+        End Function
+
+        Public Function RemoveExplorerContextMenu() As Boolean Implements ISettingsViewerHost.RemoveExplorerContextMenu
+            Calls.Add("RemoveExplorerContextMenu")
+            If ExplorerMenuWriteResult Then ExplorerMenuRegistered = False
+            Return ExplorerMenuWriteResult
+        End Function
+
         ''' <summary>20-F1: the live OCR settings object the pages `ocr` and `translation` edit (never loaded from the registry).</summary>
         Friend ReadOnly OcrSettings As New OcrTranslateSettings()
         ''' <summary>20-F1: the language codes the fake reports as missing from disk; the pack download clears them.</summary>
@@ -180,11 +194,14 @@ Namespace Fixtures
             Return New LogPackagePorts With {.OwnerHandle = owner, .Version = "0.0.0.0-fake"}
         End Function
 
-        Public Sub ClearOcrDiskCache() Implements ISettingsViewerHost.ClearOcrDiskCache
+        Friend OcrDiskClearResult As CacheCleanupResult = CacheCleanupResult.Empty
+
+        Public Function ClearOcrDiskCache() As CacheCleanupResult Implements ISettingsViewerHost.ClearOcrDiskCache
             SyncLock Calls
                 Calls.Add("ClearOcrDiskCache")
             End SyncLock
-        End Sub
+            Return OcrDiskClearResult
+        End Function
 
         Public Sub ClearOcrMemoryCache() Implements ISettingsViewerHost.ClearOcrMemoryCache
             SyncLock Calls
@@ -351,6 +368,7 @@ Namespace Fixtures
         Friend ShareInstalled As Boolean = True
         Friend SharingInstalled As Boolean = True
         Friend SchedulingInstalled As Boolean = True
+        Friend ExchangeServerInstalled As Boolean = True
         Friend ShareCount As Integer = 1
         Friend HasCamera As Boolean = False
         Friend ExchangeEnabled As Boolean = True
@@ -382,6 +400,18 @@ Namespace Fixtures
 
         Public Sub OpenShareManagerWindow() Implements ISettingsViewerHost.OpenShareManagerWindow
             Calls.Add("OpenShareManagerWindow")
+        End Sub
+
+        Public Function ExchangeServerComponentInstalled() As Boolean Implements ISettingsViewerHost.ExchangeServerComponentInstalled
+            Return ExchangeServerInstalled
+        End Function
+
+        Public Sub OpenScheduledOperationsWindow() Implements ISettingsViewerHost.OpenScheduledOperationsWindow
+            Calls.Add("OpenScheduledOperationsWindow")
+        End Sub
+
+        Public Sub OpenExchangeServerWindow() Implements ISettingsViewerHost.OpenExchangeServerWindow
+            Calls.Add("OpenExchangeServerWindow")
         End Sub
 
         Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor) Implements ISettingsViewerHost.ConnectAndEnterResource

@@ -4,13 +4,21 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.Json
 
-' Ticket L0296, DEVICE-EXCHANGE 1.12 items EN-ER: the viewer's half of the application settings standard. This program's
-' `appId` is `fms_win` (its devices enroll as `fms-windows`). The settings it exchanges are the ones declared below and nothing
-' else: a preference that is not in the table is local-only (item EQ), so a new preference stays on this PC until somebody
-' declares it here on purpose.
+' Ticket L0296 (DEVICE-EXCHANGE 1.12 items EN-ER) and ticket FMSWIN-0520 (DEVICE-EXCHANGE 1.28 section 52 items GY-HC):
+' the viewer's half of the application settings standard. This program's `appId` is `fms_win` (its devices enroll as
+' `fms-windows`). The settings it exchanges are the ones declared below and nothing else: a preference that is not in the
+' table is local-only (item EQ), so a new preference stays on this PC until somebody declares it here on purpose.
+'
+' Format versions:
+'   - formatVersion 1: plaintext `{"version":1,"groups":{..}}` (<= 65536 UTF-8 bytes) for servers listing `settings` without
+'     `settings-sealed`, and read-compatible for migration (item GY).
+'   - formatVersion 2: end-to-end sealed `{"version":2,"sealed":{<item DH box>}}` (<= 122880 UTF-8 bytes outer, <= 65536
+'     UTF-8 bytes clear inner JSON) under context `settings:fms_win` for self + trusted `e2e-v1` `fms-windows` devices
+'     (up to 40 total) when the server lists `settings`, `settings-sealed` and `sealed` (items GY, GZ, HA, HB).
 '
 ' What is never declared, by the categories of item EQ: secrets (the Secure* group, device keys and tokens live outside this
 ' model anyway), machine bindings (DocumentConverterLocation and every other path or folder), window and display state (the
@@ -28,11 +36,44 @@ Imports System.Text.Json
 Friend Enum ExchangeSettingsReadOutcome
     ''' <summary>The payload was understood and the chosen groups were applied to <see cref="ExchangeSettingsReadResult.Preferences"/>.</summary>
     Applied = 0
-    ''' <summary>The standard's `formatVersion` is newer than this program implements: nothing applied (`format-unsupported`).</summary>
+    ''' <summary>The standard's `formatVersion` or inner `version` is newer than this program implements: nothing applied (`format-unsupported`).</summary>
     FormatUnsupported = 1
-    ''' <summary>The payload is not one object of the shape of item EO: nothing applied.</summary>
+    ''' <summary>The plaintext payload is not one object of the shape of item EO: nothing applied.</summary>
     Invalid = 2
+    ''' <summary>Item HB: sealed `formatVersion` 2 box has no `keys` entry for this device (`settings-not-addressed`).</summary>
+    NotAddressed = 3
+    ''' <summary>Item HB: sealed `formatVersion` 2 box `fromKey` differs from the kept TOFU key (`key-changed`).</summary>
+    KeyChanged = 4
+    ''' <summary>Item HB: sealed `formatVersion` 2 wrapper/box/sender/AEAD/UTF-8/JSON validation failed (`sealed-failed`).</summary>
+    SealedFailed = 5
+    ''' <summary>Item DP: sealed `formatVersion` 2 standard cannot be opened because this device holds no own E2E key (`e2e-missing`).</summary>
+    E2eMissing = 6
 End Enum
+
+''' <summary>The outcome of sealing a `formatVersion` 2 settings standard payload (item GZ).</summary>
+Friend Enum ExchangeSettingsSealOutcome
+    Sealed = 0
+    E2eMissing = 1
+    TooLarge = 2
+    Failed = 3
+End Enum
+
+Friend NotInheritable Class ExchangeSettingsSealResult
+
+    Public ReadOnly Outcome As ExchangeSettingsSealOutcome
+    ''' <summary>The compact `{"version":2,"sealed":{..}}` JSON string when <see cref="Outcome"/> is Sealed; "" otherwise.</summary>
+    Public ReadOnly Payload As String
+
+    Public Sub New(outcome As ExchangeSettingsSealOutcome, payload As String)
+        Me.Outcome = outcome
+        Me.Payload = If(payload, "")
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeSettingsSealResult " & Outcome.ToString()
+    End Function
+
+End Class
 
 Friend NotInheritable Class ExchangeSettingsReadResult
 
@@ -57,10 +98,16 @@ Friend NotInheritable Class ExchangeSettingsStandard
 
     ''' <summary>Item EN: the `appId` of this program, the one its `product` (`fms-windows`) maps to.</summary>
     Public Const AppId As String = "fms_win"
-    ''' <summary>Item EO: the one `formatVersion` this program writes and reads.</summary>
+    ''' <summary>Item EN / GY: the device `product` value mapped to <see cref="AppId"/>.</summary>
+    Public Const Product As String = ExchangeWire.ProductWindows
+    ''' <summary>Item EO: plaintext `formatVersion` 1 (kept for pre-1.28 servers and read migration).</summary>
     Public Const FormatVersion As Integer = 1
-    ''' <summary>Item EO: the bound of `settingsPayload`, bytes of UTF-8.</summary>
+    ''' <summary>Item GZ: end-to-end sealed `formatVersion` 2 (context `settings:fms_win`).</summary>
+    Public Const FormatVersionSealed As Integer = 2
+    ''' <summary>Item EO / GZ: the bound of clear settings JSON, bytes of UTF-8.</summary>
     Public Const MaxPayloadBytes As Integer = 65536
+    ''' <summary>Item GZ: the bound of outer `formatVersion` 2 `settingsPayload`, bytes of UTF-8 (120 KiB).</summary>
+    Public Const MaxSealedPayloadBytes As Integer = 122880
 
     ' The group ids are wire values (item EQ: lowercase, never translated); the person sees GroupTitle.
     Public Const GroupGeneral As String = "general"
@@ -160,23 +207,228 @@ Friend NotInheritable Class ExchangeSettingsStandard
         ' any other type is not a value of the standard: left out
     End Sub
 
-    ''' <summary>Item ER: understands the WHOLE answer before anything is applied, then applies only the chosen groups and only the
-    ''' declared keys to a copy of <paramref name="current"/>. A group or a key this program does not know is ignored; a key of the
-    ''' wrong JSON kind is ignored; an absent key leaves the local value. <paramref name="current"/> itself is never changed.</summary>
+    ''' <summary>Item GZ: selects the sealing recipients for `formatVersion` 2 - always includes this device itself (`ownDeviceId` +
+    ''' `ownKey.Kem`), plus up to 39 other Ready (`e2e-v1`, trusted TOFU key, not revoked/key-changed/e2e-missing) devices in the
+    ''' entry's directory matching <paramref name="product"/>, ordered by `lastSeen` newest first then `deviceId`.</summary>
+    Public Shared Function SelectSealedRecipients(ownDeviceId As String, ownKey As ExchangeDeviceKey,
+                                                  devices As IReadOnlyList(Of ExchangeSealedDevice),
+                                                  Optional product As String = ExchangeWire.ProductWindows) As IReadOnlyList(Of ExchangeSealedRecipient)
+        Dim result As New List(Of ExchangeSealedRecipient)()
+        If String.IsNullOrEmpty(ownDeviceId) OrElse ownKey Is Nothing OrElse String.IsNullOrEmpty(ownKey.Kem) Then Return result
+        result.Add(New ExchangeSealedRecipient(ownDeviceId, ownKey.Kem))
+        If devices Is Nothing OrElse String.IsNullOrEmpty(product) Then Return result
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal) From {ownDeviceId}
+        Dim qualifying As New List(Of ExchangeSealedDevice)()
+        For Each d As ExchangeSealedDevice In devices
+            If d Is Nothing OrElse d.IsSelf OrElse d.State <> ExchangeSealState.Ready Then Continue For
+            If String.IsNullOrEmpty(d.DeviceId) OrElse String.IsNullOrEmpty(d.Kem) Then Continue For
+            If Not String.Equals(d.Product, product, StringComparison.Ordinal) Then Continue For
+            If Not seen.Add(d.DeviceId) Then Continue For
+            qualifying.Add(d)
+        Next
+        For Each d As ExchangeSealedDevice In qualifying.
+            OrderByDescending(Function(x) x.LastSeen, StringComparer.Ordinal).
+            ThenBy(Function(x) x.DeviceId, StringComparer.Ordinal).
+            Take(ExchangeSealedBox.MaxRecipients - 1)
+            result.Add(New ExchangeSealedRecipient(d.DeviceId, d.Kem))
+        Next
+        Return result
+    End Function
+
+    ''' <summary>Item GZ / EQ: serializes the chosen declared preferences (`<= 65536` UTF-8 bytes clear), seals them into an item DH
+    ''' box under context `settings:&lt;appId&gt;`, and wraps the compact JSON as `{"version":2,"sealed":{..}}` (`<= 122880` UTF-8 bytes).</summary>
+    Public Shared Function SerializeSealed(preferences As ModernViewerPreferences, chosen As IEnumerable(Of String),
+                                           ownDeviceId As String, ownKey As ExchangeDeviceKey,
+                                           recipients As IReadOnlyList(Of ExchangeSealedRecipient),
+                                           Optional appId As String = ExchangeSettingsStandard.AppId) As ExchangeSettingsSealResult
+        If preferences Is Nothing Then Throw New ArgumentNullException(NameOf(preferences))
+        If String.IsNullOrEmpty(ownDeviceId) OrElse ownKey Is Nothing Then
+            Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.E2eMissing, "")
+        End If
+        If String.IsNullOrEmpty(appId) OrElse recipients Is Nothing OrElse recipients.Count = 0 OrElse recipients.Count > ExchangeSealedBox.MaxRecipients Then
+            Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.Failed, "")
+        End If
+        Dim hasSelf As Boolean = recipients.Any(Function(r) r IsNot Nothing AndAlso String.Equals(r.DeviceId, ownDeviceId, StringComparison.Ordinal))
+        If Not hasSelf Then Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.Failed, "")
+
+        Dim clearJson As String = Serialize(preferences, chosen)
+        Dim clearBytes As Byte() = Encoding.UTF8.GetBytes(clearJson)
+        If clearBytes.Length > MaxPayloadBytes Then
+            Array.Clear(clearBytes, 0, clearBytes.Length)
+            Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.TooLarge, "")
+        End If
+        Try
+            Dim sealedResult As ExchangeSealResult = ExchangeSealedBoxes.Seal(
+                clearBytes, ExchangeSealedContext.Settings(appId), ownDeviceId, ownKey, recipients)
+            Try
+                If Not sealedResult.Succeeded OrElse sealedResult.Box Is Nothing Then
+                    Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.Failed, "")
+                End If
+                Dim outer As String = "{""version"":2,""sealed"":" & ExchangeJson.Compact(sealedResult.Box.ToJson()) & "}"
+                If Encoding.UTF8.GetByteCount(outer) > MaxSealedPayloadBytes Then
+                    Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.TooLarge, "")
+                End If
+                Return New ExchangeSettingsSealResult(ExchangeSettingsSealOutcome.Sealed, outer)
+            Finally
+                sealedResult.Wipe()
+            End Try
+        Finally
+            Array.Clear(clearBytes, 0, clearBytes.Length)
+        End Try
+    End Function
+
+    ''' <summary>Item GZ / HB: validates and opens a `formatVersion` 2 outer `settingsPayload` wrapper under context `settings:&lt;appId&gt;`,
+    ''' enforcing byte bounds, box version, recipient addressing (`NotAddressed`), TOFU key checks (`KeyChanged` / directory pin),
+    ''' AEAD authentication and strict UTF-8 decoding. On <see cref="ExchangeSettingsReadOutcome.Applied"/>, <paramref name="clearJson"/>
+    ''' holds the decrypted clear JSON string.</summary>
+    Friend Shared Function OpenSealedClearPayload(payload As String, ownDeviceId As String, ownKey As ExchangeDeviceKey,
+                                                  trust As IExchangeSealedTrustStore,
+                                                  directoryDevices As IReadOnlyList(Of ExchangeSealedDevice),
+                                                  appId As String, ByRef clearJson As String) As ExchangeSettingsReadOutcome
+        clearJson = ""
+        If String.IsNullOrEmpty(payload) OrElse String.IsNullOrEmpty(appId) OrElse Encoding.UTF8.GetByteCount(payload) > MaxSealedPayloadBytes Then
+            Return ExchangeSettingsReadOutcome.SealedFailed
+        End If
+        Dim box As ExchangeSealedBox = Nothing
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(payload)
+                Dim root As JsonElement = doc.RootElement
+                Dim verEl As JsonElement
+                Dim sealedEl As JsonElement
+                Dim v As Long
+                If root.ValueKind <> JsonValueKind.Object OrElse
+                   Not root.TryGetProperty("version", verEl) OrElse verEl.ValueKind <> JsonValueKind.Number OrElse
+                   Not verEl.TryGetInt64(v) OrElse v <> FormatVersionSealed OrElse
+                   Not root.TryGetProperty("sealed", sealedEl) OrElse sealedEl.ValueKind <> JsonValueKind.Object Then
+                    Return ExchangeSettingsReadOutcome.SealedFailed
+                End If
+                If Not ExchangeSealedBox.TryRead(sealedEl, box) Then Return ExchangeSettingsReadOutcome.SealedFailed
+            End Using
+        Catch ex As JsonException
+            Return ExchangeSettingsReadOutcome.SealedFailed
+        End Try
+
+        If box Is Nothing OrElse box.Version <> ExchangeSealedBox.CurrentVersion OrElse box.Keys Is Nothing OrElse box.Keys.Count = 0 Then
+            Return ExchangeSettingsReadOutcome.SealedFailed
+        End If
+        If String.IsNullOrEmpty(ownDeviceId) OrElse ownKey Is Nothing Then
+            Return ExchangeSettingsReadOutcome.E2eMissing
+        End If
+
+        Dim addressed As Boolean = box.Keys.Any(Function(k) String.Equals(k.ToDeviceId, ownDeviceId, StringComparison.Ordinal))
+        If Not addressed Then Return ExchangeSettingsReadOutcome.NotAddressed
+
+        Dim claimedPoint As Byte() = Nothing
+        If String.IsNullOrEmpty(box.FromDeviceId) OrElse Not ExchangeDeviceKey.TryParseKem(box.FromKey, claimedPoint) Then
+            Return ExchangeSettingsReadOutcome.SealedFailed
+        End If
+
+        Dim trustedKem As String = ""
+        Dim pinOnOpen As Boolean = False
+        If String.Equals(box.FromDeviceId, ownDeviceId, StringComparison.Ordinal) Then
+            Dim ownPoint As Byte() = Nothing
+            If Not ExchangeDeviceKey.TryParseKem(ownKey.Kem, ownPoint) OrElse
+               Not CryptographicOperations.FixedTimeEquals(claimedPoint, ownPoint) Then
+                Return ExchangeSettingsReadOutcome.KeyChanged
+            End If
+            trustedKem = ownKey.Kem
+        Else
+            Dim kept As String = If(trust Is Nothing, "", trust.TryGet(ownDeviceId, box.FromDeviceId))
+            If kept.Length > 0 Then
+                Dim keptPoint As Byte() = Nothing
+                If Not ExchangeDeviceKey.TryParseKem(kept, keptPoint) OrElse
+                   Not CryptographicOperations.FixedTimeEquals(claimedPoint, keptPoint) Then
+                    Return ExchangeSettingsReadOutcome.KeyChanged
+                End If
+                trustedKem = kept
+            Else
+                Dim sender As ExchangeSealedDevice = If(directoryDevices Is Nothing, Nothing,
+                    directoryDevices.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.DeviceId, box.FromDeviceId, StringComparison.Ordinal)))
+                If sender Is Nothing Then Return ExchangeSettingsReadOutcome.SealedFailed
+                If sender.State = ExchangeSealState.KeyChanged Then Return ExchangeSettingsReadOutcome.KeyChanged
+                If sender.State <> ExchangeSealState.Ready OrElse sender.Kem.Length = 0 Then Return ExchangeSettingsReadOutcome.SealedFailed
+                Dim dirPoint As Byte() = Nothing
+                If Not ExchangeDeviceKey.TryParseKem(sender.Kem, dirPoint) OrElse
+                   Not CryptographicOperations.FixedTimeEquals(claimedPoint, dirPoint) Then
+                    Return ExchangeSettingsReadOutcome.SealedFailed
+                End If
+                trustedKem = sender.Kem
+                pinOnOpen = (trust IsNot Nothing)
+            End If
+        End If
+
+        Dim opened As ExchangeSealedOpenResult = ExchangeSealedBoxes.Open(
+            box, ownDeviceId, ownKey, ExchangeSealedContext.Settings(appId), Function(fromId) trustedKem)
+        Try
+            If opened Is Nothing OrElse Not opened.Succeeded OrElse opened.Payload Is Nothing Then
+                Return ExchangeSettingsReadOutcome.SealedFailed
+            End If
+            If opened.Payload.Length > MaxPayloadBytes Then
+                Return ExchangeSettingsReadOutcome.SealedFailed
+            End If
+            Dim decoded As String
+            Try
+                Dim strictUtf8 As New UTF8Encoding(encoderShouldEmitUTF8Identifier:=False, throwOnInvalidBytes:=True)
+                decoded = strictUtf8.GetString(opened.Payload)
+            Catch ex As DecoderFallbackException
+                Return ExchangeSettingsReadOutcome.SealedFailed
+            End Try
+            If pinOnOpen AndAlso Not trust.Keep(ownDeviceId, box.FromDeviceId, box.FromKey) Then
+                Dim raced As String = trust.TryGet(ownDeviceId, box.FromDeviceId)
+                Return If(raced.Length > 0 AndAlso Not String.Equals(raced, box.FromKey, StringComparison.Ordinal),
+                          ExchangeSettingsReadOutcome.KeyChanged, ExchangeSettingsReadOutcome.SealedFailed)
+            End If
+            clearJson = decoded
+            Return ExchangeSettingsReadOutcome.Applied
+        Finally
+            If opened IsNot Nothing Then opened.Wipe()
+        End Try
+    End Function
+
+    ''' <summary>Item ER / GY / HB: understands the WHOLE answer before anything is applied, then applies only the chosen groups and only the
+    ''' declared keys to a copy of <paramref name="current"/>. Supports both `formatVersion` 1 plaintext (migration compatibility) and
+    ''' `formatVersion` 2 sealed standards. A group or a key this program does not know is ignored; a key of the wrong JSON kind is ignored;
+    ''' an absent key leaves the local value. <paramref name="current"/> itself is never changed.</summary>
     Public Shared Function Read(current As ModernViewerPreferences, formatVersion As Long, payload As String,
                                 chosen As IEnumerable(Of String)) As ExchangeSettingsReadResult
+        Return Read(current, formatVersion, payload, chosen, Nothing, Nothing, Nothing, Nothing, AppId)
+    End Function
+
+    ''' <summary>Full read overload supporting `formatVersion` 1 plaintext and `formatVersion` 2 sealed standards.</summary>
+    Public Shared Function Read(current As ModernViewerPreferences, formatVersion As Long, payload As String,
+                                chosen As IEnumerable(Of String), ownDeviceId As String, ownKey As ExchangeDeviceKey,
+                                trust As IExchangeSealedTrustStore, directoryDevices As IReadOnlyList(Of ExchangeSealedDevice),
+                                Optional appId As String = ExchangeSettingsStandard.AppId) As ExchangeSettingsReadResult
         If current Is Nothing Then Throw New ArgumentNullException(NameOf(current))
-        If formatVersion > ExchangeSettingsStandard.FormatVersion Then
+        If formatVersion > FormatVersionSealed Then
             Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.FormatUnsupported, Nothing, 0)
         End If
-        If formatVersion < 1 OrElse String.IsNullOrEmpty(payload) OrElse Encoding.UTF8.GetByteCount(payload) > MaxPayloadBytes Then
+        If formatVersion < FormatVersion Then
             Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.Invalid, Nothing, 0)
+        End If
+        If formatVersion = FormatVersionSealed Then
+            Dim clearJson As String = ""
+            Dim openOutcome As ExchangeSettingsReadOutcome = OpenSealedClearPayload(
+                payload, ownDeviceId, ownKey, trust, directoryDevices, appId, clearJson)
+            If openOutcome <> ExchangeSettingsReadOutcome.Applied Then
+                Return New ExchangeSettingsReadResult(openOutcome, Nothing, 0)
+            End If
+            Return ReadClearJson(current, clearJson, chosen, isSealed:=True)
+        End If
+        Return ReadClearJson(current, payload, chosen, isSealed:=False)
+    End Function
+
+    Private Shared Function ReadClearJson(current As ModernViewerPreferences, payload As String,
+                                          chosen As IEnumerable(Of String), isSealed As Boolean) As ExchangeSettingsReadResult
+        Dim badOutcome As ExchangeSettingsReadOutcome = If(isSealed, ExchangeSettingsReadOutcome.SealedFailed, ExchangeSettingsReadOutcome.Invalid)
+        If String.IsNullOrEmpty(payload) OrElse Encoding.UTF8.GetByteCount(payload) > MaxPayloadBytes Then
+            Return New ExchangeSettingsReadResult(badOutcome, Nothing, 0)
         End If
         Dim doc As JsonDocument
         Try
             doc = JsonDocument.Parse(payload)
         Catch ex As JsonException
-            Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.Invalid, Nothing, 0)
+            Return New ExchangeSettingsReadResult(badOutcome, Nothing, 0)
         End Try
         Using doc
             Dim root As JsonElement = doc.RootElement
@@ -185,12 +437,19 @@ Friend NotInheritable Class ExchangeSettingsStandard
             Dim v As Long
             If root.ValueKind <> JsonValueKind.Object OrElse
                Not root.TryGetProperty("version", version) OrElse version.ValueKind <> JsonValueKind.Number OrElse
-               Not version.TryGetInt64(v) OrElse v <> formatVersion OrElse
+               Not version.TryGetInt64(v) Then
+                Return New ExchangeSettingsReadResult(badOutcome, Nothing, 0)
+            End If
+            If isSealed AndAlso v > FormatVersion Then
+                ' item HB: inner clear `version` exceeds 1 -> `format-unsupported`, nothing applied
+                Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.FormatUnsupported, Nothing, 0)
+            End If
+            If v <> FormatVersion OrElse
                Not root.TryGetProperty("groups", groups) OrElse groups.ValueKind <> JsonValueKind.Object Then
-                Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.Invalid, Nothing, 0)
+                Return New ExchangeSettingsReadResult(badOutcome, Nothing, 0)
             End If
             For Each g As JsonProperty In groups.EnumerateObject()
-                If g.Value.ValueKind <> JsonValueKind.Object Then Return New ExchangeSettingsReadResult(ExchangeSettingsReadOutcome.Invalid, Nothing, 0)
+                If g.Value.ValueKind <> JsonValueKind.Object Then Return New ExchangeSettingsReadResult(badOutcome, Nothing, 0)
             Next
 
             Dim result As ModernViewerPreferences = SettingsImportPlan.Clone(current)

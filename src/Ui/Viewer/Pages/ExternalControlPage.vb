@@ -471,12 +471,7 @@ Friend NotInheritable Class ExternalControlPage
     End Function
 
     Friend Shared Function AlwaysQuestion(deviceName As String) As QuestionDialog
-        Return New QuestionDialog("dlg-ec-always", W(ExternalControlKeys.AlwaysTitle),
-                                  ExternalControlWords.TextF(ExternalControlKeys.AlwaysBody, deviceName)) With {
-            .Severity = Tone.Warning,
-            .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", W(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True},
-                New DialogAnswer("always", W(ExternalControlKeys.Always), AnswerRole.Affirmative)}}
+        Return ExternalControlDialogs.AlwaysQuestion(deviceName)
     End Function
 
     Private Shared Sub SaveFailed()

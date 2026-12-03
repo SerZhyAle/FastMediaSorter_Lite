@@ -232,7 +232,18 @@ Public NotInheritable Class ProfileResetScope
         "FilesPaneModeA",
         "FilesPaneModeB",
         "FilesShowTree",
-        "Exchange_CommandSwitchViewer"
+        "Exchange_CommandSwitchViewer",
+        "ExplorerMenuEnabled",
+        "ExplorerMenuOpenImages",
+        "ExplorerMenuOpenVideoAudio",
+        "ExplorerMenuOpenDocuments",
+        "ExplorerMenuOpenArchives",
+        "ExplorerMenuOpenFolder",
+        "ExplorerMenuConvertDocument",
+        "ExplorerMenuScheduleBackup",
+        "ExplorerMenuScheduleOperation",
+        "ExplorerMenuShareFolder",
+        "ExplorerMenuBroadcast"
     })
 
     ''' <summary>4.2: Explicitly kept names (never reset, never backed up).</summary>

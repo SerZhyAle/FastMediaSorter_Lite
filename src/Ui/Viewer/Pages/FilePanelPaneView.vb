@@ -28,8 +28,7 @@ Friend NotInheritable Class FilePanelPaneView
     Private ReadOnly _pathHost As ContentControl
     Private ReadOnly _listHost As ContentControl
     Private ReadOnly _statusText As TextBlock
-    Private ReadOnly _filterBox As TextBox
-    Private ReadOnly _filterHint As TextBlock
+    Private ReadOnly _filterBox As KitTextBox
 
     Private _pathBar As KitPathBar
     Private _list As KitList
@@ -52,33 +51,19 @@ Friend NotInheritable Class FilePanelPaneView
         RowHelp.SetAnchor(_pathHost, "txt_Manager_Address")
         _pathRow.Children.Add(_pathHost)
 
-        _filterHint = New TextBlock With {
-            .Text = Localization.T("Фильтр по имени"),
-            .VerticalAlignment = VerticalAlignment.Center,
-            .TextTrimming = TextTrimming.CharacterEllipsis,
-            .Margin = New Thickness(metrics.ToolbarPadX, 0, metrics.ToolbarPadX, 0),
-            .IsHitTestVisible = False
-        }
-        _filterHint.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-        ' A hint drawn inside the empty box; in a narrow pane it ends in an ellipsis and the box's tooltip says it whole.
-        Fms.UiKit.Probe.ProbeHint.SetAllow(_filterHint, Fms.UiKit.Probe.ProbeAllow.Overlap Or Fms.UiKit.Probe.ProbeAllow.Trim)
-        _filterBox = New TextBox With {
+        _filterBox = New KitTextBox With {
             .Name = "files_pane_" & pane.Id & "_filter",
-            .Height = metrics.ControlHeight,
-            .VerticalContentAlignment = VerticalAlignment.Center
+            .Placeholder = Localization.T("Фильтр по имени"),
+            .ToolTip = Localization.T("Фильтр по имени"),
+            .Margin = New Thickness(metrics.ToolbarGap, 0, metrics.ToolbarGap, 0),
+            .VerticalAlignment = VerticalAlignment.Center
         }
-        _filterBox.SetResourceReference(StyleProperty, "Kit.TextBox")
         AutomationProperties.SetAutomationId(_filterBox, "files.pane." & pane.Id & ".filter")
         AutomationProperties.SetName(_filterBox, Localization.T("Фильтр"))
-        _filterBox.ToolTip = Localization.T("Фильтр по имени")
         AddHandler _filterBox.TextChanged, AddressOf OnFilterTextChanged
         AddHandler _filterBox.PreviewKeyDown, AddressOf OnFilterKeyDown
-        Dim filterCell As New Grid With {.Margin = New Thickness(metrics.ToolbarGap, 0, metrics.ToolbarGap, 0),
-                                         .VerticalAlignment = VerticalAlignment.Center}
-        filterCell.Children.Add(_filterBox)
-        filterCell.Children.Add(_filterHint)
-        Grid.SetColumn(filterCell, 1)
-        _pathRow.Children.Add(filterCell)
+        Grid.SetColumn(_filterBox, 1)
+        _pathRow.Children.Add(_filterBox)
         Children.Add(_pathRow)
 
         _listHost = New ContentControl With {.Focusable = False}
@@ -92,13 +77,10 @@ Friend NotInheritable Class FilePanelPaneView
         }
         _statusText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
         AutomationProperties.SetAutomationId(_statusText, "files.pane." & pane.Id & ".status")
-        Dim statusBorder As New Border With {
+        Dim statusBorder As New KitBarSurface(True) With {
             .Child = _statusText,
             .Padding = New Thickness(Math.Round(metrics.Gap), Math.Round(metrics.GroupGap), Math.Round(metrics.Gap), Math.Round(metrics.GroupGap))
         }
-        statusBorder.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceCard")
-        statusBorder.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-        statusBorder.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness.Top")
         Grid.SetRow(statusBorder, 2)
         Children.Add(statusBorder)
 
@@ -305,7 +287,6 @@ Friend NotInheritable Class FilePanelPaneView
     End Sub
 
     Private Sub OnFilterTextChanged(sender As Object, e As TextChangedEventArgs)
-        _filterHint.Visibility = If(_filterBox.Text.Length = 0, Visibility.Visible, Visibility.Collapsed)
         Dim unused = _pane.SetFilterAsync(_filterBox.Text)
     End Sub
 

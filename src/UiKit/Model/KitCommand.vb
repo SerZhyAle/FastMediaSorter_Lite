@@ -1,4 +1,5 @@
 Imports System.Threading.Tasks
+Imports System.Windows.Media
 
 Namespace Model
 
@@ -46,8 +47,14 @@ Namespace Model
         Public Property Submenu As Func(Of KitCommand())
         ''' <summary>A menu draws a separator above this command.</summary>
         Public Property StartsGroup As Boolean
-        ''' <summary>A switch or choice row of a menu: the mark is read when the menu opens.</summary>
+        ''' <summary>A switch or choice row of a menu or a held toggle button in a bar: read on open or refresh.</summary>
         Public Property Checked As Func(Of Boolean)
+        ''' <summary>Optional visibility filter for command bars and menus; Nothing means visible.</summary>
+        Public Property Visible As Func(Of Boolean)
+        ''' <summary>Optional colour chip drawn in the glyph slot of a command button.</summary>
+        Public Property Swatch As Func(Of Color?)
+        ''' <summary>Draws a square visual-only button without a visible label while keeping the accessible name and tooltip.</summary>
+        Public Property HideCaption As Boolean
         ''' <summary>A muted second line of a menu row.</summary>
         Public Property Description As String
         ''' <summary>The tooltip of a menu row while it can run; a refused row shows its reason instead.</summary>

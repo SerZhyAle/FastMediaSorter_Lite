@@ -8,56 +8,56 @@
     "as stale, by name. Re-translate the named locales first - batching the fan-out to the",
     "release boundary is allowed - then re-record. Never edit the hashes by hand."
   ],
-  "recorded": "2026-11-12",
-  "siteFingerprint": "38206e6c2c84681f",
+  "recorded": "2026-12-02",
+  "siteFingerprint": "597e55455409ff53",
   "trustFingerprint": "31545f3c0777ad47",
   "locales": {
     "ru": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "uk": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "de": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "it": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "es": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "fr": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "pt": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "ar": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "hi": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "bn": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "ur": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     },
     "zh": {
-      "site": "38206e6c2c84681f",
+      "site": "597e55455409ff53",
       "trust": "31545f3c0777ad47"
     }
   }

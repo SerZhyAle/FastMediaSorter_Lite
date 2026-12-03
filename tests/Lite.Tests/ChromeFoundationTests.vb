@@ -103,10 +103,16 @@ Public Class ChromeFoundationTests
 
     <Fact>
     Public Sub No_item_is_smaller_than_the_pointer_minimum_at_any_scale()
+        Assert.Equal(24, ChromeMetrics.ItemHeight)
+        Assert.Equal(24, ChromeMetrics.MinTarget)
+        Assert.Equal(2, ChromeMetrics.ItemCorner)
+        Assert.Equal(1, ChromeMetrics.FocusRingWidth)
+        Assert.Equal(3, ChromeMetrics.FocusRingInset)
+        Assert.Equal(2, ChromeMetrics.DefaultRingWidth)
         For Each percent As Integer In New Integer() {0, 90, 100, 125, 150}
             Dim factor As Single = UiScale.Factor(percent, 96)
             Assert.True(UiScale.Px(ChromeMetrics.ItemHeight, factor) >= UiScale.Px(ChromeMetrics.MinTarget, factor))
-            Assert.True(UiScale.Px(ChromeMetrics.ItemHeight, factor) >= 28, "The item height must clear the ICON-RENDER rule 5 floor of 28 px at " & percent & " %.")
+            Assert.True(UiScale.Px(ChromeMetrics.ItemHeight, factor) >= 24, "The item height must clear the compact pointer floor of 24 px at " & percent & " %.")
         Next
         Assert.True(ChromeMetrics.ItemHeight >= ChromeMetrics.MinTarget)
         Assert.True(ChromeMetrics.RowHeight >= ChromeMetrics.ItemHeight)
@@ -363,30 +369,33 @@ Public Class ChromeFoundationTests
     End Sub
 
     <Fact>
-    Public Sub Only_the_destructive_item_wears_the_red_family()
+    Public Sub Only_the_destructive_item_wears_the_danger_ink_on_neutral_face()
         Dim t As ChromeTheme = PanelTheme(Color.Black, 1)
-        Dim rest As Color = t.FillFor(True, False, True, False, False)
-        Assert.Equal(t.DestructiveRest, rest)
-        Assert.Equal(t.DestructiveHover, t.FillFor(True, False, True, True, False))
-        Assert.Equal(t.DestructivePressed, t.FillFor(True, False, True, True, True))
-        ' The danger role is red-dominant and its ink reads at 4.5:1 on each of its states.
-        Assert.True(rest.R > rest.G AndAlso rest.R > rest.B)
-        For Each f As Color In {t.DestructiveRest, t.DestructiveHover, t.DestructivePressed}
-            Assert.True(ChromeTheme.ContrastRatio(t.DestructiveForeground, f) >= 4.5R)
+        ' STYLE_FINAL 8.7 / AM-14 / FMSWIN-0530: destructive items wear Danger ink on the neutral face, never a red fill.
+        Assert.True(t.FillFor(True, False, True, False, False).IsEmpty)
+        Assert.Equal(t.ItemHover, t.FillFor(True, False, True, True, False))
+        Assert.Equal(t.ItemPressed, t.FillFor(True, False, True, True, True))
+        Dim ink As Color = t.InkFor(True, False, True, False)
+        Assert.Equal(t.DestructiveForeground, ink)
+        Assert.True(ink.R > ink.G AndAlso ink.R > ink.B)
+        For Each f As Color In {t.PanelFill, t.ItemHover, t.ItemPressed}
+            Assert.True(ChromeTheme.ContrastRatio(ink, f) >= 4.5R)
         Next
-        ' An ordinary item rests transparent; red never appears on it.
+        ' An ordinary item rests transparent and uses the neutral foreground ink.
         Assert.True(t.FillFor(True, False, False, False, False).IsEmpty)
-        Assert.NotEqual(t.DestructiveHover, t.FillFor(True, False, False, True, False))
+        Assert.Equal(t.Foreground, t.InkFor(True, False, False, False))
     End Sub
 
     <Fact>
-    Public Sub A_checked_toggle_gets_the_accent_and_a_disabled_item_no_response_at_all()
+    Public Sub A_checked_toggle_uses_the_neutral_held_face_and_a_disabled_item_no_response_at_all()
         Dim t As ChromeTheme = PanelTheme(Color.Black, 1)
-        Assert.Equal(t.Accent, t.FillFor(True, True, False, False, False))
-        Assert.Equal(t.AccentHover, t.FillFor(True, True, False, True, False))
-        Assert.Equal(t.AccentPressed, t.FillFor(True, True, False, True, True))
-        Assert.Equal(t.AccentForeground, t.InkFor(True, True, False, False))
-        Assert.True(ChromeTheme.ContrastRatio(t.AccentForeground, t.Accent) >= 4.5R)
+        ' STYLE_FINAL 8.7 (.tb.on): held toggle uses the neutral control face + foreground ink + AccentRing bar, never solid accent fill.
+        Assert.Equal(t.ItemHover, t.FillFor(True, True, False, False, False))
+        Assert.Equal(t.ItemHover, t.FillFor(True, True, False, True, False))
+        Assert.Equal(t.ItemPressed, t.FillFor(True, True, False, True, True))
+        Assert.Equal(t.Foreground, t.InkFor(True, True, False, False))
+        Assert.True(ChromeTheme.ContrastRatio(t.Foreground, t.ItemHover) >= 4.5R)
+        Assert.True(ChromeTheme.ContrastRatio(t.FocusRing, t.ItemHover) >= 3.0R)
         Assert.True(t.FillFor(False, False, False, True, True).IsEmpty)
         Assert.Equal(t.DisabledForeground, t.InkFor(False, True, True, True))
         ' The pins and the status roles are the model's solved inks.
@@ -442,17 +451,39 @@ Public Class ChromeFoundationTests
 
     <Fact>
     Public Sub Menu_theme_is_opaque_and_uses_palette_surfaces()
-        Dim menuDark As ChromeTheme = ChromeTheme.ForMenu(ThemePalette.Dark)
-        Assert.Equal(1.0R, menuDark.PanelOpacity)
-        Assert.False(menuDark.AllowsAnimation)
-        Assert.Equal(ThemePalette.Dark.SurfaceRaised, menuDark.PanelFill)
-        Assert.Equal(ThemePalette.Dark.TextPrimary, menuDark.Foreground)
-
-        Dim menuLight As ChromeTheme = ChromeTheme.ForMenu(ThemePalette.Light)
-        Assert.Equal(1.0R, menuLight.PanelOpacity)
-        Assert.False(menuLight.AllowsAnimation)
-        Assert.Equal(ThemePalette.Light.SurfaceRaised, menuLight.PanelFill)
-        Assert.Equal(ThemePalette.Light.TextPrimary, menuLight.Foreground)
+        Assert.Equal(24, ChromeMetrics.MenuRowHeight)
+        Assert.Equal(176, ChromeMetrics.MenuMinWidth)
+        Assert.Equal(0, ChromeMetrics.MenuPanelCorner)
+        Assert.Equal(0, ChromeMetrics.MenuItemCorner)
+        For Each palette As ThemePalette In {ThemePalette.Dark, ThemePalette.Light}
+            Dim menu As ChromeTheme = ChromeTheme.ForMenu(palette)
+            Assert.True(menu.IsMenu)
+            Assert.Equal(ChromeMetrics.MenuPanelCorner, menu.PanelCornerRadius)
+            Assert.Equal(1.0R, menu.PanelOpacity)
+            Assert.False(menu.AllowsAnimation)
+            Assert.Equal(palette.SurfaceRaised, menu.PanelFill)
+            Assert.Equal(palette.TextPrimary, menu.Foreground)
+            ' Solid selection fill and selection ink on the current row (STYLE_FINAL 6.4).
+            Assert.True(ChromeTheme.ContrastRatio(menu.ItemHover, menu.PanelFill) >= 3.0R)
+            Assert.True(ChromeTheme.ContrastRatio(menu.SelectionInk, menu.ItemHover) >= 4.5R)
+            Assert.Equal(menu.ItemHover, menu.FillFor(True, False, False, True, False))
+            Assert.Equal(menu.ItemPressed, menu.FillFor(True, False, False, True, True))
+            Assert.Equal(menu.SelectionInk, menu.InkFor(True, False, False, True))
+            ' Checked row rests on neutral face with foreground ink; hovered uses selection fill/ink.
+            Assert.True(menu.FillFor(True, True, False, False, False).IsEmpty)
+            Assert.Equal(menu.Foreground, menu.InkFor(True, True, False, False))
+            Assert.Equal(menu.ItemHover, menu.FillFor(True, True, False, True, False))
+            Assert.Equal(menu.SelectionInk, menu.InkFor(True, True, False, True))
+            ' Destructive menu item: neutral face, Danger role ink at rest; SelectionFill/SelectionInk on hover.
+            Assert.True(menu.FillFor(True, False, True, False, False).IsEmpty)
+            Assert.Equal(menu.ItemHover, menu.FillFor(True, False, True, True, False))
+            Assert.Equal(menu.ItemPressed, menu.FillFor(True, False, True, True, True))
+            Dim dangerInk As Color = menu.InkFor(True, False, True, False)
+            Assert.Equal(menu.DestructiveForeground, dangerInk)
+            Assert.True(dangerInk.R > dangerInk.G AndAlso dangerInk.R > dangerInk.B)
+            Assert.True(ChromeTheme.ContrastRatio(dangerInk, menu.PanelFill) >= 4.5R)
+            Assert.Equal(menu.SelectionInk, menu.InkFor(True, False, True, True))
+        Next
     End Sub
 
 End Class

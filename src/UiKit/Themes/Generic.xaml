@@ -14,7 +14,6 @@
     </ResourceDictionary.MergedDictionaries>
 
     <!-- 02-A begin: ShellView -->
-    <shell:DoubleToGridLengthConverter x:Key="Shell.DoubleToGridLength" />
     <shell:NullToVisibilityConverter x:Key="Shell.NullToVisibility" />
     <shell:BoolToVisibilityConverter x:Key="Shell.BoolToVisibility" />
     <shell:InverseBoolToVisibilityConverter x:Key="Shell.InverseBoolToVisibility" />
@@ -29,73 +28,66 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type shell:ShellView}">
                     <Grid Background="{DynamicResource Theme.SurfaceWindow}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition x:Name="PART_RailColumn"
-                                              Width="{TemplateBinding RailWidth, Converter={StaticResource Shell.DoubleToGridLength}}" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Border x:Name="PART_TreePane"
-                                Grid.Column="0"
-                                Grid.Row="0"
-                                Background="{DynamicResource Theme.SurfaceRaised}"
-                                BorderBrush="{DynamicResource Theme.Hairline}"
-                                BorderThickness="{DynamicResource Metric.BorderThickness.Right}">
-                            <DockPanel LastChildFill="True">
-                                <Border x:Name="PART_SearchBand"
+                        <!-- Measure the page in the space left by the rounded rail width. -->
+                        <DockPanel Grid.Row="0" LastChildFill="True">
+                            <Border x:Name="PART_TreePane"
+                                    DockPanel.Dock="Left"
+                                    Width="{TemplateBinding RailWidth}"
+                                    Background="{DynamicResource Theme.SurfaceRaised}"
+                                    BorderBrush="{DynamicResource Theme.Hairline}"
+                                    BorderThickness="{DynamicResource Metric.BorderThickness.Right}">
+                                <DockPanel LastChildFill="True">
+                                    <Border x:Name="PART_SearchBand"
+                                            DockPanel.Dock="Top"
+                                            MinHeight="{DynamicResource Metric.HeadHeight}"
+                                            BorderBrush="{DynamicResource Theme.Hairline}"
+                                            BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
+                                            Visibility="{TemplateBinding Search, Converter={StaticResource Shell.NullToVisibility}}">
+                                        <ContentPresenter x:Name="PART_Search"
+                                                          VerticalAlignment="Center">
+                                            <ContentPresenter.Content>
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Search" />
+                                            </ContentPresenter.Content>
+                                        </ContentPresenter>
+                                    </Border>
+                                    <ContentPresenter x:Name="PART_Rail">
+                                        <ContentPresenter.Content>
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Rail" />
+                                        </ContentPresenter.Content>
+                                    </ContentPresenter>
+                                </DockPanel>
+                            </Border>
+                            <DockPanel LastChildFill="True"
+                                       Background="{DynamicResource Theme.SurfaceWindow}">
+                                <Border x:Name="PART_HeaderBand"
                                         DockPanel.Dock="Top"
                                         MinHeight="{DynamicResource Metric.HeadHeight}"
+                                        Background="{DynamicResource Theme.SurfaceWindow}"
                                         BorderBrush="{DynamicResource Theme.Hairline}"
                                         BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
-                                        Visibility="{TemplateBinding Search, Converter={StaticResource Shell.NullToVisibility}}">
-                                    <ContentPresenter x:Name="PART_Search"
-                                                      VerticalAlignment="Center">
+                                        Visibility="{TemplateBinding Header, Converter={StaticResource Shell.NullToVisibility}}">
+                                    <ContentPresenter x:Name="PART_Header">
                                         <ContentPresenter.Content>
-                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Search" />
+                                            <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Header" />
                                         </ContentPresenter.Content>
                                     </ContentPresenter>
                                 </Border>
-                                <ContentPresenter x:Name="PART_Rail">
+                                <ContentPresenter x:Name="PART_Body">
                                     <ContentPresenter.Content>
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Rail" />
+                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Body" />
                                     </ContentPresenter.Content>
                                 </ContentPresenter>
                             </DockPanel>
-                        </Border>
-
-                        <DockPanel Grid.Column="1"
-                                   Grid.Row="0"
-                                   LastChildFill="True"
-                                   Background="{DynamicResource Theme.SurfaceWindow}">
-                            <Border x:Name="PART_HeaderBand"
-                                    DockPanel.Dock="Top"
-                                    MinHeight="{DynamicResource Metric.HeadHeight}"
-                                    Background="{DynamicResource Theme.SurfaceWindow}"
-                                    BorderBrush="{DynamicResource Theme.Hairline}"
-                                    BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
-                                    Visibility="{TemplateBinding Header, Converter={StaticResource Shell.NullToVisibility}}">
-                                <ContentPresenter x:Name="PART_Header">
-                                    <ContentPresenter.Content>
-                                        <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Header" />
-                                    </ContentPresenter.Content>
-                                </ContentPresenter>
-                            </Border>
-                            <ContentPresenter x:Name="PART_Body">
-                                <ContentPresenter.Content>
-                                    <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Body" />
-                                </ContentPresenter.Content>
-                            </ContentPresenter>
                         </DockPanel>
 
                         <!-- The strip follows the band's content: a window with no status line and no notice has no
                              empty band under its page. -->
                         <Border x:Name="PART_StatusBand"
-                                Grid.Column="0"
-                                Grid.ColumnSpan="2"
                                 Grid.Row="1"
                                 MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
                                 Background="{DynamicResource Theme.SurfaceWindow}"
@@ -111,11 +103,9 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Kind" Value="{x:Static model:WindowKind.SinglePage}">
-                            <Setter TargetName="PART_RailColumn" Property="Width" Value="0" />
                             <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="Kind" Value="{x:Static model:WindowKind.Canvas}">
-                            <Setter TargetName="PART_RailColumn" Property="Width" Value="0" />
                             <Setter TargetName="PART_TreePane" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_Header" Property="Visibility" Value="Collapsed" />
@@ -158,24 +148,41 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
             <Border Grid.Row="0" Height="{DynamicResource Metric.HeadingGap}" IsHitTestVisible="False" />
-            <Border Grid.Row="1" Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
-            <TextBlock Grid.Row="1"
-                       Grid.Column="1"
-                       Foreground="{DynamicResource Theme.TextMuted}"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       VerticalAlignment="Center">
-                <TextBlock.Text>
-                    <Binding Path="Caption" />
-                </TextBlock.Text>
-            </TextBlock>
-            <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+            <Grid Grid.Row="1" MinHeight="{DynamicResource Metric.RowHeight}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+                <glyphs:KitGlyph x:Name="PART_SectionMarker"
+                                 Grid.Column="1"
+                                 GlyphId="nav.dropdown"
+                                 Side="{DynamicResource Metric.Glyph}"
+                                 Ink="{DynamicResource Theme.TextMuted}"
+                                 VerticalAlignment="Center"
+                                 RenderTransformOrigin="0.5,0.5"
+                                 shell:DisclosureMarker.IsExpanded="{Binding IsExpanded}"
+                                 probe:ProbeHint.Allow="Decorative"
+                                 Visibility="{Binding IsCollapsible, Converter={StaticResource Shell.BoolToVisibility}}" />
+                <Border Grid.Column="2"
+                        Width="{DynamicResource Metric.GroupGap}"
+                        Visibility="{Binding IsCollapsible, Converter={StaticResource Shell.BoolToVisibility}}"
+                        IsHitTestVisible="False" />
+                <TextBlock Grid.Column="3"
+                           Foreground="{DynamicResource Theme.TextMuted}"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           VerticalAlignment="Center">
+                    <TextBlock.Text>
+                        <Binding Path="Caption" />
+                    </TextBlock.Text>
+                </TextBlock>
+                <Border Grid.Column="4" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
+            </Grid>
         </Grid>
     </DataTemplate>
 
@@ -229,7 +236,7 @@
             <Border Grid.Column="7" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
         </Grid>
         <DataTemplate.Triggers>
-            <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.ChildPage}">
+            <DataTrigger Binding="{Binding IsIndented}" Value="True">
                 <Setter TargetName="ChildIndent" Property="Visibility" Value="Visible" />
             </DataTrigger>
             <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Danger}">
@@ -400,11 +407,17 @@
         </Setter>
         <Style.Triggers>
             <DataTrigger Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.Heading}">
+                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Kind}" Value="{x:Static shell:RailRowKind.Heading}" />
+                    <Condition Binding="{Binding IsCollapsible}" Value="False" />
+                </MultiDataTrigger.Conditions>
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="IsHitTestVisible" Value="False" />
                 <Setter Property="IsTabStop" Value="False" />
-                <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
-            </DataTrigger>
+            </MultiDataTrigger>
             <DataTrigger Binding="{Binding IsOpen}" Value="True">
                 <Setter Property="Background" Value="{DynamicResource Theme.SelectionFill}" />
                 <Setter Property="Foreground" Value="{DynamicResource Theme.SelectionInk}" />
@@ -1575,8 +1588,10 @@
                                 <TextBlock x:Name="PART_Placeholder"
                                            Foreground="{DynamicResource Theme.TextMuted}"
                                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                           TextTrimming="CharacterEllipsis"
                                            Margin="{TemplateBinding Padding}"
                                            IsHitTestVisible="False"
+                                           probe:ProbeHint.Allow="Overlap, Trim"
                                            Visibility="Collapsed">
                                     <TextBlock.Text>
                                         <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="(rows:EditorHooks.Placeholder)" />
@@ -1589,15 +1604,14 @@
                         </Border>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="Text" Value="" />
-                                <Condition Property="rows:EditorHooks.Placeholder" Value="{x:Null}" />
-                            </MultiTrigger.Conditions>
-                            <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Collapsed" />
-                        </MultiTrigger>
                         <Trigger Property="Text" Value="">
                             <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="rows:EditorHooks.Placeholder" Value="{x:Null}">
+                            <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="rows:EditorHooks.Placeholder" Value="">
+                            <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
@@ -1627,6 +1641,19 @@
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
     <!-- 03-F end: Kit.Slider -->
+
+    <!-- 03-F begin: Kit.ProgressTrack -->
+    <Style x:Key="Kit.ProgressTrack" TargetType="{x:Type ProgressBar}">
+        <Setter Property="MinWidth" Value="{DynamicResource Metric.ProgressWidth}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ProgressHeight}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.AccentRing}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceSunken}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <!-- 03-F end: Kit.ProgressTrack -->
 
     <!-- 03-G begin: NumberBox -->
     <Style x:Key="Kit.UnitText" TargetType="{x:Type TextBlock}">
@@ -2002,6 +2029,10 @@
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template" Value="{StaticResource Kit.CommandBarTemplate}" />
     </Style>
+    <Style TargetType="{x:Type controls:KitAnswerRow}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template" Value="{StaticResource Kit.AnswerRowTemplate}" />
+    </Style>
     <!-- 04-E end: KitCommandBar -->
     <!-- 04-F begin: KitList -->
     <Style TargetType="{x:Type controls:KitList}">
@@ -2039,4 +2070,46 @@
         <Setter Property="Template" Value="{StaticResource Kit.SplitTemplate}" />
     </Style>
     <!-- 04-N end: KitSplit -->
+
+    <!-- ToolTip (STYLE_FINAL 8.13, UI-33) -->
+    <host:ToolTipContentSelector x:Key="Kit.ToolTipContentSelector">
+        <host:ToolTipContentSelector.StringTemplate>
+            <DataTemplate>
+                <TextBlock host:KitBidi.Text="{Binding}" TextWrapping="Wrap" />
+            </DataTemplate>
+        </host:ToolTipContentSelector.StringTemplate>
+    </host:ToolTipContentSelector>
+    <Style x:Key="Kit.ToolTip" TargetType="{x:Type ToolTip}">
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="Padding" Value="{DynamicResource Metric.TipPadding}" />
+        <Setter Property="MaxWidth" Value="{DynamicResource Metric.TipMaxWidth}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="UseLayoutRounding" Value="True" />
+        <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Border x:Name="PART_Border"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter x:Name="PART_Content"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          ContentTemplateSelector="{StaticResource Kit.ToolTipContentSelector}"
+                                          RecognizesAccessKey="False" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource Kit.ToolTip}" />
 </ResourceDictionary>

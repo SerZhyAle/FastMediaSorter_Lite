@@ -369,17 +369,49 @@ Friend NotInheritable Class LiveDevicesPageBackend
     Public Async Function SaveStandardAsync(entryId As String, session As IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
         Dim src As ServerSource = FindSource(entryId)
         If src Is Nothing OrElse Not ExchangeSettingsPort.IsConnected Then Return
-        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=True, src.Entry.DisplayName)
+        Dim sealedMode As Boolean = src.Session.OffersSealedSettings()
+        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=True, src.Entry.DisplayName, sealedMode)
         If chosen Is Nothing Then Return
-        Dim payload As String = ExchangeSettingsStandard.Serialize(ExchangeSettingsPort.Current.Invoke(), chosen)
-        If Encoding.UTF8.GetByteCount(payload) > ExchangeSettingsStandard.MaxPayloadBytes Then
-            session.Notify(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode), Tone.Danger)
-            Return
+        Dim formatVersion As Integer = ExchangeSettingsStandard.FormatVersion
+        Dim payload As String = String.Empty
+        If sealedMode Then
+            Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
+            Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
+            Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
+                If ownKey Is Nothing Then
+                    session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Danger)
+                    Return
+                End If
+                Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = ExchangeSettingsStandard.SelectSealedRecipients(
+                    src.Entry.DeviceId, ownKey, devices, ExchangeSettingsStandard.Product)
+                Dim sealedResult As ExchangeSettingsSealResult = ExchangeSettingsStandard.SerializeSealed(
+                    ExchangeSettingsPort.Current.Invoke(), chosen, src.Entry.DeviceId, ownKey, recipients, ExchangeSettingsStandard.AppId)
+                Select Case sealedResult.Outcome
+                    Case ExchangeSettingsSealOutcome.Sealed
+                        formatVersion = ExchangeSettingsStandard.FormatVersionSealed
+                        payload = sealedResult.Payload
+                    Case ExchangeSettingsSealOutcome.TooLarge
+                        session.Notify(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode), Tone.Danger)
+                        Return
+                    Case ExchangeSettingsSealOutcome.E2eMissing
+                        session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Danger)
+                        Return
+                    Case Else
+                        session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed), Tone.Danger)
+                        Return
+                End Select
+            End Using
+        Else
+            payload = ExchangeSettingsStandard.Serialize(ExchangeSettingsPort.Current.Invoke(), chosen)
+            If Encoding.UTF8.GetByteCount(payload) > ExchangeSettingsStandard.MaxPayloadBytes Then
+                session.Notify(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.InvalidPayload.Code, Localization.CurrentCode), Tone.Danger)
+                Return
+            End If
         End If
         Try
             Dim token As CancellationToken = If(src.Cts IsNot Nothing, src.Cts.Token, session.Cancel)
             Dim result As ExchangeSettingsRequestResult = Await src.Session.SaveSettingsStandardAsync(
-                ExchangeSettingsStandard.AppId, ExchangeSettingsStandard.FormatVersion, payload,
+                ExchangeSettingsStandard.AppId, formatVersion, payload,
                 ExchangeSettingsStandard.TimestampOf(DateTime.UtcNow), token)
             Select Case result.Outcome
                 Case ExchangeSettingsRequestOutcome.Answered
@@ -400,7 +432,8 @@ Friend NotInheritable Class LiveDevicesPageBackend
     Public Async Function ReadStandardAsync(entryId As String, session As IPageSession) As Task Implements IDevicesPageBackend.ReadStandardAsync
         Dim src As ServerSource = FindSource(entryId)
         If src Is Nothing OrElse Not ExchangeSettingsPort.IsConnected Then Return
-        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=False, src.Entry.DisplayName)
+        Dim sealedMode As Boolean = src.Session.OffersSealedSettings()
+        Dim chosen As IReadOnlyList(Of String) = ViewerDialogDoors.Standard(New OwnerWindow(session.OwnerHandle), save:=False, src.Entry.DisplayName, sealedMode)
         If chosen Is Nothing Then Return
         Dim applied As Boolean = False
         Dim appliedText As String = String.Empty
@@ -410,9 +443,23 @@ Friend NotInheritable Class LiveDevicesPageBackend
             Dim result As ExchangeSettingsRequestResult = Await src.Session.GetSettingsStandardAsync(ExchangeSettingsStandard.AppId, token)
             Select Case result.Outcome
                 Case ExchangeSettingsRequestOutcome.Answered
-                    Dim read As ExchangeSettingsReadResult = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
-                                                                                         result.FormatVersion,
-                                                                                         result.SettingsPayload, chosen)
+                    Dim read As ExchangeSettingsReadResult
+                    If result.FormatVersion = ExchangeSettingsStandard.FormatVersionSealed Then
+                        Dim dir As IExchangeSealedDirectory = src.Session.SealedDirectory()
+                        Dim devices As IReadOnlyList(Of ExchangeSealedDevice) = If(dir Is Nothing, Array.Empty(Of ExchangeSealedDevice)(), dir.Devices())
+                        Using ownKey As ExchangeDeviceKey = src.Session.LoadOwnDeviceKey()
+                            read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
+                                                                 result.FormatVersion,
+                                                                 result.SettingsPayload, chosen,
+                                                                 src.Entry.DeviceId, ownKey,
+                                                                 src.Session.SealedTrustStore(), devices,
+                                                                 ExchangeSettingsStandard.AppId)
+                        End Using
+                    Else
+                        read = ExchangeSettingsStandard.Read(ExchangeSettingsPort.Current.Invoke(),
+                                                             result.FormatVersion,
+                                                             result.SettingsPayload, chosen)
+                    End If
                     Select Case read.Outcome
                         Case ExchangeSettingsReadOutcome.Applied
                             applied = True
@@ -420,6 +467,14 @@ Friend NotInheritable Class LiveDevicesPageBackend
                             appliedText = If(appliedStored, ExchangeEntryText.StandardRead(result.UpdatedAt, read.AppliedCount), ExchangeEntryText.StandardReadNotStored())
                         Case ExchangeSettingsReadOutcome.FormatUnsupported
                             session.Notify(ConnectionDiagnosisLocalization.FormatUnsupportedText(), Tone.Danger)
+                        Case ExchangeSettingsReadOutcome.NotAddressed
+                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SettingsNotAddressed), Tone.Warning)
+                        Case ExchangeSettingsReadOutcome.KeyChanged
+                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.KeyChanged), Tone.Danger)
+                        Case ExchangeSettingsReadOutcome.SealedFailed
+                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.SealedFailed), Tone.Danger)
+                        Case ExchangeSettingsReadOutcome.E2eMissing
+                            session.Notify(ExchangeEntryText.TableText(ConnectionDiagnosisMessages.E2eMissing), Tone.Warning)
                         Case Else
                             session.Notify(ExchangeEntryText.StandardDamaged(), Tone.Danger)
                     End Select
@@ -700,6 +755,9 @@ Friend NotInheritable Class LiveDevicesPageBackend
         End Function
 
         Public Sub SetTitleDetail(detail As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
         End Sub
     End Class
 

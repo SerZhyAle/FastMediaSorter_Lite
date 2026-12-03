@@ -167,7 +167,7 @@ Public NotInheritable Class HostTypeFacts
         Dim dict As ResourceDictionary = ThemeResources.Build(pal)
         Dim allRoles As New List(Of String)(KitPalette.BaseRoles)
         allRoles.AddRange(KitPalette.DerivedRoles)
-        Assert.Equal(33, allRoles.Count)
+        Assert.Equal(38, allRoles.Count)
 
         For Each role As String In allRoles
             Dim key As String = ThemeResources.Key(role)

@@ -11,7 +11,7 @@ Partial Public NotInheritable Class Localization
         Add("Папка входящих тикетов",
             "Ticket inbox folder", "Папка вхідних тікетів", "Ordner für eingehende Tickets", "Cartella dei ticket in arrivo",
             "Carpeta de tickets entrantes", "Dossier des tickets reçus", "Pasta de tickets recebidos", "مجلد التذاكر الواردة",
-            "आने वाले टिकटों का फ़ोल्डर", "आगত টিকিটের ফোল্ডার", "آنے والے ٹکٹوں کا فولڈر", "工单收件文件夹")
+            "आने वाले टिकटों का फ़ोल्डर", "আগত টিকিটের ফোল্ডার", "آنے والے ٹکٹوں کا فولڈر", "工单收件文件夹")
         Add("Сюда компьютер кладёт тикеты, принятые с телефона",
             "Tickets received from the phone are placed here", "Сюди комп'ютер кладе тікети, прийняті з телефона",
             "Hier legt der Computer Tickets ab, die vom Telefon empfangen wurden", "Qui il computer inserisce i ticket ricevuti dal telefono",

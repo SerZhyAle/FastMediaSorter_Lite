@@ -60,7 +60,6 @@ Public Class SettingsColorGateTests
         Dim sources As String() = SettingsSources()
         Assert.True(sources.Length >= 3, "Only " & sources.Length & " settings sources found - the glob is missing files.")
         Assert.Contains(sources, Function(f) Path.GetFileName(f) = "SettingsCheckBox.vb")
-        Assert.Contains(sources, Function(f) Path.GetFileName(f) = "SettingsCollapsibleGroup.vb")
     End Sub
 
     <Fact>

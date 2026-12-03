@@ -52,8 +52,10 @@ Friend NotInheritable Class ExchangeSealedDevice
     ''' <summary>This program's own device (its key is the trust anchor, not the directory's).</summary>
     Public ReadOnly IsSelf As Boolean
     Public ReadOnly State As ExchangeSealState
+    ''' <summary>The device's `product` id (section 6.1, e.g. `fms-windows`); "" when absent.</summary>
+    Public ReadOnly Product As String
 
-    Public Sub New(deviceId As String, deviceName As String, kem As String, lastSeen As String, isOnline As Boolean, isSelf As Boolean, state As ExchangeSealState)
+    Public Sub New(deviceId As String, deviceName As String, kem As String, lastSeen As String, isOnline As Boolean, isSelf As Boolean, state As ExchangeSealState, Optional product As String = "")
         Me.DeviceId = deviceId
         Me.DeviceName = deviceName
         Me.Kem = If(kem, "")
@@ -61,6 +63,7 @@ Friend NotInheritable Class ExchangeSealedDevice
         Me.IsOnline = isOnline
         Me.IsSelf = isSelf
         Me.State = state
+        Me.Product = If(product, "")
     End Sub
 
     ''' <summary>The check code of the listed key (item DG), "" when there is none. Showing it is optional, comparing it never required.</summary>
@@ -369,7 +372,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
         Else
             state = ExchangeSealState.Ready
         End If
-        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, If(_ownKem.Length > 0, _ownKem, rec.E2eKem), rec.LastSeen, rec.IsOnline, True, state)
+        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, If(_ownKem.Length > 0, _ownKem, rec.E2eKem), rec.LastSeen, rec.IsOnline, True, state, rec.Product)
     End Function
 
     Private Function EvaluateOther(rec As ExchangeDeviceRecord) As ExchangeSealedDevice
@@ -398,7 +401,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
         Else
             state = ExchangeSealState.E2eMissing
         End If
-        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, rec.E2eKem, rec.LastSeen, rec.IsOnline, False, state)
+        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, rec.E2eKem, rec.LastSeen, rec.IsOnline, False, state, rec.Product)
     End Function
 
     Public Overrides Function ToString() As String

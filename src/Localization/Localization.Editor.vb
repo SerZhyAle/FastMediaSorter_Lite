@@ -418,6 +418,117 @@ Partial Public NotInheritable Class Localization
             "JPEG دوبارہ کمپریس ہو گا - یہ واپس نہیں کیا جا سکتا۔ تصویر کی تاریخ اور باقی EXIF ڈیٹا محفوظ رہے گا۔ جاری رکھیں؟",
             "JPEG 将被重新压缩 - 此操作不可撤销。拍摄日期和其余 EXIF 数据会保留。是否继续？")
 
+        ' --- half turn, colour adjustments, text and eraser (FMSWIN-0545) --------
+        Add("Повернуть на 180°",
+            "Rotate 180°", "Повернути на 180°", "Um 180° drehen", "Ruota di 180°",
+            "Girar 180°", "Pivoter de 180°", "Girar 180°", "تدوير بزاوية 180°",
+            "180° घुमाएँ", "180° ঘোরান", "180° گھمائیں", "旋转 180°")
+        Add("Коррекция",
+            "Adjust", "Корекція", "Anpassen", "Regolazioni", "Ajustes", "Réglages", "Ajustes",
+            "ضبط", "समायोजन", "সমন্বয়", "ایڈجسٹمنٹ", "调整")
+        Add("Яркость, контраст, насыщенность и фильтры",
+            "Brightness, contrast, saturation and filters",
+            "Яскравість, контраст, насиченість і фільтри",
+            "Helligkeit, Kontrast, Sättigung und Filter",
+            "Luminosità, contrasto, saturazione e filtri",
+            "Brillo, contraste, saturación y filtros",
+            "Luminosité, contraste, saturation et filtres",
+            "Brilho, contraste, saturação e filtros", "السطوع والتباين والتشبع وعوامل التصفية",
+            "चमक, कंट्रास्ट, संतृप्ति और फ़िल्टर", "উজ্জ্বলতা, কনট্রাস্ট, স্যাচুরেশন ও ফিল্টার",
+            "چمک، کنٹراسٹ، سیچوریشن اور فلٹرز", "亮度、对比度、饱和度和滤镜")
+        Add("Сначала примените или отмените коррекцию",
+            "Apply or cancel the adjustment first",
+            "Спочатку застосуйте або скасуйте корекцію",
+            "Zuerst die Anpassung anwenden oder abbrechen",
+            "Applica o annulla prima le regolazioni",
+            "Primero aplica o cancela los ajustes",
+            "Appliquez ou annulez d'abord les réglages",
+            "Primeiro aplique ou cancele os ajustes", "طبّق الضبط أو ألغِه أولاً",
+            "पहले समायोजन लागू करें या रद्द करें", "আগে সমন্বয় প্রয়োগ করুন বা বাতিল করুন",
+            "پہلے ایڈجسٹمنٹ لاگو کریں یا منسوخ کریں", "请先应用或取消调整")
+        Add("Яркость:",
+            "Brightness:", "Яскравість:", "Helligkeit:", "Luminosità:", "Brillo:", "Luminosité :",
+            "Brilho:", "السطوع:", "चमक:", "উজ্জ্বলতা:", "چمک:", "亮度：")
+        Add("Контраст:",
+            "Contrast:", "Контраст:", "Kontrast:", "Contrasto:", "Contraste:", "Contraste :",
+            "Contraste:", "التباين:", "कंट्रास्ट:", "কনট্রাস্ট:", "کنٹراسٹ:", "对比度：")
+        Add("Насыщенность:",
+            "Saturation:", "Насиченість:", "Sättigung:", "Saturazione:", "Saturación:", "Saturation :",
+            "Saturação:", "التشبع:", "संतृप्ति:", "স্যাচুরেশন:", "سیچوریشن:", "饱和度：")
+        Add("Фильтр:",
+            "Filter:", "Фільтр:", "Filter:", "Filtro:", "Filtro:", "Filtre :", "Filtro:",
+            "عامل التصفية:", "फ़िल्टर:", "ফিল্টার:", "فلٹر:", "滤镜：")
+        Add("Без фильтра",
+            "No filter", "Без фільтра", "Kein Filter", "Nessun filtro", "Sin filtro", "Aucun filtre",
+            "Sem filtro", "بدون تصفية", "कोई फ़िल्टर नहीं", "কোনো ফিল্টার নেই", "کوئی فلٹر نہیں", "无滤镜")
+        Add("Оттенки серого",
+            "Grayscale", "Відтінки сірого", "Graustufen", "Scala di grigi", "Escala de grises",
+            "Niveaux de gris", "Escala de cinza", "تدرج رمادي", "ग्रेस्केल", "গ্রেস্কেল", "گرے اسکیل", "灰度")
+        Add("Негатив",
+            "Negative", "Негатив", "Negativ", "Negativo", "Negativo", "Négatif", "Negativo",
+            "سالب", "नेगेटिव", "নেগেটিভ", "نیگیٹو", "负片")
+        Add("{0} (клавиша {1}; щелчок - ввести текст)",
+            "{0} (key {1}; click to type text)",
+            "{0} (клавіша {1}; клацання - ввести текст)",
+            "{0} (Taste {1}; Klick - Text eingeben)",
+            "{0} (tasto {1}; clic per inserire testo)",
+            "{0} (tecla {1}; clic para escribir texto)",
+            "{0} (touche {1} ; clic pour saisir du texte)",
+            "{0} (tecla {1}; clique para digitar texto)",
+            "{0} (المفتاح {1}؛ انقر لإدخال النص)",
+            "{0} (कुंजी {1}; पाठ लिखने के लिए क्लिक करें)",
+            "{0} (কী {1}; লেখা টাইপ করতে ক্লিক করুন)",
+            "{0} (کلید {1}؛ متن لکھنے کے لیے کلک کریں)",
+            "{0}（按键 {1}；单击输入文字）")
+        Add("{0} (клавиша {1}; стирает только нарисованное)",
+            "{0} (key {1}; erases only what was drawn)",
+            "{0} (клавіша {1}; стирає лише намальоване)",
+            "{0} (Taste {1}; löscht nur Gezeichnetes)",
+            "{0} (tasto {1}; cancella solo ciò che è stato disegnato)",
+            "{0} (tecla {1}; borra solo lo dibujado)",
+            "{0} (touche {1} ; efface seulement le dessin)",
+            "{0} (tecla {1}; apaga só o que foi desenhado)",
+            "{0} (المفتاح {1}؛ تمسح الرسم فقط)",
+            "{0} (कुंजी {1}; केवल बनाया गया मिटाता है)",
+            "{0} (কী {1}; শুধু আঁকা অংশ মোছে)",
+            "{0} (کلید {1}؛ صرف بنایا ہوا مٹاتا ہے)",
+            "{0}（按键 {1}；只擦除绘制内容）")
+        Add("Ластик",
+            "Eraser", "Гумка", "Radiergummi", "Gomma per cancellare", "Borrador", "Gomme", "Apagador",
+            "ممحاة", "रबड़", "ইরেজার", "صاف کرنے والا", "橡皮")
+        Add("Ластик недоступен: {0}",
+            "The eraser is not available: {0}", "Гумка недоступна: {0}",
+            "Der Radiergummi ist nicht verfügbar: {0}", "La gomma non è disponibile: {0}",
+            "El borrador no está disponible: {0}", "La gomme n'est pas disponible : {0}",
+            "O apagador não está disponível: {0}", "الممحاة غير متاحة: {0}",
+            "रबड़ उपलब्ध नहीं है: {0}", "ইরেজার পাওয়া যাচ্ছে না: {0}",
+            "صاف کرنے والا دستیاب نہیں: {0}", "橡皮擦不可用：{0}")
+        Add("Текст:",
+            "Text:", "Текст:", "Text:", "Testo:", "Texto:", "Texte :", "Texto:",
+            "النص:", "पाठ:", "লেখা:", "متن:", "文字：")
+        Add("Размер в пикселях:",
+            "Size in pixels:", "Розмір у пікселях:", "Größe in Pixeln:", "Dimensione in pixel:",
+            "Tamaño en píxeles:", "Taille en pixels :", "Tamanho em pixels:",
+            "الحجم بوحدات البكسل:", "पिक्सेल में आकार:", "পিক্সেলে আকার:", "پکسل میں سائز:", "大小（像素）：")
+        Add("Добавить текст",
+            "Add text", "Додати текст", "Text hinzufügen", "Aggiungi testo", "Añadir texto",
+            "Ajouter du texte", "Adicionar texto", "إضافة نص", "पाठ जोड़ें", "লেখা যোগ করুন",
+            "متن شامل کریں", "添加文字")
+        Add("Не удалось изменить цвета: {0}",
+            "Could not change the colours: {0}", "Не вдалося змінити кольори: {0}",
+            "Farben konnten nicht geändert werden: {0}", "Impossibile modificare i colori: {0}",
+            "No se pudieron cambiar los colores: {0}", "Impossible de modifier les couleurs : {0}",
+            "Não foi possível alterar as cores: {0}", "تعذّر تغيير الألوان: {0}",
+            "रंग बदलने में विफल: {0}", "রং বদলানো যায়নি: {0}",
+            "رنگ تبدیل کرنے میں ناکام: {0}", "无法更改颜色：{0}")
+        Add("Не удалось добавить текст: {0}",
+            "Could not add the text: {0}", "Не вдалося додати текст: {0}",
+            "Text konnte nicht hinzugefügt werden: {0}", "Impossibile aggiungere il testo: {0}",
+            "No se pudo añadir el texto: {0}", "Impossible d'ajouter le texte : {0}",
+            "Não foi possível adicionar o texto: {0}", "تعذّرت إضافة النص: {0}",
+            "पाठ जोड़ने में विफल: {0}", "লেখা যোগ করা যায়নি: {0}",
+            "متن شامل کرنے میں ناکام: {0}", "无法添加文字：{0}")
+
     End Sub
 
 

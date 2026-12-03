@@ -85,6 +85,90 @@ Public Class TextFileSearchTests
         End Try
     End Sub
 
+    ' Three windows of one line without a break: the cuts are exactly at the nominal offsets. "needle" crosses
+    ' the first cut after three characters and the second after one; <paramref name="afterSecond"/> follows
+    ' the second one, beyond its cut.
+    Private Shared Function OneLongLine(afterSecond As String) As String
+        Dim part As Integer = TextFilePager.MinWindowBytes
+        Dim line As Char() = New String(" "c, 3 * part).ToCharArray()
+        Dim word As String = "needle"
+        Dim crossing As String = word & afterSecond
+        word.CopyTo(0, line, part - 3, word.Length)
+        word.CopyTo(0, line, part + 3000, word.Length)
+        crossing.CopyTo(0, line, 2 * part - 1, crossing.Length)
+        Return New String(line)
+    End Function
+
+    Private Shared Function Places(result As TextFileSearchResult) As String
+        Dim text As New StringBuilder()
+        For Each hit As TextFileHit In result.Hits
+            text.Append(hit.Window).Append(":"c).Append(hit.Match.Line).Append(":"c).Append(hit.Match.Column).
+                Append("+"c).Append(hit.Match.Length).Append(" "c)
+        Next
+        Return text.ToString().Trim()
+    End Function
+
+    <Fact>
+    Public Sub A_hit_across_a_window_cut_inside_a_long_line_is_found()
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(OneLongLine("")))
+        Try
+            Dim part As Integer = TextFilePager.MinWindowBytes
+            Dim expected As String = "0:0:" & (part - 3).ToString() & "+3 1:0:3000+6 1:0:" & (part - 1).ToString() & "+1"
+            Dim result As TextFileSearchResult = TextFileSearch.Scan(Request(path, encoding, "needle"), CancellationToken.None, Nothing)
+            Assert.Null(result.Problem)
+            Assert.Equal(3, result.TotalWindows)
+            Assert.Equal(expected, Places(result))
+
+            Dim ignoringCase As TextFileSearchRequest = Request(path, encoding, "NEEDLE")
+            Assert.Equal(expected, Places(TextFileSearch.Scan(ignoringCase, CancellationToken.None, Nothing)))
+            ignoringCase.MatchCase = True
+            Assert.Empty(TextFileSearch.Scan(ignoringCase, CancellationToken.None, Nothing).Hits)
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Whole_word_and_regex_hits_across_a_cut_follow_the_whole_line()
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(OneLongLine("s")))
+        Try
+            Dim part As Integer = TextFilePager.MinWindowBytes
+            Dim first As String = "0:0:" & (part - 3).ToString() & "+3 1:0:3000+6"
+
+            ' The second crossing one is "needles": no whole word, though its first window ends inside "needle".
+            Dim whole As TextFileSearchRequest = Request(path, encoding, "needle")
+            whole.WholeWord = True
+            Assert.Equal(first, Places(TextFileSearch.Scan(whole, CancellationToken.None, Nothing)))
+
+            Dim expression As TextFileSearchRequest = Request(path, encoding, "ne{2}\w+")
+            expression.UseRegex = True
+            Dim result As TextFileSearchResult = TextFileSearch.Scan(expression, CancellationToken.None, Nothing)
+            Assert.Null(result.Problem)
+            Assert.Equal(first & " 1:0:" & (part - 1).ToString() & "+1", Places(result))
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_query_that_overlaps_itself_is_counted_as_in_the_unbroken_line()
+        Dim part As Integer = TextFilePager.MinWindowBytes
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(New String("a"c, 3 * part)))
+        Try
+            Dim result As TextFileSearchResult = TextFileSearch.Scan(Request(path, encoding, "aaa"), CancellationToken.None, Nothing)
+            Assert.Null(result.Problem)
+            Assert.Equal(part, result.Hits.Count)
+            For i As Integer = 0 To result.Hits.Count - 1
+                Assert.Equal(3 * i, result.Hits(i).Window * part + result.Hits(i).Match.Column)
+            Next
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
     <Fact>
     Public Sub Match_case_and_whole_word_are_honoured()
         Dim content As String = Repeat("Error errors error ERROR" & vbLf, 2000)

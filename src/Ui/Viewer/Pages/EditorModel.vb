@@ -19,7 +19,16 @@ Friend NotInheritable Class EditorModel
 
     Private Shared _sessionJpegConfirmed As Boolean
 
+    ''' <summary>The longer side of the picture the colour preview is computed on.</summary>
+    Friend Const Preview_Max_Side As Integer = 1600
+
     Private ReadOnly _ctx As ViewerPageContext
+    Private _adjusting As Boolean
+    Private _pending As EditorAdjustment = EditorAdjustment.Neutral
+    Private _previewSource As Bitmap
+    Private _preview As Bitmap
+    Private _textSize As Integer
+    Private _textDialogOpen As Boolean
     Private _document As EditorDocument
     Private _saving As Boolean
     Private _statusOverride As String = ""
@@ -92,6 +101,47 @@ Friend NotInheritable Class EditorModel
     Friend Event StateChanged As EventHandler
     Friend Event PixelsChanged As EventHandler
     Friend Event ThicknessExternalChanged As EventHandler
+    ''' <summary>The adjustment panel opened, closed or was reset: its rows have to be built anew.</summary>
+    Friend Event AdjustmentPanelChanged As EventHandler
+
+    ''' <summary>The adjustment panel is open; drawing, cropping, turning, history and saving wait for it.</summary>
+    Friend ReadOnly Property Adjusting As Boolean
+        Get
+            Return _adjusting
+        End Get
+    End Property
+
+    Friend ReadOnly Property PendingAdjustment As EditorAdjustment
+        Get
+            Return _pending
+        End Get
+    End Property
+
+    ''' <summary>What the canvas shows instead of the picture while values are pending; Nothing otherwise.</summary>
+    Friend ReadOnly Property PreviewBitmap As Bitmap
+        Get
+            Return _preview
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasPendingAdjustment As Boolean
+        Get
+            Return _adjusting AndAlso Not _pending.IsNeutral
+        End Get
+    End Property
+
+    ''' <summary>True while a command may change the picture.</summary>
+    Friend ReadOnly Property CanEdit As Boolean
+        Get
+            Return Not _saving AndAlso Not _adjusting
+        End Get
+    End Property
+
+    ''' <summary>Why an editing command is off while the adjustment panel is open; empty otherwise.</summary>
+    Friend Function EditBlockedReason() As String
+        If _adjusting Then Return Localization.T("Сначала примените или отмените коррекцию")
+        Return ""
+    End Function
 
     Friend ReadOnly Property ConfirmationsOff As Boolean
         Get
@@ -124,11 +174,12 @@ Friend NotInheritable Class EditorModel
     End Property
 
     Friend Function CanSaveOver() As Boolean
-        Return EditorSaveRules.CanSaveOver(_document.ReplaceRefusal, _document.Changed, _saving)
+        Return Not _adjusting AndAlso
+               EditorSaveRules.CanSaveOver(_document.ReplaceRefusal, _document.Changed, _saving)
     End Function
 
     Friend Function CanSaveAs() As Boolean
-        Return EditorSaveRules.CanSaveAs(_saving)
+        Return Not _adjusting AndAlso EditorSaveRules.CanSaveAs(_saving)
     End Function
 
     Friend Function CanClose() As Boolean
@@ -136,19 +187,20 @@ Friend NotInheritable Class EditorModel
     End Function
 
     Friend Function CanUndo() As Boolean
-        Return EditorSaveRules.CanUndo(_document.CanUndo, _saving)
+        Return Not _adjusting AndAlso EditorSaveRules.CanUndo(_document.CanUndo, _saving)
     End Function
 
     Friend Function CanRedo() As Boolean
-        Return EditorSaveRules.CanRedo(_document.CanRedo, _saving)
+        Return Not _adjusting AndAlso EditorSaveRules.CanRedo(_document.CanRedo, _saving)
     End Function
 
     Friend Function CanApplyCrop() As Boolean
-        Return EditorSaveRules.CanApplyCrop(_document.HasCropFrame, _saving)
+        Return Not _adjusting AndAlso EditorSaveRules.CanApplyCrop(_document.HasCropFrame, _saving)
     End Function
 
     Friend Function SaveDisabledReason() As String
         If _saving Then Return Localization.T("Сохраняю..")
+        If _adjusting Then Return EditBlockedReason()
         Return EditorSaveRules.SaveDisabledTooltip(_document.ReplaceRefusal, _document.Changed)
     End Function
 
@@ -162,13 +214,19 @@ Friend NotInheritable Class EditorModel
                                           _document.StepsWereDropped)
     End Function
 
+    Friend Function CurrentStatusTone() As Tone
+        If _saving Then Return Tone.Info
+        If Not String.IsNullOrEmpty(_statusOverride) Then Return Tone.Danger
+        Return Tone.Neutral
+    End Function
+
     Friend Function TitleDetailText() As String
         If String.IsNullOrEmpty(_document.SourcePath) Then Return ""
         Return Localization.TF("Правка: {0}", Path.GetFileName(_document.SourcePath))
     End Function
 
     Friend Sub SelectTool(tool As EditorTool)
-        If _saving Then Return
+        If Not CanEdit Then Return
         _document.CurrentTool = tool
         If tool <> EditorTool.Crop AndAlso _document.HasCropFrame Then
             _document.ClearCropFrame()
@@ -211,7 +269,7 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub UpdateCropFrame(rect As Rectangle)
-        If _saving Then Return
+        If Not CanEdit Then Return
         _statusOverride = ""
         _document.SetCropFrame(rect)
         RaiseStateChanged()
@@ -226,7 +284,7 @@ Friend NotInheritable Class EditorModel
     End Function
 
     Friend Sub ApplyCrop()
-        If _saving OrElse Not _document.HasCropFrame Then Return
+        If Not CanEdit OrElse Not _document.HasCropFrame Then Return
         Dim err As String = Nothing
         If _document.ApplyCrop(err) Then
             _statusOverride = ""
@@ -242,7 +300,7 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub CommitBrush(points As IReadOnlyList(Of Point))
-        If _saving Then Return
+        If Not CanEdit Then Return
         _document.DrawBrush(points)
         _statusOverride = ""
         RaisePixelsChanged()
@@ -250,15 +308,154 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub CommitShape(tool As EditorTool, anchor As Point, current As Point, squared As Boolean)
-        If _saving Then Return
+        If Not CanEdit Then Return
         _document.DrawShape(tool, anchor, current, squared)
         _statusOverride = ""
         RaisePixelsChanged()
         RaiseStateChanged()
     End Sub
 
+    ''' <summary>The picture without drawings, for the eraser's live preview; Nothing (with the reason in the
+    ''' status line) when it cannot be built.</summary>
+    Friend Function EraserUnderlay() As Bitmap
+        If Not CanEdit Then Return Nothing
+        Dim err As String = Nothing
+        Dim underneath As Bitmap = _document.BasePicture(err)
+        If underneath Is Nothing Then ReportEdit(False, err)
+        Return underneath
+    End Function
+
+    Friend Sub CommitErase(points As IReadOnlyList(Of Point))
+        If Not CanEdit Then Return
+        Dim err As String = Nothing
+        Dim erased As Boolean = _document.EraseStroke(points, err)
+        ReportEdit(erased, err)
+    End Sub
+
+    ''' <summary>Asks for a line of text and places it at <paramref name="origin"/>; a cancelled or blank
+    ''' answer leaves the picture alone.</summary>
+    Friend Async Function PlaceTextAsync(session As IPageSession, origin As Point) As Task
+        If Not CanEdit OrElse session Is Nothing OrElse _textDialogOpen Then Return
+
+        Dim offered As Integer = If(_textSize > 0, _textSize, EditorImageOps.DefaultTextSize(_document.Height))
+        Dim entry As New EditorTextEntry()
+        _textDialogOpen = True
+        Try
+            Await session.ShowAsync(EditorWindow.PlaceText(offered, entry))
+        Finally
+            _textDialogOpen = False
+        End Try
+        If Not CanEdit OrElse String.IsNullOrWhiteSpace(entry.Text) Then Return
+
+        _textSize = entry.Size
+        Dim err As String = Nothing
+        Dim placed As Boolean = _document.DrawText(entry.Text, origin, entry.Size, err)
+        ReportEdit(placed, err)
+    End Function
+
+    Friend Sub RotateHalf()
+        If Not CanEdit Then Return
+        If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
+        Dim err As String = Nothing
+        Dim turned As Boolean = _document.RotateHalf(err)
+        ReportEdit(turned, err)
+    End Sub
+
+    Friend Sub OpenAdjustments()
+        If Not CanEdit OrElse _document.Bitmap Is Nothing Then Return
+        If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
+        _document.ClearCropFrame()
+
+        Try
+            _previewSource = EditorImageOps.ReducedCopy(_document.Bitmap, Preview_Max_Side)
+        Catch ex As Exception
+            AppFileLogger.LogException("Image editor: preparing the colour preview", ex)
+            ReportEdit(False, Localization.TF("Не удалось изменить цвета: {0}", FailureText.Describe(ex)))
+            Return
+        End Try
+
+        _adjusting = True
+        _pending = EditorAdjustment.Neutral
+        _statusOverride = ""
+        RaiseEvent AdjustmentPanelChanged(Me, EventArgs.Empty)
+        RaiseStateChanged()
+    End Sub
+
+    Friend Sub SetAdjustment(values As EditorAdjustment)
+        If Not _adjusting OrElse _saving OrElse values Is Nothing Then Return
+        _pending = values
+        _statusOverride = ""
+        _preview?.Dispose()
+        _preview = Nothing
+        If Not values.IsNeutral Then
+            Try
+                _preview = EditorImageOps.Adjust(_previewSource, values)
+            Catch ex As Exception
+                AppFileLogger.LogException("Image editor: computing the colour preview", ex)
+                _statusOverride = Localization.TF("Не удалось изменить цвета: {0}", FailureText.Describe(ex))
+            End Try
+        End If
+        RaisePixelsChanged()
+        RaiseStateChanged()
+    End Sub
+
+    Friend Sub ResetAdjustment()
+        If Not _adjusting OrElse _saving Then Return
+        SetAdjustment(EditorAdjustment.Neutral)
+        RaiseEvent AdjustmentPanelChanged(Me, EventArgs.Empty)
+    End Sub
+
+    ''' <summary>Closes the panel and leaves the picture and its history as they were.</summary>
+    Friend Function CancelAdjustments() As Boolean
+        If Not _adjusting OrElse _saving Then Return False
+        CloseAdjustments()
+        Return True
+    End Function
+
+    ''' <summary>Applies the pending values as one history step and closes the panel. On a failure the panel
+    ''' stays open with its values and the status line says why.</summary>
+    Friend Function ApplyAdjustments() As Boolean
+        If Not _adjusting OrElse _saving Then Return False
+        Dim err As String = Nothing
+        If Not _pending.IsNeutral AndAlso Not _document.ApplyAdjustment(_pending, err) Then
+            ReportEdit(False, err)
+            Return False
+        End If
+        CloseAdjustments()
+        Return True
+    End Function
+
+    ''' <summary>Frees the preview pictures; the window calls it when it closes.</summary>
+    Friend Sub ReleasePreview()
+        _adjusting = False
+        _pending = EditorAdjustment.Neutral
+        _preview?.Dispose()
+        _preview = Nothing
+        _previewSource?.Dispose()
+        _previewSource = Nothing
+    End Sub
+
+    Private Sub CloseAdjustments()
+        ReleasePreview()
+        _statusOverride = ""
+        RaiseEvent AdjustmentPanelChanged(Me, EventArgs.Empty)
+        RaisePixelsChanged()
+        RaiseStateChanged()
+    End Sub
+
+    Private Sub ReportEdit(changed As Boolean, errorText As String)
+        If changed Then
+            _statusOverride = ""
+            RaisePixelsChanged()
+            RaiseStateChanged()
+        ElseIf Not String.IsNullOrEmpty(errorText) Then
+            _statusOverride = errorText
+            RaiseStateChanged()
+        End If
+    End Sub
+
     Friend Sub Rotate(clockwise As Boolean)
-        If _saving Then Return
+        If Not CanEdit Then Return
         If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
         Dim err As String = Nothing
         If _document.Rotate(clockwise, err) Then
@@ -272,7 +469,7 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub Flip(horizontal As Boolean)
-        If _saving Then Return
+        If Not CanEdit Then Return
         If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
         Dim err As String = Nothing
         If _document.Flip(horizontal, err) Then
@@ -286,7 +483,7 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub Undo()
-        If _saving Then Return
+        If Not CanEdit Then Return
         If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
         If _document.Undo() Then
             _statusOverride = ""
@@ -296,7 +493,7 @@ Friend NotInheritable Class EditorModel
     End Sub
 
     Friend Sub Redo()
-        If _saving Then Return
+        If Not CanEdit Then Return
         If ActiveGestureCancel IsNot Nothing Then ActiveGestureCancel.Invoke()
         If _document.Redo() Then
             _statusOverride = ""
@@ -316,7 +513,7 @@ Friend NotInheritable Class EditorModel
     End Function
 
     Friend Async Function SaveAsAsync(session As IPageSession) As Task(Of Boolean)
-        If _saving OrElse SaveFilePicker Is Nothing Then Return False
+        If Not CanEdit OrElse SaveFilePicker Is Nothing Then Return False
         Dim ownerHandle As IntPtr = If(session IsNot Nothing, session.OwnerHandle, IntPtr.Zero)
         Dim initialDir As String = If(String.IsNullOrEmpty(_document.SaveAsFolder),
                                       If(String.IsNullOrEmpty(_document.SourcePath), "", Path.GetDirectoryName(_document.SourcePath)),
@@ -355,11 +552,12 @@ Friend NotInheritable Class EditorModel
         Return True
     End Function
 
-    ''' <summary>Peels one layer on Escape: gesture in flight -> crop frame -> close request.
+    ''' <summary>Peels one layer on Escape: gesture in flight -> adjustment panel -> crop frame -> close request.
     ''' Returns True when an inner layer was peeled (window stays open).</summary>
     Friend Function HandleEscapePeel() As Boolean
         If _saving Then Return True
         If ActiveGestureCancel IsNot Nothing AndAlso ActiveGestureCancel.Invoke() Then Return True
+        If CancelAdjustments() Then Return True
         If ClearCropFrameIfAny() Then Return True
         Return False
     End Function
@@ -367,9 +565,10 @@ Friend NotInheritable Class EditorModel
     ''' <summary>Whether the window may close right now without cancelling and asking a question.</summary>
     Friend Function CanCloseImmediately() As Boolean
         If _saving Then Return False
+        If _discardConfirmed Then Return True
+        If HasPendingAdjustment Then Return False
         If Not _document.Changed Then Return True
         If Not String.IsNullOrEmpty(_savedPath) Then Return True
-        If _discardConfirmed Then Return True
         Return False
     End Function
 
@@ -397,6 +596,7 @@ Friend NotInheritable Class EditorModel
         Dim answerId As String = If(outcome?.AnswerId, "cancel")
         Select Case answerId
             Case "save"
+                If _adjusting AndAlso Not ApplyAdjustments() Then Return
                 If _document.ReplaceRefusal = ImageFileWriter.ReplaceRefusal.None Then
                     Await SaveOverAsync(session)
                 Else
@@ -415,6 +615,7 @@ Friend NotInheritable Class EditorModel
         _discardConfirmed = False
         _savedPath = ""
         _savedOverOriginal = False
+        ReleasePreview()
 
         Dim replacement As EditorDocument = Nothing
         Select Case If(state, "default")
@@ -461,6 +662,12 @@ Friend NotInheritable Class EditorModel
         Dim old As EditorDocument = _document
         _document = replacement
         old?.Dispose()
+        If String.Equals(state, "adjust", StringComparison.Ordinal) Then
+            OpenAdjustments()
+            SetAdjustment(New EditorAdjustment(brightness:=20, contrastPercent:=120))
+        Else
+            RaiseEvent AdjustmentPanelChanged(Me, EventArgs.Empty)
+        End If
         RaisePixelsChanged()
         RaiseStateChanged()
     End Sub

@@ -641,7 +641,8 @@
     "langLabel": "Language",
     "skipLabel": "Skip to main content",
     "navLabel": "Main navigation",
-    "themeLabel": "Dark theme",
+    "themeToLight": "Switch to light theme",
+    "themeToDark": "Switch to dark theme",
     "externalLabel": "opens in a new tab",
     "featuresLabel": "Features",
     "machineNote": ""
@@ -700,7 +701,8 @@
     "langLabel": "Язык",
     "skipLabel": "Перейти к основному содержимому",
     "navLabel": "Основная навигация",
-    "themeLabel": "Тёмная тема",
+    "themeToLight": "Включить светлую тему",
+    "themeToDark": "Включить тёмную тему",
     "externalLabel": "откроется в новой вкладке",
     "featuresLabel": "Возможности",
     "machineNote": ""
@@ -759,7 +761,8 @@
     "langLabel": "Мова",
     "skipLabel": "Перейти до основного вмісту",
     "navLabel": "Основна навігація",
-    "themeLabel": "Темна тема",
+    "themeToLight": "Увімкнути світлу тему",
+    "themeToDark": "Увімкнути темну тему",
     "externalLabel": "відкриється в новій вкладці",
     "featuresLabel": "Можливості",
     "machineNote": ""
@@ -818,7 +821,8 @@
     "langLabel": "Sprache",
     "skipLabel": "Zum Hauptinhalt springen",
     "navLabel": "Hauptnavigation",
-    "themeLabel": "Dunkles Design",
+    "themeToLight": "Zum hellen Design wechseln",
+    "themeToDark": "Zum dunklen Design wechseln",
     "externalLabel": "öffnet in neuem Tab",
     "featuresLabel": "Funktionen",
     "machineNote": "Diese Seite und die deutsche Oberfläche sind maschinell übersetzt und nicht lektoriert. Korrekturen sind willkommen."
@@ -877,7 +881,8 @@
     "langLabel": "Lingua",
     "skipLabel": "Vai al contenuto principale",
     "navLabel": "Navigazione principale",
-    "themeLabel": "Tema scuro",
+    "themeToLight": "Passa al tema chiaro",
+    "themeToDark": "Passa al tema scuro",
     "externalLabel": "si apre in una nuova scheda",
     "featuresLabel": "Funzionalità",
     "machineNote": "Questa pagina e l'interfaccia italiana sono tradotte automaticamente e non revisionate. Le correzioni sono benvenute."
@@ -936,7 +941,8 @@
     "langLabel": "Idioma",
     "skipLabel": "Saltar al contenido principal",
     "navLabel": "Navegación principal",
-    "themeLabel": "Tema oscuro",
+    "themeToLight": "Cambiar al tema claro",
+    "themeToDark": "Cambiar al tema oscuro",
     "externalLabel": "se abre en una pestaña nueva",
     "featuresLabel": "Funciones",
     "machineNote": "Esta página y la interfaz en español son traducciones automáticas sin revisar. Las correcciones son bienvenidas."
@@ -995,7 +1001,8 @@
     "langLabel": "Langue",
     "skipLabel": "Aller au contenu principal",
     "navLabel": "Navigation principale",
-    "themeLabel": "Thème sombre",
+    "themeToLight": "Passer au thème clair",
+    "themeToDark": "Passer au thème sombre",
     "externalLabel": "ouvre un nouvel onglet",
     "featuresLabel": "Fonctionnalités",
     "machineNote": "Cette page et l'interface française sont des traductions automatiques non relues. Les corrections sont les bienvenues."
@@ -1054,7 +1061,8 @@
     "langLabel": "Idioma",
     "skipLabel": "Saltar para o conteúdo principal",
     "navLabel": "Navegação principal",
-    "themeLabel": "Tema escuro",
+    "themeToLight": "Mudar para o tema claro",
+    "themeToDark": "Mudar para o tema escuro",
     "externalLabel": "abre em uma nova aba",
     "featuresLabel": "Funcionalidades",
     "machineNote": "Esta página e a interface em português são traduções automáticas não revisadas. Correções são bem-vindas."
@@ -1113,7 +1121,8 @@
     "langLabel": "اللغة",
     "skipLabel": "انتقل إلى المحتوى الرئيسي",
     "navLabel": "التنقل الرئيسي",
-    "themeLabel": "السمة الداكنة",
+    "themeToLight": "التبديل إلى السمة الفاتحة",
+    "themeToDark": "التبديل إلى السمة الداكنة",
     "externalLabel": "يفتح في علامة تبويب جديدة",
     "featuresLabel": "الميزات",
     "machineNote": "هذه الصفحة والواجهة العربية ترجمة آلية غير مراجعة. التصحيحات مرحّب بها."
@@ -1172,7 +1181,8 @@
     "langLabel": "भाषा",
     "skipLabel": "मुख्य सामग्री पर जाएँ",
     "navLabel": "मुख्य नेविगेशन",
-    "themeLabel": "डार्क थीम",
+    "themeToLight": "लाइट थीम पर स्विच करें",
+    "themeToDark": "डार्क थीम पर स्विच करें",
     "externalLabel": "नए टैब में खुलता है",
     "featuresLabel": "सुविधाएँ",
     "machineNote": "यह पृष्ठ और हिन्दी इंटरफ़ेस मशीनी अनुवाद हैं, इनकी वाचन-जाँच नहीं हुई। सुधार का स्वागत है।"
@@ -1231,7 +1241,8 @@
     "langLabel": "ভাষা",
     "skipLabel": "মূল বিষয়বস্তুতে যান",
     "navLabel": "প্রধান নেভিগেশন",
-    "themeLabel": "ডার্ক থিম",
+    "themeToLight": "হালকা থিমে যান",
+    "themeToDark": "ডার্ক থিমে যান",
     "externalLabel": "নতুন ট্যাবে খোলে",
     "featuresLabel": "বৈশিষ্ট্য",
     "machineNote": "এই পাতা ও বাংলা ইন্টারফেস যন্ত্র-অনুবাদ, সম্পাদনা করা হয়নি। সংশোধন স্বাগত।"
@@ -1290,7 +1301,8 @@
     "langLabel": "زبان",
     "skipLabel": "مرکزی مواد پر جائیں",
     "navLabel": "بنیادی نیویگیشن",
-    "themeLabel": "ڈارک تھیم",
+    "themeToLight": "لائٹ تھیم پر جائیں",
+    "themeToDark": "ڈارک تھیم پر جائیں",
     "externalLabel": "نئے ٹیب میں کھلتا ہے",
     "featuresLabel": "خصوصیات",
     "machineNote": "یہ صفحہ اور اردو انٹرفیس مشینی ترجمہ ہیں، نظرثانی نہیں ہوئی۔ تصحیحات کا خیرمقدم ہے۔"
@@ -1349,7 +1361,8 @@
     "langLabel": "语言",
     "skipLabel": "跳到主要内容",
     "navLabel": "主导航",
-    "themeLabel": "深色主题",
+    "themeToLight": "切换到浅色主题",
+    "themeToDark": "切换到深色主题",
     "externalLabel": "在新标签页中打开",
     "featuresLabel": "功能",
     "machineNote": "本页面与中文界面为机器翻译，未经校对。欢迎指正。"

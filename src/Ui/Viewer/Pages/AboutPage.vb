@@ -168,7 +168,7 @@ Friend NotInheritable Class AboutPage
 
         Dim answer As DialogOutcome = Nothing
         Do
-            answer = Await c.Session.ShowAsync(ConsentQuestion(package))
+            answer = Await c.Session.ShowAsync(ConsentQuestion(package, Sub() RevealLogPackage.Invoke(package.Path)))
             If Not String.Equals(answer.AnswerId, "open", StringComparison.Ordinal) Then Exit Do
             RevealLogPackage.Invoke(package.Path)
         Loop
@@ -181,29 +181,10 @@ Friend NotInheritable Class AboutPage
         End If
     End Function
 
-    ''' <summary>The consent question of the send-logs flow (the texts of <c>Table_Form.SendLogs.vb</c>). «Отправить» is left
-    ''' out while the archive is over the mail ceiling, as the old dialog disabled it.</summary>
-    Friend Shared Function ConsentQuestion(package As LogPackage.LogPackageResult) As QuestionDialog
-        Dim detail As String = Localization.T("В журнале есть пути и имена файлов, которые вы открывали, и названия ваших каталогов. Откройте архив и посмотрите, что уходит, если это важно.")
-        If package.OverSizeLimit Then
-            detail &= Environment.NewLine & Localization.TF("Архив получился больше {0} МБ - такое письмо почта не пропустит. Откройте архив и пришлите только нужное.",
-                                                            (LogPackage.MaxPackageBytes \ (1024L * 1024L)).ToString(CultureInfo.InvariantCulture))
-        End If
-        Dim entries As IReadOnlyList(Of String) = If(package.Entries, New List(Of String)())
-        Dim answers As New List(Of DialogAnswer) From {
-            New DialogAnswer("open", Localization.T("Открыть архив"), AnswerRole.Other) With {
-                .Glyph = "nav.open-external", .IsDefault = package.OverSizeLimit},
-            New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel)}
-        If Not package.OverSizeLimit Then
-            answers.Add(New DialogAnswer("send", Localization.T("Отправить"), AnswerRole.Affirmative) With {
-                .Glyph = "action.confirm", .IsDefault = True})
-        End If
-        Return New QuestionDialog("q.send-logs", Localization.T("Отправить логи автору"),
-                                  Localization.TF("Готов архив {0} ({1}).", Path.GetFileName(package.Path), LogPackage.DescribeSize(package.SizeBytes))) With {
-            .Detail = detail,
-            .Severity = If(package.OverSizeLimit, Tone.Warning, Tone.Neutral),
-            .Details = Function() entries,
-            .Answers = answers.ToArray()}
+    ''' <summary>The consent question of the send-logs flow, shared with <see cref="SendLogsDialogs.Consent"/>.</summary>
+    Friend Shared Function ConsentQuestion(package As LogPackage.LogPackageResult,
+                                           Optional reveal As Action = Nothing) As QuestionDialog
+        Return SendLogsDialogs.Consent(package, If(reveal, Sub() RevealLogPackage.Invoke(package.Path)))
     End Function
 End Class
 #End If

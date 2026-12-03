@@ -64,5 +64,14 @@ Public Class AboutLinksTests
         Assert.Equal(ProductLinks.Url(ProductLinks.Help, Localization.CurrentCode, "settings.about"), AboutLinks.Address("project_help"))
     End Sub
 
+    <Fact>
+    Public Sub FamilyProductRowIdsResolveToCanonicalUrls()
+        Assert.Equal(SitePages.AndroidAppSiteUrl(Localization.CurrentCode), AboutLinks.Address("family_fms_android"))
+        Assert.Equal(SitePages.WebAppSiteRoot, AboutLinks.Address("family_fms_web"))
+        Assert.Equal(SitePages.CyrFlipSiteRoot, AboutLinks.Address("family_cyrflip"))
+        Assert.Equal(SitePages.DocHtmlTranslateSiteUrl(Localization.CurrentCode), AboutLinks.Address("family_doc_html"))
+        Assert.Equal(SitePages.FileDoSiteRoot, AboutLinks.Address("family_filedo"))
+    End Sub
+
 End Class
 #End If

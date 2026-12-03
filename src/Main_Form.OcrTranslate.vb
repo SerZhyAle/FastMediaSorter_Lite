@@ -905,14 +905,16 @@ Partial Public Class Main_Form
     ''' handed to <see cref="ClearOcrResultCache"/> callers that run off the UI thread
     ''' (the Storage page's clear, 130 §3.3). The memory tier and the overlay stay with
     ''' <see cref="ClearOcrResultCache"/>, which belongs to the UI thread.</summary>
-    Friend Sub ClearOcrResultCacheOnDisk()
 #If NETFRAMEWORK Then
+    Friend Sub ClearOcrResultCacheOnDisk()
         If ocr_Cache IsNot Nothing Then ocr_Cache.ClearDisk()
-#Else
-        ' Disk results may exist before this process has created its memory cache.
-        CacheMaintenance.ClearFiles(OcrPaths.OcrCacheDir(), "*.json")
-#End If
     End Sub
+#Else
+    Friend Function ClearOcrResultCacheOnDisk() As CacheCleanupResult
+        ' Disk results may exist before this process has created its memory cache.
+        Return CacheMaintenance.ClearFiles(OcrPaths.OcrCacheDir(), "*.json")
+    End Function
+#End If
 
     ''' <summary>Applies a live edit made on the Settings window's OCR tab: pushes
     ''' OCR model/page-mode onto the engine (when <paramref name="rebuildEngine"/>),

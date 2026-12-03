@@ -259,10 +259,13 @@ Partial Public Class Main_Form
         LngCh()
 #If NETFRAMEWORK Then
         If Table_Form IsNot Nothing Then Table_Form.LngCh()
+#Else
+        RefreshExplorerContextMenuLanguage()
 #End If
         RepaintMedia()
     End Sub
 
+#If NETFRAMEWORK Then
     ''' <summary>
     ''' The language button drops a list of every shipped language, each with its flag
     ''' and its own name. Two entries on the x86 build, thirteen on the mainline - the
@@ -285,14 +288,13 @@ Partial Public Class Main_Form
             Dim code = Localization.Codes(i)
             Dim item As New ToolStripMenuItem(Localization.Names(i))
             item.Checked = (code = Localization.CurrentCode)
-#If NETFRAMEWORK Then
             item.Image = FlagImages.Get(code)
-#End If
             item.Tag = code
             AddHandler item.Click, Sub(s2, e2) SetUiLanguage(CStr(DirectCast(s2, ToolStripMenuItem).Tag))
             menu.Items.Add(item)
         Next
         menu.Show(btn_Language, New Point(0, btn_Language.Height))
     End Sub
+#End If
 
 End Class

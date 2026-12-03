@@ -14,8 +14,8 @@ Namespace Model
         End Function
     End Class
 
-    ''' <summary>A static heading of the tree. Not selectable, not collapsible (G6).
-    ''' A heading whose entries are all absent is not drawn.</summary>
+    ''' <summary>A heading of the tree. When Collapsible is True (default), clicking or Enter/Space toggles its entries;
+    ''' when False, it is static and non-focusable. A heading whose entries are all absent is not drawn.</summary>
     Public NotInheritable Class NavSection
         Public Sub New(id As String, caption As String)
             Me.Id = id
@@ -25,6 +25,8 @@ Namespace Model
         Public ReadOnly Property Id As String
         Public ReadOnly Property Caption As String        ' "" = no heading drawn
         Public Property Entries As NavEntry()
+        Public Property Collapsible As Boolean = True
+        Public Property InitiallyOpen As Boolean = True
     End Class
 
     ''' <summary>What every tree row has.</summary>

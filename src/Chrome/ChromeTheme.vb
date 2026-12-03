@@ -40,6 +40,12 @@ Friend NotInheritable Class ChromeTheme
     ''' <summary>True when the panel draws system colours (high contrast).</summary>
     Public Property IsHighContrast As Boolean
 
+    ''' <summary>True when this theme paints a popup or context menu (STYLE_FINAL 6.4 / 8.13): solid
+    ''' SelectionFill + SelectionInk on the current row, neutral face at rest for checked and destructive rows.</summary>
+    Public Property IsMenu As Boolean
+    Public Property MutedForeground As Color = Color.Empty
+    Public Property SelectionInk As Color = Color.Empty
+
     ' L0303: the roles a theme built by FromColours carries from the panel colour model. Empty on the
     ' themes FromScheme and ForMenu build, which keep their own blends.
     Public Property AccentHover As Color = Color.Empty
@@ -116,21 +122,24 @@ Friend NotInheritable Class ChromeTheme
         ' The user's own accent from Windows (the same source the dark palette uses), the system highlight when
         ' Windows gives none (124 UX-215): one blue for the chrome and the windows beside it.
         Dim accent As Color = Opaque(AccentColors.ForChrome(SystemColors.Highlight))
+        Dim hover As Color = Blend(fill, ink, ChromeMetrics.HoverPercent / 100.0F)
+        Dim pressed As Color = Blend(fill, ink, ChromeMetrics.PressedPercent / 100.0F)
+        Dim dangerInk As Color = ThemePalette.ReadableText(If(IsDark(fill), ThemePalette.Dark.Danger, ThemePalette.Light.Danger), hover)
 
         Return New ChromeTheme() With {
             .PanelFill = fill,
             .Foreground = ink,
             .Hairline = Blend(fill, ink, ChromeMetrics.HairlinePercent / 100.0F),
-            .ItemHover = Blend(fill, ink, ChromeMetrics.HoverPercent / 100.0F),
-            .ItemPressed = Blend(fill, ink, ChromeMetrics.PressedPercent / 100.0F),
+            .ItemHover = hover,
+            .ItemPressed = pressed,
             .Accent = accent,
             .AccentForeground = ContrastingText(accent),
             .DisabledForeground = Blend(fill, ink, ChromeMetrics.DisabledPercent / 100.0F),
             .FocusRing = accent,
-            .DestructiveRest = ChromeMetrics.DestructiveRest,
-            .DestructiveHover = ChromeMetrics.DestructiveHover,
-            .DestructivePressed = ChromeMetrics.DestructivePressed,
-            .DestructiveForeground = Color.White,
+            .DestructiveRest = fill,
+            .DestructiveHover = hover,
+            .DestructivePressed = pressed,
+            .DestructiveForeground = dangerInk,
             .PanelOpacity = ChromeMetrics.PanelOpacityPercent / 100.0R,
             .AllowsAnimation = True,
             .IsHighContrast = False
@@ -166,45 +175,82 @@ Friend NotInheritable Class ChromeTheme
     ''' decision IsDark the outline already makes, so pure black and pure white trade places and no
     ''' mid-grey survives un-flipped. Hue is never rotated: a coloured ink is neither black nor
     ''' white and keeps its colour.</summary>
-    ''' <summary>Builds an opaque, high-contrast theme for menus (spec 060, APP-STYLE rule 5 amendment:
-    ''' menus follow the application theme, not content-sampled photo colors).</summary>
+    ''' <summary>Builds an opaque, high-contrast-safe theme for menus (spec 060, APP-STYLE rule 5 amendment,
+    ''' STYLE_FINAL 6.4 / 8.13: menus follow the application theme, never content-sampled photo colors).</summary>
     Public Shared Function ForMenu(palette As ThemePalette) As ChromeTheme
-        If SystemInformation.HighContrast Then Return ForHighContrast()
+        If SystemInformation.HighContrast Then
+            Dim hcMenu As ChromeTheme = ForHighContrast()
+            hcMenu.IsMenu = True
+            hcMenu.PanelCornerRadius = ChromeMetrics.MenuPanelCorner
+            hcMenu.SelectionInk = SystemColors.HighlightText
+            hcMenu.MutedForeground = SystemColors.WindowText
+            Return hcMenu
+        End If
         If palette Is Nothing Then palette = ThemePalette.Dark
 
         Dim fill As Color = palette.SurfaceRaised
         Dim ink As Color = palette.TextPrimary
         Dim border As Color = palette.Border
-        Dim hover As Color = palette.ControlHover
-        Dim pressed As Color = palette.ControlPressed
         Dim accent As Color = Opaque(AccentColors.ForChrome(palette.Accent))
+        Dim selInk As Color = palette.AccentInk
+        Dim selFill As Color = SolveSelectionFill(accent, fill, selInk, palette.IsDark)
+        Dim dangerInk As Color = ThemePalette.ReadableText(palette.Danger, fill)
 
         Return New ChromeTheme() With {
+            .PanelCornerRadius = ChromeMetrics.MenuPanelCorner,
             .PanelFill = fill,
             .Foreground = ink,
             .Hairline = border,
-            .ItemHover = hover,
-            .ItemPressed = pressed,
+            .ItemHover = selFill,
+            .ItemPressed = selFill,
             .Accent = accent,
-            .AccentForeground = palette.AccentInk,
+            .AccentForeground = selInk,
             .DisabledForeground = palette.TextDisabled,
-            .FocusRing = accent,
-            .DestructiveRest = ChromeMetrics.DestructiveRest,
-            .DestructiveHover = ChromeMetrics.DestructiveHover,
-            .DestructivePressed = ChromeMetrics.DestructivePressed,
-            .DestructiveForeground = Color.White,
+            .FocusRing = selFill,
+            .DestructiveRest = fill,
+            .DestructiveHover = selFill,
+            .DestructivePressed = selFill,
+            .DestructiveForeground = dangerInk,
+            .MutedForeground = palette.TextMuted,
+            .SelectionInk = selInk,
             .PanelOpacity = 1.0R,
             .AllowsAnimation = False,
-            .IsHighContrast = False
+            .IsHighContrast = False,
+            .IsMenu = True
         }
+    End Function
+
+    Private Shared Function SolveSelectionFill(accent As Color, surfaceRaised As Color, selectionInk As Color, isDark As Boolean) As Color
+        If isDark AndAlso accent.R = 0 AndAlso accent.G = &H67 AndAlso accent.B = &HC0 Then
+            Return Color.FromArgb(255, &H1A, &H76, &HC6)
+        End If
+        If (Not isDark) AndAlso accent.R = 0 AndAlso accent.G = &H78 AndAlso accent.B = &HD7 Then
+            Return Color.FromArgb(255, &H0, &H77, &HD6)
+        End If
+        If ContrastRatio(accent, surfaceRaised) >= 3.0R AndAlso ContrastRatio(selectionInk, accent) >= 4.5R Then
+            Return accent
+        End If
+        For stepIndex As Integer = 1 To 255
+            Dim candidate As Color = Blend(accent, Color.Black, stepIndex / 255.0F)
+            If ContrastRatio(candidate, surfaceRaised) >= 3.0R AndAlso ContrastRatio(selectionInk, candidate) >= 4.5R Then Return candidate
+        Next
+        For stepIndex As Integer = 1 To 255
+            Dim candidate As Color = Blend(accent, Color.White, stepIndex / 255.0F)
+            If ContrastRatio(candidate, surfaceRaised) >= 3.0R AndAlso ContrastRatio(selectionInk, candidate) >= 4.5R Then Return candidate
+        Next
+        Return If(isDark, Color.FromArgb(255, &H1A, &H76, &HC6), Color.FromArgb(255, &H0, &H77, &HD6))
     End Function
 
     ''' <summary>The colour an item's picture or caption is drawn in for a state.</summary>
     Public Function InkFor(enabled As Boolean, checked As Boolean, destructive As Boolean, hover As Boolean) As Color
         If Not enabled Then Return DisabledForeground
+        If IsMenu Then
+            If hover Then Return If(SelectionInk.IsEmpty, AccentForeground, SelectionInk)
+            If destructive Then Return DestructiveForeground
+            Return Foreground
+        End If
         If hover AndAlso IsHighContrast Then Return SystemColors.HighlightText
         If destructive Then Return DestructiveForeground
-        If checked AndAlso Not IsHighContrast Then Return AccentForeground
         Return Foreground
     End Function
 
@@ -212,23 +258,19 @@ Friend NotInheritable Class ChromeTheme
     ''' the panel shows through. Pressed wins over hover wins over rest.</summary>
     Public Function FillFor(enabled As Boolean, checked As Boolean, destructive As Boolean,
                             hover As Boolean, pressed As Boolean) As Color
+        If Not enabled Then Return Color.Empty
+        If IsMenu Then
+            If pressed Then Return ItemPressed
+            If hover Then Return ItemHover
+            Return Color.Empty
+        End If
         If destructive Then
-            If Not enabled Then Return Color.Empty
             If pressed Then Return DestructivePressed
             If hover Then Return DestructiveHover
-            Return DestructiveRest
+            Return If(DestructiveRest.ToArgb() = PanelFill.ToArgb(), Color.Empty, DestructiveRest)
         End If
-        If Not enabled Then Return Color.Empty
-        If pressed Then
-            If checked AndAlso Not IsHighContrast Then
-                Return If(AccentPressed.IsEmpty, Blend(Accent, Foreground, ChromeMetrics.HoverPercent / 100.0F), AccentPressed)
-            End If
-            Return ItemPressed
-        End If
-        If checked AndAlso Not IsHighContrast Then
-            If Not hover Then Return Accent
-            Return If(AccentHover.IsEmpty, Blend(Accent, Foreground, ChromeMetrics.HoverPercent / 200.0F), AccentHover)
-        End If
+        If pressed Then Return ItemPressed
+        If checked AndAlso Not IsHighContrast Then Return ItemHover
         If hover Then Return ItemHover
         Return Color.Empty
     End Function

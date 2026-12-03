@@ -50,8 +50,9 @@ type Ops struct {
 	SaveLimits func(accounts.Policy) error
 	// Clipboard is the running server's clipboard table (ticket 229); nil offline.
 	Clipboard Clipboard
-	// Settings is the store of the application settings standards (DEVICE-EXCHANGE 1.12, ticket L0296); nil
-	// when the server keeps none. The standards are erased with the account (item AU).
+	// Settings is the store of the application settings standards (DEVICE-EXCHANGE 1.12, ticket L0296; 1.28 item HA,
+	// ticket FMSWIN-0519); nil when the server keeps none. The standards are erased with the account (item AU)
+	// and when its kind becomes guest (item AO).
 	Settings *settings.Store
 	// Notes is the store of the notes of every account (DEVICE-EXCHANGE notes sync, ticket L0321); nil when the
 	// server keeps none. The notes are erased with the account (item AU) and when its kind becomes guest (item
@@ -184,6 +185,10 @@ func (o *Ops) SetKind(login, kind string) (changed bool, err error) {
 		if terr := o.eraseTickets(l); terr != nil && err == nil {
 			err = terr
 		}
+		// nor does it keep settings standards: erased when the kind becomes guest (item AO, item HA)
+		if serr := o.eraseSettings(l); serr != nil && err == nil {
+			err = serr
+		}
 	}
 	for _, g := range received {
 		o.Dir.GrantRemoved(DirectoryGrant(g), true)
@@ -213,6 +218,24 @@ func (o *Ops) eraseNotes(l string, keepCounter bool) error {
 	}
 	if n > 0 {
 		o.Log.State("notes-erased", logx.Login(l), logx.Int("records", n))
+	}
+	return nil
+}
+
+// eraseSettings removes every stored settings standard of an account (DEVICE-EXCHANGE items AU, AO, HA).
+// A nil store is nothing to erase and an account the store does not hold is a no-op. The log gets the
+// count removed and never any settingsPayload or box bytes.
+func (o *Ops) eraseSettings(l string) error {
+	if o.Settings == nil {
+		return nil
+	}
+	n, err := o.Settings.Erase(l)
+	if err != nil {
+		o.Log.Error("settings-erase-failed", logx.Login(l))
+		return err
+	}
+	if n > 0 {
+		o.Log.State("settings-erased", logx.Login(l), logx.Int("standards", n))
 	}
 	return nil
 }
@@ -290,10 +313,8 @@ func (o *Ops) removeAccount(login string, reply directory.Sink) error {
 	if err := o.Dir.Flush(); err != nil {
 		errs = append(errs, fmt.Errorf("erase account directory: %w", err))
 	}
-	if o.Settings != nil {
-		if _, err := o.Settings.Erase(l); err != nil {
-			errs = append(errs, fmt.Errorf("erase account settings: %w", err))
-		}
+	if err := o.eraseSettings(l); err != nil {
+		errs = append(errs, fmt.Errorf("erase account settings: %w", err))
 	}
 	if err := o.eraseNotes(l, false); err != nil {
 		errs = append(errs, fmt.Errorf("erase account notes: %w", err))
@@ -473,6 +494,40 @@ func (o *Ops) ListTickets(login string) ([]TicketView, error) {
 	for _, m := range o.Tickets.Metas(l) {
 		out = append(out, TicketView{PacketID: m.PacketID, Size: m.Size, StoredAt: m.StoredAt,
 			SourceDeviceID: m.SourceDeviceID, Stage: m.Stage, BoxSize: m.BoxBytes})
+	}
+	return out, nil
+}
+
+// SettingsStandardView is what the operator sees of one stored settings standard (item HA): account, appId,
+// formatVersion, version, updatedAt and byte length. Never group ids, setting keys, values or box contents.
+type SettingsStandardView struct {
+	Account       string `json:"account"`
+	AppID         string `json:"appId"`
+	FormatVersion int    `json:"formatVersion"`
+	Version       int64  `json:"version"`
+	UpdatedAt     string `json:"updatedAt"`
+	Bytes         int    `json:"bytes"`
+}
+
+// ListSettingsStandards returns operator-visible metadata for an account's stored standards (item HA).
+func (o *Ops) ListSettingsStandards(login string) ([]SettingsStandardView, error) {
+	l, ok := accounts.NormalizeLogin(login)
+	if !ok || !o.Accounts.Exists(l) {
+		return nil, accounts.ErrNoAccount
+	}
+	out := []SettingsStandardView{}
+	if o.Settings == nil {
+		return out, nil
+	}
+	for _, m := range o.Settings.Metas(l) {
+		out = append(out, SettingsStandardView{
+			Account:       m.Account,
+			AppID:         m.AppID,
+			FormatVersion: m.FormatVersion,
+			Version:       m.Version,
+			UpdatedAt:     m.UpdatedAt,
+			Bytes:         m.Bytes,
+		})
 	}
 	return out, nil
 }

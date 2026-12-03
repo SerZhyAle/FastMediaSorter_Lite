@@ -1,6 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Windows.Forms
 
 ' "Open URL.." - play a video straight off a network location, modern build only
@@ -22,11 +23,6 @@ Imports System.Windows.Forms
 ' what stays here is the WinForms glue - menu, prompt, messages.
 Partial Public Class Main_Form
 
-    Private openUrlMenu As ContextMenuStrip
-    Private openUrlMenuItem As ToolStripMenuItem
-    Private openLiveBroadcastMenuItem As ToolStripMenuItem
-    Private openHtmlPageMenuItem As ToolStripMenuItem
-
     ''' <summary>Last address the user typed, so a retry after a typo does not start
     ''' from an empty box. Not persisted - it can carry credentials.</summary>
     Private last_Opened_Url As String = ""
@@ -40,49 +36,36 @@ Partial Public Class Main_Form
         Return MediaUrl.DisplayName(mrl)
     End Function
 
-    ''' <summary>Wires the "Open URL.." and "Open live broadcast.." items onto the choose-file button's right-click.
-    ''' Called once from Form1_Load.</summary>
+    ''' <summary>Retained for startup lifecycle compatibility; mainline opens URL actions via ChromeMenu.</summary>
     Friend Sub InitializeOpenUrlEntryPoint()
-        If openUrlMenu Is Nothing Then
-            openUrlMenu = New ContextMenuStrip()
-            openUrlMenuItem = New ToolStripMenuItem()
-            AddHandler openUrlMenuItem.Click, Sub() ShowOpenUrlPrompt()
-            openUrlMenu.Items.Add(openUrlMenuItem)
-
-            openLiveBroadcastMenuItem = New ToolStripMenuItem()
-            AddHandler openLiveBroadcastMenuItem.Click, Sub() ShowLiveBroadcastDialog()
-            openUrlMenu.Items.Add(openLiveBroadcastMenuItem)
-
-            ' Specification 275 W09: online pages are a second opt-in under the HTML viewer one.
-            openHtmlPageMenuItem = New ToolStripMenuItem()
-            AddHandler openHtmlPageMenuItem.Click, Sub() ShowOpenHtmlPagePrompt()
-            openUrlMenu.Items.Add(openHtmlPageMenuItem)
-            AddHandler openUrlMenu.Opening, Sub() UpdateOpenHtmlPageMenuItem()
-
-            If btn_choose_file IsNot Nothing Then btn_choose_file.ContextMenuStrip = openUrlMenu
-        End If
-        LocalizeOpenUrlEntryPoint()
     End Sub
 
-    ''' <summary>Re-localizes the items and the button's tooltip. Called from LngCh.</summary>
+    ''' <summary>Retained for localization compatibility; ChromeMenu entries localize on open.</summary>
     Friend Sub LocalizeOpenUrlEntryPoint()
-        If openUrlMenuItem IsNot Nothing Then
-            openUrlMenuItem.Text = Localization.T("Открыть URL..")
-        End If
-        If openLiveBroadcastMenuItem IsNot Nothing Then
-            openLiveBroadcastMenuItem.Text = Localization.T("Открыть live-трансляцию..")
-        End If
-        If openHtmlPageMenuItem IsNot Nothing Then
-            openHtmlPageMenuItem.Text = Localization.T("Открыть HTML-страницу по адресу..")
-        End If
-        UpdateOpenHtmlPageMenuItem()
     End Sub
 
-    Private Sub UpdateOpenHtmlPageMenuItem()
-        If openHtmlPageMenuItem Is Nothing Then Return
+    ''' <summary>Builds the painted ChromeMenu entries for the choose-file button's right-click.</summary>
+    Friend Function BuildOpenUrlMenuEntries() As List(Of ChromeMenuItem)
+        Dim entries As New List(Of ChromeMenuItem) From {
+            New ChromeMenuItem("open_url") With {
+                .Caption = Localization.T("Открыть URL.."),
+                .Action = Sub() ShowOpenUrlPrompt()
+            },
+            New ChromeMenuItem("open_live_broadcast") With {
+                .Caption = Localization.T("Открыть live-трансляцию.."),
+                .Action = Sub() ShowLiveBroadcastDialog()
+            }
+        }
+        ' Specification 275 W09: online pages are a second opt-in under the HTML viewer one.
         Dim preferences = GetModernPreferences()
-        openHtmlPageMenuItem.Visible = preferences.HtmlViewerEnabled AndAlso preferences.HtmlOnlinePagesEnabled
-    End Sub
+        If preferences.HtmlViewerEnabled AndAlso preferences.HtmlOnlinePagesEnabled Then
+            entries.Add(New ChromeMenuItem("open_html_page") With {
+                .Caption = Localization.T("Открыть HTML-страницу по адресу.."),
+                .Action = Sub() ShowOpenHtmlPagePrompt()
+            })
+        End If
+        Return entries
+    End Function
 
     ''' <summary>The tooltip for the choose-file button, which has to advertise the
     ''' right-click - a hidden menu nobody finds is the same as no feature.</summary>

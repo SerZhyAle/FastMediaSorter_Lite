@@ -21,7 +21,7 @@ Friend NotInheritable Class ViewerUiCatalog
             New DialogScene("q.settings-defaults", SettingsWindow.Id, Function(state) GeneralPage.DefaultsQuestion()),
             New DialogScene("q.settings-write-failed", SettingsWindow.Id,
                             Function(state) GeneralPage.WriteFailedQuestion(
-                                Localization.TF("Настройки применены, но записать их не удалось. Повторная попытка будет сделана автоматически. Резервная копия: {0}",
+                                Localization.TF("Записать настройки не удалось - изменения отменены, запись прежних значений будет повторена автоматически. Резервная копия: {0}",
                                                 Localization.LtrValue("C:\Users\user\AppData\Local\FastMediaSorter\backup.json")))),
             New DialogScene("q.profile-reset-nothing", SettingsWindow.Id, Function(state) GeneralPage.ResetNothingQuestion()),
             New DialogScene("q.profile-reset-failed", SettingsWindow.Id,
@@ -199,6 +199,8 @@ Friend NotInheritable Class ViewerUiCatalog
                             Function(state) EditorWindow.Unsaved()) With {.States = {"default"}},
             New DialogScene("q.jpeg_recompress", EditorWindow.Id,
                             Function(state) EditorWindow.JpegRecompress()) With {.States = {"default"}},
+            New DialogScene("d.editor_text", EditorWindow.Id,
+                            Function(state) EditorWindow.PlaceText(40, New EditorTextEntry())) With {.States = {"default"}},
             New DialogScene(FilePanelWindow.ExchangeAttachDialogId, FilePanelWindow.WindowId,
                             Function(state) FilePanelWindow.ExchangeAttachQuestion("Camera")) With {.States = {"default"}},
             New DialogScene(FilePanelCommands.PropertiesDialogId, FilePanelWindow.WindowId,
@@ -217,6 +219,12 @@ Friend NotInheritable Class ViewerUiCatalog
         Public ReadOnly Property CurrentLanguage As String Implements IWelcomeHost.CurrentLanguage
             Get
                 Return Localization.CurrentCode
+            End Get
+        End Property
+
+        Public ReadOnly Property UiTheme As ThemeMode Implements IWelcomeHost.UiTheme
+            Get
+                Return ThemeService.Mode
             End Get
         End Property
 
@@ -248,6 +256,9 @@ Friend NotInheritable Class ViewerUiCatalog
         End Sub
 
         Public Sub SaveSettingsNow() Implements IWelcomeHost.SaveSettingsNow
+        End Sub
+
+        Public Sub ApplyUiTheme(mode As ThemeMode) Implements IWelcomeHost.ApplyUiTheme
         End Sub
 
         Public Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean) Implements IWelcomeHost.ApplyAppearance

@@ -73,8 +73,6 @@ Friend NotInheritable Class ViewerDialogPrep
         If ownerForm IsNot Nothing AndAlso ownerForm.TopMost AndAlso Not window.TopMost Then window.TopMost = True
         If window.StartPosition = FormStartPosition.WindowsDefaultLocation Then window.StartPosition = FormStartPosition.CenterParent
         If Localization.IsRightToLeft() AndAlso window.RightToLeft = RightToLeft.No Then window.RightToLeft = RightToLeft.Yes
-        Dim ask As Ask_Dialog = TryCast(window, Ask_Dialog)
-        If ask IsNot Nothing Then ask.ProblemInk = ThemeService.Palette.Danger
         ThemeService.Attach(window)
     End Sub
 

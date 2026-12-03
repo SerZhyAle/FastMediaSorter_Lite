@@ -251,6 +251,11 @@ func sealBox(label string, from party, to []party, context string, payload strin
 	if strings.HasPrefix(context, "ticket") {
 		check = wire.CheckTicketBox
 	}
+	// A sealed settings box (DEVICE-EXCHANGE 1.28 item GZ: context `settings:<appId>`) can exceed MaxRecord
+	// up to 122880 bytes and is validated by CheckNoteBox (one valid JSON object) before framing.
+	if strings.HasPrefix(context, "settings:") {
+		check = wire.CheckNoteBox
+	}
 	if err := check(raw); err != nil {
 		failf("box %s: %v", label, err)
 	}

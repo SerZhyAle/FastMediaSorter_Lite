@@ -63,6 +63,102 @@ func TestSettingsStandardScenario(t *testing.T) {
 	}
 }
 
+// TestSettingsSealedScenario verifies DEVICE-EXCHANGE 1.28 section 52 (ticket FMSWIN-0519):
+// `settings-sealed` in features, valid round-tripping frames, required refusals, and boxes
+// opening under `settings:<appId>`.
+func TestSettingsSealedScenario(t *testing.T) {
+	data, err := generateSettingsSealedTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		framesDoc
+		Sealed sealedFile `json:"sealed"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Transcripts) != 1 || doc.Transcripts[0].Name != "settings-standard-v2" || len(doc.Transcripts[0].Steps) == 0 {
+		t.Fatal("the settings-standard-v2 scenario produced no transcript")
+	}
+	types, reasons := map[string]bool{}, map[string]bool{}
+	sawSettingsSealed := false
+	for i, st := range doc.Transcripts[0].Steps {
+		if st.JSON == "" {
+			continue
+		}
+		raw, err := hex.DecodeString(st.Hex)
+		if err != nil || string(raw[4:]) != st.JSON {
+			t.Fatalf("step %d: the hex is not the frame of the json", i)
+		}
+		e, err := wire.NewFrameReader(bytes.NewReader(raw), wire.MaxFrameAuth).Read()
+		if err != nil {
+			t.Fatalf("step %d (%s): %v", i, st.JSON, err)
+		}
+		if again, err := wire.Frame(e); err != nil || !bytes.Equal(again, raw) {
+			t.Errorf("step %d: re-encoding the decoded frame changes the bytes", i)
+		}
+		types[e.TypeName()] = true
+		switch v := e.(type) {
+		case *wire.Enrolled:
+			for _, f := range v.Features {
+				if f == wire.FeatureSettingsSealed {
+					sawSettingsSealed = true
+				}
+			}
+		case *wire.Welcome:
+			for _, f := range v.Features {
+				if f == wire.FeatureSettingsSealed {
+					sawSettingsSealed = true
+				}
+			}
+		case *wire.Refused:
+			reasons[v.Reason] = true
+		}
+	}
+	if !sawSettingsSealed {
+		t.Error("settings-sealed feature never appeared in enrolled/welcome")
+	}
+	for _, typ := range []string{wire.TypeSettingsSaveStandard, wire.TypeSettingsSaved, wire.TypeSettingsGetStandard, wire.TypeSettingsStandardPayload} {
+		if !types[typ] {
+			t.Errorf("no frame of type %q in the sealed settings transcript", typ)
+		}
+	}
+	for _, r := range []wire.Reason{wire.ReasonNotFound, wire.ReasonVersionIncompatible, wire.ReasonAppIDMismatch, wire.ReasonInvalidPayload, wire.ReasonNotPermitted} {
+		if !reasons[string(r)] {
+			t.Errorf("reason %q missing from sealed settings transcript", r)
+		}
+	}
+	if len(doc.Sealed.Cases) != 2 {
+		t.Fatalf("%d sealed cases, want 2", len(doc.Sealed.Cases))
+	}
+	for _, c := range doc.Sealed.Cases {
+		if !strings.HasPrefix(c.Context, "settings:") {
+			t.Errorf("%s: context %q does not start with settings:", c.Name, c.Context)
+		}
+		for _, to := range c.To {
+			payload, _, err := openBox(c.Box, to.DeviceID, e2eDevices[to.Device].private(), e2eDevices[c.From.Device].KEM, c.Context)
+			if err != nil || !sameValue(t, payload, c.Payload) {
+				t.Errorf("%s as %s: box failed to open to payload (%v)", c.Name, to.Device, err)
+			}
+		}
+	}
+}
+
+func TestSettingsSealedTranscriptIsDeterministic(t *testing.T) {
+	first, err := generateSettingsSealedTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := generateSettingsSealedTranscript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) == 0 || !bytes.Equal(first, second) {
+		t.Fatal("the sealed settings transcript is empty or non-deterministic")
+	}
+}
+
 // fractionalNotesLimit finds a notes limit that is not a whole number. The count-bytes-and-policy scenario sends
 // such a frame raw, to be answered bad-limit (item FY): the codec reads it and keeps the bad member out of the
 // frame it would write, so this is the one kind of frame that does not re-encode to its own bytes.

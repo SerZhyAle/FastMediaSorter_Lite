@@ -122,6 +122,17 @@ Public Class WelcomeRulesTests
         Assert.Equal(1, WelcomeRules.DefaultColorScheme)
         ' Lifecycle reads "WheelZooms" with the default "0": the wheel flips files.
         Assert.False(WelcomeRules.DefaultWheelZooms)
+        ' UI theme defaults to following Windows (ThemeMode.System).
+        Assert.Equal(ThemeMode.System, WelcomeRules.DefaultUiTheme)
+    End Sub
+
+    <Fact>
+    Public Sub Appearance_step_where_rows_include_ui_theme_and_path_keys()
+        Dim rows As String() = WelcomeRules.WhereRowIds(WelcomeStep.Appearance)
+        Assert.Contains("ui_theme", rows)
+        Assert.Contains("background_color", rows)
+        Assert.Contains("wheel_zooms", rows)
+        Assert.Equal(New String() {"Общие", "Язык и оформление", "Тема оформления"}, WelcomeRules.WherePathKeys("ui_theme"))
     End Sub
 
     ' --- key 1 (spec 184 step W-3) -----------------------------------------------------------------

@@ -1,5 +1,5 @@
 /* ============================================================
-   SZA WEB KIT  —  sza-kit.css   (revision 2026-11-17, PAGE-STYLE 3.13)
+   SZA WEB KIT  —  sza-kit.css   (revision 2026-12-02, PAGE-STYLE 3.14)
    One design system for all SZA web properties (present & future).
    Palette: "Pine + Gold" (dark-green primary, gold secondary accent).
    Drop-in: <link rel="stylesheet" href="sza-kit.css"> OR paste into <style>.
@@ -204,8 +204,9 @@ img{max-width:100%;height:auto}
 .seg button[aria-pressed="true"],.seg button.on{background:var(--sel-face);color:var(--text);
   text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
 .seg button[aria-pressed="true"]:hover,.seg button.on:hover{background:var(--sel-face-hover)}
-/* PAGE-STYLE 4.3: the theme control is labelled - the app.theme glyph beside its visible word. */
-.theme-btn{font-family:var(--font-heading);font-weight:700}
+/* PAGE-STYLE 4.3 (3.14): icon-only familiar command - app.theme glyph only; carry localized title and aria-label. */
+.theme-btn{padding:0}
+.theme-btn svg{width:var(--ui-glyph);height:var(--ui-glyph)}
 
 /* ---------- HERO ---------- */
 .hero{text-align:left;padding:2rem 0 1.5rem}

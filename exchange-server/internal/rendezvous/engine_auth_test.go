@@ -858,7 +858,7 @@ func TestAPasswordResetSignsEveryDeviceOut(t *testing.T) {
 	env := testkit.StartServer(t, looseOpts("alice"))
 	d := env.NewDevice("alice")
 	mustEnroll(t, d)
-	// From release 46 a reset ALWAYS signs out every device of the account (19 item AT); the record stays.
+	// From release 50 a reset ALWAYS signs out every device of the account (19 item AT); the record stays.
 	n, err := env.Ops.SetPassword("alice", "N3wPassword!x")
 	if err != nil || n != 1 {
 		t.Fatalf("reset: %d %v", n, err)

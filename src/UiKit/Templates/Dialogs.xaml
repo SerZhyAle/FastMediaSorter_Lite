@@ -66,10 +66,10 @@
                             BorderThickness="{DynamicResource Metric.BorderThickness.Top}"
                             MinHeight="{DynamicResource Metric.AnswerRowHeight}"
                             Padding="{TemplateBinding Padding}">
-                        <DockPanel LastChildFill="False">
-                            <WrapPanel x:Name="PART_StartAnswers" DockPanel.Dock="Left" VerticalAlignment="Center" />
-                            <WrapPanel x:Name="PART_EndAnswers" DockPanel.Dock="Right" VerticalAlignment="Center" />
-                        </DockPanel>
+                        <dialogs:AnswerSlots>
+                            <WrapPanel x:Name="PART_StartAnswers" VerticalAlignment="Center" />
+                            <WrapPanel x:Name="PART_EndAnswers" VerticalAlignment="Center" />
+                        </dialogs:AnswerSlots>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>

@@ -109,6 +109,18 @@ Public Class ModelChecksA
             For Each window In ModelRun.Catalog(program).Windows
                 Dim tree = ModelRun.SafeTree(window)
                 If tree Is Nothing Then Continue For
+                If tree.Sections IsNot Nothing Then
+                    For Each sec In tree.Sections
+                        If sec Is Nothing OrElse String.IsNullOrEmpty(sec.Caption) OrElse Not sec.Collapsible OrElse sec.Entries Is Nothing Then Continue For
+                        For Each secEntry In sec.Entries
+                            Dim secPage = TryCast(secEntry, PageNode)
+                            If secPage IsNot Nothing AndAlso secPage.Children IsNot Nothing AndAlso secPage.Children.Length > 0 Then
+                                lines.Add(ModelRun.Line("M2", window.Id, sec.Id, setId, secPage.Id,
+                                                        "collapsible section cannot contain a parent page with children"))
+                            End If
+                        Next
+                    Next
+                End If
                 For Each entry In ModelWalk.Entries(tree, parts)
                     Dim page = TryCast(entry, PageNode)
                     If page Is Nothing OrElse page.Children Is Nothing Then Continue For
@@ -461,6 +473,17 @@ Public Class ModelChecksA
                                     Dim d = sld.DefaultValue.Invoke()
                                     If d < sld.Minimum OrElse d > sld.Maximum Then
                                         lines.Add(ModelRun.Line("M9", window.Id, page.Id, setId, sld.Id, $"DefaultValue {d} outside [{sld.Minimum}, {sld.Maximum}]"))
+                                    End If
+                                End If
+                            End If
+                            Dim rng = TryCast(r, NumberRangeSetting)
+                            If rng IsNot Nothing Then
+                                If rng.Minimum >= rng.Maximum Then
+                                    lines.Add(ModelRun.Line("M9", window.Id, page.Id, setId, rng.Id, $"Minimum {rng.Minimum} >= Maximum {rng.Maximum}"))
+                                ElseIf rng.DefaultValue IsNot Nothing Then
+                                    Dim d = rng.DefaultValue.Invoke()
+                                    If d.Low < rng.Minimum OrElse d.Low > rng.Maximum OrElse d.High < rng.Minimum OrElse d.High > rng.Maximum Then
+                                        lines.Add(ModelRun.Line("M9", window.Id, page.Id, setId, rng.Id, $"DefaultValue {d} outside [{rng.Minimum}, {rng.Maximum}]"))
                                     End If
                                 End If
                             End If

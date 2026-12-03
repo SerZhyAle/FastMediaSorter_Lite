@@ -6,8 +6,6 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports System.Threading
-Imports System.Windows.Forms
 Imports Xunit
 
 Public Class SettingsUiContextTests
@@ -100,6 +98,24 @@ Public Class SettingsUiContextTests
     End Sub
 
     <Fact>
+    Public Sub V2_context_round_trips_nav_sections_and_tolerates_absent_field()
+        Dim state As New SettingsUiContext With {.LastPageId = "overview"}
+        state.NavSections("sec-sharing") = False
+        state.NavSections("sec-account") = True
+        Dim invalid As Boolean
+        Dim restored = SettingsUiContext.Read(state.ToJson(), invalid)
+        Assert.False(invalid)
+        Assert.Equal(2, restored.SchemaVersion)
+        Assert.False(restored.NavSections("sec-sharing"))
+        Assert.True(restored.NavSections("sec-account"))
+
+        Dim legacyV2 = SettingsUiContext.Read("{""SchemaVersion"":2,""LastPageId"":""general"",""Pages"":{}}", invalid)
+        Assert.False(invalid)
+        Assert.NotNull(legacyV2.NavSections)
+        Assert.Empty(legacyV2.NavSections)
+    End Sub
+
+    <Fact>
     Public Sub Removed_page_and_collapsed_row_fall_back_to_visible_targets()
         Dim state As New SettingsUiContext With {.LastPageId = "removed"}
         Assert.Equal("general", state.ResolvePage({"video", "general"}))
@@ -117,60 +133,6 @@ Public Class SettingsUiContextTests
         Assert.False(invalid)
         Assert.False(state.Pages.ContainsKey("deleted"))
         Assert.Equal(4096, state.Page("video").AnchorOffsetLogical)
-    End Sub
-
-    <Fact, Trait("Kind", "UiForm"), Trait("Form", "SettingsCollapsibleGroup")>
-    Public Sub Collapsing_a_focused_group_preserves_values_and_removes_its_body_from_focus()
-        Dim failure As Exception = Nothing
-        Dim thread As New Thread(
-            Sub()
-                Try
-                    Using form As New Form(), group As New SettingsCollapsibleGroup("audio/advanced", 1.0F, System.Drawing.SystemFonts.MessageBoxFont)
-                        group.Width = 400
-                        group.Caption = "Advanced settings"
-                        Dim number As New NumericUpDown With {.Value = 17}
-                        group.Body.Controls.Add(number)
-                        form.Controls.Add(group)
-                        form.Show()
-                        number.Focus()
-                        group.Expanded = False
-                        Assert.Equal(17D, number.Value)
-                        Assert.False(group.Body.Visible)
-                        Assert.True(group.Header.Focused)
-                        Assert.True((group.Header.AccessibilityObject.State And AccessibleStates.Collapsed) <> 0)
-                        Using summaryFont As New System.Drawing.Font("Segoe UI", 8.0F)
-                            group.SetSummary("A summary that wraps onto multiple lines at a narrow width")
-                            group.SetSummaryStyle(summaryFont, System.Drawing.Color.Gray)
-                            group.Width = 180
-                            group.SetLayoutScale(1.75F)
-                            ' The caption stays at the top of the header: MiddleLeft inside the zone above the painted
-                            ' summary, which is reserved as bottom padding (ticket 243: the state marker is centred on the
-                            ' caption's first line, and a TopLeft button adds its own fixed top margin to that line).
-                            Assert.Equal(System.Drawing.ContentAlignment.MiddleLeft, group.Header.TextAlign)
-                            Assert.True(group.Header.Padding.Bottom > group.Header.Padding.Top, "The summary band is not reserved below the caption.")
-                            Dim captionHeight = TextRenderer.MeasureText(group.Caption, group.Header.Font,
-                                New System.Drawing.Size(group.Header.Width - group.Header.Padding.Horizontal - 4, Integer.MaxValue), TextFormatFlags.WordBreak).Height
-                            Dim summaryHeight = TextRenderer.MeasureText(group.Header.AccessibleDescription, summaryFont,
-                                New System.Drawing.Size(group.Header.Width - group.Header.Padding.Horizontal - 4, Integer.MaxValue), TextFormatFlags.WordBreak).Height
-                            Assert.True(group.Header.Height >= group.Header.Padding.Top + captionHeight + 2 + summaryHeight,
-                                        "The collapsed summary must fit below the caption.")
-                            group.Header.AccessibilityObject.DoDefaultAction()
-                            Assert.Equal(System.Drawing.ContentAlignment.MiddleLeft, group.Header.TextAlign)
-                        End Using
-                        Assert.True(group.Expanded)
-                        Assert.True(group.Body.Visible)
-                        Assert.True(group.Height > group.Header.Height)
-                        Assert.Equal("Advanced settings", group.Header.AccessibleName)
-                        form.Hide()
-                    End Using
-                Catch ex As Exception
-                    failure = ex
-                End Try
-            End Sub)
-        thread.SetApartmentState(ApartmentState.STA)
-        thread.Start()
-        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "Group test did not finish.")
-        If failure IsNot Nothing Then Throw failure
     End Sub
 End Class
 #End If

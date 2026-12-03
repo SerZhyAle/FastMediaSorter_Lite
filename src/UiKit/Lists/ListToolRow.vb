@@ -5,7 +5,6 @@ Imports System.Windows.Input
 Imports System.Windows.Threading
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
 
 Namespace Lists
 
@@ -22,8 +21,7 @@ Namespace Lists
         Private _leftPanel As StackPanel
         Private _presentationHost As ContentControl
         Private _filterHost As ContentControl
-        Private _filterBox As TextBox
-        Private _filterPlaceholder As TextBlock
+        Private _filterBox As Controls.KitTextBox
         Private _suppressEvents As Boolean
 
         Friend Event FilterApplied As Action(Of String)
@@ -108,7 +106,6 @@ Namespace Lists
             If _filterBox Is Nothing Then Return
             _filterTimer.Stop()
             _filterBox.Text = ""
-            UpdatePlaceholderVisibility()
             RaiseEvent FilterApplied("")
             RaiseEvent FilterClearedAndReturnFocus()
         End Sub
@@ -226,47 +223,20 @@ Namespace Lists
             If _filterHost IsNot Nothing Then
                 If _source.Spec.Filter Then
                     Dim filterCaption As String = If(strings?.Filter, "Filter")
-                    Dim border As New Border With {
-                        .Width = m.FilterWidth,
-                        .Height = m.ControlHeight
+                    _filterBox = New Controls.KitTextBox With {
+                        .Placeholder = filterCaption,
+                        .Width = m.FilterWidth
                     }
-                    border.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceSunken")
-                    border.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-                    border.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
-
-                    Dim inner As New Grid()
-                    _filterPlaceholder = New TextBlock With {
-                        .Text = filterCaption,
-                        .VerticalAlignment = VerticalAlignment.Center,
-                        .Margin = New Thickness(m.ToolbarPadX, 0, m.ToolbarPadX, 0),
-                        .IsHitTestVisible = False
-                    }
-                    _filterPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-
-                    _filterBox = New TextBox With {
-                        .BorderThickness = New Thickness(0),
-                        .Background = System.Windows.Media.Brushes.Transparent,
-                        .VerticalContentAlignment = VerticalAlignment.Center,
-                        .Padding = New Thickness(m.ToolbarPadX, 0, m.ToolbarPadX, 0)
-                    }
-                    _filterBox.SetResourceReference(TextBox.ForegroundProperty, "Theme.TextPrimary")
-                    _filterBox.SetResourceReference(TextBox.CaretBrushProperty, "Theme.TextPrimary")
                     AutomationProperties.SetAutomationId(_filterBox, "list-filter")
                     AutomationProperties.SetName(_filterBox, filterCaption)
 
                     AddHandler _filterBox.TextChanged, AddressOf OnFilterTextChanged
                     AddHandler _filterBox.PreviewKeyDown, AddressOf OnFilterPreviewKeyDown
 
-                    ProbeHint.SetAllow(_filterPlaceholder, ProbeAllow.Overlap)   ' a hint drawn inside the empty box
-                    inner.Children.Add(_filterPlaceholder)
-                    inner.Children.Add(_filterBox)
-                    border.Child = inner
-
-                    _filterHost.Content = border
+                    _filterHost.Content = _filterBox
                     _filterHost.Visibility = Visibility.Visible
                 Else
                     _filterBox = Nothing
-                    _filterPlaceholder = Nothing
                     _filterHost.Content = Nothing
                     _filterHost.Visibility = Visibility.Collapsed
                 End If
@@ -274,7 +244,6 @@ Namespace Lists
         End Sub
 
         Private Sub OnFilterTextChanged(sender As Object, e As TextChangedEventArgs)
-            UpdatePlaceholderVisibility()
             _filterTimer.Stop()
             _filterTimer.Start()
         End Sub
@@ -289,15 +258,9 @@ Namespace Lists
                 e.Handled = True
                 _filterTimer.Stop()
                 If _filterBox IsNot Nothing Then _filterBox.Text = ""
-                UpdatePlaceholderVisibility()
                 RaiseEvent FilterApplied("")
                 RaiseEvent FilterClearedAndReturnFocus()
             End If
-        End Sub
-
-        Private Sub UpdatePlaceholderVisibility()
-            If _filterPlaceholder Is Nothing OrElse _filterBox Is Nothing Then Return
-            _filterPlaceholder.Visibility = If(String.IsNullOrEmpty(_filterBox.Text), Visibility.Visible, Visibility.Collapsed)
         End Sub
 
         Private Shared Sub SelectComboChoice(combo As ComboBox, choiceId As String)

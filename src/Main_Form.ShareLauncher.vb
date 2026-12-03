@@ -55,6 +55,8 @@ Partial Public Class Main_Form
     ''' <summary>Ticket 222 (7.4): "open the scheduled operations page, with this folder as the source of a new
     ''' operation" - a prefix plus a folder. It never travels to a Share Manager that is not known to understand it.</summary>
     Private Const CompanionScheduleCommandPrefix As String = "::fms-schedule::"
+    ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3) in the Share Manager.</summary>
+    Private Const CompanionExchangeCommand As String = "::fms-exchange::"
     ''' <summary>Spec 227 T-3: "this is the phone's connection code the Share Manager read - import it here",
     ''' a prefix plus the code text. The mirror image of the wake above: the Share Manager sends it, only to a
     ''' viewer proven to understand it, and the code is a secret holder - never logged on either side.</summary>
@@ -173,6 +175,21 @@ Partial Public Class Main_Form
         Return InstallComponentSelection.Read(directory)
     End Function
 
+    ''' <summary>FMSWIN-0521: whether the Media Exchange Server payload is installed on this computer.</summary>
+    Friend Function ExchangeServerComponentInstalled() As Boolean
+        If ExchangeFeatures.ComponentInstalled() Then Return True
+        Try
+            Dim executable As String = CompanionExePath()
+            If String.IsNullOrEmpty(executable) OrElse Not File.Exists(executable) Then Return False
+            Dim directory As String = Path.GetDirectoryName(executable)
+            If String.IsNullOrEmpty(directory) Then Return False
+            Return InstallComponentSelection.Read(directory).ExchangeServer AndAlso
+                   File.Exists(Path.Combine(directory, ExchangeFeatures.ComponentFolder, ExchangeFeatures.ComponentExeName))
+        Catch
+            Return False
+        End Try
+    End Function
+
     ''' <summary>Spec 227 T-3: the Share Manager read the phone's connection code - with its camera, a paste
     ''' or a clipboard image in the add-resource manager - and hands the text back over WM_COPYDATA. The
     ''' import is the ONE door the Resources panel uses: the same preview, confirmation and password question
@@ -266,6 +283,49 @@ Partial Public Class Main_Form
         ColdStartCompanion(exePath, If(understands, payload, ""))
         If Not understands Then
             Notify(Localization.T("Share Manager старой версии не умеет открывать расписание отсюда. Обновите его."), NotifyLevel.Warning)
+        End If
+    End Function
+
+    ''' <summary>FMSWIN-0521: opens the Media Exchange Server window (W3) in the Share Manager when installed;
+    ''' never offers a download link or call to action when absent (POSITIONING.md section 2.1).</summary>
+    Friend Async Sub ActivateExchangeServerEntryPoint()
+        Try
+            Await ActivateExchangeServerEntryPointAsync()
+        Catch ex As Exception
+            AppFileLogger.LogException("ExchangeServerLauncher", ex)
+        End Try
+    End Sub
+
+    Private Async Function ActivateExchangeServerEntryPointAsync() As Task
+        Dim exePath As String = CompanionExePath()
+        If String.IsNullOrEmpty(exePath) OrElse Not File.Exists(exePath) OrElse Not ExchangeServerComponentInstalled() Then
+            AppFileLogger.WriteLine("ExchangeServerLauncher: Media Exchange Server is not installed")
+            Notify(Localization.TF("{0} не установлен на этом компьютере.", ProductNames.ExchangeServer), NotifyLevel.Warning)
+            Return
+        End If
+
+        Dim running As Boolean? = ProbeCompanionMutex()
+        Dim receiver As Version = If(running = True, RunningCompanionVersion(), FileVersionOfExe(exePath))
+        Dim understands As Boolean = ShareActivationPolicy.IsExchangeWindowCapable(receiver)
+        Dim payload As String = If(understands, CompanionExchangeCommand, CompanionShowWindowCommand)
+
+        If running = True Then
+            AppFileLogger.WriteLine("ExchangeServerLauncher: Companion running - " & If(understands, "exchange intent", "plain wake"))
+            Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(payload))
+            If outcome = ForwardOutcome.Delivered Then
+                If Not understands Then
+                    Notify(Localization.TF("Share Manager старой версии не умеет открывать окно {0} отсюда. Обновите его.", ProductNames.ExchangeServer), NotifyLevel.Warning)
+                End If
+                Return
+            End If
+            AppFileLogger.WriteLine("ExchangeServerLauncher: Companion running but not reachable (" & outcome.ToString() & ")")
+            ReportShareManagerSilent()
+            Return
+        End If
+
+        ColdStartCompanion(exePath, If(understands, payload, ""))
+        If Not understands Then
+            Notify(Localization.TF("Share Manager старой версии не умеет открывать окно {0} отсюда. Обновите его.", ProductNames.ExchangeServer), NotifyLevel.Warning)
         End If
     End Function
 

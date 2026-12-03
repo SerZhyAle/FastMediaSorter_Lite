@@ -1,7 +1,9 @@
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
+Imports System.Windows.Data
 Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Shell
@@ -65,7 +67,7 @@ Namespace Lists
             Dim shortcut As New TextBlock With {.Text = If(isParent, ChrW(&H203A).ToString(), command.Shortcut),
                 .VerticalAlignment = VerticalAlignment.Center}
             If Not isParent Then shortcut.FlowDirection = FlowDirection.LeftToRight
-            shortcut.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+            shortcut.SetResourceReference(FrameworkElement.StyleProperty, "Kit.MenuMutedText")
             DockPanel.SetDock(shortcut, Dock.Right)
             header.Children.Add(shortcut)
             ' A checkable row keeps the place of its mark, so the captions of its neighbours stay in one column.
@@ -74,9 +76,12 @@ Namespace Lists
                 item.IsCheckable = True
                 mark = KitCommandButton.CommandIcon(
                     New KitCommand(command.Id, command.Caption, Nothing) With {.Glyph = "action.confirm"}, host)
+                BindMenuGlyphInk(mark)
                 AddLeading(header, mark)
             End If
-            AddLeading(header, KitCommandButton.CommandIcon(command, host))
+            Dim icon As FrameworkElement = KitCommandButton.CommandIcon(command, host)
+            BindMenuGlyphInk(icon)
+            AddLeading(header, icon)
             Dim label As New AccessText With {.VerticalAlignment = VerticalAlignment.Center}
             If String.IsNullOrEmpty(command.Description) Then
                 header.Children.Add(label)
@@ -84,7 +89,7 @@ Namespace Lists
                 Dim lines As New StackPanel With {.VerticalAlignment = VerticalAlignment.Center}
                 Dim second As New TextBlock With {.Text = command.Description, .TextWrapping = TextWrapping.Wrap,
                     .HorizontalAlignment = HorizontalAlignment.Left}
-                second.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                second.SetResourceReference(FrameworkElement.StyleProperty, "Kit.MenuMutedText")
                 second.SetResourceReference(FrameworkElement.MaxWidthProperty, "Metric.TipMaxWidth")
                 lines.Children.Add(label)
                 lines.Children.Add(second)
@@ -132,6 +137,14 @@ Namespace Lists
             refreshers.Add(refresh)
             Return item
         End Function
+
+        Private Shared Sub BindMenuGlyphInk(element As FrameworkElement)
+            Dim glyph As KitGlyph = TryCast(element, KitGlyph)
+            If glyph Is Nothing Then Return
+            glyph.SetBinding(KitGlyph.InkProperty, New Binding("Foreground") With {
+                .RelativeSource = New RelativeSource(RelativeSourceMode.FindAncestor, GetType(MenuItem), 1)
+            })
+        End Sub
 
         Friend Shared Sub AddLeading(header As DockPanel, element As FrameworkElement)
             If element Is Nothing Then Return

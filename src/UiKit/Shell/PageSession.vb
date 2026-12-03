@@ -16,6 +16,7 @@ Namespace Shell
         Private ReadOnly _noticeTimer As DispatcherTimer
         Private ReadOnly _runLock As New SemaphoreSlim(1, 1)
         Private _notice As StatusLine
+        Private _pageStatus As StatusLine
         Private _running As StatusLine
         Private _runningDetail As String
         Private _noticeLife As TimeSpan = TimeSpan.FromSeconds(6)
@@ -42,6 +43,12 @@ Namespace Shell
         Friend ReadOnly Property Notice As StatusLine
             Get
                 Return _notice
+            End Get
+        End Property
+
+        Friend ReadOnly Property PageStatus As StatusLine
+            Get
+                Return _pageStatus
             End Get
         End Property
 
@@ -183,6 +190,23 @@ Namespace Shell
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
             _window.SetTitleDetail(text)
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+            Dim apply As Action =
+                Sub()
+                    If String.IsNullOrEmpty(text) Then
+                        _pageStatus = Nothing
+                    Else
+                        _pageStatus = New StatusLine With {.Text = text, .Tone = tone}
+                    End If
+                    RaiseEvent StatusChanged(Me, EventArgs.Empty)
+                End Sub
+            If _window.Dispatcher.CheckAccess() Then
+                apply()
+            Else
+                _window.Dispatcher.BeginInvoke(apply)
+            End If
         End Sub
 
         Friend Sub ApplyProgress(fraction As Double?, detail As String)

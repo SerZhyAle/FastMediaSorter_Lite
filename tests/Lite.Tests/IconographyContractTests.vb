@@ -101,6 +101,38 @@ Public Class IconographyContractTests
     End Sub
 
     <Fact>
+    Public Sub Rtl_glyph_mirroring_comes_from_the_vocabulary_flag_not_a_hand_list()
+        Dim expectedMirrored As String() = VocabularyIds().Where(Function(kv) kv.Value.Contains("""rtl"": ""mirror""", StringComparison.Ordinal)).Select(Function(kv) kv.Key).OrderBy(Function(id) id, StringComparer.Ordinal).ToArray()
+        Dim actualMirrored As String() = IconMap.RtlMirroredGlyphIds.OrderBy(Function(id) id, StringComparer.Ordinal).ToArray()
+        Assert.Equal(expectedMirrored, actualMirrored)
+        Assert.False(IconMap.MirrorsInRtl("media.previous"))
+        Assert.False(IconMap.MirrorsInRtl("media.next"))
+        Assert.True(IconMap.MirrorsInRtl("nav.back"))
+        Assert.True(IconMap.MirrorsInRtl("nav.forward"))
+
+        Dim chromeSource As String = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "Main_Form.Chrome.vb"))
+        Assert.DoesNotContain("MirrorInRtl = carrier Is", chromeSource)
+        Assert.DoesNotContain("ChromeCustomGlyph", chromeSource)
+    End Sub
+
+    <Fact>
+    Public Sub Chrome_window_and_always_on_top_glyphs_render_from_vendored_svg()
+        For Each id As String In {"nav.minimize", "nav.close", "nav.maximize", "nav.restore", "view.always-on-top", "view.always-on-top--off"}
+            Dim pathSvg As String = Path.Combine(GlyphDir, id & ".svg")
+            Assert.True(File.Exists(pathSvg), id & ".svg is missing")
+            Using bmp As Bitmap = GlyphRenderer.RenderSvg(File.ReadAllText(pathSvg), 24, Color.Black)
+                Assert.Equal(24, bmp.Width)
+                Assert.Equal(24, bmp.Height)
+            End Using
+        Next
+        Using filledOnTop As Bitmap = GlyphRenderer.RenderSvg(File.ReadAllText(Path.Combine(GlyphDir, "view.always-on-top.svg")), 24, Color.Black),
+              hollowOnTop As Bitmap = GlyphRenderer.RenderSvg(File.ReadAllText(Path.Combine(GlyphDir, "view.always-on-top--off.svg")), 24, Color.Black)
+            Assert.True(filledOnTop.GetPixel(15, 15).A > 128, "view.always-on-top front window should be filled")
+            Assert.True(hollowOnTop.GetPixel(15, 15).A < 16, "view.always-on-top--off front window should be outlined")
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub The_animation_to_video_button_is_worded_by_the_catalogs_canonical_name()
         ' ICON-SET rule 3 (specification 183): one name per meaning, in every surface. The key of the
         ' button's name is the record's Russian name, and its English and Ukrainian translations are

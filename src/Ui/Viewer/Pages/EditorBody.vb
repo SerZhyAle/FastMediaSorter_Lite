@@ -4,41 +4,39 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports System.Collections.Generic
 Imports System.ComponentModel
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Shell
+Imports Fms.UiKit.Theme
 
 ''' <summary>
 ''' CustomPage body for window <c>editor</c> (slice 23-O):
-''' Row 0 wrapping toolbar (<c>editor.commands</c>), Row 1 fitted canvas (<c>editor.canvas</c>),
-''' Row 2 thickness field, status line and five answer buttons (<c>editor.answers</c>).
+''' Row 0 wrapping <see cref="KitCommandBar"/> (<c>editor.commands</c>), Row 1 fitted canvas (<c>editor.canvas</c>),
+''' Row 2 the adjustment panel (<c>editor.adjust</c>, only while it is open, FMSWIN-0545),
+''' Row 3 <see cref="KitAnswerRow"/> with thickness field and five answers (<c>editor.answers</c>); status moves to window status line.
 ''' </summary>
 Friend NotInheritable Class EditorBody
     Inherits Grid
 
-    Private Shared ReadOnly CanvasSurroundBrush As SolidColorBrush = CreateFrozenBrush(Color.FromRgb(32, 32, 32))
-
     Private ReadOnly _model As EditorModel
     Private ReadOnly _session As IPageSession
     Private ReadOnly _canvas As EditorCanvasElement
-    Private ReadOnly _statusText As TextBlock
     Private ReadOnly _thicknessHost As ContentControl
-    Private ReadOnly _toolbarButtons As New Dictionary(Of String, Button)(StringComparer.Ordinal)
-    Private ReadOnly _answerButtons As New Dictionary(Of String, Button)(StringComparer.Ordinal)
     Private ReadOnly _toolbarCommands As KitCommand()
     Private ReadOnly _answerCommands As KitCommand()
-    Private _colorPickPreview As Border
-    Private _applyCropButton As Button
+    Private ReadOnly _adjustHost As ContentControl
+    Private _commandBar As KitCommandBar
+    Private _answersRow As KitAnswerRow
+    Private _adjustBar As KitCommandBar
     Private _hostWindow As Window
 
     Friend Sub New(model As EditorModel, session As IPageSession)
@@ -53,6 +51,7 @@ Friend NotInheritable Class EditorBody
         RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
         RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1.0, GridUnitType.Star)})
         RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+        RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
 
         _toolbarCommands = EditorWindow.Commands(_model)
         _answerCommands = EditorWindow.AnswerCommands(_model)
@@ -64,38 +63,42 @@ Friend NotInheritable Class EditorBody
         Grid.SetRow(commandBar, 0)
         Children.Add(commandBar)
 
-        ' Row 1: neutral dark photo surround hosting the fitted canvas element.
+        ' Row 1: neutral dark photo surround from Theme.PhotoSurround hosting the fitted canvas element.
         _canvas = New EditorCanvasElement(_model)
         Dim canvasHost As New Border With {
-            .Background = CanvasSurroundBrush,
             .ClipToBounds = True,
             .Child = _canvas
         }
+        canvasHost.SetResourceReference(Border.BackgroundProperty, ThemeResources.Key("PhotoSurround"))
         Grid.SetRow(canvasHost, 1)
         Children.Add(canvasHost)
 
-        ' Row 2: thickness + status line + five answers.
+        ' Row 2: the adjustment panel, built only while it is open.
+        _adjustHost = New ContentControl With {
+            .Focusable = False,
+            .HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            .Visibility = Visibility.Collapsed
+        }
+        AutomationProperties.SetAutomationId(_adjustHost, "editor.adjust")
+        Grid.SetRow(_adjustHost, 2)
+        Children.Add(_adjustHost)
+
+        ' Row 3: thickness + five answers.
         _thicknessHost = New ContentControl With {
             .Focusable = False,
             .VerticalAlignment = VerticalAlignment.Center,
-            .MinWidth = Math.Round(220.0 * metrics.Factor),
-            .Margin = New Thickness(0, 0, Math.Round(metrics.Gap), 0)
+            .MinWidth = Math.Round(220.0 * metrics.Factor)
         }
         _thicknessHost.Content = BuildThicknessRows()
 
-        _statusText = New TextBlock With {
-            .TextWrapping = TextWrapping.Wrap,
-            .VerticalAlignment = VerticalAlignment.Center
-        }
-        _statusText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
-        AutomationProperties.SetAutomationId(_statusText, "editor.status")
-
         Dim answersRow As FrameworkElement = BuildAnswersRow(metrics)
-        Grid.SetRow(answersRow, 2)
+        Grid.SetRow(answersRow, 3)
         Children.Add(answersRow)
 
         AddHandler _model.StateChanged, AddressOf OnModelStateChanged
         AddHandler _model.ThicknessExternalChanged, AddressOf OnThicknessExternalChanged
+        AddHandler _model.AdjustmentPanelChanged, AddressOf OnAdjustmentPanelChanged
+        AddHandler _canvas.TextRequested, AddressOf OnTextRequested
         AddHandler Loaded, AddressOf OnBodyLoaded
         AddHandler Unloaded, AddressOf OnBodyUnloaded
 
@@ -120,174 +123,33 @@ Friend NotInheritable Class EditorBody
     End Sub
 
     Private Function BuildCommandRow(metrics As KitMetrics) As FrameworkElement
-        Dim wrap As New WrapPanel With {
-            .Orientation = Orientation.Horizontal,
-            .UseLayoutRounding = True,
-            .SnapsToDevicePixels = True
-        }
-        AutomationProperties.SetAutomationId(wrap, "editor.commands")
-
         Dim gap As Double = Math.Max(2.0, Math.Round(metrics.ToolbarGap))
         Dim pad As Double = Math.Round(metrics.Gap)
-        Dim btnHeight As Double = Math.Max(Math.Round(metrics.TargetMin), Math.Round(metrics.ControlHeight))
 
-        For Each cmd As KitCommand In _toolbarCommands
-            Dim btn As Button = CreateToolbarButton(cmd, metrics, btnHeight)
-            btn.Margin = New Thickness(0, 0, gap, gap)
-            _toolbarButtons(cmd.Id) = btn
-            If String.Equals(cmd.Id, "cmd.apply_crop", StringComparison.Ordinal) Then
-                _applyCropButton = btn
-            End If
-            wrap.Children.Add(btn)
-        Next
-
-        Dim border As New Border With {
-            .Padding = New Thickness(pad, Math.Round(metrics.GroupGap), pad, Math.Max(0.0, Math.Round(metrics.GroupGap) - gap)),
-            .Child = wrap
+        _commandBar = New KitCommandBar(_toolbarCommands, Function() New CommandContext(Nothing, Nothing, _session)) With {
+            .Name = "editor_commands",
+            .Wraps = True
         }
-        border.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceCard")
-        border.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-        border.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness.Bottom")
+        AutomationProperties.SetAutomationId(_commandBar, "editor.commands")
+
+        Dim border As New KitBarSurface(False) With {
+            .Padding = New Thickness(pad, Math.Round(metrics.GroupGap), pad, Math.Max(0.0, Math.Round(metrics.GroupGap) - gap)),
+            .Child = _commandBar
+        }
         Return border
     End Function
 
-    Private Function CreateToolbarButton(cmd As KitCommand, metrics As KitMetrics, btnHeight As Double) As Button
-        Dim btn As New Button With {
-            .MinHeight = btnHeight,
-            .MinWidth = btnHeight,
-            .VerticalContentAlignment = VerticalAlignment.Center,
-            .HorizontalContentAlignment = HorizontalAlignment.Center
-        }
-        AutomationProperties.SetAutomationId(btn, cmd.Id)
-        AutomationProperties.SetName(btn, cmd.Caption)
-        ToolTipService.SetShowOnDisabled(btn, True)
-
-        Dim isSwatch As Boolean = cmd.Id.StartsWith("color.swatch.", StringComparison.Ordinal)
-        Dim isColorPick As Boolean = String.Equals(cmd.Id, "color.pick", StringComparison.Ordinal)
-
-        If isSwatch Then
-            btn.Width = btnHeight
-            btn.Height = btnHeight
-            btn.Padding = New Thickness(0)
-            btn.SetResourceReference(StyleProperty, "Kit.FlatCommand")
-            Dim idx As Integer = 0
-            Integer.TryParse(cmd.Id.Substring("color.swatch.".Length), idx)
-            Dim c As System.Drawing.Color = If(idx >= 1 AndAlso idx <= EditorToolCatalog.Swatches.Length,
-                                               EditorToolCatalog.Swatches(idx - 1), System.Drawing.Color.Black)
-            Dim side As Double = Math.Round(metrics.Glyph)
-            Dim chip As New Border With {
-                .Width = side,
-                .Height = side,
-                .Background = CreateFrozenBrush(Color.FromArgb(c.A, c.R, c.G, c.B)),
-                .BorderThickness = New Thickness(1.0)
-            }
-            chip.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-            btn.Content = chip
-            btn.ToolTip = cmd.Caption
-        ElseIf isColorPick Then
-            Dim padX As Double = Math.Round(metrics.ToolbarPadX)
-            btn.Padding = New Thickness(padX, 0, padX, 0)
-            btn.SetResourceReference(StyleProperty, "Kit.FlatCommand")
-            Dim panel As New StackPanel With {.Orientation = Orientation.Horizontal, .VerticalAlignment = VerticalAlignment.Center}
-            Dim side As Double = Math.Round(metrics.Glyph)
-            _colorPickPreview = New Border With {
-                .Width = side,
-                .Height = side,
-                .Margin = New Thickness(0, 0, Math.Round(metrics.GroupGap), 0),
-                .BorderThickness = New Thickness(1.0)
-            }
-            _colorPickPreview.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-            panel.Children.Add(_colorPickPreview)
-            panel.Children.Add(New TextBlock With {.Text = cmd.Caption, .VerticalAlignment = VerticalAlignment.Center})
-            btn.Content = panel
-            btn.ToolTip = cmd.Caption
-        Else
-            Dim padX As Double = Math.Round(metrics.ToolbarPadX)
-            btn.Padding = New Thickness(padX, 0, padX, 0)
-            btn.SetResourceReference(StyleProperty, If(cmd.Rank = CommandRank.Primary, "Kit.PrimaryCommand", "Kit.FlatCommand"))
-            btn.Content = BuildCaptionContent(cmd, metrics)
-            btn.ToolTip = ToolbarTooltipFor(cmd)
-        End If
-
-        Dim captured As KitCommand = cmd
-        AddHandler btn.Click,
-            Async Sub(s, e)
-                e.Handled = True
-                Await RunCommandAsync(captured)
-            End Sub
-
-        Return btn
-    End Function
-
     Private Function BuildAnswersRow(metrics As KitMetrics) As FrameworkElement
-        Dim footer As New Grid With {
-            .UseLayoutRounding = True,
-            .SnapsToDevicePixels = True
+        _answersRow = New KitAnswerRow(_answerCommands, Function() New CommandContext(Nothing, Nothing, _session), _thicknessHost) With {
+            .Name = "editor_answers"
         }
-        AutomationProperties.SetAutomationId(footer, "editor.answers")
-        footer.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
-        footer.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
-
-        ' Sub-row 0: thickness (reading start) + status / size line (fills).
-        Dim topRow As New Grid With {.Margin = New Thickness(0, 0, 0, Math.Round(metrics.GroupGap))}
-        topRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
-        topRow.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1.0, GridUnitType.Star)})
-        Grid.SetColumn(_thicknessHost, 0)
-        Grid.SetColumn(_statusText, 1)
-        topRow.Children.Add(_thicknessHost)
-        topRow.Children.Add(_statusText)
-        Grid.SetRow(topRow, 0)
-        footer.Children.Add(topRow)
-
-        ' Sub-row 1: five answers aligned to reading end.
-        Dim gap As Double = Math.Round(metrics.AnswerGap)
-        Dim btnHeight As Double = Math.Max(Math.Round(metrics.TargetMin), Math.Round(metrics.ControlHeight))
-        Dim minW As Double = Math.Round(metrics.AnswerMinWidth)
-        Dim padX As Double = Math.Round(metrics.ButtonPadX)
-
-        Dim answersWrap As New WrapPanel With {
-            .Orientation = Orientation.Horizontal,
-            .HorizontalAlignment = HorizontalAlignment.Right,
-            .UseLayoutRounding = True,
-            .SnapsToDevicePixels = True
-        }
-
-        For i As Integer = 0 To _answerCommands.Length - 1
-            Dim cmd As KitCommand = _answerCommands(i)
-            Dim btn As New Button With {
-                .MinWidth = minW,
-                .MinHeight = btnHeight,
-                .Padding = New Thickness(padX, 0, padX, 0),
-                .Margin = New Thickness(If(i = 0, 0.0, gap), 0, 0, 0),
-                .Content = BuildCaptionContent(cmd, metrics)
-            }
-            btn.SetResourceReference(StyleProperty, If(cmd.Rank = CommandRank.Primary, "Kit.PrimaryCommand", "Kit.FramedCommand"))
-            AutomationProperties.SetAutomationId(btn, cmd.Id)
-            AutomationProperties.SetName(btn, cmd.Caption)
-            ToolTipService.SetShowOnDisabled(btn, True)
-
-            Dim captured As KitCommand = cmd
-            AddHandler btn.Click,
-                Async Sub(s, e)
-                    e.Handled = True
-                    Await RunCommandAsync(captured)
-                End Sub
-
-            _answerButtons(cmd.Id) = btn
-            answersWrap.Children.Add(btn)
-        Next
-
-        Grid.SetRow(answersWrap, 1)
-        footer.Children.Add(answersWrap)
+        AutomationProperties.SetAutomationId(_answersRow, "editor.answers")
 
         Dim pad As Double = Math.Round(metrics.Gap)
-        Dim border As New Border With {
+        Dim border As New KitBarSurface(True) With {
             .Padding = New Thickness(pad, Math.Round(metrics.GroupGap), pad, Math.Round(metrics.GroupGap)),
-            .Child = footer
+            .Child = _answersRow
         }
-        border.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceCard")
-        border.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-        border.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness.Top")
         Return border
     End Function
 
@@ -311,113 +173,95 @@ Friend NotInheritable Class EditorBody
         Return rows
     End Function
 
-    Private Shared Function BuildCaptionContent(cmd As KitCommand, metrics As KitMetrics) As FrameworkElement
-        Dim panel As New StackPanel With {
-            .Orientation = Orientation.Horizontal,
-            .VerticalAlignment = VerticalAlignment.Center
-        }
-        If Not String.IsNullOrEmpty(cmd.Glyph) Then
-            Dim side As Double = Math.Round(metrics.Glyph)
-            Dim glyph As New KitGlyph With {
-                .GlyphId = cmd.Glyph,
-                .Side = side,
-                .Margin = New Thickness(0, 0, Math.Round(metrics.GroupGap), 0)
-            }
-            glyph.SetResourceReference(KitGlyph.InkProperty, If(cmd.Rank = CommandRank.Primary, "Theme.AccentInk", "Theme.TextPrimary"))
-            panel.Children.Add(glyph)
+    Private Sub RebuildAdjustPanel()
+        If Not _model.Adjusting Then
+            _adjustBar = Nothing
+            _adjustHost.Content = Nothing
+            _adjustHost.Visibility = Visibility.Collapsed
+            Return
         End If
-        panel.Children.Add(New TextBlock With {
-            .Text = cmd.Caption,
-            .VerticalAlignment = VerticalAlignment.Center
-        })
-        Return panel
-    End Function
 
-    Private Shared Function ToolbarTooltipFor(cmd As KitCommand) As String
-        Select Case cmd.Id
-            Case "tool.crop" : Return EditorToolCatalog.Hint(EditorTool.Crop)
-            Case "tool.brush" : Return EditorToolCatalog.Hint(EditorTool.Brush)
-            Case "tool.rect" : Return EditorToolCatalog.Hint(EditorTool.RectangleOutline)
-            Case "tool.rect_filled" : Return EditorToolCatalog.Hint(EditorTool.RectangleFilled)
-            Case "tool.ellipse" : Return EditorToolCatalog.Hint(EditorTool.EllipseOutline)
-            Case "tool.ellipse_filled" : Return EditorToolCatalog.Hint(EditorTool.EllipseFilled)
-            Case "cmd.rotate_left" : Return Localization.T("Повернуть влево (Ctrl+[); отразить - H / V")
-            Case "cmd.rotate_right" : Return Localization.T("Повернуть вправо (Ctrl+]); отразить - H / V")
-            Case Else
-                If Not String.IsNullOrEmpty(cmd.Shortcut) Then
-                    Return cmd.Caption & " (" & cmd.Shortcut & ")"
-                End If
-                Return cmd.Caption
-        End Select
-    End Function
+        Dim metrics As KitMetrics = CurrentMetrics()
+        _adjustBar = New KitCommandBar(EditorWindow.AdjustCommands(_model), Function() New CommandContext(Nothing, Nothing, _session)) With {
+            .Name = "editor_adjust_commands",
+            .Wraps = True
+        }
+        AutomationProperties.SetAutomationId(_adjustBar, "editor.adjust_commands")
 
-    Private Async Function RunCommandAsync(cmd As KitCommand) As Task
-        If cmd Is Nothing OrElse cmd.Run Is Nothing Then Return
-        Dim ctx As New CommandContext(Nothing, Nothing, _session)
-        If cmd.CanRun IsNot Nothing AndAlso Not cmd.CanRun.Invoke(ctx) Then Return
-        Await cmd.Run.Invoke(ctx)
-        RefreshAll()
+        Dim stack As New StackPanel()
+        stack.Children.Add(BuildAdjustRows())
+        stack.Children.Add(_adjustBar)
+
+        Dim pad As Double = Math.Round(metrics.Gap)
+        _adjustHost.Content = New KitBarSurface(True) With {
+            .Padding = New Thickness(pad, Math.Round(metrics.GroupGap), pad, Math.Round(metrics.GroupGap)),
+            .Child = stack
+        }
+        _adjustHost.Visibility = Visibility.Visible
+        _adjustBar.Refresh()
+    End Sub
+
+    Private Function BuildAdjustRows() As KitRows
+        Dim percentText As Func(Of Integer, String) = Function(v) v.ToString() & " %"
+        Dim brightness As New SliderSetting("adjust.brightness", Localization.T("Яркость:")) With {
+            .Minimum = EditorAdjustment.Min_Brightness,
+            .Maximum = EditorAdjustment.Max_Brightness,
+            .Live = True,
+            .ValueText = Function(v) If(v > 0, "+" & v.ToString(), v.ToString()),
+            .Read = Function() _model.PendingAdjustment.Brightness,
+            .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithBrightness(v))
+        }
+        Dim contrast As New SliderSetting("adjust.contrast", Localization.T("Контраст:")) With {
+            .Minimum = 0,
+            .Maximum = EditorAdjustment.Max_Percent,
+            .Live = True,
+            .ValueText = percentText,
+            .Read = Function() _model.PendingAdjustment.ContrastPercent,
+            .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithContrast(v))
+        }
+        Dim saturation As New SliderSetting("adjust.saturation", Localization.T("Насыщенность:")) With {
+            .Minimum = 0,
+            .Maximum = EditorAdjustment.Max_Percent,
+            .Live = True,
+            .ValueText = percentText,
+            .Read = Function() _model.PendingAdjustment.SaturationPercent,
+            .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithSaturation(v))
+        }
+        Dim filter As New ChoiceSetting("adjust.filter", Localization.T("Фильтр:")) With {
+            .Style = ChoiceStyle.DropDown,
+            .Choices = Function() New ChoiceItem() {
+                New ChoiceItem(NameOf(EditorColorFilter.None), Localization.T("Без фильтра")),
+                New ChoiceItem(NameOf(EditorColorFilter.Grayscale), Localization.T("Оттенки серого")),
+                New ChoiceItem(NameOf(EditorColorFilter.Sepia), Localization.T("Сепия")),
+                New ChoiceItem(NameOf(EditorColorFilter.Negative), Localization.T("Негатив"))},
+            .Read = Function() _model.PendingAdjustment.Filter.ToString(),
+            .Write = Sub(v)
+                         Dim chosen As EditorColorFilter
+                         If [Enum].TryParse(v, chosen) Then _model.SetAdjustment(_model.PendingAdjustment.WithFilter(chosen))
+                     End Sub
+        }
+        Dim grp As New SettingGroup("editor-adjust", "") With {
+            .Collapsible = False,
+            .Rows = New SettingBase() {brightness, contrast, saturation, filter}
+        }
+        Return New KitRows(New SettingGroup() {grp}, _session)
     End Function
 
     Private Sub RefreshAll()
-        Dim ctx As New CommandContext(Nothing, Nothing, _session)
-
-        For Each cmd As KitCommand In _toolbarCommands
-            Dim btn As Button = Nothing
-            If Not _toolbarButtons.TryGetValue(cmd.Id, btn) Then Continue For
-            btn.IsEnabled = If(cmd.CanRun IsNot Nothing, cmd.CanRun.Invoke(ctx), True)
-
-            Dim isSelectedTool As Boolean = ToolMatches(cmd.Id, _model.CurrentTool)
-            If cmd.Id.StartsWith("tool.", StringComparison.Ordinal) Then
-                If isSelectedTool Then
-                    btn.SetResourceReference(Button.BackgroundProperty, "Theme.SurfaceSelected")
-                    btn.SetResourceReference(Button.BorderBrushProperty, "Theme.Accent")
-                Else
-                    btn.ClearValue(Button.BackgroundProperty)
-                    btn.ClearValue(Button.BorderBrushProperty)
-                End If
-            End If
-        Next
-
-        If _applyCropButton IsNot Nothing Then
-            _applyCropButton.Visibility = If(_model.HasCropFrame AndAlso Not _model.Saving, Visibility.Visible, Visibility.Collapsed)
-        End If
-
-        If _colorPickPreview IsNot Nothing Then
-            Dim c As System.Drawing.Color = _model.CurrentColor
-            _colorPickPreview.Background = CreateFrozenBrush(Color.FromArgb(c.A, c.R, c.G, c.B))
-        End If
-
-        For Each cmd As KitCommand In _answerCommands
-            Dim btn As Button = Nothing
-            If Not _answerButtons.TryGetValue(cmd.Id, btn) Then Continue For
-            Dim enabled As Boolean = If(cmd.CanRun IsNot Nothing, cmd.CanRun.Invoke(ctx), True)
-            btn.IsEnabled = enabled
-            If Not enabled AndAlso cmd.DisabledReason IsNot Nothing Then
-                Dim reason As String = cmd.DisabledReason.Invoke(ctx)
-                btn.ToolTip = If(String.IsNullOrEmpty(reason), Nothing, reason)
-            ElseIf Not String.IsNullOrEmpty(cmd.Shortcut) Then
-                btn.ToolTip = cmd.Caption & " (" & cmd.Shortcut & ")"
-            Else
-                btn.ToolTip = Nothing
-            End If
-        Next
-
+        _commandBar?.Refresh()
+        _answersRow?.Refresh()
+        _adjustBar?.Refresh()
         _thicknessHost.IsEnabled = Not _model.Saving
-        _statusText.Text = _model.CurrentStatusText()
+        _session?.SetStatus(_model.CurrentStatusText(), _model.CurrentStatusTone())
     End Sub
 
-    Private Shared Function ToolMatches(commandId As String, tool As EditorTool) As Boolean
-        Select Case commandId
-            Case "tool.crop" : Return tool = EditorTool.Crop
-            Case "tool.brush" : Return tool = EditorTool.Brush
-            Case "tool.rect" : Return tool = EditorTool.RectangleOutline
-            Case "tool.rect_filled" : Return tool = EditorTool.RectangleFilled
-            Case "tool.ellipse" : Return tool = EditorTool.EllipseOutline
-            Case "tool.ellipse_filled" : Return tool = EditorTool.EllipseFilled
-            Case Else : Return False
-        End Select
-    End Function
+    Private Sub OnAdjustmentPanelChanged(sender As Object, e As EventArgs)
+        RebuildAdjustPanel()
+    End Sub
+
+    Private Async Sub OnTextRequested(origin As System.Drawing.Point)
+        Await _model.PlaceTextAsync(_session, origin)
+    End Sub
 
     Private Sub OnModelStateChanged(sender As Object, e As EventArgs)
         RefreshAll()
@@ -440,6 +284,8 @@ Friend NotInheritable Class EditorBody
         DetachWindowHandlers()
         RemoveHandler _model.StateChanged, AddressOf OnModelStateChanged
         RemoveHandler _model.ThicknessExternalChanged, AddressOf OnThicknessExternalChanged
+        RemoveHandler _model.AdjustmentPanelChanged, AddressOf OnAdjustmentPanelChanged
+        RemoveHandler _canvas.TextRequested, AddressOf OnTextRequested
         _canvas.Detach()
     End Sub
 
@@ -501,6 +347,14 @@ Friend NotInheritable Class EditorBody
                     e.Handled = True
                     _model.SelectTool(EditorTool.Crop)
                     Return
+                Case Key.T
+                    e.Handled = True
+                    _model.SelectTool(EditorTool.Text)
+                    Return
+                Case Key.E
+                    e.Handled = True
+                    _model.SelectTool(EditorTool.Eraser)
+                    Return
                 Case Key.H
                     e.Handled = True
                     _model.Flip(horizontal:=True)
@@ -521,12 +375,22 @@ Friend NotInheritable Class EditorBody
         End If
 
         If e.Key = Key.Enter AndAlso Not inTextBox Then
+            If _model.Adjusting Then
+                ' A focused button or list keeps its own Enter.
+                Dim focused As IInputElement = Keyboard.FocusedElement
+                If TypeOf focused Is ButtonBase OrElse TypeOf focused Is ComboBox OrElse TypeOf focused Is ComboBoxItem Then Return
+                e.Handled = True
+                _model.ApplyAdjustments()
+                Return
+            End If
             e.Handled = True
             _model.ApplyCrop()
             Return
         End If
 
         If e.Key = Key.Escape AndAlso Not inTextBox Then
+            ' An open list closes itself first.
+            If TypeOf Keyboard.FocusedElement Is ComboBoxItem Then Return
             e.Handled = True
             If _model.HandleEscapePeel() Then Return
             Await _model.RequestCloseAsync(_session)
@@ -546,6 +410,7 @@ Friend NotInheritable Class EditorBody
 
     Private Sub OnWindowClosed(sender As Object, e As EventArgs)
         DetachWindowHandlers()
+        _model.ReleasePreview()
         If Not _model.IsProbeSession Then
             _model.Document.Dispose()
         End If
@@ -554,12 +419,6 @@ Friend NotInheritable Class EditorBody
     Private Shared Function CurrentMetrics() As KitMetrics
         If KitApp.Host IsNot Nothing Then Return KitApp.Host.Metrics()
         Return KitMetrics.ForProfile(KitProfile.Compact, 1.0)
-    End Function
-
-    Private Shared Function CreateFrozenBrush(c As Color) As SolidColorBrush
-        Dim b As New SolidColorBrush(c)
-        b.Freeze()
-        Return b
     End Function
 
 End Class

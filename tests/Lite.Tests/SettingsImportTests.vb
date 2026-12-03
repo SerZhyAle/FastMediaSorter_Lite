@@ -224,45 +224,155 @@ Public Class SettingsImportTests
 
     ' ---------------------------------------------------------------------- the plan ----
 
+    Private Shared Function Document(preferences As String) As SettingsDocument
+        Return SettingsDocument.Parse("{""SchemaVersion"":1,""Preferences"":{" & preferences & "}}")
+    End Function
+
     <Fact>
     Public Sub The_preview_is_computed_from_the_normalized_document_not_the_raw_input()
-        Dim current As New ModernViewerPreferences()
-        Dim imported As ModernViewerPreferences = ModernViewerPreferences.FromJson(
-            "{""SchemaVersion"":1,""Preferences"":{""ArchiveMaxEntries"":2147483647,""SecureRememberMinutes"":-9}}")
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(
+            New ModernViewerPreferences(), Document("""ArchiveMaxEntries"":2147483647,""SecureRememberMinutes"":-9"))
         Assert.Contains(plan.ReplaceChanges, Function(c) c.StartsWith("ArchiveMaxEntries:") AndAlso c.EndsWith("-> " & ModernViewerPreferences.ArchiveMaxEntriesMax.ToString(CultureInfo.InvariantCulture)))
         Assert.DoesNotContain(plan.ReplaceChanges, Function(c) c.Contains("2147483647"))
     End Sub
 
     <Fact>
-    Public Sub Merge_applies_only_values_that_differ_from_the_shipped_defaults()
+    Public Sub Merge_takes_a_value_the_file_holds_even_when_it_is_the_shipped_default()
         Dim current As New ModernViewerPreferences() With {.RecentFilesLimit = 33, .NameCollisionPolicy = "replace"}
-        ' The document says "ask" - which IS the shipped default - and a non-default limit.
-        Dim imported As New ModernViewerPreferences() With {.NameCollisionPolicy = "ask", .RecentFoldersLimit = 11}
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
+        ' The file says "ask" - which IS the shipped default - and says nothing about RecentFilesLimit.
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(
+            current, Document("""NameCollisionPolicy"":""ask"",""RecentFoldersLimit"":11"))
 
-        Assert.Equal("replace", plan.Merged.NameCollisionPolicy) ' an imported default cannot replace a current non-default
+        Assert.Equal("ask", plan.Merged.NameCollisionPolicy)
         Assert.Equal(11, plan.Merged.RecentFoldersLimit)
         Assert.Equal(33, plan.Merged.RecentFilesLimit)
-        ' ...while Replace would have taken the document's "ask".
-        Assert.Contains(plan.ReplaceChanges, Function(c) c.StartsWith("NameCollisionPolicy:"))
-        Assert.DoesNotContain(plan.MergeChanges, Function(c) c.StartsWith("NameCollisionPolicy:"))
+        Assert.Contains(plan.MergeChanges, Function(c) c.StartsWith("NameCollisionPolicy:"))
+        ' Replace also returns what the file does not hold to the shipped default.
+        Assert.Equal(New ModernViewerPreferences().RecentFilesLimit, plan.Replaced.RecentFilesLimit)
+        Assert.Equal(3, plan.ReplaceChanges.Count)
+        Assert.Equal(2, plan.MergeChanges.Count)
+    End Sub
+
+    <Theory>
+    <InlineData("")>
+    <InlineData("""VideoPositionHistory"":""[]"",""FolderZoomHistory"":""[]"",""VideoFramesFolder"":""""")>
+    Public Sub A_personal_record_the_file_does_not_carry_survives_replace_and_merge(preferences As String)
+        Dim current As ModernViewerPreferences = Profile()
+        current.VideoFramesFolder = "D:\Private\Frames"
+        current.Normalize()
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, Document(preferences))
+        For Each result As ModernViewerPreferences In {plan.Replaced, plan.Merged}
+            Assert.Equal(current.VideoPositionHistory, result.VideoPositionHistory)
+            Assert.Equal(current.FolderZoomHistory, result.FolderZoomHistory)
+            Assert.Equal("D:\Private\Frames", result.VideoFramesFolder)
+        Next
     End Sub
 
     <Fact>
-    Public Sub The_preview_names_the_policy_that_will_apply_replace_and_merge_can_differ_in_size()
-        Dim current As New ModernViewerPreferences() With {.RecentFilesLimit = 33}
-        Dim imported As New ModernViewerPreferences() With {.RecentFoldersLimit = 11}
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
-        Assert.Equal(2, plan.ReplaceChanges.Count) ' Replace also resets RecentFilesLimit to the document's default
-        Assert.Equal(1, plan.MergeChanges.Count)
+    Public Sub A_shareable_export_replaces_the_settings_and_none_of_the_personal_records()
+        Dim current As ModernViewerPreferences = Profile()
+        current.DocumentBookmarks = "[{""Path"":""D:\\Private\\book.epub"",""LastWriteUtcTicks"":1,""Length"":2,""Page"":3}]"
+        current.Normalize()
+        Dim shareable As SettingsDocument = SettingsDocument.Parse(New ModernViewerPreferences().ExportJson())
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, shareable)
+        For Each name As String In ModernViewerPreferences.PersonalDataNames
+            Dim prop As Reflection.PropertyInfo = GetType(ModernViewerPreferences).GetProperty(name)
+            Assert.Equal(prop.GetValue(current), prop.GetValue(plan.Replaced))
+            Assert.Equal(prop.GetValue(current), prop.GetValue(plan.Merged))
+        Next
+        Assert.Equal(New ModernViewerPreferences().RecentFilesLimit, plan.Merged.RecentFilesLimit)
+    End Sub
+
+    <Fact>
+    Public Sub A_personal_record_the_file_does_carry_replaces_the_local_one()
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(Profile(), Document("""VideoFramesFolder"":""E:\\Frames"""))
+        Assert.Equal("E:\Frames", plan.Merged.VideoFramesFolder)
+        Assert.Equal("E:\Frames", plan.Replaced.VideoFramesFolder)
+    End Sub
+
+    <Fact>
+    Public Sub Unknown_keys_and_nulls_are_listed_as_not_imported()
+        Dim parsed As SettingsDocument = SettingsDocument.Parse(
+            "{""SchemaVersion"":1,""Exported"":""today"",""Preferences"":{""FutureSetting"":1,""ConfirmDelete"":null,""RecentFilesLimit"":9}}")
+        Assert.Equal(New String() {"Exported", "FutureSetting", "ConfirmDelete"}, parsed.Skipped)
+        Assert.Equal(New String() {"RecentFilesLimit"}, parsed.Supplied)
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(Profile(), parsed)
+        Assert.Equal("never", plan.Merged.ConfirmDelete) ' a null supplies nothing
+    End Sub
+
+    <Theory>
+    <InlineData("{""SchemaVersion"":1,""SchemaVersion"":1,""Preferences"":{}}", "SchemaVersion")>
+    <InlineData("{""SchemaVersion"":1,""Preferences"":{""RecentFilesLimit"":9,""RecentFilesLimit"":10}}", "RecentFilesLimit")>
+    <InlineData("{""SchemaVersion"":1,""Preferences"":{""RecentFilesLimit"":9,""RecentFiles\u004cimit"":10}}", "RecentFilesLimit")>
+    <InlineData("{""SchemaVersion"":1,""Preferences"":{},""Extra"":[{""a"":1,""a"":2}]}", "a")>
+    Public Sub A_key_named_twice_at_any_depth_refuses_the_document(json As String, key As String)
+        Dim refused As SettingsDocumentException = Assert.Throws(Of SettingsDocumentException)(Sub() SettingsDocument.Parse(json))
+        Assert.Equal(SettingsDocumentFault.RepeatedKey, refused.Fault)
+        Assert.Equal(key, refused.Key)
+    End Sub
+
+    <Fact>
+    Public Sub A_newer_document_version_is_refused_as_newer()
+        Dim refused As SettingsDocumentException = Assert.Throws(Of SettingsDocumentException)(
+            Sub() SettingsDocument.Parse("{""SchemaVersion"":2,""Preferences"":{}}"))
+        Assert.Equal(SettingsDocumentFault.NewerVersion, refused.Fault)
+    End Sub
+
+    <Fact>
+    Public Sub A_document_over_the_size_ceiling_is_refused_in_text_and_on_disk()
+        Dim json As String = New ModernViewerPreferences().ExportJson()
+        Dim bytes As Integer = System.Text.Encoding.UTF8.GetByteCount(json)
+        Assert.NotNull(SettingsDocument.Parse(json, bytes))
+        Assert.Equal(SettingsDocumentFault.TooLarge,
+                     Assert.Throws(Of SettingsDocumentException)(Sub() SettingsDocument.Parse(json, bytes - 1)).Fault)
+        Dim file As String = TempDir() & ".json"
+        Try
+            IO.File.WriteAllBytes(file, System.Text.Encoding.UTF8.GetBytes(json))
+            Assert.Equal(json, SettingsDocument.ReadText(file, bytes))
+            Assert.Equal(SettingsDocumentFault.TooLarge,
+                         Assert.Throws(Of SettingsDocumentException)(Sub() SettingsDocument.ReadText(file, bytes - 1)).Fault)
+        Finally
+            If IO.File.Exists(file) Then IO.File.Delete(file)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_file_is_read_as_strict_utf8_or_utf16_with_its_mark()
+        Dim file As String = TempDir() & ".json"
+        Try
+            For Each encoding As System.Text.Encoding In {New System.Text.UTF8Encoding(True), System.Text.Encoding.Unicode, System.Text.Encoding.BigEndianUnicode}
+                IO.File.WriteAllText(file, "{""é"":1}", encoding)
+                Assert.Equal("{""é"":1}", SettingsDocument.ReadText(file))
+            Next
+            IO.File.WriteAllBytes(file, New Byte() {&H7B, &H22, &HC3, &H28, &H22, &H7D})
+            Assert.ThrowsAny(Of System.Text.DecoderFallbackException)(Sub() SettingsDocument.ReadText(file))
+        Finally
+            If IO.File.Exists(file) Then IO.File.Delete(file)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_document_nested_past_the_ceiling_is_refused()
+        Dim deep As Integer = SettingsDocument.MaxDepth + 1
+        Dim json As String = "{""SchemaVersion"":1,""Preferences"":{},""Deep"":" & New String("["c, deep) & New String("]"c, deep) & "}"
+        Assert.ThrowsAny(Of System.Text.Json.JsonException)(Sub() SettingsDocument.Parse(json))
+    End Sub
+
+    <Fact>
+    Public Sub A_preview_value_is_one_line_and_cut()
+        Dim shown As String = SettingsImportPlan.Shown("a" & vbCrLf & "b" & ChrW(&H202E) & New String("x"c, 100))
+        Assert.StartsWith("a  b x", shown)
+        Assert.EndsWith("..", shown)
+        Assert.Equal(SettingsImportPlan.ShownLimit + 2, shown.Length)
+        Dim pair As String = New String("x"c, SettingsImportPlan.ShownLimit - 1) & Char.ConvertFromUtf32(&H1F600) & "tail"
+        Assert.Equal(New String("x"c, SettingsImportPlan.ShownLimit - 1) & "..", SettingsImportPlan.Shown(pair))
     End Sub
 
     <Fact>
     Public Sub Building_a_plan_never_mutates_the_live_model()
         Dim current As New ModernViewerPreferences() With {.RecentFilesLimit = 33}
         Dim snapshot As String = current.ExportJson(True)
-        SettingsImportPlan.Build(current, New ModernViewerPreferences() With {.RecentFilesLimit = 5})
+        SettingsImportPlan.Build(current, Document("""RecentFilesLimit"":5"))
         Assert.Equal(snapshot, current.ExportJson(True))
         Assert.Equal(33, current.RecentFilesLimit)
     End Sub
@@ -389,8 +499,7 @@ Public Class SettingsImportTests
         Dim current As ModernViewerPreferences = Profile()
         Dim originalJson As String = current.ExportJson(True)
 
-        Dim importedJson As String = "{""SchemaVersion"":1,""Preferences"":{""RecentFilesLimit"":100,""ArchiveCacheMaxMb"":8192}}"
-        Dim imported As ModernViewerPreferences = ModernViewerPreferences.FromJson(importedJson)
+        Dim imported As SettingsDocument = Document("""RecentFilesLimit"":100,""ArchiveCacheMaxMb"":8192")
         Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
 
         Assert.NotEmpty(plan.ReplaceChanges)
@@ -407,9 +516,7 @@ Public Class SettingsImportTests
         Dim current As ModernViewerPreferences = Profile()
         Dim originalJson As String = current.ExportJson(True)
 
-        Dim importedJson As String = "{""SchemaVersion"":1,""Preferences"":{""RecentFilesLimit"":99}}"
-        Dim imported As ModernViewerPreferences = ModernViewerPreferences.FromJson(importedJson)
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
+        SettingsImportPlan.Build(current, Document("""RecentFilesLimit"":99"))
 
         Dim invalidDir As String = Path.Combine(Path.GetTempPath(), "nonexistent-" & Guid.NewGuid().ToString("N"), "nested")
         ' Backup creation fails because directory is blocked / unwritable:
@@ -468,8 +575,9 @@ Public Class SettingsImportTests
             """ConfirmDelete"":""invalidChoice""" &
         "}}"
 
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, SettingsDocument.Parse(importedJson))
         Dim imported As ModernViewerPreferences = ModernViewerPreferences.FromJson(importedJson)
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
+        Assert.Equal(ModernViewerPreferences.ArchiveCacheMaxMbMax, plan.Merged.ArchiveCacheMaxMb)
 
         ' Verify plan was computed with normalized values (Spec 103)
         Assert.Equal(ModernViewerPreferences.ArchiveCacheMaxMbMax, imported.ArchiveCacheMaxMb)
@@ -496,12 +604,11 @@ Public Class SettingsImportTests
     <Fact>
     Public Sub Merge_takes_the_normalized_limit_and_preserves_never_and_the_session_zero()
         ' The document carries a limit that must not survive raw, the owner's explicit
-        ' "never", and an explicit zero (session lifetime). All three differ from the
-        ' shipped defaults, so Merge takes them - but the limit only in its normalized form.
-        Dim imported As ModernViewerPreferences = ModernViewerPreferences.FromJson(
-            "{""SchemaVersion"":1,""Preferences"":{""ArchiveMaxEntries"":2147483647,""ConfirmDelete"":""never"",""SecureRememberMinutes"":0,""RecentFilesLimit"":9}}")
+        ' "never", and an explicit zero (session lifetime). All of them differ from the
+        ' current profile, so Merge takes them - but the limit only in its normalized form.
         Dim current As New ModernViewerPreferences()
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(current, imported)
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(
+            current, Document("""ArchiveMaxEntries"":2147483647,""ConfirmDelete"":""never"",""SecureRememberMinutes"":0,""RecentFilesLimit"":9"))
 
         Assert.Equal(ModernViewerPreferences.ArchiveMaxEntriesMax, plan.Merged.ArchiveMaxEntries)
         Assert.Equal("never", plan.Merged.ConfirmDelete)

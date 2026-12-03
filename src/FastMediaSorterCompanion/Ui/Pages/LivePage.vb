@@ -67,19 +67,9 @@ Friend NotInheritable Class LivePage
                 New InfoSetting("air_listeners", Localization.T("Слушателей")) With {
                     .HelpAnchor = "air",
                     .Value = Function() If(m.OnAir, m.ListenersText(), "0")},
-                New CustomSetting("air_level", Localization.T("Уровень звука")) With {
+                New LevelMeterSetting("air_level", Localization.T("Уровень звука")) With {
                     .HelpAnchor = "air",
-                    .Create = Function()
-                                  Dim bar As New System.Windows.Controls.ProgressBar With {
-                                      .Minimum = 0, .Maximum = 1, .MinWidth = 120, .Focusable = False, .IsTabStop = False,
-                                      .Value = If(m.OnAir, m.LevelPeak, 0)}
-                                  System.Windows.Automation.AutomationProperties.SetName(bar, Localization.T("Уровень звука"))
-                                  Dim tick As New System.Windows.Threading.DispatcherTimer With {.Interval = TimeSpan.FromMilliseconds(100)}
-                                  AddHandler tick.Tick, Sub(sender, e) bar.Value = If(m.OnAir, m.LevelPeak, 0)
-                                  AddHandler bar.Loaded, Sub(sender, e) tick.Start()
-                                  AddHandler bar.Unloaded, Sub(sender, e) tick.Stop()
-                                  Return bar
-                              End Function,
+                    .Level = Function() If(m.OnAir, m.LevelPeak, 0.0),
                     .VisibleWhen = Function() m.OnAir AndAlso m.HasAudio},
                 New InfoSetting("air_last", Localization.T("Последняя попытка")) With {
                     .HelpAnchor = "air",

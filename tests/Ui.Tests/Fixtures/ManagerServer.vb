@@ -9,6 +9,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Fms.UiKit.Host
+Imports Fms.UiKit.Model
 
 ''' <summary>Seeds <see cref="ManagerPageContext.Server"/> for every Ui.Tests fixture state (FMSWIN-0393 stage 15-B..F).</summary>
 Friend NotInheritable Class ManagerServer
@@ -108,7 +109,7 @@ Friend NotInheritable Class ManagerServer
             .AuditLogExists = Function() Not isEmpty AndAlso Not isBroken,
             .AuditInitiallyOpen = String.Equals(normalized, "expanded", StringComparison.Ordinal),
             .PendingLogDaysOverride = If(String.Equals(normalized, "pending", StringComparison.Ordinal), 60, CType(Nothing, Integer?)),
-            .InvalidRangeOverride = If(String.Equals(normalized, "invalid", StringComparison.Ordinal), New PortRange(40100, 40000), CType(Nothing, PortRange?)),
+            .InvalidRangeOverride = If(String.Equals(normalized, "invalid", StringComparison.Ordinal), New NumberRange(40100, 40000), CType(Nothing, NumberRange?)),
             .ShowDiagnosis = Function(owner, d) Task.CompletedTask,
             .AddResource = Function() Task.CompletedTask,
             .ReplayWelcome = Function() Task.CompletedTask

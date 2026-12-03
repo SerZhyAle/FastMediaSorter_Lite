@@ -3,26 +3,13 @@ Option Strict On
 Imports System.Windows.Forms
 
 ''' <summary>
-''' The viewer's system message box (ticket 124, UX-205): <c>MessageBox.Show</c> with the two things the stock call
-''' leaves out. In a right-to-left interface language the box is read and aligned right to left
-''' (<c>RtlReading</c> + <c>RightAlign</c> - no call anywhere in the tree passed them, so Arabic and Urdu got a
-''' left-to-right box), and a box asked for with no owner gets the viewer as its owner on the mainline, which is
-''' what puts a native box above a viewer pinned "on top" (Main_Form.WindowPinning.vb: a native dialog cannot carry
-''' the topmost flag, only an owner).
+''' The viewer's message and question adapter: on the mainline, <c>OK</c>, <c>RetryCancel</c>, <c>OKCancel</c>,
+''' <c>YesNo</c>, and <c>YesNoCancel</c> all route through <see cref="ViewerBoxAnswerSets"/> and <c>AskDialogs.Choose</c>
+''' to the kit D1 dialog (<c>AbortRetryIgnore</c> is unsupported on mainline and <c>ShowSystem</c> is retired).
 '''
-''' It is a question surface for what must stay a SYSTEM box (an OS-level failure, a one-line OK). Questions that
-''' name their answers go through <c>AskDialogs</c> instead, and news goes to <c>Notify</c>.
-'''
-''' Since ticket 243 T-12a the mainline also routes every QUESTION asked here - <c>OKCancel</c>, <c>YesNo</c>,
-''' <c>YesNoCancel</c> - to the product-owned question window (BUTTONS 2.0 section 1: a system dialog must not be used
-''' solely to evade a required product-owned component): the answers read cancel-first in the interface language's
-''' direction, Escape and the close box answer the cancel answer, the call site's default answer is kept. The
-''' translation is <see cref="ViewerBoxMapping"/>. <c>OK</c> alone, <c>RetryCancel</c> and <c>AbortRetryIgnore</c> stay
-''' the system box, and so does a question that asks for it by <see cref="ShowSystem"/>.
-'''
-''' Compiled by both builds and identical on net48: the fallback has no right-to-left language, gets no implicit
-''' owner and routes nothing (every new path is behind <c>#If Not NETFRAMEWORK</c>), so every call there is the stock
-''' call, byte for byte (the maintenance policy of CLAUDE.md).
+''' Compiled by both builds and unchanged on net48: the fallback has no right-to-left language, gets no implicit
+''' owner and routes nothing (every mainline path is behind <c>#If Not NETFRAMEWORK</c>), so every call there remains
+''' the stock <c>MessageBox.Show</c>, byte for byte (the maintenance policy of CLAUDE.md).
 ''' </summary>
 Friend NotInheritable Class ViewerBox
 
@@ -65,7 +52,9 @@ Friend NotInheritable Class ViewerBox
     Private Shared Function Ask(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
         Dim spec As AskSpec = ViewerBoxAnswerSets.StockSpecFor(text, caption, buttons, icon, defaultButton)
-        If spec Is Nothing Then Return ShowSystem(owner, text, caption, buttons, icon, defaultButton)
+        If spec Is Nothing Then
+            Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
+        End If
         Return AskWithSpec(owner, spec, buttons)
     End Function
 
@@ -93,20 +82,11 @@ Friend NotInheritable Class ViewerBox
         Return Show(owner, text, caption, buttons, icon, defaultButton)
     End Function
 
-    ''' <summary>The stock system box with this class's options (right-to-left reading), never the product-owned
-    ''' question window: for the sets that are not questions (and for a question the mapping has no spec for). No call
-    ''' site asks for it directly any more - the close-time prompt, its one user, has named answers on the
-    ''' product-owned window since ticket 243 Q-8 (<c>AskSpecs.CloseWithUnfinishedFileOperations</c>), because a system
-    ''' box can open behind a viewer pinned "on top". A new caller says why at the call.</summary>
-    Friend Shared Function ShowSystem(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
-                                      icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
-        Return MessageBox.Show(owner, text, caption, buttons, icon, defaultButton, Options())
-    End Function
-
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons,
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, icon, defaultButton)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, icon, defaultButton, Options())
     End Function
@@ -115,6 +95,7 @@ Friend NotInheritable Class ViewerBox
                                 icon As MessageBoxIcon) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, icon, MessageBoxDefaultButton.Button1, Options())
     End Function
@@ -122,6 +103,7 @@ Friend NotInheritable Class ViewerBox
     Friend Shared Function Show(owner As IWin32Window, text As String, caption As String, buttons As MessageBoxButtons) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(owner, text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(owner, text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function
@@ -144,6 +126,7 @@ Friend NotInheritable Class ViewerBox
                                 icon As MessageBoxIcon, defaultButton As MessageBoxDefaultButton) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, defaultButton)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, icon, defaultButton, Options())
     End Function
@@ -151,6 +134,7 @@ Friend NotInheritable Class ViewerBox
     Friend Shared Function Show(text As String, caption As String, buttons As MessageBoxButtons, icon As MessageBoxIcon) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, icon, MessageBoxDefaultButton.Button1)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, icon, MessageBoxDefaultButton.Button1, Options())
     End Function
@@ -158,6 +142,7 @@ Friend NotInheritable Class ViewerBox
     Friend Shared Function Show(text As String, caption As String, buttons As MessageBoxButtons) As DialogResult
 #If Not NETFRAMEWORK Then
         If ViewerBoxAnswerSets.IsRouted(buttons) Then Return Ask(DefaultOwner(), text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1)
+        Throw New NotSupportedException("Unsupported MessageBoxButtons set on mainline: " & buttons.ToString())
 #End If
         Return MessageBox.Show(DefaultOwner(), text, caption, buttons, MessageBoxIcon.None, MessageBoxDefaultButton.Button1, Options())
     End Function

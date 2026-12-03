@@ -55,10 +55,7 @@ Friend NotInheritable Class FilePanelBody
         Dim metrics As KitMetrics = CurrentMetrics()
         Dim cmdPad As New Thickness(Math.Round(metrics.Gap), Math.Round(metrics.GroupGap), Math.Round(metrics.Gap), Math.Round(metrics.GroupGap))
 
-        _commandHost = New Border With {.Padding = cmdPad}
-        _commandHost.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceCard")
-        _commandHost.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-        _commandHost.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness.Bottom")
+        _commandHost = New KitBarSurface(False) With {.Padding = cmdPad}
         RebuildCommandBar()
         Grid.SetRow(_commandHost, 0)
         Children.Add(_commandHost)
@@ -100,10 +97,7 @@ Friend NotInheritable Class FilePanelBody
         FilePanelDropTarget.Wire(_legend, _ctx.Panel,
                                  Function(e) _ctx.Panel.ChipDrop(FilePanelLegend.ChipIdOf(TryCast(e.OriginalSource, DependencyObject)), e.Data),
                                  leaveRows:=False)
-        _legendHost = New Border With {.Padding = cmdPad, .Child = _legend}
-        _legendHost.SetResourceReference(Border.BackgroundProperty, "Theme.SurfaceCard")
-        _legendHost.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
-        _legendHost.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness.Top")
+        _legendHost = New KitBarSurface(True) With {.Padding = cmdPad, .Child = _legend}
         Grid.SetRow(_legendHost, 2)
         Children.Add(_legendHost)
         ApplyTabOrder()

@@ -2752,7 +2752,7 @@
         {
           "id": "air",
           "title": "On air",
-          "text": "Shows state, time on air, listener count, sound level and last refusal. A broadcast starts only by your Start broadcast command and ends with Stop broadcast. While on air, the floating ON AIR mark with a stop button stays above windows (when enabled), the tray icon and tooltip reflect the live state, and the tray menu offers a stop item. Exiting Share Manager while on air asks first and stops the broadcast cleanly."
+          "text": "Shows state, time on air, listener count, sound level and last refusal. A broadcast starts only by your Start live broadcast command and ends with Stop live broadcast. While on air, the floating ON AIR mark with a stop button stays above windows (when enabled), the tray icon and tooltip reflect the live state, and the tray menu offers a stop item. Exiting Share Manager while on air asks first and stops the broadcast cleanly."
         },
         {
           "id": "source-group",
@@ -17606,18 +17606,28 @@
   "image-editor": {
     "en": {
       "title": "Edit image",
-      "purpose": "A small editor for one still picture: draw shapes, crop, rotate and flip, then save over the original or as a new file. It opens, with the picture's file name in the title, from the Edit button of the toolbar or the first item of the picture menu, and only for a still image (not for an animation). The editor reads the file again and works on its own copy.",
-      "order": "1. Press Edit in the viewer. 2. Pick a tool, a colour and a thickness. 3. Draw on the picture, or crop, rotate or flip it; Undo takes a step back. 4. Press Save to write over the original, or Save as.. for a new file. 5. Close the window; if there are unsaved changes, answer the question.",
+      "purpose": "A small editor for one still picture: draw shapes and text, erase what you drew, crop, rotate and flip, adjust the colours, then save over the original or as a new file. It opens, with the picture's file name in the title, from the Edit button of the toolbar or the first item of the picture menu, and only for a still image (not for an animation). The editor reads the file again and works on its own copy.",
+      "order": "1. Press Edit in the viewer. 2. Pick a tool, a colour and a thickness. 3. Draw or type on the picture, or crop, rotate, flip or adjust it; Undo takes a step back. 4. Press Save to write over the original, or Save as.. for a new file. 5. Close the window; if there are unsaved changes, answer the question.",
       "sections": [
         {
           "id": "tools",
           "title": "Tools",
-          "text": "In the strip: Crop, Brush, Rectangle, Filled rectangle, Ellipse and Filled ellipse. The keys are C, B, R and O (the filled ones have none). Hold Shift while drawing a rectangle or an ellipse to get a square or a circle. Hovering a tool shows its name and key."
+          "text": "In the strip: Crop, Brush, Rectangle, Filled rectangle, Ellipse, Filled ellipse, Text and Eraser. The keys are C, B, R, O, T and E (the filled ones have none). Hold Shift while drawing a rectangle or an ellipse to get a square or a circle. Hovering a tool shows its name and key."
         },
         {
           "id": "colour-thickness",
           "title": "Colour and thickness",
           "text": "The colour button opens the colour dialog, and eight quick swatches sit next to it (black, white, red, yellow, lime, blue, magenta, grey). Thickness runs from 1 to 64 image pixels (default 4); the keys [ and ] change it by one. Colour and thickness are shared by all tools."
+        },
+        {
+          "id": "text",
+          "title": "Text",
+          "text": "With the Text tool, click on the picture. The Add text dialog asks for the text (one line, up to 200 characters) and its size in picture pixels (8 to 400). Apply puts the text in the current colour with its top left corner at the point you clicked; an empty text draws nothing. The offered size follows the height of the picture, and your choice is remembered while the editor stays open. Each text is one Undo step."
+        },
+        {
+          "id": "eraser",
+          "title": "Eraser",
+          "text": "The Eraser removes only what you drew or typed since the editor opened: where you drag it, the picture underneath comes back, also after a crop, a rotation, a flip or a colour adjustment. Over untouched pixels it changes nothing, and it never makes the picture transparent. Its width is twice the thickness. One stroke is one Undo step."
         },
         {
           "id": "crop",
@@ -17627,7 +17637,12 @@
         {
           "id": "rotate-flip",
           "title": "Rotate and flip",
-          "text": "Rotate left (Ctrl+[) and Rotate right (Ctrl+]) turn the pixels. The keys H and V flip the picture horizontally and vertically. This changes the picture itself, unlike R in the viewer, which turns only the display."
+          "text": "Rotate left (Ctrl+[), Rotate right (Ctrl+]) and Rotate 180° turn the pixels; the half turn is a single Undo step and has no key. The keys H and V flip the picture horizontally and vertically. This changes the picture itself, unlike R in the viewer, which turns only the display."
+        },
+        {
+          "id": "adjust",
+          "title": "Adjust",
+          "text": "Adjust opens a panel with Brightness (-100 to +100), Contrast and Saturation (0 to 200 %, 100 % leaves them as they are) and Filter: No filter, Grayscale, Sepia or Negative. The picture on screen shows the result at once, but it changes only when you press Apply (Enter): that is one Undo step, and with every value neutral no step is added. Reset returns the neutral values. Cancel (Esc) closes the panel and leaves the picture as it was. While the panel is open the other tools and both save buttons are off; opening it removes a crop frame."
         },
         {
           "id": "undo-redo",
@@ -17652,24 +17667,34 @@
         {
           "id": "close",
           "title": "Closing",
-          "text": "Close or Esc closes the window; Esc first cancels a stroke in progress, then removes the crop frame. With unsaved edits the question reads: The edits are not saved - Close the editor and lose the unsaved edits? Save saves first, Don't save discards, Cancel (the default, also Esc) stays. This question is asked even when confirmations are switched off."
+          "text": "Close or Esc closes the window; Esc first cancels a stroke in progress, then closes the Adjust panel without applying, then removes the crop frame. With unsaved edits, including an adjustment that is not applied yet, the question reads: The edits are not saved - Close the editor and lose the unsaved edits? Save saves first (a pending adjustment is applied), Don't save discards, Cancel (the default, also Esc) stays. This question is asked even when confirmations are switched off."
         }
       ]
     },
     "ru": {
       "title": "Редактирование изображения",
-      "purpose": "Небольшой редактор для одной неподвижной картинки: рисование фигур, обрезка, поворот и отражение, затем сохранение поверх оригинала или в новый файл. Открывается кнопкой «Редактировать» на панели инструментов или первым пунктом меню картинки, в заголовке - имя файла («Правка: ..»), и только для неподвижного изображения (не для анимации). Редактор заново читает файл и работает со своей копией.",
-      "order": "1. Нажмите «Редактировать» в просмотрщике. 2. Выберите инструмент, цвет и толщину. 3. Рисуйте на картинке или обрежьте, поверните, отразите её; «Отменить» возвращает на шаг. 4. Нажмите «Сохранить», чтобы записать поверх оригинала, или «Сохранить как..» для нового файла. 5. Закройте окно; при несохранённых правках ответьте на вопрос.",
+      "purpose": "Небольшой редактор для одной неподвижной картинки: рисование фигур и надписей, стирание нарисованного, обрезка, поворот и отражение, коррекция цвета, затем сохранение поверх оригинала или в новый файл. Открывается кнопкой «Редактировать» на панели инструментов или первым пунктом меню картинки, в заголовке - имя файла («Правка: ..»), и только для неподвижного изображения (не для анимации). Редактор заново читает файл и работает со своей копией.",
+      "order": "1. Нажмите «Редактировать» в просмотрщике. 2. Выберите инструмент, цвет и толщину. 3. Рисуйте или пишите на картинке, обрежьте, поверните, отразите её или поправьте цвета; «Отменить» возвращает на шаг. 4. Нажмите «Сохранить», чтобы записать поверх оригинала, или «Сохранить как..» для нового файла. 5. Закройте окно; при несохранённых правках ответьте на вопрос.",
       "sections": [
         {
           "id": "tools",
           "title": "Инструменты",
-          "text": "В полосе: «Обрезка», «Кисть», «Прямоугольник», «Залитый прямоугольник», «Овал» и «Залитый овал». Клавиши C, B, R и O (у залитых клавиши нет). Удерживайте Shift при рисовании прямоугольника или овала, чтобы получить квадрат или круг. Подсказка инструмента показывает его имя и клавишу."
+          "text": "В полосе: «Обрезка», «Кисть», «Прямоугольник», «Залитый прямоугольник», «Овал», «Залитый овал», «Текст» и «Ластик». Клавиши C, B, R, O, T и E (у залитых клавиши нет). Удерживайте Shift при рисовании прямоугольника или овала, чтобы получить квадрат или круг. Подсказка инструмента показывает его имя и клавишу."
         },
         {
           "id": "colour-thickness",
           "title": "Цвет и толщина",
           "text": "Кнопка «Выбрать цвет» открывает диалог цвета, рядом - восемь кнопок «Быстрый выбор цвета» (чёрный, белый, красный, жёлтый, лайм, синий, пурпурный, серый). «Толщина:» от 1 до 64 пикселей изображения (по умолчанию 4); клавиши [ и ] меняют её на единицу. Цвет и толщина общие для всех инструментов."
+        },
+        {
+          "id": "text",
+          "title": "«Текст»",
+          "text": "Инструментом «Текст» щёлкните по картинке. Диалог «Добавить текст» спросит надпись (одна строка, до 200 знаков) и её размер в пикселях изображения (от 8 до 400). «Применить» ставит текст текущим цветом так, что его левый верхний угол оказывается в точке щелчка; пустая надпись ничего не рисует. Предлагаемый размер зависит от высоты картинки, а ваш выбор помнится, пока редактор открыт. Каждая надпись - один шаг отмены."
+        },
+        {
+          "id": "eraser",
+          "title": "«Ластик»",
+          "text": "«Ластик» убирает только то, что вы нарисовали или написали после открытия редактора: там, где вы им проводите, возвращается картинка под рисунком - в том числе после обрезки, поворота, отражения или коррекции цвета. На нетронутых пикселях он ничего не меняет и никогда не делает картинку прозрачной. Его ширина вдвое больше толщины. Один штрих - один шаг отмены."
         },
         {
           "id": "crop",
@@ -17679,7 +17704,12 @@
         {
           "id": "rotate-flip",
           "title": "Поворот и отражение",
-          "text": "«Повернуть влево» (Ctrl+[) и «Повернуть вправо» (Ctrl+]) поворачивают пиксели. Клавиши H и V отражают картинку по горизонтали и по вертикали. Это меняет саму картинку, в отличие от клавиши R в просмотрщике, которая поворачивает только показ."
+          "text": "«Повернуть влево» (Ctrl+[), «Повернуть вправо» (Ctrl+]) и «Повернуть на 180°» поворачивают пиксели; поворот на 180° - один шаг отмены, клавиши у него нет. Клавиши H и V отражают картинку по горизонтали и по вертикали. Это меняет саму картинку, в отличие от клавиши R в просмотрщике, которая поворачивает только показ."
+        },
+        {
+          "id": "adjust",
+          "title": "«Коррекция»",
+          "text": "«Коррекция» открывает панель: «Яркость» (от -100 до +100), «Контраст» и «Насыщенность» (от 0 до 200 %, при 100 % ничего не меняется) и «Фильтр»: «Без фильтра», «Оттенки серого», «Сепия» или «Негатив». Картинка на экране сразу показывает результат, но сама меняется только по кнопке «Применить» (Enter): это один шаг отмены, а при нейтральных значениях шаг не добавляется. «Сбросить» возвращает нейтральные значения. «Отмена» (Esc) закрывает панель и оставляет картинку как была. Пока панель открыта, остальные инструменты и обе кнопки сохранения выключены; при открытии панели рамка обрезки убирается."
         },
         {
           "id": "undo-redo",
@@ -17704,24 +17734,34 @@
         {
           "id": "close",
           "title": "Закрытие",
-          "text": "«Закрыть» или Esc закрывает окно; Esc сначала отменяет штрих в процессе, затем убирает рамку обрезки. При несохранённых правках вопрос такой: «Правки не сохранены» - «Закрыть редактор и потерять несохранённые правки?» «Сохранить» сначала сохраняет, «Не сохранять» отбрасывает, «Отмена» (по умолчанию, она же Esc) оставляет окно. Этот вопрос задаётся и при выключенных подтверждениях."
+          "text": "«Закрыть» или Esc закрывает окно; Esc сначала отменяет штрих в процессе, затем закрывает панель «Коррекция» без применения, затем убирает рамку обрезки. При несохранённых правках, в том числе при ещё не применённой коррекции, вопрос такой: «Правки не сохранены» - «Закрыть редактор и потерять несохранённые правки?» «Сохранить» сначала сохраняет (неприменённая коррекция при этом применяется), «Не сохранять» отбрасывает, «Отмена» (по умолчанию, она же Esc) оставляет окно. Этот вопрос задаётся и при выключенных подтверждениях."
         }
       ]
     },
     "uk": {
       "title": "Редагування зображення",
-      "purpose": "Невеликий редактор для однієї нерухомої картинки: малювання фігур, обрізання, поворот і відображення, потім збереження поверх оригіналу або в новий файл. Відкривається кнопкою «Редагувати» на панелі інструментів або першим пунктом меню картинки, у заголовку - ім’я файлу («Редагування: ..»), і лише для нерухомого зображення (не для анімації). Редактор заново читає файл і працює зі своєю копією.",
-      "order": "1. Натисніть «Редагувати» в переглядачі. 2. Виберіть інструмент, колір і товщину. 3. Малюйте на картинці або обріжте, поверніть, відобразіть її; «Скасувати» повертає на крок. 4. Натисніть «Зберегти», щоб записати поверх оригіналу, або «Зберегти як..» для нового файлу. 5. Закрийте вікно; за незбережених правок дайте відповідь на питання.",
+      "purpose": "Невеликий редактор для однієї нерухомої картинки: малювання фігур і написів, стирання намальованого, обрізання, поворот і відображення, корекція кольору, потім збереження поверх оригіналу або в новий файл. Відкривається кнопкою «Редагувати» на панелі інструментів або першим пунктом меню картинки, у заголовку - ім’я файлу («Редагування: ..»), і лише для нерухомого зображення (не для анімації). Редактор заново читає файл і працює зі своєю копією.",
+      "order": "1. Натисніть «Редагувати» в переглядачі. 2. Виберіть інструмент, колір і товщину. 3. Малюйте чи пишіть на картинці, обріжте, поверніть, відобразіть її або виправте кольори; «Скасувати» повертає на крок. 4. Натисніть «Зберегти», щоб записати поверх оригіналу, або «Зберегти як..» для нового файлу. 5. Закрийте вікно; за незбережених правок дайте відповідь на питання.",
       "sections": [
         {
           "id": "tools",
           "title": "Інструменти",
-          "text": "У смузі: «Обрізання», «Пензель», «Прямокутник», «Залитий прямокутник», «Овал» і «Залитий овал». Клавіші C, B, R та O (у залитих клавіш немає). Утримуйте Shift під час малювання прямокутника чи овала, щоб вийшов квадрат або коло. Підказка інструмента показує його назву й клавішу."
+          "text": "У смузі: «Обрізання», «Пензель», «Прямокутник», «Залитий прямокутник», «Овал», «Залитий овал», «Текст» і «Гумка». Клавіші C, B, R, O, T та E (у залитих клавіш немає). Утримуйте Shift під час малювання прямокутника чи овала, щоб вийшов квадрат або коло. Підказка інструмента показує його назву й клавішу."
         },
         {
           "id": "colour-thickness",
           "title": "Колір і товщина",
           "text": "Кнопка «Вибрати колір» відкриває діалог кольору, поруч - вісім кнопок «Швидкий вибір кольору» (чорний, білий, червоний, жовтий, лайм, синій, пурпуровий, сірий). «Товщина:» від 1 до 64 пікселів зображення (типово 4); клавіші [ та ] змінюють її на одиницю. Колір і товщина спільні для всіх інструментів."
+        },
+        {
+          "id": "text",
+          "title": "«Текст»",
+          "text": "Інструментом «Текст» клацніть по картинці. Діалог «Додати текст» запитає напис (один рядок, до 200 знаків) і його розмір у пікселях зображення (від 8 до 400). «Застосувати» ставить текст поточним кольором так, що його лівий верхній кут опиняється в точці клацання; порожній напис нічого не малює. Запропонований розмір залежить від висоти картинки, а ваш вибір пам’ятається, доки редактор відкритий. Кожен напис - один крок скасування."
+        },
+        {
+          "id": "eraser",
+          "title": "«Гумка»",
+          "text": "«Гумка» прибирає лише те, що ви намалювали чи написали після відкриття редактора: там, де ви нею проводите, повертається картинка під малюнком - також після обрізання, повороту, відображення або корекції кольору. На незайманих пікселях вона нічого не змінює й ніколи не робить картинку прозорою. Її ширина вдвічі більша за товщину. Один штрих - один крок скасування."
         },
         {
           "id": "crop",
@@ -17731,7 +17771,12 @@
         {
           "id": "rotate-flip",
           "title": "Поворот і відображення",
-          "text": "«Повернути ліворуч» (Ctrl+[) і «Повернути праворуч» (Ctrl+]) повертають пікселі. Клавіші H та V відображають картинку по горизонталі й по вертикалі. Це змінює саму картинку, на відміну від клавіші R у переглядачі, що повертає лише показ."
+          "text": "«Повернути ліворуч» (Ctrl+[), «Повернути праворуч» (Ctrl+]) і «Повернути на 180°» повертають пікселі; поворот на 180° - один крок скасування, клавіші в нього немає. Клавіші H та V відображають картинку по горизонталі й по вертикалі. Це змінює саму картинку, на відміну від клавіші R у переглядачі, що повертає лише показ."
+        },
+        {
+          "id": "adjust",
+          "title": "«Корекція»",
+          "text": "«Корекція» відкриває панель: «Яскравість» (від -100 до +100), «Контраст» і «Насиченість» (від 0 до 200 %, за 100 % нічого не змінюється) та «Фільтр»: «Без фільтра», «Відтінки сірого», «Сепія» або «Негатив». Картинка на екрані одразу показує результат, але сама змінюється лише за кнопкою «Застосувати» (Enter): це один крок скасування, а за нейтральних значень крок не додається. «Скинути» повертає нейтральні значення. «Скасувати» (Esc) закриває панель і лишає картинку такою, як була. Доки панель відкрита, інші інструменти й обидві кнопки збереження вимкнені; під час відкриття панелі рамка обрізання прибирається."
         },
         {
           "id": "undo-redo",
@@ -17756,24 +17801,34 @@
         {
           "id": "close",
           "title": "Закриття",
-          "text": "«Закрити» або Esc закриває вікно; Esc спершу скасовує штрих, що триває, потім прибирає рамку обрізання. За незбережених правок питання таке: «Правки не збережено» - «Закрити редактор і втратити незбережені правки?» «Зберегти» спершу зберігає, «Не зберігати» відкидає, «Скасувати» (за умовчанням, воно ж Esc) лишає вікно. Це питання ставиться й за вимкнених підтверджень."
+          "text": "«Закрити» або Esc закриває вікно; Esc спершу скасовує штрих, що триває, потім закриває панель «Корекція» без застосування, потім прибирає рамку обрізання. За незбережених правок, зокрема ще не застосованої корекції, питання таке: «Правки не збережено» - «Закрити редактор і втратити незбережені правки?» «Зберегти» спершу зберігає (незастосована корекція при цьому застосовується), «Не зберігати» відкидає, «Скасувати» (за умовчанням, воно ж Esc) лишає вікно. Це питання ставиться й за вимкнених підтверджень."
         }
       ]
     },
     "de": {
       "title": "Bild bearbeiten",
-      "purpose": "Ein kleiner Editor für ein einzelnes Standbild: Formen zeichnen, zuschneiden, drehen und spiegeln, dann über das Original speichern oder als neue Datei. Er öffnet sich, mit dem Dateinamen des Bildes im Titel, über die Schaltfläche Bearbeiten der Symbolleiste oder den ersten Eintrag des Bildmenüs, und nur für ein Standbild (nicht für eine Animation). Der Editor liest die Datei neu ein und arbeitet an einer eigenen Kopie.",
-      "order": "1. Drücken Sie im Viewer auf Bearbeiten. 2. Wählen Sie ein Werkzeug, eine Farbe und eine Stärke. 3. Zeichnen Sie auf das Bild oder schneiden, drehen oder spiegeln Sie es; Rückgängig geht einen Schritt zurück. 4. Drücken Sie Speichern, um das Original zu überschreiben, oder Speichern unter.. für eine neue Datei. 5. Schließen Sie das Fenster; bei ungespeicherten Änderungen beantworten Sie die Frage.",
+      "purpose": "Ein kleiner Editor für ein einzelnes Standbild: Formen und Text zeichnen, Gezeichnetes wieder wegradieren, zuschneiden, drehen und spiegeln, die Farben anpassen, dann über das Original speichern oder als neue Datei. Er öffnet sich, mit dem Dateinamen des Bildes im Titel, über die Schaltfläche Bearbeiten der Symbolleiste oder den ersten Eintrag des Bildmenüs, und nur für ein Standbild (nicht für eine Animation). Der Editor liest die Datei neu ein und arbeitet an einer eigenen Kopie.",
+      "order": "1. Drücken Sie im Viewer auf Bearbeiten. 2. Wählen Sie ein Werkzeug, eine Farbe und eine Stärke. 3. Zeichnen oder schreiben Sie auf das Bild, oder schneiden, drehen oder spiegeln Sie es oder passen Sie die Farben an; Rückgängig geht einen Schritt zurück. 4. Drücken Sie Speichern, um das Original zu überschreiben, oder Speichern unter.. für eine neue Datei. 5. Schließen Sie das Fenster; bei ungespeicherten Änderungen beantworten Sie die Frage.",
       "sections": [
         {
           "id": "tools",
           "title": "Werkzeuge",
-          "text": "In der Leiste: Zuschneiden, Pinsel, Rechteck, Gefülltes Rechteck, Ellipse und Gefüllte Ellipse. Die Tasten sind C, B, R und O (die gefüllten haben keine). Halten Sie beim Zeichnen eines Rechtecks oder einer Ellipse Shift gedrückt, um ein Quadrat oder einen Kreis zu erhalten. Wenn Sie mit der Maus über einem Werkzeug verweilen, erscheinen sein Name und seine Taste."
+          "text": "In der Leiste: Zuschneiden, Pinsel, Rechteck, Gefülltes Rechteck, Ellipse, Gefüllte Ellipse, Text und Radiergummi. Die Tasten sind C, B, R, O, T und E (die gefüllten haben keine). Halten Sie beim Zeichnen eines Rechtecks oder einer Ellipse Shift gedrückt, um ein Quadrat oder einen Kreis zu erhalten. Wenn Sie mit der Maus über einem Werkzeug verweilen, erscheinen sein Name und seine Taste."
         },
         {
           "id": "colour-thickness",
           "title": "Farbe und Stärke",
           "text": "Die Farbschaltfläche öffnet den Farbdialog, und daneben liegen acht Schnellfarben (Schwarz, Weiß, Rot, Gelb, Hellgrün, Blau, Magenta, Grau). Die Stärke reicht von 1 bis 64 Bildpixeln (Standard 4); die Tasten [ und ] ändern sie um eins. Farbe und Stärke gelten für alle Werkzeuge gemeinsam."
+        },
+        {
+          "id": "text",
+          "title": "Text",
+          "text": "Klicken Sie mit dem Werkzeug Text auf das Bild. Der Dialog Text hinzufügen fragt nach dem Text (eine Zeile, höchstens 200 Zeichen) und seiner Größe in Bildpixeln (8 bis 400). Übernehmen setzt den Text in der aktuellen Farbe so, dass seine linke obere Ecke an der angeklickten Stelle liegt; ein leerer Text zeichnet nichts. Die vorgeschlagene Größe richtet sich nach der Höhe des Bildes, und Ihre Wahl wird gemerkt, solange der Editor offen ist. Jeder Text ist ein Rückgängig-Schritt."
+        },
+        {
+          "id": "eraser",
+          "title": "Radiergummi",
+          "text": "Der Radiergummi entfernt nur, was Sie seit dem Öffnen des Editors gezeichnet oder geschrieben haben: Wo Sie ihn ziehen, kommt das Bild darunter wieder zum Vorschein, auch nach Zuschneiden, Drehen, Spiegeln oder einer Farbanpassung. An unberührten Pixeln ändert er nichts, und er macht das Bild nie durchsichtig. Seine Breite ist das Doppelte der Stärke. Ein Strich ist ein Rückgängig-Schritt."
         },
         {
           "id": "crop",
@@ -17783,7 +17838,12 @@
         {
           "id": "rotate-flip",
           "title": "Drehen und Spiegeln",
-          "text": "Nach links drehen (Ctrl+[) und Nach rechts drehen (Ctrl+]) drehen die Pixel. Die Tasten H und V spiegeln das Bild horizontal und vertikal. Das verändert das Bild selbst, anders als R im Viewer, das nur die Anzeige dreht."
+          "text": "Nach links drehen (Ctrl+[), Nach rechts drehen (Ctrl+]) und Um 180° drehen drehen die Pixel; die halbe Drehung ist ein einziger Rückgängig-Schritt und hat keine Taste. Die Tasten H und V spiegeln das Bild horizontal und vertikal. Das verändert das Bild selbst, anders als R im Viewer, das nur die Anzeige dreht."
+        },
+        {
+          "id": "adjust",
+          "title": "Anpassen",
+          "text": "Anpassen öffnet ein Feld mit Helligkeit (-100 bis +100), Kontrast und Sättigung (0 bis 200 %, bei 100 % bleibt alles wie es ist) und Filter: Kein Filter, Graustufen, Sepia oder Negativ. Das Bild auf dem Bildschirm zeigt das Ergebnis sofort, geändert wird es aber erst mit Übernehmen (Enter): Das ist ein Rückgängig-Schritt, und bei neutralen Werten kommt kein Schritt hinzu. Zurücksetzen stellt die neutralen Werte wieder her. Abbrechen (Esc) schließt das Feld und lässt das Bild wie es war. Solange das Feld offen ist, sind die anderen Werkzeuge und beide Speichern-Schaltflächen aus; beim Öffnen wird ein Zuschnittsrahmen entfernt."
         },
         {
           "id": "undo-redo",
@@ -17808,24 +17868,34 @@
         {
           "id": "close",
           "title": "Schließen",
-          "text": "Schließen oder Esc schließt das Fenster; Esc bricht zuerst einen laufenden Strich ab und entfernt dann den Zuschnittsrahmen. Bei ungespeicherten Änderungen lautet die Frage: Die Änderungen sind nicht gespeichert - Den Editor schließen und die nicht gespeicherten Änderungen verlieren? Speichern speichert zuerst, Nicht speichern verwirft, Abbrechen (die Standardantwort, auch Esc) bleibt im Editor. Diese Frage wird auch gestellt, wenn Bestätigungen ausgeschaltet sind."
+          "text": "Schließen oder Esc schließt das Fenster; Esc bricht zuerst einen laufenden Strich ab, schließt dann das Feld Anpassen ohne zu übernehmen und entfernt dann den Zuschnittsrahmen. Bei ungespeicherten Änderungen, auch bei einer noch nicht übernommenen Anpassung, lautet die Frage: Die Änderungen sind nicht gespeichert - Den Editor schließen und die nicht gespeicherten Änderungen verlieren? Speichern speichert zuerst (eine offene Anpassung wird dabei übernommen), Nicht speichern verwirft, Abbrechen (die Standardantwort, auch Esc) bleibt im Editor. Diese Frage wird auch gestellt, wenn Bestätigungen ausgeschaltet sind."
         }
       ]
     },
     "it": {
       "title": "Modifica immagine",
-      "purpose": "Un piccolo editor per una singola immagine fissa: disegnare forme, ritagliare, ruotare e specchiare, poi salvare sopra l'originale o come nuovo file. Si apre, con il nome del file dell'immagine nel titolo, dal pulsante Modifica della barra degli strumenti o dalla prima voce del menu dell'immagine, e solo per un'immagine fissa (non per un'animazione). L'editor rilegge il file e lavora su una propria copia.",
-      "order": "1. Premi Modifica nel visualizzatore. 2. Scegli uno strumento, un colore e uno spessore. 3. Disegna sull'immagine, oppure ritagliala, ruotala o specchiala; Annulla torna indietro di un passo. 4. Premi Salva per scrivere sopra l'originale, oppure Salva con nome.. per un nuovo file. 5. Chiudi la finestra; se ci sono modifiche non salvate, rispondi alla domanda.",
+      "purpose": "Un piccolo editor per una singola immagine fissa: disegnare forme e testo, cancellare ciò che si è disegnato, ritagliare, ruotare e specchiare, regolare i colori, poi salvare sopra l'originale o come nuovo file. Si apre, con il nome del file dell'immagine nel titolo, dal pulsante Modifica della barra degli strumenti o dalla prima voce del menu dell'immagine, e solo per un'immagine fissa (non per un'animazione). L'editor rilegge il file e lavora su una propria copia.",
+      "order": "1. Premi Modifica nel visualizzatore. 2. Scegli uno strumento, un colore e uno spessore. 3. Disegna o scrivi sull'immagine, oppure ritagliala, ruotala, specchiala o regolane i colori; Annulla torna indietro di un passo. 4. Premi Salva per scrivere sopra l'originale, oppure Salva con nome.. per un nuovo file. 5. Chiudi la finestra; se ci sono modifiche non salvate, rispondi alla domanda.",
       "sections": [
         {
           "id": "tools",
           "title": "Strumenti",
-          "text": "Nella striscia: Ritaglio, Pennello, Rettangolo, Rettangolo pieno, Ovale e Ovale pieno. I tasti sono C, B, R e O (quelli pieni non ne hanno). Tieni premuto Shift mentre disegni un rettangolo o un ovale per ottenere un quadrato o un cerchio. Passando il mouse su uno strumento compaiono il suo nome e il suo tasto."
+          "text": "Nella striscia: Ritaglio, Pennello, Rettangolo, Rettangolo pieno, Ovale, Ovale pieno, Testo e Gomma per cancellare. I tasti sono C, B, R, O, T ed E (quelli pieni non ne hanno). Tieni premuto Shift mentre disegni un rettangolo o un ovale per ottenere un quadrato o un cerchio. Passando il mouse su uno strumento compaiono il suo nome e il suo tasto."
         },
         {
           "id": "colour-thickness",
           "title": "Colore e spessore",
           "text": "Il pulsante del colore apre la finestra dei colori, e accanto ci sono otto campioni rapidi (nero, bianco, rosso, giallo, verde lime, blu, magenta, grigio). Lo spessore va da 1 a 64 pixel dell'immagine (predefinito 4); i tasti [ e ] lo cambiano di uno. Colore e spessore sono condivisi da tutti gli strumenti."
+        },
+        {
+          "id": "text",
+          "title": "Testo",
+          "text": "Con lo strumento Testo fai clic sull'immagine. La finestra Aggiungi testo chiede il testo (una riga, fino a 200 caratteri) e la sua dimensione in pixel dell'immagine (da 8 a 400). Applica inserisce il testo nel colore corrente con l'angolo superiore sinistro nel punto del clic; un testo vuoto non disegna nulla. La dimensione proposta dipende dall'altezza dell'immagine e la tua scelta viene ricordata finché l'editor resta aperto. Ogni testo è un passo di Annulla."
+        },
+        {
+          "id": "eraser",
+          "title": "Gomma per cancellare",
+          "text": "La gomma per cancellare toglie solo ciò che hai disegnato o scritto da quando l'editor è aperto: dove la trascini ricompare l'immagine sottostante, anche dopo un ritaglio, una rotazione, una specchiatura o una regolazione dei colori. Sui pixel non toccati non cambia nulla e non rende mai trasparente l'immagine. La sua larghezza è il doppio dello spessore. Un tratto è un passo di Annulla."
         },
         {
           "id": "crop",
@@ -17835,7 +17905,12 @@
         {
           "id": "rotate-flip",
           "title": "Ruota e specchia",
-          "text": "Ruota a sinistra (Ctrl+[) e Ruota a destra (Ctrl+]) ruotano i pixel. I tasti H e V specchiano l'immagine in orizzontale e in verticale. Questo cambia l'immagine stessa, a differenza di R nel visualizzatore, che ruota solo la visualizzazione."
+          "text": "Ruota a sinistra (Ctrl+[), Ruota a destra (Ctrl+]) e Ruota di 180° ruotano i pixel; il mezzo giro è un solo passo di Annulla e non ha un tasto. I tasti H e V specchiano l'immagine in orizzontale e in verticale. Questo cambia l'immagine stessa, a differenza di R nel visualizzatore, che ruota solo la visualizzazione."
+        },
+        {
+          "id": "adjust",
+          "title": "Regolazioni",
+          "text": "Regolazioni apre un riquadro con Luminosità (da -100 a +100), Contrasto e Saturazione (da 0 a 200 %, al 100 % tutto resta com'è) e Filtro: Nessun filtro, Scala di grigi, Seppia o Negativo. L'immagine sullo schermo mostra subito il risultato, ma cambia solo quando premi Applica (Enter): è un passo di Annulla, e con valori neutri non si aggiunge alcun passo. Reimposta riporta i valori neutri. Annulla (Esc) chiude il riquadro e lascia l'immagine com'era. Finché il riquadro è aperto, gli altri strumenti ed entrambi i pulsanti di salvataggio sono disattivati; aprendolo, la cornice di ritaglio viene rimossa."
         },
         {
           "id": "undo-redo",
@@ -17860,24 +17935,34 @@
         {
           "id": "close",
           "title": "Chiusura",
-          "text": "Chiudi o Esc chiude la finestra; Esc prima annulla un tratto in corso, poi rimuove il riquadro di ritaglio. Con modifiche non salvate la domanda dice: Le modifiche non sono salvate - Chiudere l'editor e perdere le modifiche non salvate? Salva salva prima, Non salvare scarta, Annulla (la risposta predefinita, anche Esc) resta nell'editor. Questa domanda viene posta anche quando le conferme sono disattivate."
+          "text": "Chiudi o Esc chiude la finestra; Esc prima annulla un tratto in corso, poi chiude il riquadro Regolazioni senza applicare, poi rimuove il riquadro di ritaglio. Con modifiche non salvate, compresa una regolazione non ancora applicata, la domanda dice: Le modifiche non sono salvate - Chiudere l'editor e perdere le modifiche non salvate? Salva salva prima (una regolazione in sospeso viene applicata), Non salvare scarta, Annulla (la risposta predefinita, anche Esc) resta nell'editor. Questa domanda viene posta anche quando le conferme sono disattivate."
         }
       ]
     },
     "es": {
       "title": "Editar imagen",
-      "purpose": "Un pequeño editor para una sola imagen fija: dibujar formas, recortar, girar y voltear, y luego guardar sobre el original o como archivo nuevo. Se abre, con el nombre de archivo de la imagen en el título, desde el botón Editar de la barra de herramientas o el primer elemento del menú de la imagen, y solo para una imagen fija (no para una animación). El editor vuelve a leer el archivo y trabaja con su propia copia.",
-      "order": "1. Pulse Editar en el visor. 2. Elija una herramienta, un color y un grosor. 3. Dibuje sobre la imagen, o recórtela, gírela o voltéela; Deshacer retrocede un paso. 4. Pulse Guardar para escribir sobre el original, o Guardar como.. para un archivo nuevo. 5. Cierre la ventana; si hay cambios sin guardar, responda a la pregunta.",
+      "purpose": "Un pequeño editor para una sola imagen fija: dibujar formas y texto, borrar lo dibujado, recortar, girar y voltear, ajustar los colores, y luego guardar sobre el original o como archivo nuevo. Se abre, con el nombre de archivo de la imagen en el título, desde el botón Editar de la barra de herramientas o el primer elemento del menú de la imagen, y solo para una imagen fija (no para una animación). El editor vuelve a leer el archivo y trabaja con su propia copia.",
+      "order": "1. Pulse Editar en el visor. 2. Elija una herramienta, un color y un grosor. 3. Dibuje o escriba sobre la imagen, o recórtela, gírela, voltéela o ajuste sus colores; Deshacer retrocede un paso. 4. Pulse Guardar para escribir sobre el original, o Guardar como.. para un archivo nuevo. 5. Cierre la ventana; si hay cambios sin guardar, responda a la pregunta.",
       "sections": [
         {
           "id": "tools",
           "title": "Herramientas",
-          "text": "En la tira: Recortar, Pincel, Rectángulo, Rectángulo relleno, Óvalo y Óvalo relleno. Las teclas son C, B, R y O (las de relleno no tienen). Mantenga pulsada Shift al dibujar un rectángulo o un óvalo para obtener un cuadrado o un círculo. Al pasar el cursor sobre una herramienta se muestran su nombre y su tecla."
+          "text": "En la tira: Recortar, Pincel, Rectángulo, Rectángulo relleno, Óvalo, Óvalo relleno, Texto y Borrador. Las teclas son C, B, R, O, T y E (las de relleno no tienen). Mantenga pulsada Shift al dibujar un rectángulo o un óvalo para obtener un cuadrado o un círculo. Al pasar el cursor sobre una herramienta se muestran su nombre y su tecla."
         },
         {
           "id": "colour-thickness",
           "title": "Color y grosor",
           "text": "El botón de color abre el cuadro de colores, y a su lado hay ocho muestras rápidas (negro, blanco, rojo, amarillo, lima, azul, magenta, gris). El grosor va de 1 a 64 píxeles de la imagen (4 por defecto); las teclas [ y ] lo cambian de uno en uno. El color y el grosor son comunes a todas las herramientas."
+        },
+        {
+          "id": "text",
+          "title": "Texto",
+          "text": "Con la herramienta Texto, haga clic en la imagen. El cuadro Añadir texto pide el texto (una línea, hasta 200 caracteres) y su tamaño en píxeles de la imagen (de 8 a 400). Aplicar coloca el texto en el color actual con su esquina superior izquierda en el punto donde hizo clic; un texto vacío no dibuja nada. El tamaño propuesto depende de la altura de la imagen y su elección se recuerda mientras el editor sigue abierto. Cada texto es un paso de Deshacer."
+        },
+        {
+          "id": "eraser",
+          "title": "Borrador",
+          "text": "El borrador quita solo lo que dibujó o escribió desde que se abrió el editor: donde lo arrastra vuelve la imagen que había debajo, también después de un recorte, un giro, un volteo o un ajuste de color. En los píxeles intactos no cambia nada y nunca vuelve transparente la imagen. Su anchura es el doble del grosor. Un trazo es un paso de Deshacer."
         },
         {
           "id": "crop",
@@ -17887,7 +17972,12 @@
         {
           "id": "rotate-flip",
           "title": "Girar y voltear",
-          "text": "Girar a la izquierda (Ctrl+[) y Girar a la derecha (Ctrl+]) giran los píxeles. Las teclas H y V voltean la imagen horizontal y verticalmente. Esto cambia la propia imagen, a diferencia de R en el visor, que solo gira la visualización."
+          "text": "Girar a la izquierda (Ctrl+[), Girar a la derecha (Ctrl+]) y Girar 180° giran los píxeles; el medio giro es un solo paso de Deshacer y no tiene tecla. Las teclas H y V voltean la imagen horizontal y verticalmente. Esto cambia la propia imagen, a diferencia de R en el visor, que solo gira la visualización."
+        },
+        {
+          "id": "adjust",
+          "title": "Ajustes",
+          "text": "Ajustes abre un panel con Brillo (de -100 a +100), Contraste y Saturación (de 0 a 200 %, con 100 % todo queda igual) y Filtro: Sin filtro, Escala de grises, Sepia o Negativo. La imagen en pantalla muestra el resultado al instante, pero no cambia hasta que pulsa Aplicar (Enter): es un paso de Deshacer, y con valores neutros no se añade ningún paso. Restablecer devuelve los valores neutros. Cancelar (Esc) cierra el panel y deja la imagen como estaba. Mientras el panel está abierto, las demás herramientas y los dos botones de guardado están desactivados; al abrirlo se quita el marco de recorte."
         },
         {
           "id": "undo-redo",
@@ -17912,24 +18002,34 @@
         {
           "id": "close",
           "title": "Cierre",
-          "text": "Cerrar o Esc cierra la ventana; Esc primero cancela un trazo en curso y después quita el marco de recorte. Con cambios sin guardar la pregunta dice: Los cambios no están guardados - ¿Cerrar el editor y perder los cambios no guardados? Guardar guarda primero, No guardar descarta, Cancelar (la respuesta predeterminada, también Esc) permanece en el editor. Esta pregunta se hace incluso cuando las confirmaciones están desactivadas."
+          "text": "Cerrar o Esc cierra la ventana; Esc primero cancela un trazo en curso, después cierra el panel Ajustes sin aplicar y después quita el marco de recorte. Con cambios sin guardar, incluido un ajuste todavía sin aplicar, la pregunta dice: Los cambios no están guardados - ¿Cerrar el editor y perder los cambios no guardados? Guardar guarda primero (un ajuste pendiente se aplica), No guardar descarta, Cancelar (la respuesta predeterminada, también Esc) permanece en el editor. Esta pregunta se hace incluso cuando las confirmaciones están desactivadas."
         }
       ]
     },
     "fr": {
       "title": "Modifier l'image",
-      "purpose": "Un petit éditeur pour une seule image fixe : dessiner des formes, rogner, pivoter et retourner, puis enregistrer par-dessus l'original ou sous forme de nouveau fichier. Il s'ouvre, avec le nom de fichier de l'image dans le titre, depuis le bouton Modifier de la barre d'outils ou le premier élément du menu de l'image, et uniquement pour une image fixe (pas pour une animation). L'éditeur relit le fichier et travaille sur sa propre copie.",
-      "order": "1. Appuyez sur Modifier dans la visionneuse. 2. Choisissez un outil, une couleur et une épaisseur. 3. Dessinez sur l'image, ou rognez-la, pivotez-la ou retournez-la ; Annuler revient d'une étape en arrière. 4. Appuyez sur Enregistrer pour écrire par-dessus l'original, ou sur Enregistrer sous.. pour un nouveau fichier. 5. Fermez la fenêtre ; s'il y a des modifications non enregistrées, répondez à la question.",
+      "purpose": "Un petit éditeur pour une seule image fixe : dessiner des formes et du texte, effacer ce qui a été dessiné, rogner, pivoter et retourner, régler les couleurs, puis enregistrer par-dessus l'original ou sous forme de nouveau fichier. Il s'ouvre, avec le nom de fichier de l'image dans le titre, depuis le bouton Modifier de la barre d'outils ou le premier élément du menu de l'image, et uniquement pour une image fixe (pas pour une animation). L'éditeur relit le fichier et travaille sur sa propre copie.",
+      "order": "1. Appuyez sur Modifier dans la visionneuse. 2. Choisissez un outil, une couleur et une épaisseur. 3. Dessinez ou écrivez sur l'image, ou rognez-la, pivotez-la, retournez-la ou réglez ses couleurs ; Annuler revient d'une étape en arrière. 4. Appuyez sur Enregistrer pour écrire par-dessus l'original, ou sur Enregistrer sous.. pour un nouveau fichier. 5. Fermez la fenêtre ; s'il y a des modifications non enregistrées, répondez à la question.",
       "sections": [
         {
           "id": "tools",
           "title": "Outils",
-          "text": "Dans la barre : Rogner, Pinceau, Rectangle, Rectangle plein, Ellipse et Ellipse pleine. Les touches sont C, B, R et O (les formes pleines n'en ont pas). Maintenez Shift en dessinant un rectangle ou une ellipse pour obtenir un carré ou un cercle. Survoler un outil affiche son nom et sa touche."
+          "text": "Dans la barre : Rogner, Pinceau, Rectangle, Rectangle plein, Ellipse, Ellipse pleine, Texte et Gomme. Les touches sont C, B, R, O, T et E (les formes pleines n'en ont pas). Maintenez Shift en dessinant un rectangle ou une ellipse pour obtenir un carré ou un cercle. Survoler un outil affiche son nom et sa touche."
         },
         {
           "id": "colour-thickness",
           "title": "Couleur et épaisseur",
           "text": "Le bouton de couleur ouvre la boîte de dialogue des couleurs, et huit pastilles rapides se trouvent à côté (noir, blanc, rouge, jaune, vert citron, bleu, magenta, gris). L'épaisseur va de 1 à 64 pixels de l'image (4 par défaut) ; les touches [ et ] la modifient d'une unité. La couleur et l'épaisseur sont communes à tous les outils."
+        },
+        {
+          "id": "text",
+          "title": "Texte",
+          "text": "Avec l'outil Texte, cliquez sur l'image. La boîte de dialogue Ajouter du texte demande le texte (une ligne, 200 caractères au plus) et sa taille en pixels de l'image (de 8 à 400). Appliquer place le texte dans la couleur actuelle, son coin supérieur gauche à l'endroit du clic ; un texte vide ne dessine rien. La taille proposée dépend de la hauteur de l'image, et votre choix est retenu tant que l'éditeur reste ouvert. Chaque texte est une étape d'annulation."
+        },
+        {
+          "id": "eraser",
+          "title": "Gomme",
+          "text": "La gomme ne retire que ce que vous avez dessiné ou écrit depuis l'ouverture de l'éditeur : là où vous la faites glisser, l'image située dessous réapparaît, même après un rognage, une rotation, un retournement ou un réglage des couleurs. Sur les pixels intacts elle ne change rien, et elle ne rend jamais l'image transparente. Sa largeur est le double de l'épaisseur. Un tracé est une étape d'annulation."
         },
         {
           "id": "crop",
@@ -17939,7 +18039,12 @@
         {
           "id": "rotate-flip",
           "title": "Pivoter et retourner",
-          "text": "Pivoter vers la gauche (Ctrl+[) et Pivoter vers la droite (Ctrl+]) font tourner les pixels. Les touches H et V retournent l'image horizontalement et verticalement. Cela modifie l'image elle-même, contrairement à R dans la visionneuse, qui ne fait tourner que l'affichage."
+          "text": "Pivoter vers la gauche (Ctrl+[), Pivoter vers la droite (Ctrl+]) et Pivoter de 180° font tourner les pixels ; le demi-tour est une seule étape d'annulation et n'a pas de touche. Les touches H et V retournent l'image horizontalement et verticalement. Cela modifie l'image elle-même, contrairement à R dans la visionneuse, qui ne fait tourner que l'affichage."
+        },
+        {
+          "id": "adjust",
+          "title": "Réglages",
+          "text": "Réglages ouvre un volet avec Luminosité (de -100 à +100), Contraste et Saturation (de 0 à 200 %, à 100 % rien ne change) et Filtre : Aucun filtre, Niveaux de gris, Sépia ou Négatif. L'image à l'écran montre aussitôt le résultat, mais elle ne change que lorsque vous appuyez sur Appliquer (Enter) : c'est une étape d'annulation, et avec des valeurs neutres aucune étape n'est ajoutée. Réinitialiser rétablit les valeurs neutres. Annuler (Esc) ferme le volet et laisse l'image telle qu'elle était. Tant que le volet est ouvert, les autres outils et les deux boutons d'enregistrement sont désactivés ; à son ouverture, le cadre de rognage est retiré."
         },
         {
           "id": "undo-redo",
@@ -17964,24 +18069,34 @@
         {
           "id": "close",
           "title": "Fermeture",
-          "text": "Fermer ou Esc ferme la fenêtre ; Esc annule d'abord un tracé en cours, puis retire le cadre de rognage. En cas de modifications non enregistrées, la question est : Les modifications ne sont pas enregistrées - Fermer l'éditeur et perdre les modifications non enregistrées ? Enregistrer enregistre d'abord, Ne pas enregistrer abandonne, Annuler (la réponse par défaut, ainsi qu'Esc) reste dans l'éditeur. Cette question est posée même lorsque les confirmations sont désactivées."
+          "text": "Fermer ou Esc ferme la fenêtre ; Esc annule d'abord un tracé en cours, puis ferme le volet Réglages sans appliquer, puis retire le cadre de rognage. En cas de modifications non enregistrées, y compris un réglage pas encore appliqué, la question est : Les modifications ne sont pas enregistrées - Fermer l'éditeur et perdre les modifications non enregistrées ? Enregistrer enregistre d'abord (un réglage en attente est appliqué), Ne pas enregistrer abandonne, Annuler (la réponse par défaut, ainsi qu'Esc) reste dans l'éditeur. Cette question est posée même lorsque les confirmations sont désactivées."
         }
       ]
     },
     "pt": {
       "title": "Editar imagem",
-      "purpose": "Um pequeno editor para uma única imagem estática: desenhar formas, recortar, girar e espelhar, depois salvar sobre o original ou como um novo arquivo. Ele se abre, com o nome de arquivo da imagem no título, pelo botão Editar da barra de ferramentas ou pelo primeiro item do menu da imagem, e apenas para uma imagem estática (não para uma animação). O editor lê o arquivo de novo e trabalha em uma cópia própria.",
-      "order": "1. Pressione Editar no visualizador. 2. Escolha uma ferramenta, uma cor e uma espessura. 3. Desenhe na imagem, ou recorte, gire ou espelhe; Desfazer volta um passo. 4. Pressione Salvar para gravar sobre o original, ou Salvar como.. para um novo arquivo. 5. Feche a janela; se houver alterações não salvas, responda à pergunta.",
+      "purpose": "Um pequeno editor para uma única imagem estática: desenhar formas e texto, apagar o que foi desenhado, recortar, girar e espelhar, ajustar as cores, depois salvar sobre o original ou como um novo arquivo. Ele se abre, com o nome de arquivo da imagem no título, pelo botão Editar da barra de ferramentas ou pelo primeiro item do menu da imagem, e apenas para uma imagem estática (não para uma animação). O editor lê o arquivo de novo e trabalha em uma cópia própria.",
+      "order": "1. Pressione Editar no visualizador. 2. Escolha uma ferramenta, uma cor e uma espessura. 3. Desenhe ou escreva na imagem, ou recorte, gire, espelhe ou ajuste as cores; Desfazer volta um passo. 4. Pressione Salvar para gravar sobre o original, ou Salvar como.. para um novo arquivo. 5. Feche a janela; se houver alterações não salvas, responda à pergunta.",
       "sections": [
         {
           "id": "tools",
           "title": "Ferramentas",
-          "text": "Na faixa: Recortar, Pincel, Retângulo, Retângulo preenchido, Oval e Oval preenchido. As teclas são C, B, R e O (as preenchidas não têm). Mantenha Shift pressionada ao desenhar um retângulo ou uma oval para obter um quadrado ou um círculo. Passar o mouse sobre uma ferramenta mostra o nome e a tecla dela."
+          "text": "Na faixa: Recortar, Pincel, Retângulo, Retângulo preenchido, Oval, Oval preenchido, Texto e Apagador. As teclas são C, B, R, O, T e E (as preenchidas não têm). Mantenha Shift pressionada ao desenhar um retângulo ou uma oval para obter um quadrado ou um círculo. Passar o mouse sobre uma ferramenta mostra o nome e a tecla dela."
         },
         {
           "id": "colour-thickness",
           "title": "Cor e espessura",
           "text": "O botão de cor abre a caixa de cores, e ao lado ficam oito amostras rápidas (preto, branco, vermelho, amarelo, verde-limão, azul, magenta, cinza). A espessura vai de 1 a 64 pixels da imagem (padrão 4); as teclas [ e ] a alteram de um em um. Cor e espessura são compartilhadas por todas as ferramentas."
+        },
+        {
+          "id": "text",
+          "title": "Texto",
+          "text": "Com a ferramenta Texto, clique na imagem. A caixa Adicionar texto pede o texto (uma linha, até 200 caracteres) e o tamanho dele em pixels da imagem (de 8 a 400). Aplicar coloca o texto na cor atual com o canto superior esquerdo no ponto clicado; um texto vazio não desenha nada. O tamanho sugerido depende da altura da imagem, e a sua escolha é lembrada enquanto o editor está aberto. Cada texto é um passo de Desfazer."
+        },
+        {
+          "id": "eraser",
+          "title": "Apagador",
+          "text": "O apagador remove apenas o que você desenhou ou escreveu desde que o editor foi aberto: por onde você o arrasta, a imagem que estava embaixo volta, mesmo depois de um recorte, um giro, um espelhamento ou um ajuste de cores. Nos pixels intocados ele não muda nada e nunca deixa a imagem transparente. A largura dele é o dobro da espessura. Um traço é um passo de Desfazer."
         },
         {
           "id": "crop",
@@ -17991,7 +18106,12 @@
         {
           "id": "rotate-flip",
           "title": "Girar e espelhar",
-          "text": "Girar à esquerda (Ctrl+[) e Girar à direita (Ctrl+]) giram os pixels. As teclas H e V espelham a imagem na horizontal e na vertical. Isso altera a própria imagem, ao contrário de R no visualizador, que gira apenas a exibição."
+          "text": "Girar à esquerda (Ctrl+[), Girar à direita (Ctrl+]) e Girar 180° giram os pixels; a meia volta é um único passo de Desfazer e não tem tecla. As teclas H e V espelham a imagem na horizontal e na vertical. Isso altera a própria imagem, ao contrário de R no visualizador, que gira apenas a exibição."
+        },
+        {
+          "id": "adjust",
+          "title": "Ajustes",
+          "text": "Ajustes abre um painel com Brilho (de -100 a +100), Contraste e Saturação (de 0 a 200 %, em 100 % nada muda) e Filtro: Sem filtro, Escala de cinza, Sépia ou Negativo. A imagem na tela mostra o resultado na hora, mas só muda quando você pressiona Aplicar (Enter): é um passo de Desfazer, e com valores neutros nenhum passo é adicionado. Redefinir volta aos valores neutros. Cancelar (Esc) fecha o painel e deixa a imagem como estava. Enquanto o painel está aberto, as outras ferramentas e os dois botões de salvar ficam desativados; ao abri-lo, a moldura de recorte é removida."
         },
         {
           "id": "undo-redo",
@@ -18016,24 +18136,34 @@
         {
           "id": "close",
           "title": "Fechamento",
-          "text": "Fechar ou Esc fecha a janela; Esc primeiro cancela um traço em andamento e depois remove a moldura de recorte. Com alterações não salvas, a pergunta diz: As alterações não foram salvas - Fechar o editor e perder as alterações não salvas? Salvar salva primeiro, Não salvar descarta, Cancelar (a resposta padrão, também Esc) permanece no editor. Essa pergunta é feita mesmo quando as confirmações estão desativadas."
+          "text": "Fechar ou Esc fecha a janela; Esc primeiro cancela um traço em andamento, depois fecha o painel Ajustes sem aplicar e depois remove a moldura de recorte. Com alterações não salvas, inclusive um ajuste ainda não aplicado, a pergunta diz: As alterações não foram salvas - Fechar o editor e perder as alterações não salvas? Salvar salva primeiro (um ajuste pendente é aplicado), Não salvar descarta, Cancelar (a resposta padrão, também Esc) permanece no editor. Essa pergunta é feita mesmo quando as confirmações estão desativadas."
         }
       ]
     },
     "ar": {
       "title": "تحرير الصورة",
-      "purpose": "محرر صغير لصورة ثابتة واحدة: ارسم أشكالًا، واقتصّ، وأدِر، واقلب، ثم احفظ فوق الأصل أو كملف جديد. يُفتح، واسم ملف الصورة في عنوانه، من الزر تحرير في شريط الأدوات أو من أول عنصر في قائمة الصورة، ولصورة ثابتة فقط (وليس لصورة متحركة). يقرأ المحرر الملف من جديد ويعمل على نسخته الخاصة.",
-      "order": "1. اضغط تحرير في العارض. 2. اختر أداة ولونًا وسماكة. 3. ارسم على الصورة، أو اقتصّ أو أدِر أو اقلب؛ ويعيدك تراجع خطوة إلى الوراء. 4. اضغط حفظ للكتابة فوق الأصل، أو حفظ باسم.. لملف جديد. 5. أغلق النافذة؛ وإذا كانت هناك تغييرات غير محفوظة فأجب عن السؤال.",
+      "purpose": "محرر صغير لصورة ثابتة واحدة: ارسم أشكالًا ونصوصًا، وامسح ما رسمته، واقتصّ، وأدِر، واقلب، واضبط الألوان، ثم احفظ فوق الأصل أو كملف جديد. يُفتح، واسم ملف الصورة في عنوانه، من الزر تحرير في شريط الأدوات أو من أول عنصر في قائمة الصورة، ولصورة ثابتة فقط (وليس لصورة متحركة). يقرأ المحرر الملف من جديد ويعمل على نسخته الخاصة.",
+      "order": "1. اضغط تحرير في العارض. 2. اختر أداة ولونًا وسماكة. 3. ارسم أو اكتب على الصورة، أو اقتصّ أو أدِر أو اقلب أو اضبط الألوان؛ ويعيدك تراجع خطوة إلى الوراء. 4. اضغط حفظ للكتابة فوق الأصل، أو حفظ باسم.. لملف جديد. 5. أغلق النافذة؛ وإذا كانت هناك تغييرات غير محفوظة فأجب عن السؤال.",
       "sections": [
         {
           "id": "tools",
           "title": "الأدوات",
-          "text": "في الشريط: اقتصاص وفرشاة ومستطيل ومستطيل ممتلئ وبيضاوي وبيضاوي ممتلئ. المفاتيح هي C وB وR وO (وللأدوات الممتلئة لا مفاتيح). اضغط Shift أثناء رسم مستطيل أو شكل بيضاوي لتحصل على مربع أو دائرة. وعند تمرير المؤشر على أداة يظهر اسمها ومفتاحها."
+          "text": "في الشريط: اقتصاص وفرشاة ومستطيل ومستطيل ممتلئ وبيضاوي وبيضاوي ممتلئ ونص وممحاة. المفاتيح هي C وB وR وO وT وE (وللأدوات الممتلئة لا مفاتيح). اضغط Shift أثناء رسم مستطيل أو شكل بيضاوي لتحصل على مربع أو دائرة. وعند تمرير المؤشر على أداة يظهر اسمها ومفتاحها."
         },
         {
           "id": "colour-thickness",
           "title": "اللون والسماكة",
           "text": "يفتح زر اللون مربع حوار الألوان، وبجواره ثماني عينات سريعة (أسود وأبيض وأحمر وأصفر وأخضر ليموني وأزرق وماجنتا ورمادي). تتراوح السماكة من 1 إلى 64 بكسل من بكسلات الصورة (الافتراضي 4)؛ والمفتاحان [ و] يغيّرانها بمقدار واحد. اللون والسماكة مشتركان بين كل الأدوات."
+        },
+        {
+          "id": "text",
+          "title": "النص",
+          "text": "بأداة نص، انقر على الصورة. يطلب مربع الحوار إضافة نص النصَّ (سطر واحد، حتى 200 حرف) وحجمه بوحدات بكسل الصورة (من 8 إلى 400). يضع تطبيق النص باللون الحالي بحيث تكون زاويته العليا اليسرى عند النقطة التي نقرتها؛ والنص الفارغ لا يرسم شيئًا. يتبع الحجم المقترح ارتفاع الصورة، ويُتذكَّر اختيارك ما دام المحرر مفتوحًا. وكل نص خطوة تراجع واحدة."
+        },
+        {
+          "id": "eraser",
+          "title": "الممحاة",
+          "text": "تزيل الممحاة ما رسمته أو كتبته منذ فتح المحرر فقط: فحيث تسحبها تعود الصورة التي تحته، حتى بعد اقتصاص أو تدوير أو قلب أو ضبط للألوان. ولا تغيّر شيئًا في البكسلات التي لم تُمسّ، ولا تجعل الصورة شفافة أبدًا. وعرضها ضعف السماكة. وكل ضربة خطوة تراجع واحدة."
         },
         {
           "id": "crop",
@@ -18043,7 +18173,12 @@
         {
           "id": "rotate-flip",
           "title": "التدوير والقلب",
-          "text": "تدوير لليسار (Ctrl+[) وتدوير لليمين (Ctrl+]) يديران البكسلات. يقلب المفتاحان H وV الصورة أفقيًا ورأسيًا. وهذا يغيّر الصورة نفسها، بخلاف R في العارض الذي يدير العرض فقط."
+          "text": "تدوير لليسار (Ctrl+[) وتدوير لليمين (Ctrl+]) وتدوير بزاوية 180° تدير البكسلات؛ ونصف الدورة خطوة تراجع واحدة ولا مفتاح له. يقلب المفتاحان H وV الصورة أفقيًا ورأسيًا. وهذا يغيّر الصورة نفسها، بخلاف R في العارض الذي يدير العرض فقط."
+        },
+        {
+          "id": "adjust",
+          "title": "الضبط",
+          "text": "يفتح ضبط لوحة فيها السطوع (من -100 إلى +100) والتباين والتشبع (من 0 إلى 200 %، وعند 100 % يبقى كل شيء كما هو) وعامل التصفية: بدون تصفية أو تدرج رمادي أو بني داكن أو سالب. تعرض الصورة على الشاشة النتيجة فورًا، لكنها لا تتغير حتى تضغط تطبيق (Enter): وتلك خطوة تراجع واحدة، ولا تُضاف خطوة عندما تكون كل القيم محايدة. تعيد إعادة تعيين القيم المحايدة. ويغلق إلغاء (Esc) اللوحة ويترك الصورة كما كانت. وما دامت اللوحة مفتوحة تكون الأدوات الأخرى وزرّا الحفظ معطّلة؛ ويؤدي فتحها إلى إزالة إطار الاقتصاص."
         },
         {
           "id": "undo-redo",
@@ -18068,24 +18203,34 @@
         {
           "id": "close",
           "title": "الإغلاق",
-          "text": "يغلق إغلاق أو Esc النافذة؛ ويلغي Esc أولًا ضربة قيد الرسم، ثم يزيل إطار الاقتصاص. وعند وجود تعديلات غير محفوظة يكون السؤال: التعديلات غير محفوظة - إغلاق المحرّر وفقدان التعديلات غير المحفوظة؟ حفظ يحفظ أولًا، وعدم الحفظ يتجاهل، وإلغاء (الافتراضي، وكذلك Esc) يبقيك في المحرر. ويُطرح هذا السؤال حتى لو كانت التأكيدات متوقفة."
+          "text": "يغلق إغلاق أو Esc النافذة؛ ويلغي Esc أولًا ضربة قيد الرسم، ثم يغلق لوحة ضبط دون تطبيق، ثم يزيل إطار الاقتصاص. وعند وجود تعديلات غير محفوظة، ومنها ضبط لم يُطبَّق بعد، يكون السؤال: التعديلات غير محفوظة - إغلاق المحرّر وفقدان التعديلات غير المحفوظة؟ حفظ يحفظ أولًا (ويُطبَّق الضبط المعلّق)، وعدم الحفظ يتجاهل، وإلغاء (الافتراضي، وكذلك Esc) يبقيك في المحرر. ويُطرح هذا السؤال حتى لو كانت التأكيدات متوقفة."
         }
       ]
     },
     "hi": {
       "title": "छवि संपादन",
-      "purpose": "एक स्थिर चित्र के लिए छोटा संपादक: आकृतियाँ बनाएँ, काटें, घुमाएँ और पलटें, फिर मूल फ़ाइल पर या नई फ़ाइल के रूप में सहेजें। यह टूलबार के संपादित करें बटन या चित्र मेनू के पहले आइटम से खुलता है, शीर्षक में चित्र की फ़ाइल का नाम होता है, और केवल स्थिर चित्र के लिए (एनिमेशन के लिए नहीं)। संपादक फ़ाइल को फिर से पढ़ता है और अपनी ही प्रति पर काम करता है।",
-      "order": "1. व्यूअर में संपादित करें दबाएँ। 2. कोई टूल, रंग और मोटाई चुनें। 3. चित्र पर बनाएँ, या काटें, घुमाएँ या पलटें; पूर्ववत करें एक कदम पीछे ले जाता है। 4. मूल फ़ाइल पर लिखने के लिए सहेजें दबाएँ, या नई फ़ाइल के लिए इस रूप में सहेजें.. दबाएँ। 5. विंडो बंद करें; अगर बिना सहेजे बदलाव हों तो सवाल का जवाब दें।",
+      "purpose": "एक स्थिर चित्र के लिए छोटा संपादक: आकृतियाँ और पाठ बनाएँ, बनाया हुआ मिटाएँ, काटें, घुमाएँ और पलटें, रंग समायोजित करें, फिर मूल फ़ाइल पर या नई फ़ाइल के रूप में सहेजें। यह टूलबार के संपादित करें बटन या चित्र मेनू के पहले आइटम से खुलता है, शीर्षक में चित्र की फ़ाइल का नाम होता है, और केवल स्थिर चित्र के लिए (एनिमेशन के लिए नहीं)। संपादक फ़ाइल को फिर से पढ़ता है और अपनी ही प्रति पर काम करता है।",
+      "order": "1. व्यूअर में संपादित करें दबाएँ। 2. कोई टूल, रंग और मोटाई चुनें। 3. चित्र पर बनाएँ या लिखें, या काटें, घुमाएँ, पलटें या रंग समायोजित करें; पूर्ववत करें एक कदम पीछे ले जाता है। 4. मूल फ़ाइल पर लिखने के लिए सहेजें दबाएँ, या नई फ़ाइल के लिए इस रूप में सहेजें.. दबाएँ। 5. विंडो बंद करें; अगर बिना सहेजे बदलाव हों तो सवाल का जवाब दें।",
       "sections": [
         {
           "id": "tools",
           "title": "टूल",
-          "text": "पट्टी में: काट-छाँट, ब्रश, आयत, भरा आयत, अंडाकार और भरा अंडाकार। कुंजियाँ C, B, R और O हैं (भरे हुए वालों की कोई नहीं)। आयत या अंडाकार बनाते समय Shift दबाए रखें तो वर्ग या वृत्त बनता है। किसी टूल पर माउस ले जाने पर उसका नाम और कुंजी दिखती है।"
+          "text": "पट्टी में: काट-छाँट, ब्रश, आयत, भरा आयत, अंडाकार, भरा अंडाकार, पाठ और रबड़। कुंजियाँ C, B, R, O, T और E हैं (भरे हुए वालों की कोई नहीं)। आयत या अंडाकार बनाते समय Shift दबाए रखें तो वर्ग या वृत्त बनता है। किसी टूल पर माउस ले जाने पर उसका नाम और कुंजी दिखती है।"
         },
         {
           "id": "colour-thickness",
           "title": "रंग और मोटाई",
           "text": "रंग का बटन रंग संवाद खोलता है, और उसके पास आठ त्वरित रंग-नमूने हैं (काला, सफ़ेद, लाल, पीला, नींबू-हरा, नीला, मैजेंटा, स्लेटी)। मोटाई चित्र के 1 से 64 पिक्सेल तक चलती है (डिफ़ॉल्ट 4); कुंजियाँ [ और ] इसे एक-एक से बदलती हैं। रंग और मोटाई सभी टूल में साझा हैं।"
+        },
+        {
+          "id": "text",
+          "title": "पाठ",
+          "text": "पाठ टूल से चित्र पर क्लिक करें। पाठ जोड़ें संवाद पाठ (एक पंक्ति, अधिकतम 200 अक्षर) और चित्र के पिक्सेल में उसका आकार (8 से 400) पूछता है। लागू करें पाठ को मौजूदा रंग में इस तरह रखता है कि उसका ऊपरी बायाँ कोना क्लिक की जगह पर हो; खाली पाठ से कुछ नहीं बनता। सुझाया गया आकार चित्र की ऊँचाई के अनुसार होता है, और संपादक खुला रहने तक आपका चुनाव याद रहता है। हर पाठ पूर्ववत करने का एक चरण है।"
+        },
+        {
+          "id": "eraser",
+          "title": "रबड़",
+          "text": "रबड़ केवल वही हटाता है जो आपने संपादक खुलने के बाद बनाया या लिखा है: जहाँ आप उसे खींचते हैं, वहाँ नीचे का चित्र लौट आता है, काटने, घुमाने, पलटने या रंग समायोजन के बाद भी। अछूते पिक्सेल पर वह कुछ नहीं बदलता और चित्र को कभी पारदर्शी नहीं बनाता। उसकी चौड़ाई मोटाई की दोगुनी है। एक स्ट्रोक पूर्ववत करने का एक चरण है।"
         },
         {
           "id": "crop",
@@ -18095,7 +18240,12 @@
         {
           "id": "rotate-flip",
           "title": "घुमाना और पलटना",
-          "text": "बाएँ घुमाएँ (Ctrl+[) और दाएँ घुमाएँ (Ctrl+]) पिक्सेल घुमाते हैं। कुंजियाँ H और V चित्र को क्षैतिज और ऊर्ध्वाधर पलटती हैं। इससे चित्र खुद बदलता है, व्यूअर के R से अलग, जो केवल प्रदर्शन घुमाता है।"
+          "text": "बाएँ घुमाएँ (Ctrl+[), दाएँ घुमाएँ (Ctrl+]) और 180° घुमाएँ पिक्सेल घुमाते हैं; आधा चक्कर पूर्ववत करने का एक ही चरण है और उसकी कोई कुंजी नहीं। कुंजियाँ H और V चित्र को क्षैतिज और ऊर्ध्वाधर पलटती हैं। इससे चित्र खुद बदलता है, व्यूअर के R से अलग, जो केवल प्रदर्शन घुमाता है।"
+        },
+        {
+          "id": "adjust",
+          "title": "समायोजन",
+          "text": "समायोजन एक पैनल खोलता है जिसमें चमक (-100 से +100), कंट्रास्ट और संतृप्ति (0 से 200 %, 100 % पर सब वैसा ही रहता है) और फ़िल्टर हैं: कोई फ़िल्टर नहीं, ग्रेस्केल, सेपिया या नेगेटिव। स्क्रीन पर चित्र तुरंत नतीजा दिखाता है, पर वह तभी बदलता है जब आप लागू करें (Enter) दबाते हैं: यह पूर्ववत करने का एक चरण है, और सभी मान तटस्थ हों तो कोई चरण नहीं जुड़ता। रीसेट करें तटस्थ मान लौटाता है। रद्द करें (Esc) पैनल बंद करता है और चित्र को जैसा था वैसा छोड़ता है। पैनल खुला रहने तक बाकी टूल और दोनों सहेजने के बटन बंद रहते हैं; पैनल खोलने पर काट-छाँट का फ़्रेम हट जाता है।"
         },
         {
           "id": "undo-redo",
@@ -18120,24 +18270,34 @@
         {
           "id": "close",
           "title": "बंद करना",
-          "text": "बंद करें या Esc विंडो बंद करता है; Esc पहले चल रहे स्ट्रोक को रद्द करता है, फिर काट-छाँट का फ़्रेम हटाता है। बिना सहेजे संपादन हों तो सवाल यह होता है: बदलाव सहेजे नहीं गए हैं - संपादक बंद करें और न सहेजे गए बदलाव खो दें? सहेजें पहले सहेजता है, सहेजें नहीं बदलाव छोड़ देता है, रद्द करें (डिफ़ॉल्ट, Esc भी) संपादक में रखता है। यह सवाल तब भी पूछा जाता है जब पुष्टियाँ बंद हों।"
+          "text": "बंद करें या Esc विंडो बंद करता है; Esc पहले चल रहे स्ट्रोक को रद्द करता है, फिर समायोजन पैनल को बिना लागू किए बंद करता है, फिर काट-छाँट का फ़्रेम हटाता है। बिना सहेजे संपादन हों, जिनमें अभी लागू न किया गया समायोजन भी शामिल है, तो सवाल यह होता है: बदलाव सहेजे नहीं गए हैं - संपादक बंद करें और न सहेजे गए बदलाव खो दें? सहेजें पहले सहेजता है (बाकी समायोजन लागू हो जाता है), सहेजें नहीं बदलाव छोड़ देता है, रद्द करें (डिफ़ॉल्ट, Esc भी) संपादक में रखता है। यह सवाल तब भी पूछा जाता है जब पुष्टियाँ बंद हों।"
         }
       ]
     },
     "bn": {
       "title": "ছবি সম্পাদনা",
-      "purpose": "একটি স্থির ছবির জন্য ছোট সম্পাদক: আকার আঁকুন, ছাঁটুন, ঘোরান ও উল্টান, তারপর মূল ফাইলের ওপর বা নতুন ফাইল হিসেবে সংরক্ষণ করুন। এটি খোলে, শিরোনামে ছবির ফাইলের নামসহ, টুলবারের সম্পাদনা বোতাম বা ছবির মেনুর প্রথম আইটেম থেকে, এবং শুধু স্থির ছবির জন্য (অ্যানিমেশনের জন্য নয়)। সম্পাদক ফাইলটি আবার পড়ে এবং নিজের কপিতে কাজ করে।",
-      "order": "1. ভিউয়ারে সম্পাদনা চাপুন। 2. একটি টুল, রং ও পুরুত্ব বেছে নিন। 3. ছবিতে আঁকুন, বা ছাঁটুন, ঘোরান বা উল্টান; পূর্বাবস্থা এক ধাপ পিছনে নেয়। 4. মূল ফাইলের ওপর লিখতে সংরক্ষণ চাপুন, বা নতুন ফাইলের জন্য এভাবে সংরক্ষণ করুন.. চাপুন। 5. উইন্ডো বন্ধ করুন; অসংরক্ষিত পরিবর্তন থাকলে প্রশ্নের উত্তর দিন।",
+      "purpose": "একটি স্থির ছবির জন্য ছোট সম্পাদক: আকার ও লেখা আঁকুন, আঁকা অংশ মুছুন, ছাঁটুন, ঘোরান ও উল্টান, রং সমন্বয় করুন, তারপর মূল ফাইলের ওপর বা নতুন ফাইল হিসেবে সংরক্ষণ করুন। এটি খোলে, শিরোনামে ছবির ফাইলের নামসহ, টুলবারের সম্পাদনা বোতাম বা ছবির মেনুর প্রথম আইটেম থেকে, এবং শুধু স্থির ছবির জন্য (অ্যানিমেশনের জন্য নয়)। সম্পাদক ফাইলটি আবার পড়ে এবং নিজের কপিতে কাজ করে।",
+      "order": "1. ভিউয়ারে সম্পাদনা চাপুন। 2. একটি টুল, রং ও পুরুত্ব বেছে নিন। 3. ছবিতে আঁকুন বা লিখুন, অথবা ছাঁটুন, ঘোরান, উল্টান বা রং সমন্বয় করুন; পূর্বাবস্থা এক ধাপ পিছনে নেয়। 4. মূল ফাইলের ওপর লিখতে সংরক্ষণ চাপুন, বা নতুন ফাইলের জন্য এভাবে সংরক্ষণ করুন.. চাপুন। 5. উইন্ডো বন্ধ করুন; অসংরক্ষিত পরিবর্তন থাকলে প্রশ্নের উত্তর দিন।",
       "sections": [
         {
           "id": "tools",
           "title": "টুল",
-          "text": "স্ট্রিপে: ছাঁটাই, ব্রাশ, আয়ত, ভরাট আয়ত, উপবৃত্ত ও ভরাট উপবৃত্ত। কী হলো C, B, R ও O (ভরাটগুলোর কোনো কী নেই)। আয়ত বা উপবৃত্ত আঁকার সময় Shift চেপে ধরলে বর্গ বা বৃত্ত পাওয়া যায়। কোনো টুলের ওপর মাউস রাখলে তার নাম ও কী দেখা যায়।"
+          "text": "স্ট্রিপে: ছাঁটাই, ব্রাশ, আয়ত, ভরাট আয়ত, উপবৃত্ত, ভরাট উপবৃত্ত, লেখা ও ইরেজার। কী হলো C, B, R, O, T ও E (ভরাটগুলোর কোনো কী নেই)। আয়ত বা উপবৃত্ত আঁকার সময় Shift চেপে ধরলে বর্গ বা বৃত্ত পাওয়া যায়। কোনো টুলের ওপর মাউস রাখলে তার নাম ও কী দেখা যায়।"
         },
         {
           "id": "colour-thickness",
           "title": "রং ও পুরুত্ব",
           "text": "রঙের বোতাম রঙের ডায়ালগ খোলে, এবং তার পাশে আটটি দ্রুত নমুনা আছে (কালো, সাদা, লাল, হলুদ, লাইম, নীল, ম্যাজেন্টা, ধূসর)। পুরুত্ব ছবির 1 থেকে 64 পিক্সেল পর্যন্ত (ডিফল্ট 4); [ ও ] কী এক এক করে বদলায়। রং ও পুরুত্ব সব টুলে একই।"
+        },
+        {
+          "id": "text",
+          "title": "লেখা",
+          "text": "লেখা টুল দিয়ে ছবিতে ক্লিক করুন। লেখা যোগ করুন ডায়ালগ লেখাটি (এক লাইন, সর্বোচ্চ 200 অক্ষর) এবং ছবির পিক্সেলে তার আকার (8 থেকে 400) চায়। প্রয়োগ করুন লেখাটিকে বর্তমান রঙে এমনভাবে বসায় যে তার ওপরের বাঁ কোণ ক্লিক করা জায়গায় থাকে; ফাঁকা লেখায় কিছু আঁকা হয় না। প্রস্তাবিত আকার ছবির উচ্চতা অনুযায়ী হয়, এবং সম্পাদক খোলা থাকা পর্যন্ত আপনার পছন্দ মনে রাখা হয়। প্রতিটি লেখা পূর্বাবস্থার একটি ধাপ।"
+        },
+        {
+          "id": "eraser",
+          "title": "ইরেজার",
+          "text": "ইরেজার শুধু সেটাই সরায় যা আপনি সম্পাদক খোলার পরে এঁকেছেন বা লিখেছেন: যেখানে আপনি এটি টানেন, সেখানে নিচের ছবি ফিরে আসে, ছাঁটাই, ঘোরানো, উল্টানো বা রং সমন্বয়ের পরেও। অক্ষত পিক্সেলে এটি কিছু বদলায় না এবং ছবিকে কখনো স্বচ্ছ করে না। এর প্রস্থ পুরুত্বের দ্বিগুণ। একটি স্ট্রোক পূর্বাবস্থার একটি ধাপ।"
         },
         {
           "id": "crop",
@@ -18147,7 +18307,12 @@
         {
           "id": "rotate-flip",
           "title": "ঘোরানো ও উল্টানো",
-          "text": "বাঁয়ে ঘোরান (Ctrl+[) ও ডানে ঘোরান (Ctrl+]) পিক্সেল ঘোরায়। H ও V কী ছবিকে আনুভূমিক ও উল্লম্বভাবে উল্টায়। এতে ছবিটি নিজেই বদলায়, ভিউয়ারের R-এর মতো নয়, যা শুধু প্রদর্শন ঘোরায়।"
+          "text": "বাঁয়ে ঘোরান (Ctrl+[), ডানে ঘোরান (Ctrl+]) ও 180° ঘোরান পিক্সেল ঘোরায়; অর্ধ-ঘূর্ণন পূর্বাবস্থার একটিই ধাপ এবং এর কোনো কী নেই। H ও V কী ছবিকে আনুভূমিক ও উল্লম্বভাবে উল্টায়। এতে ছবিটি নিজেই বদলায়, ভিউয়ারের R-এর মতো নয়, যা শুধু প্রদর্শন ঘোরায়।"
+        },
+        {
+          "id": "adjust",
+          "title": "সমন্বয়",
+          "text": "সমন্বয় একটি প্যানেল খোলে, যাতে আছে উজ্জ্বলতা (-100 থেকে +100), কনট্রাস্ট ও স্যাচুরেশন (0 থেকে 200 %, 100 %-এ সব আগের মতো থাকে) এবং ফিল্টার: কোনো ফিল্টার নেই, গ্রেস্কেল, সেপিয়া বা নেগেটিভ। পর্দার ছবিটি সঙ্গে সঙ্গে ফল দেখায়, কিন্তু ছবি বদলায় কেবল প্রয়োগ করুন (Enter) চাপলে: এটি পূর্বাবস্থার একটি ধাপ, আর সব মান নিরপেক্ষ থাকলে কোনো ধাপ যোগ হয় না। রিসেট করুন নিরপেক্ষ মান ফিরিয়ে আনে। বাতিল (Esc) প্যানেল বন্ধ করে এবং ছবিটি আগের মতোই রাখে। প্যানেল খোলা থাকা পর্যন্ত অন্য টুল ও দুটি সংরক্ষণ বোতাম বন্ধ থাকে; প্যানেল খুললে ছাঁটাইয়ের ফ্রেম সরে যায়।"
         },
         {
           "id": "undo-redo",
@@ -18172,24 +18337,34 @@
         {
           "id": "close",
           "title": "বন্ধ করা",
-          "text": "বন্ধ করুন বা Esc উইন্ডো বন্ধ করে; Esc আগে চলমান স্ট্রোক বাতিল করে, তারপর ছাঁটাইয়ের ফ্রেম সরায়। অসংরক্ষিত সম্পাদনা থাকলে প্রশ্নটি হলো: পরিবর্তনগুলি সংরক্ষিত হয়নি - সম্পাদক বন্ধ করে অসংরক্ষিত পরিবর্তন হারাবেন? সংরক্ষণ আগে সংরক্ষণ করে, সংরক্ষণ করবেন না ফেলে দেয়, বাতিল (ডিফল্ট, Esc-ও) সম্পাদকেই রাখে। নিশ্চিতকরণ বন্ধ থাকলেও এই প্রশ্ন করা হয়।"
+          "text": "বন্ধ করুন বা Esc উইন্ডো বন্ধ করে; Esc আগে চলমান স্ট্রোক বাতিল করে, তারপর প্রয়োগ না করেই সমন্বয় প্যানেল বন্ধ করে, তারপর ছাঁটাইয়ের ফ্রেম সরায়। অসংরক্ষিত সম্পাদনা থাকলে, এখনো প্রয়োগ না করা সমন্বয়সহ, প্রশ্নটি হলো: পরিবর্তনগুলি সংরক্ষিত হয়নি - সম্পাদক বন্ধ করে অসংরক্ষিত পরিবর্তন হারাবেন? সংরক্ষণ আগে সংরক্ষণ করে (বাকি সমন্বয় প্রয়োগ করা হয়), সংরক্ষণ করবেন না ফেলে দেয়, বাতিল (ডিফল্ট, Esc-ও) সম্পাদকেই রাখে। নিশ্চিতকরণ বন্ধ থাকলেও এই প্রশ্ন করা হয়।"
         }
       ]
     },
     "ur": {
       "title": "تصویر میں ترمیم",
-      "purpose": "ایک ساکن تصویر کے لیے چھوٹا ایڈیٹر: شکلیں بنائیں، کاٹیں، گھمائیں اور پلٹیں، پھر اصل فائل کے اوپر یا نئی فائل کے طور پر محفوظ کریں۔ یہ ٹول بار کے ترمیم بٹن یا تصویر کے مینو کے پہلے آئٹم سے کھلتا ہے، عنوان میں تصویر کی فائل کے نام کے ساتھ، اور صرف ساکن تصویر کے لیے (اینیمیشن کے لیے نہیں)۔ ایڈیٹر فائل کو دوبارہ پڑھتا ہے اور اپنی ہی کاپی پر کام کرتا ہے۔",
-      "order": "1. ویور میں ترمیم دبائیں۔ 2. کوئی ٹول، رنگ اور موٹائی چنیں۔ 3. تصویر پر بنائیں، یا کاٹیں، گھمائیں یا پلٹیں؛ واپس ایک قدم پیچھے لے جاتا ہے۔ 4. اصل فائل پر لکھنے کے لیے محفوظ کریں دبائیں، یا نئی فائل کے لیے بطور محفوظ کریں.. دبائیں۔ 5. ونڈو بند کریں؛ اگر غیر محفوظ تبدیلیاں ہوں تو سوال کا جواب دیں۔",
+      "purpose": "ایک ساکن تصویر کے لیے چھوٹا ایڈیٹر: شکلیں اور متن بنائیں، بنایا ہوا مٹائیں، کاٹیں، گھمائیں اور پلٹیں، رنگ ایڈجسٹ کریں، پھر اصل فائل کے اوپر یا نئی فائل کے طور پر محفوظ کریں۔ یہ ٹول بار کے ترمیم بٹن یا تصویر کے مینو کے پہلے آئٹم سے کھلتا ہے، عنوان میں تصویر کی فائل کے نام کے ساتھ، اور صرف ساکن تصویر کے لیے (اینیمیشن کے لیے نہیں)۔ ایڈیٹر فائل کو دوبارہ پڑھتا ہے اور اپنی ہی کاپی پر کام کرتا ہے۔",
+      "order": "1. ویور میں ترمیم دبائیں۔ 2. کوئی ٹول، رنگ اور موٹائی چنیں۔ 3. تصویر پر بنائیں یا لکھیں، یا کاٹیں، گھمائیں، پلٹیں یا رنگ ایڈجسٹ کریں؛ واپس ایک قدم پیچھے لے جاتا ہے۔ 4. اصل فائل پر لکھنے کے لیے محفوظ کریں دبائیں، یا نئی فائل کے لیے بطور محفوظ کریں.. دبائیں۔ 5. ونڈو بند کریں؛ اگر غیر محفوظ تبدیلیاں ہوں تو سوال کا جواب دیں۔",
       "sections": [
         {
           "id": "tools",
           "title": "ٹولز",
-          "text": "پٹی میں: کٹائی، برش، مستطیل، بھرا مستطیل، بیضوی اور بھرا بیضوی۔ کلیدیں C، B، R اور O ہیں (بھرے ہوؤں کی کوئی نہیں)۔ مستطیل یا بیضوی بناتے وقت Shift دبائے رکھیں تو مربع یا دائرہ بنتا ہے۔ کسی ٹول پر ماؤس لے جانے سے اس کا نام اور کلید نظر آتی ہے۔"
+          "text": "پٹی میں: کٹائی، برش، مستطیل، بھرا مستطیل، بیضوی، بھرا بیضوی، متن اور صاف کرنے والا۔ کلیدیں C، B، R، O، T اور E ہیں (بھرے ہوؤں کی کوئی نہیں)۔ مستطیل یا بیضوی بناتے وقت Shift دبائے رکھیں تو مربع یا دائرہ بنتا ہے۔ کسی ٹول پر ماؤس لے جانے سے اس کا نام اور کلید نظر آتی ہے۔"
         },
         {
           "id": "colour-thickness",
           "title": "رنگ اور موٹائی",
           "text": "رنگ کا بٹن رنگ کا ڈائیلاگ کھولتا ہے، اور اس کے پاس آٹھ فوری نمونے ہیں (سیاہ، سفید، سرخ، زرد، لائم، نیلا، میجنٹا، سرمئی)۔ موٹائی تصویر کے 1 سے 64 پکسل تک چلتی ہے (طے شدہ 4)؛ کلیدیں [ اور ] اسے ایک ایک سے بدلتی ہیں۔ رنگ اور موٹائی تمام ٹولز میں مشترک ہیں۔"
+        },
+        {
+          "id": "text",
+          "title": "متن",
+          "text": "متن ٹول سے تصویر پر کلک کریں۔ متن شامل کریں ڈائیلاگ متن (ایک سطر، زیادہ سے زیادہ 200 حروف) اور تصویر کے پکسل میں اس کا سائز (8 سے 400) پوچھتا ہے۔ لاگو کریں متن کو موجودہ رنگ میں اس طرح رکھتا ہے کہ اس کا اوپری بایاں کونا کلک کی جگہ پر ہو؛ خالی متن سے کچھ نہیں بنتا۔ تجویز کردہ سائز تصویر کی اونچائی کے مطابق ہوتا ہے، اور ایڈیٹر کھلا رہنے تک آپ کا انتخاب یاد رہتا ہے۔ ہر متن واپسی کا ایک مرحلہ ہے۔"
+        },
+        {
+          "id": "eraser",
+          "title": "صاف کرنے والا",
+          "text": "صاف کرنے والا صرف وہی ہٹاتا ہے جو آپ نے ایڈیٹر کھلنے کے بعد بنایا یا لکھا ہے: جہاں آپ اسے کھینچتے ہیں وہاں نیچے کی تصویر واپس آ جاتی ہے، کٹائی، گھمانے، پلٹنے یا رنگ کی ایڈجسٹمنٹ کے بعد بھی۔ ان چھوئے پکسل پر یہ کچھ نہیں بدلتا اور تصویر کو کبھی شفاف نہیں بناتا۔ اس کی چوڑائی موٹائی سے دگنی ہے۔ ایک اسٹروک واپسی کا ایک مرحلہ ہے۔"
         },
         {
           "id": "crop",
@@ -18199,7 +18374,12 @@
         {
           "id": "rotate-flip",
           "title": "گھمانا اور پلٹنا",
-          "text": "بائیں گھمائیں (Ctrl+[) اور دائیں گھمائیں (Ctrl+]) پکسل گھماتے ہیں۔ کلیدیں H اور V تصویر کو افقی اور عمودی پلٹتی ہیں۔ اس سے تصویر خود بدلتی ہے، ویور کے R کے برعکس، جو صرف ڈسپلے کو گھماتا ہے۔"
+          "text": "بائیں گھمائیں (Ctrl+[)، دائیں گھمائیں (Ctrl+]) اور 180° گھمائیں پکسل گھماتے ہیں؛ آدھا چکر واپسی کا ایک ہی مرحلہ ہے اور اس کی کوئی کلید نہیں۔ کلیدیں H اور V تصویر کو افقی اور عمودی پلٹتی ہیں۔ اس سے تصویر خود بدلتی ہے، ویور کے R کے برعکس، جو صرف ڈسپلے کو گھماتا ہے۔"
+        },
+        {
+          "id": "adjust",
+          "title": "ایڈجسٹمنٹ",
+          "text": "ایڈجسٹمنٹ ایک پینل کھولتا ہے جس میں چمک (-100 سے +100)، کنٹراسٹ اور سیچوریشن (0 سے 200 %، 100 % پر سب ویسا ہی رہتا ہے) اور فلٹر ہیں: کوئی فلٹر نہیں، گرے اسکیل، سیپیا یا نیگیٹو۔ اسکرین پر تصویر فوراً نتیجہ دکھاتی ہے، مگر وہ تبھی بدلتی ہے جب آپ لاگو کریں (Enter) دباتے ہیں: یہ واپسی کا ایک مرحلہ ہے، اور سب قدریں غیر جانبدار ہوں تو کوئی مرحلہ نہیں جڑتا۔ ری سیٹ کریں غیر جانبدار قدریں لوٹاتا ہے۔ منسوخ کریں (Esc) پینل بند کرتا ہے اور تصویر کو جیسی تھی ویسی چھوڑتا ہے۔ پینل کھلا رہنے تک باقی ٹولز اور محفوظ کرنے کے دونوں بٹن بند رہتے ہیں؛ پینل کھولنے پر کٹائی کا فریم ہٹ جاتا ہے۔"
         },
         {
           "id": "undo-redo",
@@ -18224,24 +18404,34 @@
         {
           "id": "close",
           "title": "بند کرنا",
-          "text": "بند کریں یا Esc ونڈو بند کرتا ہے؛ Esc پہلے جاری اسٹروک منسوخ کرتا ہے، پھر کٹائی کا فریم ہٹاتا ہے۔ غیر محفوظ ترمیمات ہوں تو سوال یہ ہوتا ہے: تبدیلیاں محفوظ نہیں ہوئیں - ایڈیٹر بند کریں اور غیر محفوظ تبدیلیاں کھو دیں؟ محفوظ کریں پہلے محفوظ کرتا ہے، محفوظ نہ کریں انہیں رد کر دیتا ہے، منسوخ کریں (طے شدہ، Esc بھی) ایڈیٹر میں ہی رکھتا ہے۔ یہ سوال تب بھی پوچھا جاتا ہے جب تصدیقات بند ہوں۔"
+          "text": "بند کریں یا Esc ونڈو بند کرتا ہے؛ Esc پہلے جاری اسٹروک منسوخ کرتا ہے، پھر ایڈجسٹمنٹ پینل کو لاگو کیے بغیر بند کرتا ہے، پھر کٹائی کا فریم ہٹاتا ہے۔ غیر محفوظ ترمیمات ہوں، جن میں ابھی لاگو نہ کی گئی ایڈجسٹمنٹ بھی شامل ہے، تو سوال یہ ہوتا ہے: تبدیلیاں محفوظ نہیں ہوئیں - ایڈیٹر بند کریں اور غیر محفوظ تبدیلیاں کھو دیں؟ محفوظ کریں پہلے محفوظ کرتا ہے (باقی ایڈجسٹمنٹ لاگو ہو جاتی ہے)، محفوظ نہ کریں انہیں رد کر دیتا ہے، منسوخ کریں (طے شدہ، Esc بھی) ایڈیٹر میں ہی رکھتا ہے۔ یہ سوال تب بھی پوچھا جاتا ہے جب تصدیقات بند ہوں۔"
         }
       ]
     },
     "zh": {
       "title": "编辑图片",
-      "purpose": "针对单张静态图片的小型编辑器：绘制图形、裁剪、旋转和翻转，然后覆盖保存原文件或另存为新文件。它从工具栏的「编辑」按钮或图片菜单的第一项打开，标题中带有图片的文件名，仅适用于静态图片（不适用于动画）。编辑器会重新读取文件，并在自己的副本上工作。",
-      "order": "1. 在查看器中点击「编辑」。 2. 选择工具、颜色和粗细。 3. 在图片上绘制，或裁剪、旋转、翻转；「撤销」可后退一步。 4. 点击「保存」覆盖原文件，或点击「另存为..」保存为新文件。 5. 关闭窗口；如果有未保存的更改，请回答提示的问题。",
+      "purpose": "针对单张静态图片的小型编辑器：绘制图形和文字、擦除所画内容、裁剪、旋转和翻转、调整颜色，然后覆盖保存原文件或另存为新文件。它从工具栏的「编辑」按钮或图片菜单的第一项打开，标题中带有图片的文件名，仅适用于静态图片（不适用于动画）。编辑器会重新读取文件，并在自己的副本上工作。",
+      "order": "1. 在查看器中点击「编辑」。 2. 选择工具、颜色和粗细。 3. 在图片上绘制或输入文字，或裁剪、旋转、翻转、调整颜色；「撤销」可后退一步。 4. 点击「保存」覆盖原文件，或点击「另存为..」保存为新文件。 5. 关闭窗口；如果有未保存的更改，请回答提示的问题。",
       "sections": [
         {
           "id": "tools",
           "title": "工具",
-          "text": "工具条中有：「裁剪」、「画笔」、「矩形」、「实心矩形」、「椭圆」和「实心椭圆」。快捷键是 C、B、R 和 O（实心的没有快捷键）。绘制矩形或椭圆时按住 Shift 可得到正方形或圆。把鼠标停在工具上会显示它的名称和按键。"
+          "text": "工具条中有：「裁剪」、「画笔」、「矩形」、「实心矩形」、「椭圆」、「实心椭圆」、「文本」和「橡皮」。快捷键是 C、B、R、O、T 和 E（实心的没有快捷键）。绘制矩形或椭圆时按住 Shift 可得到正方形或圆。把鼠标停在工具上会显示它的名称和按键。"
         },
         {
           "id": "colour-thickness",
           "title": "颜色与粗细",
           "text": "颜色按钮打开颜色对话框，旁边有八个快速色块（黑、白、红、黄、青柠绿、蓝、品红、灰）。粗细范围是 1 到 64 个图像像素（默认 4）；[ 和 ] 键每次调整 1。颜色和粗细对所有工具通用。"
+        },
+        {
+          "id": "text",
+          "title": "文本",
+          "text": "使用「文本」工具点击图片。「添加文字」对话框会询问文字内容（一行，最多 200 个字符）及其大小（图像像素，8 到 400）。「应用」以当前颜色放置文字，使其左上角位于点击处；空文字不会画任何内容。建议的大小取决于图片高度，编辑器打开期间会记住您的选择。每段文字是一个撤销步骤。"
+        },
+        {
+          "id": "eraser",
+          "title": "橡皮",
+          "text": "「橡皮」只擦除打开编辑器之后您绘制或输入的内容：拖到之处会恢复下面的画面，即使之后进行过裁剪、旋转、翻转或颜色调整也一样。在未改动过的像素上它不改变任何东西，也绝不会让图片变透明。它的宽度是粗细的两倍。一笔是一个撤销步骤。"
         },
         {
           "id": "crop",
@@ -18251,7 +18441,12 @@
         {
           "id": "rotate-flip",
           "title": "旋转与翻转",
-          "text": "「向左旋转」（Ctrl+[）和「向右旋转」（Ctrl+]）会旋转像素。H 键和 V 键分别水平和垂直翻转图片。这会改变图片本身，不同于查看器中的 R 键，后者只旋转显示。"
+          "text": "「向左旋转」（Ctrl+[）、「向右旋转」（Ctrl+]）和「旋转 180°」会旋转像素；旋转半圈只占一个撤销步骤，没有快捷键。H 键和 V 键分别水平和垂直翻转图片。这会改变图片本身，不同于查看器中的 R 键，后者只旋转显示。"
+        },
+        {
+          "id": "adjust",
+          "title": "调整",
+          "text": "「调整」打开一个面板，其中有亮度（-100 到 +100）、对比度和饱和度（0 到 200 %，100 % 表示保持原样）以及滤镜：无滤镜、灰度、棕褐色或负片。屏幕上的图片会立即显示结果，但只有按下「应用」（Enter）后图片才会改变：这是一个撤销步骤；所有数值为中性时不增加步骤。「重置」恢复中性数值。「取消」（Esc）关闭面板，图片保持原样。面板打开时，其他工具和两个保存按钮均不可用；打开面板会移除裁剪框。"
         },
         {
           "id": "undo-redo",
@@ -18276,7 +18471,7 @@
         {
           "id": "close",
           "title": "关闭",
-          "text": "「关闭」或 Esc 关闭窗口；Esc 先取消正在进行的笔画，再移除裁剪框。有未保存的编辑时，提示是：「修改尚未保存 - 关闭编辑器并丢失未保存的修改？」「保存」先保存，「不保存」放弃修改，「取消」（默认，Esc 同样）留在编辑器中。即使关闭了确认提示，也会询问这个问题。"
+          "text": "「关闭」或 Esc 关闭窗口；Esc 先取消正在进行的笔画，然后在不应用的情况下关闭「调整」面板，再移除裁剪框。有未保存的编辑时（包括尚未应用的调整），提示是：「修改尚未保存 - 关闭编辑器并丢失未保存的修改？」「保存」先保存（尚未应用的调整会一并应用），「不保存」放弃修改，「取消」（默认，Esc 同样）留在编辑器中。即使关闭了确认提示，也会询问这个问题。"
         }
       ]
     }
@@ -19621,7 +19816,7 @@
         {
           "id": "server",
           "title": "Server and resources",
-          "text": "The list Servers and network folders holds the SFTP and SMB resources the viewer can browse and use as destinations. The Android / SFTP group appears when folder sharing is installed and includes the connection guide. Choose 'Open the manager' in Resources to open the overview of installed components. Each exchange server entry has 'Save as STANDARD..' and 'Read STANDARD..' while it is connected and its server keeps a settings standard: the first stores the ticked groups of settings on the server as the standard of your account, the second puts the values of the ticked groups on this computer. Paths, passwords, keys and window sizes stay on this computer, the server operator can read a standard, and later changes here stay local until you read the standard again."
+          "text": "The list Servers and network folders holds the SFTP and SMB resources the viewer can browse and use as destinations. The Android / SFTP group appears when folder sharing is installed and includes the connection guide. Choose 'Open the manager' in Resources to open the overview of installed components. Each exchange server entry has 'Save as STANDARD..' and 'Read STANDARD..' while it is connected and its server keeps a settings standard: the first stores the ticked groups of settings on the server as the standard of your account, the second puts the values of the ticked groups on this computer. Paths, passwords, keys and window sizes stay on this computer, and later changes here stay local until you read the standard again. Settings standards are encrypted on your device for your other devices running this program. Whoever runs the exchange server sees only when they were saved and their size, not the settings inside. On older servers without sealed settings, the server's operator can read the saved settings."
         },
         {
           "id": "ocr",
@@ -19698,7 +19893,7 @@
         {
           "id": "server",
           "title": "Сервер и ресурсы",
-          "text": "Список Серверы и сетевые папки содержит ресурсы SFTP и SMB, которые просмотрщик открывает и использует как получателей. Группа Android / SFTP появляется, если установлен общий доступ к папкам, и содержит руководство по подключению. В группе «Ресурсы» нажмите «Открыть менеджер», чтобы увидеть обзор установленных компонентов. У записи сервера обмена, пока она подключена и её сервер хранит СТАНДАРТ настроек, есть кнопки «Сохранить как СТАНДАРТ..» и «Прочитать СТАНДАРТ..»: первая сохраняет отмеченные группы настроек на сервере как СТАНДАРТ вашей учётной записи, вторая переносит значения отмеченных групп на этот компьютер. Пути, пароли, ключи и размеры окон остаются только на этом компьютере, оператор сервера может прочитать СТАНДАРТ, а дальнейшие изменения здесь остаются местными, пока вы снова не прочитаете СТАНДАРТ."
+          "text": "Список Серверы и сетевые папки содержит ресурсы SFTP и SMB, которые просмотрщик открывает и использует как получателей. Группа Android / SFTP появляется, если установлен общий доступ к папкам, и содержит руководство по подключению. В группе «Ресурсы» нажмите «Открыть менеджер», чтобы увидеть обзор установленных компонентов. У записи сервера обмена, пока она подключена и её сервер хранит СТАНДАРТ настроек, есть кнопки «Сохранить как СТАНДАРТ..» и «Прочитать СТАНДАРТ..»: первая сохраняет отмеченные группы настроек на сервере как СТАНДАРТ вашей учётной записи, вторая переносит значения отмеченных групп на этот компьютер. Пути, пароли, ключи и размеры окон остаются только на этом компьютере, а дальнейшие изменения здесь остаются местными, пока вы снова не прочитаете СТАНДАРТ. Стандартные настройки шифруются на вашем устройстве для других ваших устройств с этой программой. Тот, кто управляет сервером обмена, видит только время сохранения и размер, но не сами настройки. На более старых серверах без шифрования стандартных настроек оператор сервера может прочитать сохранённые настройки."
         },
         {
           "id": "ocr",
@@ -19775,7 +19970,7 @@
         {
           "id": "server",
           "title": "Сервер і ресурси",
-          "text": "Список Сервери та мережеві папки містить ресурси SFTP та SMB, які переглядач відкриває й використовує як отримувачів. Група Android / SFTP з'являється, якщо встановлено спільний доступ до папок, і містить посібник із підключення. У групі «Ресурси» виберіть «Відкрити менеджер», щоб переглянути встановлені компоненти. У запису сервера обміну, поки він підключений і його сервер зберігає СТАНДАРТ налаштувань, є кнопки «Зберегти як СТАНДАРТ..» та «Прочитати СТАНДАРТ..»: перша зберігає позначені групи налаштувань на сервері як СТАНДАРТ вашого облікового запису, друга переносить значення позначених груп на цей комп'ютер. Шляхи, паролі, ключі та розміри вікон залишаються лише на цьому комп'ютері, оператор сервера може прочитати СТАНДАРТ, а подальші зміни тут залишаються місцевими, доки ви знову не прочитаєте СТАНДАРТ."
+          "text": "Список Сервери та мережеві папки містить ресурси SFTP та SMB, які переглядач відкриває й використовує як отримувачів. Група Android / SFTP з'являється, якщо встановлено спільний доступ до папок, і містить посібник із підключення. У групі «Ресурси» виберіть «Відкрити менеджер», щоб переглянути встановлені компоненти. У запису сервера обміну, поки він підключений і його сервер зберігає СТАНДАРТ налаштувань, є кнопки «Зберегти як СТАНДАРТ..» та «Прочитати СТАНДАРТ..»: перша зберігає позначені групи налаштувань на сервері як СТАНДАРТ вашого облікового запису, друга переносить значення позначених груп на цей комп'ютер. Шляхи, паролі, ключі та розміри вікон залишаються лише на цьому комп'ютері, а подальші зміни тут залишаються місцевими, доки ви знову не прочитаєте СТАНДАРТ. Стандартні налаштування шифруються на вашому пристрої для інших ваших пристроїв із цією програмою. Той, хто керує сервером обміну, бачить лише час збереження й розмір, але не самі налаштування. На старіших серверах без шифрування стандартних налаштувань оператор сервера може прочитати збережені налаштування."
         },
         {
           "id": "ocr",
@@ -19852,7 +20047,7 @@
         {
           "id": "server",
           "title": "Server und Ressourcen",
-          "text": "Die Liste Server und Netzwerkordner enthält die SFTP- und SMB-Ressourcen, die der Viewer durchsuchen und als Ziele nutzen kann. Die Gruppe Android / SFTP erscheint bei installierter Ordnerfreigabe und enthält die Verbindungsanleitung. Wählen Sie unter Ressourcen «Manager öffnen» für die Übersicht der installierten Komponenten. Jeder Eintrag eines Austauschservers hat «Als STANDARD speichern..» und «STANDARD lesen..», solange er verbunden ist und sein Server einen Einstellungs-STANDARD speichert: Das Erste speichert die angehakten Einstellungsgruppen auf dem Server als STANDARD Ihres Kontos, das Zweite übernimmt die Werte der angehakten Gruppen auf diesen Computer. Pfade, Passwörter, Schlüssel und Fenstergrößen bleiben auf diesem Computer, der Betreiber des Servers kann einen STANDARD lesen, und spätere Änderungen hier bleiben lokal, bis Sie den STANDARD erneut lesen."
+          "text": "Die Liste Server und Netzwerkordner enthält die SFTP- und SMB-Ressourcen, die der Viewer durchsuchen und als Ziele nutzen kann. Die Gruppe Android / SFTP erscheint bei installierter Ordnerfreigabe und enthält die Verbindungsanleitung. Wählen Sie unter Ressourcen «Manager öffnen» für die Übersicht der installierten Komponenten. Jeder Eintrag eines Austauschservers hat «Als STANDARD speichern..» und «STANDARD lesen..», solange er verbunden ist und sein Server einen Einstellungs-STANDARD speichert: Das Erste speichert die angehakten Einstellungsgruppen auf dem Server als STANDARD Ihres Kontos, das Zweite übernimmt die Werte der angehakten Gruppen auf diesen Computer. Pfade, Passwörter, Schlüssel und Fenstergrößen bleiben auf diesem Computer, und spätere Änderungen hier bleiben lokal, bis Sie den STANDARD erneut lesen. Standardeinstellungen werden auf Ihrem Gerät für Ihre anderen Geräte mit diesem Programm verschlüsselt. Wer den Austauschserver betreibt, sieht nur den Speicherzeitpunkt und die Größe, nicht die Einstellungen selbst. Auf älteren Servern ohne verschlüsselte Standardeinstellungen kann der Betreiber des Servers die gespeicherten Einstellungen lesen."
         },
         {
           "id": "ocr",
@@ -19929,7 +20124,7 @@
         {
           "id": "server",
           "title": "Server e risorse",
-          "text": "L'elenco Server e cartelle di rete contiene le risorse SFTP e SMB che il visualizzatore può sfogliare e usare come destinazioni. Il gruppo Android / SFTP compare quando è installata la condivisione cartelle e include la guida alla connessione. In Risorse, seleziona «Apri il gestore» per vedere i componenti installati. Ogni voce di un server di scambio ha «Salva come STANDARD..» e «Leggi STANDARD..» finché è connessa e il suo server conserva uno STANDARD delle impostazioni: il primo salva sul server i gruppi di impostazioni selezionati come STANDARD del tuo account, il secondo porta su questo computer i valori dei gruppi selezionati. Percorsi, password, chiavi e dimensioni delle finestre restano su questo computer, l'operatore del server può leggere uno STANDARD e le modifiche successive qui restano locali finché non leggi di nuovo lo STANDARD."
+          "text": "L'elenco Server e cartelle di rete contiene le risorse SFTP e SMB che il visualizzatore può sfogliare e usare come destinazioni. Il gruppo Android / SFTP compare quando è installata la condivisione cartelle e include la guida alla connessione. In Risorse, seleziona «Apri il gestore» per vedere i componenti installati. Ogni voce di un server di scambio ha «Salva come STANDARD..» e «Leggi STANDARD..» finché è connessa e il suo server conserva uno STANDARD delle impostazioni: il primo salva sul server i gruppi di impostazioni selezionati come STANDARD del tuo account, il secondo porta su questo computer i valori dei gruppi selezionati. Percorsi, password, chiavi e dimensioni delle finestre restano su questo computer e le modifiche successive qui restano locali finché non leggi di nuovo lo STANDARD. Le impostazioni standard vengono cifrate sul tuo dispositivo per gli altri tuoi dispositivi con questo programma. Chi gestisce il server di scambio vede solo quando sono state salvate e la loro dimensione, non le impostazioni interne. Sui server più vecchi senza impostazioni cifrate, l'operatore del server può leggere le impostazioni salvate."
         },
         {
           "id": "ocr",
@@ -20006,7 +20201,7 @@
         {
           "id": "server",
           "title": "Servidor y recursos",
-          "text": "La lista Servidores y carpetas de red contiene los recursos SFTP y SMB que el visor puede explorar y usar como destinos. El grupo Android / SFTP aparece cuando está instalado el uso compartido de carpetas e incluye la guía de conexión. En Recursos, selecciona «Abrir el administrador» para ver el resumen de componentes instalados. Cada entrada de un servidor de intercambio tiene «Guardar como ESTÁNDAR..» y «Leer ESTÁNDAR..» mientras está conectada y su servidor guarda un ESTÁNDAR de configuración: el primero guarda en el servidor los grupos de configuración marcados como ESTÁNDAR de tu cuenta, el segundo lleva a este equipo los valores de los grupos marcados. Las rutas, contraseñas, claves y tamaños de ventana se quedan en este equipo, el operador del servidor puede leer un ESTÁNDAR y los cambios posteriores aquí siguen siendo locales hasta que vuelvas a leer el ESTÁNDAR."
+          "text": "La lista Servidores y carpetas de red contiene los recursos SFTP y SMB que el visor puede explorar y usar como destinos. El grupo Android / SFTP aparece cuando está instalado el uso compartido de carpetas e incluye la guía de conexión. En Recursos, selecciona «Abrir el administrador» para ver el resumen de componentes instalados. Cada entrada de un servidor de intercambio tiene «Guardar como ESTÁNDAR..» y «Leer ESTÁNDAR..» mientras está conectada y su servidor guarda un ESTÁNDAR de configuración: el primero guarda en el servidor los grupos de configuración marcados como ESTÁNDAR de tu cuenta, el segundo lleva a este equipo los valores de los grupos marcados. Las rutas, contraseñas, claves y tamaños de ventana se quedan en este equipo y los cambios posteriores aquí siguen siendo locales hasta que vuelvas a leer el ESTÁNDAR. Los ajustes estándar se cifran en tu dispositivo para tus otros dispositivos con este programa. Quien administra el servidor de intercambio solo ve cuándo se guardaron y su tamaño, no los ajustes en sí. En servidores antiguos sin ajustes cifrados, el operador del servidor puede leer la configuración guardada."
         },
         {
           "id": "ocr",
@@ -20083,7 +20278,7 @@
         {
           "id": "server",
           "title": "Serveur et ressources",
-          "text": "La liste Serveurs et dossiers réseau contient les ressources SFTP et SMB que la visionneuse peut parcourir et utiliser comme destinations. Le groupe Android / SFTP apparaît lorsque le partage de dossiers est installé et inclut le guide de connexion. Dans Ressources, sélectionnez «Ouvrir le gestionnaire» pour voir les composants installés. Chaque entrée d'un serveur d'échange propose «Enregistrer comme STANDARD..» et «Lire le STANDARD..» tant qu'elle est connectée et que son serveur conserve un STANDARD de paramètres : le premier enregistre sur le serveur les groupes de paramètres cochés comme STANDARD de votre compte, le second applique sur cet ordinateur les valeurs des groupes cochés. Les chemins, mots de passe, clés et tailles de fenêtres restent sur cet ordinateur, l'opérateur du serveur peut lire un STANDARD, et les modifications ultérieures ici restent locales jusqu'à ce que vous relisiez le STANDARD."
+          "text": "La liste Serveurs et dossiers réseau contient les ressources SFTP et SMB que la visionneuse peut parcourir et utiliser comme destinations. Le groupe Android / SFTP apparaît lorsque le partage de dossiers est installé et inclut le guide de connexion. Dans Ressources, sélectionnez «Ouvrir le gestionnaire» pour voir les composants installés. Chaque entrée d'un serveur d'échange propose «Enregistrer comme STANDARD..» et «Lire le STANDARD..» tant qu'elle est connectée et que son serveur conserve un STANDARD de paramètres : le premier enregistre sur le serveur les groupes de paramètres cochés comme STANDARD de votre compte, le second applique sur cet ordinateur les valeurs des groupes cochés. Les chemins, mots de passe, clés et tailles de fenêtres restent sur cet ordinateur, et les modifications ultérieures ici restent locales jusqu'à ce que vous relisiez le STANDARD. Les paramètres standard sont chiffrés sur votre appareil pour vos autres appareils utilisant ce programme. La personne qui gère le serveur d'échange voit seulement la date d'enregistrement et la taille, pas les paramètres eux-mêmes. Sur les serveurs plus anciens sans paramètres chiffrés, l'opérateur du serveur peut lire les paramètres enregistrés."
         },
         {
           "id": "ocr",
@@ -20160,7 +20355,7 @@
         {
           "id": "server",
           "title": "Servidor e recursos",
-          "text": "A lista Servidores e pastas de rede contém os recursos SFTP e SMB que o visualizador pode explorar e usar como destinos. O grupo Android / SFTP aparece quando o compartilhamento de pastas está instalado e inclui o guia de conexão. Em Recursos, escolha «Abrir o gerenciador» para ver os componentes instalados. Cada entrada de um servidor de troca tem «Salvar como PADRÃO..» e «Ler PADRÃO..» enquanto está conectada e o servidor guarda um PADRÃO de configurações: o primeiro salva no servidor os grupos de configurações marcados como PADRÃO da sua conta, o segundo traz para este computador os valores dos grupos marcados. Caminhos, senhas, chaves e tamanhos de janela ficam neste computador, o operador do servidor pode ler um PADRÃO, e as mudanças posteriores aqui continuam locais até você ler o PADRÃO de novo."
+          "text": "A lista Servidores e pastas de rede contém os recursos SFTP e SMB que o visualizador pode explorar e usar como destinos. O grupo Android / SFTP aparece quando o compartilhamento de pastas está instalado e inclui o guia de conexão. Em Recursos, escolha «Abrir o gerenciador» para ver os componentes instalados. Cada entrada de um servidor de troca tem «Salvar como PADRÃO..» e «Ler PADRÃO..» enquanto está conectada e o servidor guarda um PADRÃO de configurações: o primeiro salva no servidor os grupos de configurações marcados como PADRÃO da sua conta, o segundo traz para este computador os valores dos grupos marcados. Caminhos, senhas, chaves e tamanhos de janela ficam neste computador, e as mudanças posteriores aqui continuam locais até você ler o PADRÃO de novo. As configurações padrão são criptografadas no seu dispositivo para os seus outros dispositivos com este programa. Quem gerencia o servidor de troca vê apenas quando foram salvas e o tamanho delas, não as configurações internas. Em servidores mais antigos sem configurações criptografadas, o operador do servidor pode ler as configurações salvas."
         },
         {
           "id": "ocr",
@@ -20237,7 +20432,7 @@
         {
           "id": "server",
           "title": "الخادم والموارد",
-          "text": "تضم القائمة الخوادم والمجلدات الشبكية موارد SFTP وSMB التي يستطيع العارض تصفحها واستخدامها كوجهات. تظهر مجموعة Android / SFTP عند تثبيت مشاركة المجلدات وتتضمن دليل الاتصال. اختر «فتح المدير» في الموارد لعرض المكوّنات المثبّتة. لكل إدخال لخادم تبادل، ما دام متصلًا ويحتفظ خادمه بإعدادات قياسية، الزران حفظ كإعدادات قياسية.. وقراءة الإعدادات القياسية..: الأول يحفظ مجموعات الإعدادات المحددة على الخادم كإعدادات قياسية لحسابك، والثاني ينقل قيم المجموعات المحددة إلى هذا الكمبيوتر. تبقى المسارات وكلمات المرور والمفاتيح وأحجام النوافذ على هذا الكمبيوتر، ويستطيع مشغّل الخادم قراءة الإعدادات القياسية، وتبقى التغييرات اللاحقة هنا محلية حتى تقرأ الإعدادات القياسية مرة أخرى."
+          "text": "تضم القائمة الخوادم والمجلدات الشبكية موارد SFTP وSMB التي يستطيع العارض تصفحها واستخدامها كوجهات. تظهر مجموعة Android / SFTP عند تثبيت مشاركة المجلدات وتتضمن دليل الاتصال. اختر «فتح المدير» في الموارد لعرض المكوّنات المثبّتة. لكل إدخال لخادم تبادل، ما دام متصلًا ويحتفظ خادمه بإعدادات قياسية، الزران حفظ كإعدادات قياسية.. وقراءة الإعدادات القياسية..: الأول يحفظ مجموعات الإعدادات المحددة على الخادم كإعدادات قياسية لحسابك، والثاني ينقل قيم المجموعات المحددة إلى هذا الكمبيوتر. تبقى المسارات وكلمات المرور والمفاتيح وأحجام النوافذ على هذا الكمبيوتر، وتبقى التغييرات اللاحقة هنا محلية حتى تقرأ الإعدادات القياسية مرة أخرى. تُشفَّر الإعدادات القياسية على جهازك لأجهزتك الأخرى التي تشغّل هذا البرنامج. لا يرى مشغّل خادم التبادل سوى وقت حفظها وحجمها، وليس الإعدادات نفسها. على الخوادم الأقدم التي لا تدعم الإعدادات المشفّرة، يستطيع مشغّل الخادم قراءة الإعدادات المحفوظة."
         },
         {
           "id": "ocr",
@@ -20314,7 +20509,7 @@
         {
           "id": "server",
           "title": "सर्वर और संसाधन",
-          "text": "सर्वर और नेटवर्क फ़ोल्डर सूची में वे SFTP और SMB संसाधन हैं जिन्हें व्यूअर ब्राउज़ कर सकता है और गंतव्य के रूप में इस्तेमाल कर सकता है। फ़ोल्डर साझाकरण इंस्टॉल होने पर Android / SFTP समूह और कनेक्शन गाइड दिखते हैं। इंस्टॉल किए गए घटकों को देखने के लिए संसाधन में «प्रबंधक खोलें» चुनें। विनिमय सर्वर की हर प्रविष्टि में, जब तक वह जुड़ी है और उसका सर्वर सेटिंग्स का मानक रखता है, मानक के रूप में सहेजें.. और मानक पढ़ें.. बटन हैं: पहला चुने हुए सेटिंग समूहों को सर्वर पर आपके खाते के मानक के रूप में सहेजता है, दूसरा चुने हुए समूहों के मान इस कंप्यूटर पर लाता है। पथ, पासवर्ड, कुंजियाँ और विंडो के आकार इसी कंप्यूटर पर रहते हैं, सर्वर का संचालक मानक पढ़ सकता है, और यहाँ बाद के बदलाव तब तक स्थानीय रहते हैं जब तक आप मानक फिर से नहीं पढ़ते।"
+          "text": "सर्वर और नेटवर्क फ़ोल्डर सूची में वे SFTP और SMB संसाधन हैं जिन्हें व्यूअर ब्राउज़ कर सकता है और गंतव्य के रूप में इस्तेमाल कर सकता है। फ़ोल्डर साझाकरण इंस्टॉल होने पर Android / SFTP समूह और कनेक्शन गाइड दिखते हैं। इंस्टॉल किए गए घटकों को देखने के लिए संसाधन में «प्रबंधक खोलें» चुनें। विनिमय सर्वर की हर प्रविष्टि में, जब तक वह जुड़ी है और उसका सर्वर सेटिंग्स का मानक रखता है, मानक के रूप में सहेजें.. और मानक पढ़ें.. बटन हैं: पहला चुने हुए सेटिंग समूहों को सर्वर पर आपके खाते के मानक के रूप में सहेजता है, दूसरा चुने हुए समूहों के मान इस कंप्यूटर पर लाता है। पथ, पासवर्ड, कुंजियाँ और विंडो के आकार इसी कंप्यूटर पर रहते हैं, और यहाँ बाद के बदलाव तब तक स्थानीय रहते हैं जब तक आप मानक फिर से नहीं पढ़ते। मानक सेटिंग्स आपके डिवाइस पर इस प्रोग्राम वाले आपके अन्य डिवाइसों के लिए एन्क्रिप्ट की जाती हैं। एक्सचेंज सर्वर चलाने वाला व्यक्ति केवल यह देखता है कि वे कब सहेजी गईं और उनका आकार क्या है, भीतर की सेटिंग्स नहीं। एन्क्रिप्टेड सेटिंग्स के बिना पुराने सर्वरों पर सर्वर का संचालक सहेजी गई सेटिंग्स पढ़ सकता है।"
         },
         {
           "id": "ocr",
@@ -20391,7 +20586,7 @@
         {
           "id": "server",
           "title": "সার্ভার ও রিসোর্স",
-          "text": "সার্ভার ও নেটওয়ার্ক ফোল্ডার তালিকায় সেই SFTP ও SMB রিসোর্স আছে, যেগুলো ভিউয়ার ব্রাউজ করতে এবং গন্তব্য হিসেবে ব্যবহার করতে পারে। ফোল্ডার শেয়ারিং ইনস্টল থাকলে সংযোগ নির্দেশিকাসহ Android / SFTP গ্রুপ দেখা যায়। ইনস্টল করা উপাদান দেখতে রিসোর্স থেকে «ম্যানেজার খুলুন» বেছে নিন। বিনিময় সার্ভারের প্রতিটি এন্ট্রিতে, যতক্ষণ তা সংযুক্ত এবং তার সার্ভার সেটিংসের মানক রাখে, মানক হিসেবে সংরক্ষণ করুন.. ও মানক পড়ুন.. বোতাম থাকে: প্রথমটি চিহ্নিত সেটিং গ্রুপগুলো সার্ভারে আপনার অ্যাকাউন্টের মানক হিসেবে সংরক্ষণ করে, দ্বিতীয়টি চিহ্নিত গ্রুপগুলোর মান এই কম্পিউটারে আনে। পথ, পাসওয়ার্ড, কী ও উইন্ডোর আকার এই কম্পিউটারেই থাকে, সার্ভারের পরিচালক মানক পড়তে পারেন, আর এখানে পরের পরিবর্তনগুলো স্থানীয় থাকে যতক্ষণ না আপনি আবার মানক পড়েন।"
+          "text": "সার্ভার ও নেটওয়ার্ক ফোল্ডার তালিকায় সেই SFTP ও SMB রিসোর্স আছে, যেগুলো ভিউয়ার ব্রাউজ করতে এবং গন্তব্য হিসেবে ব্যবহার করতে পারে। ফোল্ডার শেয়ারিং ইনস্টল থাকলে সংযোগ নির্দেশিকাসহ Android / SFTP গ্রুপ দেখা যায়। ইনস্টল করা উপাদান দেখতে রিসোর্স থেকে «ম্যানেজার খুলুন» বেছে নিন। বিনিময় সার্ভারের প্রতিটি এন্ট্রিতে, যতক্ষণ তা সংযুক্ত এবং তার সার্ভার সেটিংসের মানক রাখে, মানক হিসেবে সংরক্ষণ করুন.. ও মানক পড়ুন.. বোতাম থাকে: প্রথমটি চিহ্নিত সেটিং গ্রুপগুলো সার্ভারে আপনার অ্যাকাউন্টের মানক হিসেবে সংরক্ষণ করে, দ্বিতীয়টি চিহ্নিত গ্রুপগুলোর মান এই কম্পিউটারে আনে। পথ, পাসওয়ার্ড, কী ও উইন্ডোর আকার এই কম্পিউটারেই থাকে, আর এখানে পরের পরিবর্তনগুলো স্থানীয় থাকে যতক্ষণ না আপনি আবার মানক পড়েন। এই প্রোগ্রাম চলা আপনার অন্যান্য ডিভাইসের জন্য মানক সেটিংস আপনার ডিভাইসে এনক্রিপ্ট করা হয়। এক্সচেঞ্জ সার্ভার যিনি চালান তিনি শুধু সেগুলো কখন সংরক্ষিত হয়েছে এবং আকার কত তা দেখেন, ভেতরের সেটিংস নয়। এনক্রিপ্ট করা সেটিংসবিহীন পুরোনো সার্ভারে সার্ভারের পরিচালক সংরক্ষিত সেটিংস পড়তে পারেন।"
         },
         {
           "id": "ocr",
@@ -20468,7 +20663,7 @@
         {
           "id": "server",
           "title": "سرور اور وسائل",
-          "text": "سرورز اور نیٹ ورک فولڈرز فہرست میں وہ SFTP اور SMB وسائل ہیں جنہیں ویور براؤز کر سکتا ہے اور منزل کے طور پر استعمال کر سکتا ہے۔ فولڈر شیئرنگ نصب ہو تو Android / SFTP گروپ اور کنکشن گائیڈ دکھائی دیتے ہیں۔ نصب اجزا کا جائزہ لینے کے لیے وسائل میں «مینیجر کھولیں» منتخب کریں۔ تبادلہ سرور کے ہر اندراج میں، جب تک وہ جڑا ہو اور اس کا سرور سیٹنگز کا معیار رکھتا ہو، معیار کے طور پر محفوظ کریں.. اور معیار پڑھیں.. بٹن ہوتے ہیں: پہلا نشان زدہ سیٹنگ گروپس کو سرور پر آپ کے اکاؤنٹ کے معیار کے طور پر محفوظ کرتا ہے، دوسرا نشان زدہ گروپس کی قدریں اس کمپیوٹر پر لاتا ہے۔ راستے، پاس ورڈ، کلیدیں اور ونڈو کے سائز اسی کمپیوٹر پر رہتے ہیں، سرور کا آپریٹر معیار پڑھ سکتا ہے، اور یہاں بعد کی تبدیلیاں مقامی رہتی ہیں جب تک آپ دوبارہ معیار نہ پڑھیں۔"
+          "text": "سرورز اور نیٹ ورک فولڈرز فہرست میں وہ SFTP اور SMB وسائل ہیں جنہیں ویور براؤز کر سکتا ہے اور منزل کے طور پر استعمال کر سکتا ہے۔ فولڈر شیئرنگ نصب ہو تو Android / SFTP گروپ اور کنکشن گائیڈ دکھائی دیتے ہیں۔ نصب اجزا کا جائزہ لینے کے لیے وسائل میں «مینیجر کھولیں» منتخب کریں۔ تبادلہ سرور کے ہر اندراج میں، جب تک وہ جڑا ہو اور اس کا سرور سیٹنگز کا معیار رکھتا ہو، معیار کے طور پر محفوظ کریں.. اور معیار پڑھیں.. بٹن ہوتے ہیں: پہلا نشان زدہ سیٹنگ گروپس کو سرور پر آپ کے اکاؤنٹ کے معیار کے طور پر محفوظ کرتا ہے، دوسرا نشان زدہ گروپس کی قدریں اس کمپیوٹر پر لاتا ہے۔ راستے، پاس ورڈ، کلیدیں اور ونڈو کے سائز اسی کمپیوٹر پر رہتے ہیں، اور یہاں بعد کی تبدیلیاں مقامی رہتی ہیں جب تک آپ دوبارہ معیار نہ پڑھیں۔ معیاری سیٹنگز آپ کے ڈیوائس پر اس پروگرام والے آپ کے دیگر ڈیوائسز کے لیے انکرپٹ کی جاتی ہیں۔ ایکسچینج سرور چلانے والا صرف یہ دیکھتا ہے کہ وہ کب محفوظ ہوئیں اور ان کا سائز کیا ہے، اندر موجود سیٹنگز نہیں۔ انکرپٹڈ سیٹنگز کے بغیر پرانے سرورز پر سرور کا آپریٹر محفوظ سیٹنگز پڑھ سکتا ہے۔"
         },
         {
           "id": "ocr",
@@ -20545,7 +20740,7 @@
         {
           "id": "server",
           "title": "服务器和资源",
-          "text": "「服务器和网络文件夹」列表包含查看器可以浏览并用作目标的 SFTP 和 SMB 资源。安装文件夹共享组件后会显示「Android / SFTP」分组及连接指南。在「资源」中选择「打开管理器」即可查看已安装的组件。交换服务器的每个条目在已连接且其服务器保存设置标准时，都有「保存为标准..」和「读取标准..」：前者把勾选的设置分组作为您账户的标准保存到服务器，后者把勾选分组的值应用到这台电脑。路径、密码、密钥和窗口大小只留在这台电脑上，服务器的运营者可以读取标准，之后在这里的更改保持本地，直到您再次读取标准。"
+          "text": "「服务器和网络文件夹」列表包含查看器可以浏览并用作目标的 SFTP 和 SMB 资源。安装文件夹共享组件后会显示「Android / SFTP」分组及连接指南。在「资源」中选择「打开管理器」即可查看已安装的组件。交换服务器的每个条目在已连接且其服务器保存设置标准时，都有「保存为标准..」和「读取标准..」：前者把勾选的设置分组作为您账户的标准保存到服务器，后者把勾选分组的值应用到这台电脑。路径、密码、密钥和窗口大小只留在这台电脑上，之后在这里的更改保持本地，直到您再次读取标准。标准设置会在您的设备上为您运行此程序的其他设备进行加密。运行交换服务器的人只能看到保存时间和大小，看不到其中的设置。在不支持加密设置的旧服务器上，服务器的运营者可以读取已保存的设置。"
         },
         {
           "id": "ocr",

@@ -25,20 +25,28 @@ Friend NotInheritable Class ChromeMetrics
     Public Const SymbolSize As Integer = 14
     Public Const PathWidth As Integer = 320
     Public Const PathMinWidth As Integer = 120
-    Public Const MenuMinWidth As Integer = 120
+    Public Const MenuMinWidth As Integer = 176
     Public Const CompletionDelayMilliseconds As Integer = 400
     Public Const CompletionLimit As Integer = 200
-    Public Const RowHeight As Integer = 32
-    Public Const ItemHeight As Integer = 32
+    Public Const RowHeight As Integer = 24
+    Public Const ItemHeight As Integer = 24
+    Public Const ItemPaddingY As Integer = 2
+    Public Const MenuRowHeight As Integer = 24
+    Public Const MenuRowPaddingY As Integer = 2
+    Public Const MenuPanelPadding As Integer = 2
+    Public Const MenuPanelCorner As Integer = 0
+    Public Const MenuItemCorner As Integer = 0
+    Public Const MenuCheckGlyph As String = "action.confirm"
+    Public Const ScrollCueUpGlyph As String = "nav.collapse"
+    Public Const ScrollCueDownGlyph As String = "nav.expand"
     Public Const GlyphSize As Integer = 16
     Public Const Gap As Integer = 4
     Public Const PanelPadding As Integer = 6
     Public Const PanelCorner As Integer = 6
-    Public Const ItemCorner As Integer = 4
-    ''' <summary>The hit-target floor of ICON-RENDER 0.15 rule 5: at least 28 logical px for a
-    ''' control used with a mouse or a pen; no item is smaller than this in either dimension.
-    ''' (Coarse input asks 44 px - a separate, undecided question for this viewer.)</summary>
-    Public Const MinTarget As Integer = 28
+    Public Const ItemCorner As Integer = 2
+    ''' <summary>Compact pointer button minimum target under UI-SIZING 1.5 section 10 and ICON-RENDER 0.27
+    ''' section 36: 24 logical px for a control used with a mouse or pen.</summary>
+    Public Const MinTarget As Integer = 24
     ''' <summary>Horizontal breathing room around a caption that is text, not a glyph.</summary>
     Public Const CaptionPadding As Integer = 8
     ''' <summary>The space between the media edge and a floating panel.</summary>
@@ -89,14 +97,16 @@ Friend NotInheritable Class ChromeMetrics
     ''' revision): how far from an edge or a corner the pointer still grabs the frame. Logical px
     ''' at the window's DPI, and never below the frame Windows actually keeps.</summary>
     Public Const WindowResizeBand As Integer = 15
-    Public Const FocusRingWidth As Integer = 2
-    Public Const FocusRingInset As Integer = 2
-    ''' <summary>The non-colour mark of a checked toggle (BUTTONS 2.0 section 3 rule 5; 243 T-9): a short bar along the
-    ''' bottom edge, in the item's own ink, drawn INSIDE the item (it never changes a size). Its length is the glyph's
-    ''' side, its thickness the focus ring's, and it stands clear of both focus contours (inset + ring width + 1 px).</summary>
+    Public Const DefaultRingWidth As Integer = 2
+    Public Const FocusRingWidth As Integer = 1
+    Public Const FocusRingInset As Integer = 3
+    ''' <summary>The non-colour mark of a checked toggle (BUTTONS 2.0 section 3 rule 5; STYLE_FINAL 8.7 .tb.on): a short
+    ''' bar along the bottom edge, drawn INSIDE the item (it never changes a size). Its length is the glyph's side,
+    ''' its thickness 2 logical px, sitting at the bottom edge inside the 1-unit frame and clear of the 3-unit inset
+    ''' dotted focus rectangle.</summary>
     Public Const CheckedMarkLength As Integer = 16
     Public Const CheckedMarkThickness As Integer = 2
-    Public Const CheckedMarkInset As Integer = 5
+    Public Const CheckedMarkInset As Integer = 1
     ''' <summary>The room a menu button keeps at its end for its downward marker (125 UX-305), and a submenu row for its chevron.</summary>
     Public Const ChevronWidth As Integer = 14
     ''' <summary>The catalog glyph at the end of a menu button and of the path list (BUTTONS 2.0 section 2 rule 3; ICON-SET
@@ -109,8 +119,8 @@ Friend NotInheritable Class ChromeMetrics
     Public Const SecondaryMarkSize As Integer = 6
     ''' <summary>How far a submenu overlaps its parent's edge, so the pointer can slide across.</summary>
     Public Const SubmenuOverlap As Integer = 4
-    ''' <summary>The strip a scrolling menu paints its ▴ / ▾ cue in (125 UX-329).</summary>
-    Public Const ScrollCueHeight As Integer = 14
+    ''' <summary>The strip a scrolling menu paints its scroll-cue glyph in (<c>nav.collapse</c> / <c>nav.expand</c>).</summary>
+    Public Const ScrollCueHeight As Integer = 16
 
     ' --- ratios (percent, never scaled) -------------------------------------------------
     Public Const PanelOpacityPercent As Integer = 86
@@ -128,6 +138,9 @@ Friend NotInheritable Class ChromeMetrics
     ' --- time ---------------------------------------------------------------------------
     Public Const HoldMilliseconds As Integer = 500
     Public Const TooltipWidth As Integer = 480
+    Public Const TooltipPaddingX As Integer = 6
+    Public Const TooltipPaddingY As Integer = 2
+    Public Const TooltipBorderWidth As Integer = 1
     Public Const FadeMilliseconds As Integer = 150
     Public Const PressEaseMilliseconds As Integer = 60
     ''' <summary>The shared tick while a panel is idle: the pointer poll that summons or hides it.</summary>
@@ -147,11 +160,6 @@ Friend NotInheritable Class ChromeMetrics
     ''' count and, while the panel is already up, shows nothing new - it just stays; operations still running keep it
     ''' up whatever the count says.</summary>
     Public Const FileOperationRevealMilliseconds As Integer = 3000
-
-    ' --- the destructive family (the recipients overlay's delete row; one colour = "this destroys") ---
-    Public Shared ReadOnly DestructiveRest As Color = PanelColourMetrics.MenuDestructiveRest
-    Public Shared ReadOnly DestructiveHover As Color = PanelColourMetrics.MenuDestructiveHover
-    Public Shared ReadOnly DestructivePressed As Color = PanelColourMetrics.MenuDestructivePressed
 
 End Class
 #End If

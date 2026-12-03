@@ -95,29 +95,25 @@ Friend NotInheritable Class AskDialogs
     Private Sub New()
     End Sub
 
-    ''' <summary>Set by the program at start (AskKitSeam.Install). Nothing = the WinForms window (tests only).
+    ''' <summary>Set by the program at start (AskKitSeam.Install), or swapped by tests as a seam.
     ''' Delegates, so that a project that links this file without the kit adapter still compiles.</summary>
     Friend Shared Property KitChoose As Func(Of IWin32Window, AskSpec, Integer)
     Friend Shared Property KitPrompt As Func(Of IWin32Window, PromptSpec, String)
 
-    ''' <summary>Asks a question with named buttons; returns the index of the answer (Escape and the close box
-    ''' answer with the spec's cancel index).</summary>
+    ''' <summary>Asks a question with named buttons through the installed kit seam and returns the answer index.</summary>
     Friend Shared Function Choose(owner As IWin32Window, spec As AskSpec) As Integer
-        If KitChoose IsNot Nothing Then Return KitChoose.Invoke(owner, spec)
-        Using dialog As New Ask_Dialog(spec)
-            DialogLayer.ShowViewerDialog(dialog, owner)
-            Return If(dialog.Answer >= 0, dialog.Answer, AskRules.ClosingAnswer(spec))
-        End Using
+        If KitChoose Is Nothing Then
+            Throw New InvalidOperationException("AskDialogs.KitChoose seam is not installed.")
+        End If
+        Return KitChoose.Invoke(owner, spec)
     End Function
 
-    ''' <summary>Asks for one line of text. Returns the text, or Nothing when the user cancelled - an empty
-    ''' answer is not a cancel (the spec's validator decides whether an empty text is acceptable).</summary>
+    ''' <summary>Asks for one line of text through the installed kit seam; returns typed text or Nothing when cancelled.</summary>
     Friend Shared Function Prompt(owner As IWin32Window, spec As PromptSpec) As String
-        If KitPrompt IsNot Nothing Then Return KitPrompt.Invoke(owner, spec)
-        Using dialog As New Ask_Dialog(spec)
-            DialogLayer.ShowViewerDialog(dialog, owner)
-            Return If(dialog.Answer = 0, dialog.TypedText, Nothing)
-        End Using
+        If KitPrompt Is Nothing Then
+            Throw New InvalidOperationException("AskDialogs.KitPrompt seam is not installed.")
+        End If
+        Return KitPrompt.Invoke(owner, spec)
     End Function
 
     ''' <summary>The replacement for a bare "OK" system box: one button, Escape and Enter both close it. Only for

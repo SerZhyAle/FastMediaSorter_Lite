@@ -42,6 +42,8 @@ Namespace Theme
             dict(Key("BorderThickness.Right")) = New Thickness(0.0, 0.0, borderVal, 0.0)
             dict(Key("BorderThickness.LeftBottom")) = New Thickness(borderVal, 0.0, 0.0, borderVal)
             dict(Key("ButtonPadding")) = New Thickness(padX, 0.0, padX, 0.0)
+            dict(Key("TipPadding")) = New Thickness(RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY),
+                                                    RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY))
             dict(Key("CornerRadius")) = New CornerRadius(radiusVal)
             ' The gap around the frame of a rail row that is drawn as a button (a Jump row).
             dict(Key("RailButtonMargin")) = New Thickness(RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2),

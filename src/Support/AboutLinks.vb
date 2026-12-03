@@ -21,10 +21,13 @@ Friend NotInheritable Class AboutLinks
         Dim language As String = Localization.CurrentCode
         Select Case rowId
             Case "sftp_guide" : Return ProductLinks.Url(ProductLinks.Guide, language)
-            Case "android_app", "related_android" : Return ProductLinks.Url(ProductLinks.AndroidApp, language)
+            Case "android_app", "related_android", "family_fms_android" : Return ProductLinks.Url(ProductLinks.AndroidApp, language)
+            Case "family_fms_web" : Return ProductLinks.Url(ProductLinks.WebApp, language)
+            Case "family_cyrflip" : Return ProductLinks.Url(ProductLinks.CyrFlip, language)
             Case "exchange_portal" : Return ProductLinks.Url(ProductLinks.PortalHome, language)
             Case "related_portal" : Return ProductLinks.Url(ProductLinks.Portal, language)
-            Case "doc_html_site" : Return ProductLinks.Url(ProductLinks.DocHtml, language)
+            Case "doc_html_site", "family_doc_html" : Return ProductLinks.Url(ProductLinks.DocHtml, language)
+            Case "family_filedo" : Return ProductLinks.Url(ProductLinks.FileDo, language)
             Case "about_author" : Return ProductLinks.Url(ProductLinks.Author, language)
             Case "project_help" : Return ProductLinks.Url(ProductLinks.Help, language, "settings.about")
             Case "project_site" : Return ProductLinks.Url(ProductLinks.Site, language)

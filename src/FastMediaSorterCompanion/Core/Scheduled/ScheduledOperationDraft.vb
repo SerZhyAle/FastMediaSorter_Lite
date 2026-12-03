@@ -88,9 +88,10 @@ Friend NotInheritable Class ScheduledOperationDraft
 
     ''' <summary>NewDefinition of Scheduled_Operation_Form.vb:148: Copy, anchor = now, 1440 min, enabled; a prefill
     ''' folder becomes a Path source.</summary>
-    Friend Shared Function NewDefault(prefillSource As String, now As DateTime) As ScheduledOperationDraft
+    Friend Shared Function NewDefault(prefillSource As String, now As DateTime,
+                                      Optional initialAction As ScheduledAction = ScheduledAction.Copy) As ScheduledOperationDraft
         Dim draft As New ScheduledOperationDraft With {
-            .Action = ScheduledAction.Copy,
+            .Action = initialAction,
             .AnchorMinutes = now.Hour * 60 + now.Minute,
             .IntervalMinutes = ScheduleMath.DefaultIntervalMinutes,
             .Enabled = True}

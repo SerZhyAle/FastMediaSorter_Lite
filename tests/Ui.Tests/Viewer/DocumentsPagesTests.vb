@@ -13,13 +13,19 @@ Imports Xunit
 Public NotInheritable Class DocumentsPagesTests
 
     <Fact>
-    Public Sub Documents_Node_Has_Five_Children_In_Order_And_Nine_Basic_Rows()
+    Public Sub Documents_Section_Has_General_And_Five_Format_Pages_In_Order_And_Nine_Basic_Rows()
         Dim fixture As New ViewerFixture()
-        Dim node As PageNode = DocumentsPage.Node(fixture.Context())
+        Dim ctx As ViewerPageContext = fixture.Context()
+        Dim node As PageNode = DocumentsPage.Node(ctx)
         Assert.Equal("documents", node.Id)
+        Assert.Equal(Localization.T("Общие"), node.Caption)
         Assert.Equal("settings.documents", node.HelpId)
-        Assert.Equal(New String() {"documents-pdf", "documents-epub", "documents-text", "documents-html", "documents-converter"},
-                     node.Children.Select(Function(c) c.Id).ToArray())
+        Assert.True(node.Children Is Nothing OrElse node.Children.Length = 0)
+        Assert.Contains(Localization.T("Документы"), node.Keywords)
+
+        Dim docSection As NavSection = SettingsWindow.Spec(ctx).Tree.Invoke().Sections.First(Function(s) s.Id = "sec-documents")
+        Assert.Equal(New String() {"documents", "documents-pdf", "documents-epub", "documents-text", "documents-html", "documents-converter"},
+                     docSection.Entries.Select(Function(c) c.Id).ToArray())
 
         Dim page As SettingsPage = CType(node.Content.Invoke(), SettingsPage)
         Assert.Single(page.Groups)
@@ -168,6 +174,9 @@ Public NotInheritable Class DocumentsPagesTests
         End Function
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
         End Sub
     End Class
 

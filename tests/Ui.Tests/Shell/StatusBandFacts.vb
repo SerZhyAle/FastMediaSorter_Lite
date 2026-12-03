@@ -40,6 +40,49 @@ Public NotInheritable Class StatusBandFacts
         Dim merged = StatusBand.Merge(decl, notice, Nothing)
         Assert.Equal("notice", merged.Text)
         Assert.Same(cmd, merged.Command)
+
+        Dim pageStatus As New StatusLine With {.Text = "page", .Tone = Tone.Danger}
+        Assert.Equal("page", StatusBand.Merge(decl, Nothing, Nothing, pageStatus).Text)
+        Assert.Equal(Tone.Danger, StatusBand.Merge(decl, Nothing, Nothing, pageStatus).Tone)
+        Assert.Equal("notice", StatusBand.Merge(decl, notice, Nothing, pageStatus).Text)
+        Assert.Equal("run", StatusBand.Merge(decl, notice, running, pageStatus).Text)
+    End Sub
+
+    <Fact>
+    Public Sub PageStatus_Persists_Across_Notice_And_Running_Work()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim spec As New WindowSpec("st-page", Function() "PageStatus", Function() New NavTree()) With {
+                    .Kind = WindowKind.Canvas,
+                    .StatusLine = Nothing
+                }
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                Dim w As New KitWindow(spec, host)
+                Try
+                    Dim ps As PageSession = DirectCast(w.Session, PageSession)
+                    ps.NoticeLife = TimeSpan.FromMilliseconds(50)
+
+                    ps.SetStatus("1200 x 800", Tone.Neutral)
+                    Assert.True(w.StatusBandControl.HasContent)
+                    Assert.Equal("1200 x 800", w.StatusBandControl.Text)
+
+                    ps.Notify("Saved", Tone.Ok)
+                    Assert.Equal("Saved", w.StatusBandControl.Text)
+                    PumpFor(200)
+                    Assert.Equal("1200 x 800", w.StatusBandControl.Text)
+
+                    Dim runTask As Task = ps.RunInStatusAsync("Working", Function(sink, ct) Task.CompletedTask)
+                    PumpFor(50)
+                    Assert.True(runTask.IsCompletedSuccessfully)
+                    Assert.Equal("1200 x 800", w.StatusBandControl.Text)
+
+                    ps.SetStatus(Nothing)
+                    Assert.False(w.StatusBandControl.HasContent)
+                Finally
+                    w.Close()
+                End Try
+            End Sub)
     End Sub
 
     <Fact>

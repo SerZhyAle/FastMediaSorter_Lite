@@ -734,6 +734,98 @@ Namespace Rows
 
     End Class
 
+    ''' <summary>Polls a 0..1 level value while the row is shown and formats the accompanying word count.</summary>
+    Friend NotInheritable Class LevelMeterRowModel
+        Inherits RowModel
+
+        Private ReadOnly _meter As LevelMeterSetting
+        Private ReadOnly _timer As DispatcherTimer
+        Private _level As Double
+        Private _valueText As String = ""
+        Private _closed As Boolean
+
+        Public Sub New(setting As LevelMeterSetting, scope As RowScope)
+            MyBase.New(setting, scope)
+            _meter = setting
+            If setting.RefreshEvery > TimeSpan.Zero Then
+                _timer = New DispatcherTimer With {.Interval = setting.RefreshEvery}
+                AddHandler _timer.Tick, AddressOf OnTick
+            End If
+            InitializeModel()
+        End Sub
+
+        Public Overrides ReadOnly Property Arrangement As RowArrangement
+            Get
+                Return RowArrangement.Stacked
+            End Get
+        End Property
+
+        Public ReadOnly Property Level As Double
+            Get
+                Return _level
+            End Get
+        End Property
+
+        Public ReadOnly Property ValueText As String
+            Get
+                Return _valueText
+            End Get
+        End Property
+
+        Protected Overrides Sub ReadValue()
+            Dim raw As Double = If(_meter.Level IsNot Nothing, _meter.Level.Invoke(), 0.0)
+            If Double.IsNaN(raw) OrElse Double.IsInfinity(raw) Then raw = 0.0
+            Dim clamped As Double = Math.Max(0.0, Math.Min(1.0, raw))
+            Dim textVal As String
+            If _meter.ValueText IsNot Nothing Then
+                textVal = If(_meter.ValueText.Invoke(clamped), "")
+            Else
+                Dim culture As CultureInfo = If(Scope.Host.UiCulture, CultureInfo.InvariantCulture)
+                textVal = String.Format(culture, "{0} %", CInt(Math.Round(clamped * 100.0)))
+            End If
+            If Math.Abs(clamped - _level) >= 0.0001 Then
+                _level = clamped
+                RaiseChanged(NameOf(Level))
+            End If
+            If Not String.Equals(textVal, _valueText, StringComparison.Ordinal) Then
+                _valueText = textVal
+                RaiseChanged(NameOf(ValueText))
+            End If
+        End Sub
+
+        Public Overrides Sub Reevaluate()
+            MyBase.Reevaluate()
+            SyncTimer()
+        End Sub
+
+        Friend Overrides Sub Close()
+            _closed = True
+            If _timer IsNot Nothing Then
+                _timer.Stop()
+                RemoveHandler _timer.Tick, AddressOf OnTick
+            End If
+            MyBase.Close()
+        End Sub
+
+        Private Sub SyncTimer()
+            If _timer Is Nothing Then Return
+            If Not _closed AndAlso IsShown AndAlso _meter.Level IsNot Nothing Then
+                If Not _timer.IsEnabled Then _timer.Start()
+            ElseIf _timer.IsEnabled Then
+                _timer.Stop()
+            End If
+        End Sub
+
+        Private Sub OnTick(sender As Object, e As EventArgs)
+            If _closed OrElse Not IsShown Then
+                _timer?.Stop()
+                Return
+            End If
+            ReadValue()
+        End Sub
+
+    End Class
+
     Friend NotInheritable Class RowKindConverter
         Implements IValueConverter
 

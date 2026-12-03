@@ -3,6 +3,7 @@ Namespace Host
     Public NotInheritable Class NavState
         Public Property LastPageId As String
         Public Property Pages As Dictionary(Of String, PageState)
+        Public Property Sections As Dictionary(Of String, Boolean)
     End Class
 
     Public NotInheritable Class PageState

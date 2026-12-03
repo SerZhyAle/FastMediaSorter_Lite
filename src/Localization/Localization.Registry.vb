@@ -52,6 +52,7 @@ Partial Public NotInheritable Class Localization
         AddGestureStrings()            ' FMSWIN-0386: mouse gestures - direction names, action catalog, assignment window, settings rows (modern only: the net48 project lists no gesture file)
         AddUiKitStrings()              ' shared WPF UI kit strings (modern only)
         AddSettingsKitStrings()        ' FMSWIN-0393 20: the kit Settings window - tree, purposes, groups (modern only)
+        AddExplorerMenuStrings()       ' FMSWIN-0518: Windows Explorer context menu settings and verbs (modern only)
 #End If
         AddFileManagerSettingsStrings()
         AddProfileResetStrings()        ' 169: Reset all viewer settings on the About page

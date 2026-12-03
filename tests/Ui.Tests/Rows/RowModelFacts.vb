@@ -1,5 +1,6 @@
 Option Strict On
 
+Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
 Imports System.Threading.Tasks
@@ -172,6 +173,61 @@ Public NotInheritable Class RowModelFacts
 
                 Assert.Null(model.Element)
                 Assert.True(model.IsRefused)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Level_meter_clamps_formats_words_and_stops_timer_when_hidden_or_closed()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim scope As New RowScope(host, New FakeSession(), "p1")
+                Dim peak As Double = 0.42
+                Dim visible As Boolean = True
+
+                Dim model = Assert.IsType(Of LevelMeterRowModel)(
+                    RowModelFactory.Create(New LevelMeterSetting("air_level", "Level") With {
+                        .Level = Function() peak,
+                        .VisibleWhen = Function() visible
+                    }, scope))
+
+                Assert.Equal(RowArrangement.Stacked, model.Arrangement)
+                Assert.Equal(0.42, model.Level, 4)
+                Assert.Equal("42 %", model.ValueText)
+
+                peak = 1.5
+                model.Refresh()
+                Assert.Equal(1.0, model.Level, 4)
+                Assert.Equal("100 %", model.ValueText)
+
+                peak = Double.NaN
+                model.Refresh()
+                Assert.Equal(0.0, model.Level, 4)
+                Assert.Equal("0 %", model.ValueText)
+
+                visible = False
+                model.Reevaluate()
+                Assert.False(model.IsShown)
+
+                Dim custom = Assert.IsType(Of LevelMeterRowModel)(
+                    RowModelFactory.Create(New LevelMeterSetting("air_custom", "Level") With {
+                        .Level = Function() 0.25,
+                        .ValueText = Function(v) "25 pct"
+                    }, scope))
+                Assert.Equal("25 pct", custom.ValueText)
+
+                model.Close()
+                custom.Close()
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Kit_text_box_syncs_placeholder_to_editor_hooks()
+        Sta.Run(
+            Sub()
+                Dim box As New KitTextBox With {.Placeholder = "Filter"}
+                Assert.Equal("Filter", box.Placeholder)
+                Assert.Equal("Filter", EditorHooks.GetPlaceholder(box))
             End Sub)
     End Sub
 

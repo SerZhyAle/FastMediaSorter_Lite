@@ -30,7 +30,9 @@ Namespace Shell
 
         ''' <summary>The drawn rows of the tree for this installed set, in declared order.</summary>
         Friend Shared Function Build(tree As NavTree, parts As IInstalledParts, strings As IKitStrings,
-                                     catalog As KitCatalog) As IReadOnlyList(Of NavRailRow)
+                                     catalog As KitCatalog,
+                                     Optional sectionExpanded As Func(Of String, Boolean?) = Nothing,
+                                     Optional expandAll As Boolean = False) As IReadOnlyList(Of NavRailRow)
             Dim result As New List(Of NavRailRow)()
             If tree Is Nothing OrElse tree.Sections Is Nothing Then
                 Return New ReadOnlyCollection(Of NavRailRow)(result)
@@ -67,9 +69,29 @@ Namespace Shell
 
                 If sectionRows.Count > 0 Then
                     If Not String.IsNullOrEmpty(section.Caption) Then
-                        result.Add(New NavRailRow(RailRowKind.Heading, section.Id, ShellRules.PlainCaption(section.Caption)))
+                        For Each sr As NavRailRow In sectionRows
+                            sr.IsIndented = True
+                            sr.SectionId = section.Id
+                        Next
+                        Dim isCollapsible As Boolean = section.Collapsible
+                        Dim isExpanded As Boolean = True
+                        If isCollapsible AndAlso Not expandAll Then
+                            Dim remembered As Boolean? = If(sectionExpanded IsNot Nothing, sectionExpanded.Invoke(section.Id), Nothing)
+                            isExpanded = If(remembered.HasValue, remembered.Value, section.InitiallyOpen)
+                        End If
+                        result.Add(New NavRailRow(RailRowKind.Heading, section.Id, ShellRules.PlainCaption(section.Caption)) With {
+                            .IsCollapsible = isCollapsible,
+                            .IsExpanded = isExpanded
+                        })
+                        If isExpanded Then
+                            result.AddRange(sectionRows)
+                        End If
+                    Else
+                        For Each sr As NavRailRow In sectionRows
+                            sr.SectionId = section.Id
+                        Next
+                        result.AddRange(sectionRows)
                     End If
-                    result.AddRange(sectionRows)
                 End If
             Next
 
@@ -125,12 +147,34 @@ Namespace Shell
             Return Nothing
         End Function
 
+        ''' <summary>The id of the section containing this page (children included); Nothing when not found.</summary>
+        Friend Shared Function SectionIdOfPage(tree As NavTree, pageId As String) As String
+            If tree Is Nothing OrElse tree.Sections Is Nothing OrElse String.IsNullOrEmpty(pageId) Then Return Nothing
+            For Each section As NavSection In tree.Sections
+                If section Is Nothing OrElse section.Entries Is Nothing Then Continue For
+                For Each entry As NavEntry In section.Entries
+                    Dim page As PageNode = TryCast(entry, PageNode)
+                    If page Is Nothing Then Continue For
+                    If String.Equals(page.Id, pageId, StringComparison.Ordinal) Then Return section.Id
+                    If page.Children IsNot Nothing Then
+                        For Each child As PageNode In page.Children
+                            If child IsNot Nothing AndAlso String.Equals(child.Id, pageId, StringComparison.Ordinal) Then
+                                Return section.Id
+                            End If
+                        Next
+                    End If
+                Next
+            Next
+            Return Nothing
+        End Function
+
         Private Shared Function CreatePageRow(kind As RailRowKind, page As PageNode, avail As Availability) As NavRailRow
             Dim row As New NavRailRow(kind, page.Id, ShellRules.PlainCaption(page.Caption)) With {
                 .Glyph = page.Glyph,
                 .Entry = page,
                 .State = avail.State,
-                .Reason = avail.Reason
+                .Reason = avail.Reason,
+                .IsIndented = (kind = RailRowKind.ChildPage)
             }
             ApplyBadge(row, page)
             Return row

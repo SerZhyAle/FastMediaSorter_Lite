@@ -160,10 +160,9 @@ function Body([string]$s) {
     $h
 }
 
-# The theme control (PAGE-STYLE 4.3, BUTTONS 2.0 section 2 rules 4 and 5). A toggle with a stable label exposes its pressed
-# state, so the label names the state that is "on" - the dark theme - and aria-pressed says whether it is. The name is visible
-# text, one string per language in `themeLabel` of tools/site-copy.json; the glyph beside it is the ICON-SET meaning app.theme
-# and is decoration only (aria-hidden). Every page's script keeps aria-pressed in step with data-theme.
+# The theme control (PAGE-STYLE 4.3, amended 3.14). Icon-only toggle rendering only the ICON-SET app.theme glyph with
+# no visible text label and no aria-pressed. Localized aria-label and title name the toggle action (`themeToLight` /
+# `themeToDark` of tools/site-copy.json) and stay in step with data-theme (and data-lang on in-page trilingual pages).
 $ThemeGlyph = '<svg class="glyph" data-glyph="app.theme" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg>'
 # The two download commands (BUTTONS 2.0: a substantive command keeps its semantic glyph; the navigation link "All releases" does not).
 $DownloadGlyph = '<svg class="glyph" data-glyph="action.download" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><g transform="translate(12 12) scale(0.917 0.917) translate(-12 -12)"><path d="M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM17,13l-5,5 -5,-5h3V9h4v4h3z" fill="currentColor"/></g></svg>'
@@ -203,8 +202,9 @@ function ReleaseFacts([string[]]$assetKeys) {
     }) -join ' &middot; '
     '<span class="dl-facts" lang="en" dir="ltr">' + (ReleaseVersionDate) + ' &middot; SHA-256: ' + $sums + '</span>'
 }
-function ThemeButton([string]$labelHtml) {
-    "<button class=`"theme-btn`" id=`"themeBtn`" type=`"button`" aria-pressed=`"true`">$ThemeGlyph<span>$labelHtml</span></button>"
+function ThemeButton([string]$toLight) {
+    $lbl = Esc $toLight
+    "<button class=`"theme-btn`" id=`"themeBtn`" type=`"button`" aria-label=`"$lbl`" title=`"$lbl`">$ThemeGlyph</button>"
 }
 # A copy key of site-copy.json in the three in-page languages (en, ru, ua - the copy block of ua is `uk`), as data-l spans.
 function SiteCopySpans([string]$key, [string]$wrapOpen = '', [string]$wrapClose = '') {
@@ -571,7 +571,7 @@ $(TwitterImageMeta $e.ogAlt)
   <a class="brand" href="$(PageUrl $code)" aria-label="$(Esc $ProductFull)">$brandName</a>
   <a class="nav-doc" href="$(OwnSitePageUrl 'topics' $code)">$HelpGlyph<span>$(Esc $e.docsLink)</span></a>
   <div class="seg" role="group" aria-label="$(Esc $e.langLabel)">$primaryLanguages</div>
-  $(ThemeButton (Esc $e.themeLabel))
+  $(ThemeButton $e.themeToLight)
   <a class="btn btn-ghost" href="#get">$DownloadGlyph<span>$(Esc $e.dlSetup)</span></a>
   </nav>
 </header>
@@ -703,11 +703,12 @@ $familyGrid
 <script>
 (function(){
   var doc=document.documentElement;
+  var T_LIGHT=$($e.themeToLight | ConvertTo-Json -Compress),T_DARK=$($e.themeToDark | ConvertTo-Json -Compress);
   function setTheme(t){
     doc.setAttribute('data-theme',t);
     try{localStorage.setItem('sza-theme',t);}catch(e){}
     var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
-    var b=document.getElementById('themeBtn'); if(b) b.setAttribute('aria-pressed', t==='light'?'false':'true');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?T_DARK:T_LIGHT;b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
   }
   var tb=document.getElementById('themeBtn');
   if(tb) tb.addEventListener('click',function(){setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');});
@@ -807,7 +808,7 @@ $(TwitterImageMeta $e.ogAlt)
   <nav class="site-nav" aria-label="$(Esc $e.navLabel)">
   <a class="brand" href="$(PageUrl $code)" aria-label="$(Esc $ProductFull)">$(Body $ProductFull)</a>
   <div class="seg" role="group" aria-label="$(Esc $e.langLabel)">$primaryLanguages</div>
-  $(ThemeButton (Esc $e.themeLabel))
+  $(ThemeButton $e.themeToLight)
   <a class="btn btn-ghost" href="$(PageUrl $code)">$BackGlyph<span>$(Esc $t.backLabel)</span></a>
   </nav>
 </header>
@@ -842,11 +843,12 @@ $familyGrid
 <script>
 (function(){
   var doc=document.documentElement;
+  var T_LIGHT=$($e.themeToLight | ConvertTo-Json -Compress),T_DARK=$($e.themeToDark | ConvertTo-Json -Compress);
   function setTheme(t){
     doc.setAttribute('data-theme',t);
     try{localStorage.setItem('sza-theme',t);}catch(e){}
     var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
-    var b=document.getElementById('themeBtn'); if(b) b.setAttribute('aria-pressed', t==='light'?'false':'true');
+    var b=document.getElementById('themeBtn'); if(b){var lbl=t==='light'?T_DARK:T_LIGHT;b.setAttribute('aria-label',lbl);b.setAttribute('title',lbl);}
   }
   var tb=document.getElementById('themeBtn');
   if(tb) tb.addEventListener('click',function(){setTheme(doc.getAttribute('data-theme')==='light'?'dark':'light');});
@@ -915,7 +917,7 @@ html[data-lang="ru"] [data-l]:not([data-l="ru"]),html[data-lang="en"] [data-l]:n
   <div class="seg" role="group" aria-label="Language">
     <button data-setlang="ru">RU</button><button data-setlang="en" aria-pressed="true">EN</button><button data-setlang="ua">UA</button>
   </div>
-  $(ThemeButton (SiteCopySpans 'themeLabel'))
+  $(ThemeButton $copy.en.themeToLight)
   <a class="btn btn-primary" href="$BaseUrl/#get">$DownloadGlyph<span>$(Spans 'download')</span></a>
   </nav>
 </header>
@@ -952,6 +954,16 @@ $guides
 (function(){
   var doc=document.documentElement;
   var TITLES={$metaTitles};
+  var T_LBL={en:[$(($copy.en.themeToLight | ConvertTo-Json -Compress)),$(($copy.en.themeToDark | ConvertTo-Json -Compress))],ru:[$(($copy.ru.themeToLight | ConvertTo-Json -Compress)),$(($copy.ru.themeToDark | ConvertTo-Json -Compress))],ua:[$(($copy.uk.themeToLight | ConvertTo-Json -Compress)),$(($copy.uk.themeToDark | ConvertTo-Json -Compress))]};
+  var tb=document.getElementById('themeBtn');
+  function syncTheme(){
+    var t=doc.getAttribute('data-theme')==='light'?'light':'dark';
+    var m=document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', t==='light'?'#eef3ea':'#0a0f0a');
+    var l=doc.getAttribute('data-lang')||'en';
+    var p=T_LBL[l]||T_LBL.en;
+    var lbl=t==='light'?p[1]:p[0];
+    if(tb){tb.setAttribute('aria-label',lbl);tb.setAttribute('title',lbl);}
+  }
   function setLang(l){
     if(!TITLES[l]) l='en';
     doc.setAttribute('data-lang',l);
@@ -961,19 +973,17 @@ $guides
       b.setAttribute('aria-pressed', b.getAttribute('data-setlang')===l ? 'true':'false');
     });
     document.title=TITLES[l];
+    syncTheme();
   }
   document.querySelectorAll('.seg [data-setlang]').forEach(function(b){
     b.addEventListener('click',function(){setLang(b.getAttribute('data-setlang'));});
   });
   setLang(doc.getAttribute('data-lang')||'en');
-  var tb=document.getElementById('themeBtn');
-  function pressTheme(){ if(tb) tb.setAttribute('aria-pressed', doc.getAttribute('data-theme')==='light'?'false':'true'); }
-  pressTheme();
   if(tb) tb.addEventListener('click',function(){
     var v=doc.getAttribute('data-theme')==='light'?'dark':'light';
     doc.setAttribute('data-theme',v);
     try{localStorage.setItem('sza-theme',v);}catch(e){}
-    pressTheme();
+    syncTheme();
   });
 })();
 </script>
@@ -1056,7 +1066,7 @@ html[data-lang="ru"] [data-l]:not([data-l="ru"]),html[data-lang="en"] [data-l]:n
   <nav class="site-nav" aria-labelledby="site-nav-label">
   <a class="brand" href="./" aria-label="$(Esc $ProductFull)">$(Esc $ProductFull)</a>
   <div class="seg" role="group" aria-label="Language"><button data-setlang="ru">RU</button><button data-setlang="en" aria-pressed="true">EN</button><button data-setlang="ua">UA</button></div>
-  $(ThemeButton (SiteCopySpans 'themeLabel'))
+  $(ThemeButton $copy.en.themeToLight)
   <a class="btn btn-primary" href="./#get">$DownloadGlyph<span>$(Spans 'download')</span></a>
   </nav>
 </header>
@@ -1503,7 +1513,12 @@ public static class SitePageLanguage {
 }
 
 # The script at the bottom of a single-language page: the theme control only (the language control is a row of links).
-$SitePageScript = "<script>(function(){var d=document.documentElement;var themeEl=document.getElementById('themeBtn');function syncTheme(){themeEl.setAttribute('aria-pressed',String(d.getAttribute('data-theme')!=='light'))}syncTheme();themeEl.onclick=function(){var v=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',v);try{localStorage.setItem('sza-theme',v)}catch(e){}syncTheme()}})();</script>"
+function SitePageScript([string]$code) {
+    $e = $copy.$code
+    $tl = $e.themeToLight | ConvertTo-Json -Compress
+    $td = $e.themeToDark | ConvertTo-Json -Compress
+    "<script>(function(){var d=document.documentElement;var tl=$tl,td=$td;var themeEl=document.getElementById('themeBtn');function syncTheme(){var t=d.getAttribute('data-theme')==='light'?'light':'dark';var m=document.querySelector('meta[name=""theme-color""]');if(m)m.setAttribute('content',t==='light'?'#eef3ea':'#0a0f0a');if(themeEl){var lbl=t==='light'?td:tl;themeEl.setAttribute('aria-label',lbl);themeEl.setAttribute('title',lbl)}}syncTheme();if(themeEl)themeEl.onclick=function(){var v=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',v);try{localStorage.setItem('sza-theme',v)}catch(e){}syncTheme()}})();</script>"
+}
 
 function RenderSitePage([string]$name, [string]$code, [string]$srcText = $null) {
     $def = $SitePageDefs[$name]
@@ -1590,9 +1605,14 @@ function RenderSitePage([string]$name, [string]$code, [string]$srcText = $null) 
     $segRx = [regex]::new('<div class="seg" role="group" aria-label="[^"]*">.*?</div>')
     if (-not $segRx.IsMatch($html)) { throw "$($def.Source): no language control (div.seg) to replace" }
     $html = $segRx.Replace($html, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $seg }, 1)
+    $themeRx = [regex]::new('<button class="theme-btn" id="themeBtn"[^>]*>.*?</button>')
+    if (-not $themeRx.IsMatch($html)) { throw "$($def.Source): no theme button (#themeBtn) to replace" }
+    $themeBtnHtml = ThemeButton $e.themeToLight
+    $html = $themeRx.Replace($html, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $themeBtnHtml }, 1)
     $scriptRx = [regex]::new('(?s)<script>\(function\(\)\{var d=document\.documentElement;function lang\(v\).*?</script>')
     if (-not $scriptRx.IsMatch($html)) { throw "$($def.Source): no language script to replace" }
-    $html = $scriptRx.Replace($html, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $SitePageScript }, 1)
+    $siteScriptHtml = SitePageScript $code
+    $html = $scriptRx.Replace($html, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $siteScriptHtml }, 1)
     return $html
 }
 
@@ -2065,10 +2085,11 @@ if ($Check) {
     # Re-vendored 2026-11-17 (hub ticket S0004, owner's order) to the PAGE-STYLE 3.12 file: 31966 bytes, SHA-256 D7EEE0BC..
     # (the header box reaches past the content edge so the brand text keeps its padding; forced-colour glyphs and pressed controls).
     # Re-vendored 2026-11-22 to PAGE-STYLE 3.13 for the Cyrillic fonts (FMSWIN-0252).
+    # Re-vendored 2026-12-02 to PAGE-STYLE 3.14 for the icon-only theme toggle (FMSWIN-0524).
     # Hashed with CRLF folded to LF: the catalog file is LF, and a text=auto checkout with
     # core.autocrlf turns the working copy CRLF without changing a single character of the kit.
     # assets/sza-kit.css is also marked -text in .gitattributes (PAGE-STYLE section 0 step 1), so a new clone is LF.
-    $pinnedKitSha = '8D49A8F0A36369DA62FAF56A4DD9F026097F5AEBA43B6D8F4F8C0EDC56417E42'
+    $pinnedKitSha = 'B784A1B0237A86AA554757ABD249B12DBA62773704F4E14E061864E281C550DA'
     $kitFile = Join-Path $Root 'assets/sza-kit.css'
     if (-not (Test-Path $kitFile)) {
         $problems += "Kit identity: missing assets/sza-kit.css"

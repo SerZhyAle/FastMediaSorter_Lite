@@ -84,15 +84,15 @@
     <Compile Include="..\..\src\Gestures\GestureRecognizer.vb"><Link>Linked\Gestures\GestureRecognizer.vb</Link></Compile>
     <EmbeddedResource Include="..\..\assets\exchange-mark\png\*.png"><LogicalName>FmsPayloadexchange-mark/png/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\assets\exchange-mark\svg\*.svg"><LogicalName>FmsPayloadexchange-mark/svg/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\glyphs\*.svg"><LogicalName>FmsPayloadglyphs/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\help-map.json"><LogicalName>help-map.json</LogicalName></EmbeddedResource>
-    <Compile Include="..\..\src\SettingsCollapsibleGroup.vb"><Link>Linked\SettingsCollapsibleGroup.vb</Link></Compile>
     <!-- The settings page rail (ticket 243 T-7a): the control and its pure rules, whole-file "#If Not NETFRAMEWORK". -->
     <Compile Include="..\..\src\SettingsRail.vb"><Link>Linked\SettingsRail.vb</Link></Compile>
     <Compile Include="..\..\src\Support\SettingsRailRules.vb"><Link>Linked\Support\SettingsRailRules.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsSearchRules.vb"><Link>Linked\SettingsSearchRules.vb</Link></Compile>
     <!-- The row grid and the drawn checkbox of 127: pure layout arithmetic and a Paint-only
-         configurator, so both are provable here. Whole-file "#If Not NETFRAMEWORK", like
-         SettingsCollapsibleGroup - on the net48 leg they and their tests compile to nothing. -->
+         configurator, so both are provable here. Whole-file "#If Not NETFRAMEWORK" - on the net48 leg
+         they and their tests compile to nothing. -->
     <Compile Include="..\..\src\SettingsRowGrid.vb"><Link>Linked\SettingsRowGrid.vb</Link></Compile>
     <Compile Include="..\..\src\InstallComponentSelection.vb"><Link>Linked\InstallComponentSelection.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsCheckBox.vb"><Link>Linked\SettingsCheckBox.vb</Link></Compile>
@@ -289,6 +289,7 @@
     <Compile Include="..\..\src\Chrome\ChromeMenuRules.vb"><Link>Linked\Chrome\ChromeMenuRules.vb</Link></Compile>
     <Compile Include="..\..\src\Chrome\ChromeMenu.vb"><Link>Linked\Chrome\ChromeMenu.vb</Link></Compile>
     <Compile Include="..\..\src\Chrome\ChromePathBox.vb"><Link>Linked\Chrome\ChromePathBox.vb</Link></Compile>
+    <Compile Include="..\..\src\Chrome\ChromeToolTip.vb"><Link>Linked\Chrome\ChromeToolTip.vb</Link></Compile>
     <Compile Include="..\..\src\Chrome\ChromeMetrics.vb">
       <Link>Linked\Chrome\ChromeMetrics.vb</Link>
     </Compile>
@@ -328,9 +329,6 @@
          default glob like the rest of the suite. -->
     <Compile Include="..\..\src\AskSpecs.vb"><Link>Linked\AskSpecs.vb</Link></Compile>
     <Compile Include="..\..\src\Ask_Dialog.vb"><Link>Linked\Ask_Dialog.vb</Link></Compile>
-    <!-- Ticket 243 T-8a: the one dialog button row and its pure model. -->
-    <Compile Include="..\..\src\DialogButtonRow.vb"><Link>Linked\DialogButtonRow.vb</Link></Compile>
-    <!-- The progress window of a download: its button row is checked in DialogButtonRowTests. DownloadMessages (the part that names the viewer window) is deliberately not linked. -->
     <Compile Include="..\..\src\Download_Progress_Form.vb"><Link>Linked\Download_Progress_Form.vb</Link></Compile>
     <Compile Include="..\..\src\DownloadProgressText.vb"><Link>Linked\DownloadProgressText.vb</Link></Compile>
     <Compile Include="..\..\src\Video\VideoConvertText.vb"><Link>Linked\VideoConvertText.vb</Link></Compile>
@@ -1362,6 +1360,16 @@
     <!-- FMSWIN-0432: the gestures partial of the preferences class; the main file calls into it
          (whole-file modern-only, like the partials above). -->
     <Compile Include="..\..\src\ModernViewerPreferences.Gestures.vb" />
+    <Compile Include="..\..\src\ModernViewerPreferences.ExplorerMenu.vb" />
+    <Compile Include="..\..\src\ExplorerMenu\ExplorerContextMenuModel.vb">
+      <Link>Linked\ExplorerMenu\ExplorerContextMenuModel.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\ExplorerMenu\ExplorerContextMenuRegistry.vb">
+      <Link>Linked\ExplorerMenu\ExplorerContextMenuRegistry.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\ExplorerMenu\ExplorerLaunchArguments.vb">
+      <Link>Linked\ExplorerMenu\ExplorerLaunchArguments.vb</Link>
+    </Compile>
     <Compile Include="..\..\src\Documents\EpubMetadata.vb">
       <Link>Linked\Documents\EpubMetadata.vb</Link>
     </Compile>

@@ -4,24 +4,6 @@ Imports System.Windows.Data
 
 Namespace Shell
 
-    Friend NotInheritable Class DoubleToGridLengthConverter
-        Implements IValueConverter
-
-        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
-            If TypeOf value Is Double Then
-                Dim d As Double = CDbl(value)
-                If Not Double.IsNaN(d) AndAlso Not Double.IsInfinity(d) AndAlso d >= 0.0 Then
-                    Return New GridLength(d, GridUnitType.Pixel)
-                End If
-            End If
-            Return GridLength.Auto
-        End Function
-
-        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
-            Return Binding.DoNothing
-        End Function
-    End Class
-
     Friend NotInheritable Class NullToVisibilityConverter
         Implements IValueConverter
 

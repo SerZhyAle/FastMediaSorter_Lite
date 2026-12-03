@@ -896,9 +896,11 @@ Partial Public Class Main_Form
     Private Sub SetBarRing(part As Control, enabled As Boolean)
         If part Is Nothing Then Return
         Dim color As Color = If(enabled, chrome_Theme.FocusRing, Color.Empty)
-        Dim width As Integer = UiScale.Px(ChromeMetrics.FocusRingWidth, ChromeScale())
+        Dim scale As Single = ChromeScale()
+        Dim width As Integer = UiScale.Px(ChromeMetrics.FocusRingWidth, scale)
         Dim button As NonFocusButton = TryCast(part, NonFocusButton)
         If button IsNot Nothing Then
+            button.FocusRingScale = scale
             button.FocusRingWidth = width
             button.FocusRingColor = color
             If enabled Then button.NotifyFocused()
@@ -906,6 +908,7 @@ Partial Public Class Main_Form
         End If
         Dim slider As FlatSlider = TryCast(part, FlatSlider)
         If slider IsNot Nothing Then
+            slider.FocusRingScale = scale
             slider.FocusRingWidth = width
             slider.FocusRingColor = color
             If enabled Then slider.NotifyFocused()
@@ -913,12 +916,29 @@ Partial Public Class Main_Form
         End If
         Dim label As BarLabel = TryCast(part, BarLabel)
         If label IsNot Nothing Then
+            label.FocusRingScale = scale
             label.FocusRingWidth = width
             label.FocusRingColor = color
             If enabled Then label.NotifyFocused()
         End If
     End Sub
 
+    Private Shared Sub PaintTransportFocus(g As Graphics, bounds As Rectangle, color As Color, width As Integer, scale As Single)
+        Dim rect As Rectangle = ChromeSurface.FocusRectBounds(bounds, scale)
+        If rect.IsEmpty Then Return
+        Dim state As Drawing2D.GraphicsState = g.Save()
+        Try
+            g.SmoothingMode = SmoothingMode.None
+            g.PixelOffsetMode = PixelOffsetMode.Default
+            Using pen As New Pen(color, Math.Max(1, width))
+                pen.DashStyle = DashStyle.Custom
+                pen.DashPattern = New Single() {1.0F, 2.0F}
+                g.DrawRectangle(pen, rect)
+            End Using
+        Finally
+            g.Restore(state)
+        End Try
+    End Sub
     Private Sub SetRingControl(part As Control)
         ' The keyboard move of the bar lasts while the ring stands on its handle; the ring moving off, or leaving the bar, ends it.
         If Not Object.ReferenceEquals(part, btn_Video_Move) Then TransportEndKeyboardMove()
@@ -1032,6 +1052,7 @@ Partial Public Class Main_Form
         End Property
 
         Public Property FocusRingWidth As Integer = 2
+        Public Property FocusRingScale As Single = 1.0F
 
         Public Sub NotifyFocused()
             AccessibilityNotifyClients(AccessibleEvents.Focus, -1)
@@ -1094,10 +1115,8 @@ Partial Public Class Main_Form
             End If
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, flags)
             If ringColor <> Color.Empty Then
-                Dim w As Integer = Math.Max(1, FocusRingWidth)
-                Using pen As New Pen(ringColor, w)
-                    e.Graphics.DrawRectangle(pen, w \ 2, w \ 2, Width - w, Height - w)
-                End Using
+
+                PaintTransportFocus(e.Graphics, ClientRectangle, ringColor, FocusRingWidth, FocusRingScale)
             End If
         End Sub
     End Class
@@ -1248,6 +1267,7 @@ Partial Public Class Main_Form
         End Property
 
         Public Property FocusRingWidth As Integer = 2
+        Public Property FocusRingScale As Single = 1.0F
 
         Public Sub NotifyFocused()
             AccessibilityNotifyClients(AccessibleEvents.Focus, -1)
@@ -1331,10 +1351,8 @@ Partial Public Class Main_Form
             If _hoverText.Length > 0 Then PaintBubble(e.Graphics, y, w)
 
             If _ring <> Color.Empty Then
-                Dim rw As Integer = Math.Max(1, FocusRingWidth)
-                Using pen As New Pen(_ring, rw)
-                    e.Graphics.DrawRectangle(pen, rw \ 2, rw \ 2, Width - rw, Height - rw)
-                End Using
+
+                PaintTransportFocus(e.Graphics, ClientRectangle, _ring, FocusRingWidth, FocusRingScale)
             End If
         End Sub
 

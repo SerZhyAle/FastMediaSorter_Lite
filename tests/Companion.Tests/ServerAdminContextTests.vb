@@ -5,6 +5,8 @@ Option Infer On
 
 Imports System.IO
 Imports System.Text.RegularExpressions
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Fms.UiKit.Model
 Imports Xunit
@@ -29,6 +31,32 @@ Public NotInheritable Class ServerAdminContextTests
         Assert.Equal(PartState.Ready, notCfgCtx.Row("exchange.server.setup").State)
         Assert.True(notCfgCtx.IsShown("exchange.server.setup"))
     End Sub
+
+    <Fact>
+    Public Async Function A_failed_result_goes_when_the_server_state_changes_and_stays_while_it_holds() As Task
+        Dim report As New ExchangeProcess.InspectReport With {.Answered = True, .Accounts = 1}
+        Dim running As New ExchangeSnapshot With {
+            .Report = report, .ServiceExists = True, .ServiceState = ServiceControl.ServiceState.Running}
+        Dim stopped As New ExchangeSnapshot With {
+            .Report = report, .ServiceExists = True, .ServiceState = ServiceControl.ServiceState.Stopped}
+        Dim current As ExchangeSnapshot = running
+        Dim ctx As New ServerAdminContext(New ExchangeSettings(), running,
+                                          readSnapshot:=Function(ct As CancellationToken) Task.FromResult(current),
+                                          persistSettings:=False)
+
+        ctx.SetResult("exchange", New ServerActionResult("refused", False))
+        Await ctx.RefreshAsync(CancellationToken.None)
+        Assert.Equal("refused", ctx.LastResult("exchange").Text)
+
+        current = stopped
+        Await ctx.RefreshAsync(CancellationToken.None)
+        Assert.Equal("", ctx.LastResult("exchange").Text)
+
+        ctx.SetResult("exchange", New ServerActionResult("done", True))
+        current = running
+        Await ctx.RefreshAsync(CancellationToken.None)
+        Assert.Equal("done", ctx.LastResult("exchange").Text)
+    End Function
 
     <Fact>
     Public Sub Shared_returns_the_same_instance_on_repeated_reads()

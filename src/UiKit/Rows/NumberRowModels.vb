@@ -458,4 +458,111 @@ Namespace Rows
 
     End Class
 
+    Friend NotInheritable Class NumberRangeRowModel
+        Inherits ValueRowModel(Of NumberRange)
+        Implements IEditCommit
+
+        Private _low As Decimal?
+        Private _high As Decimal?
+
+        Public Sub New(setting As NumberRangeSetting, scope As RowScope)
+            MyBase.New(setting, scope)
+            Me.Source = setting
+            InitializeModel()
+        End Sub
+
+        Public ReadOnly Property Source As NumberRangeSetting
+
+        Public Overrides ReadOnly Property Arrangement As RowArrangement
+            Get
+                Return RowArrangement.Stacked
+            End Get
+        End Property
+
+        Public ReadOnly Property LowAutomationId As String
+            Get
+                Return Id & ".low"
+            End Get
+        End Property
+
+        Public ReadOnly Property HighAutomationId As String
+            Get
+                Return Id & ".high"
+            End Get
+        End Property
+
+        Public ReadOnly Property LowName As String
+            Get
+                Return If(Not String.IsNullOrEmpty(Source.LowLabel), Source.LowLabel, PlainCaption)
+            End Get
+        End Property
+
+        Public ReadOnly Property HighName As String
+            Get
+                Return If(Not String.IsNullOrEmpty(Source.HighLabel), Source.HighLabel, PlainCaption)
+            End Get
+        End Property
+
+        Public Property Low As Decimal?
+            Get
+                Return _low
+            End Get
+            Set(value As Decimal?)
+                If Nullable.Equals(_low, value) Then Return
+                _low = value
+                RaiseChanged(NameOf(Low))
+                UpdateEditing()
+            End Set
+        End Property
+
+        Public Property High As Decimal?
+            Get
+                Return _high
+            End Get
+            Set(value As Decimal?)
+                If Nullable.Equals(_high, value) Then Return
+                _high = value
+                RaiseChanged(NameOf(High))
+                UpdateEditing()
+            End Set
+        End Property
+
+        Protected Overrides Function Coerce(value As NumberRange) As NumberRange
+            Dim lo As Integer = Math.Max(Source.Minimum, Math.Min(Source.Maximum, value.Low))
+            Dim hi As Integer = Math.Max(Source.Minimum, Math.Min(Source.Maximum, value.High))
+            Return New NumberRange(lo, hi)
+        End Function
+
+        Protected Overrides Sub OnValueChanged()
+            _low = Me.Value.Low
+            _high = Me.Value.High
+            RaiseChanged(NameOf(Low))
+            RaiseChanged(NameOf(High))
+            IsEditing = False
+        End Sub
+
+        Public Sub CommitEdit() Implements IEditCommit.CommitEdit
+            If Not IsEditing Then Return
+            Dim lo As Integer = If(_low.HasValue, CInt(Math.Round(_low.Value, MidpointRounding.AwayFromZero)), Me.Value.Low)
+            Dim hi As Integer = If(_high.HasValue, CInt(Math.Round(_high.Value, MidpointRounding.AwayFromZero)), Me.Value.High)
+            Commit(New NumberRange(lo, hi))
+        End Sub
+
+        Public Sub CancelEdit() Implements IEditCommit.CancelEdit
+            ClearRefusal()
+            OnValueChanged()
+        End Sub
+
+        Private Sub UpdateEditing()
+            If Not _low.HasValue OrElse Not _high.HasValue Then
+                IsEditing = True
+                Return
+            End If
+            Dim lo As Integer = CInt(Math.Round(_low.Value, MidpointRounding.AwayFromZero))
+            Dim hi As Integer = CInt(Math.Round(_high.Value, MidpointRounding.AwayFromZero))
+            IsEditing = (lo <> Me.Value.Low OrElse hi <> Me.Value.High)
+        End Sub
+
+    End Class
+
 End Namespace

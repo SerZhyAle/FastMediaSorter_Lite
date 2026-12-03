@@ -25,12 +25,20 @@ Namespace Shell
 
             _state = New NavState With {
                 .LastPageId = If(loaded IsNot Nothing, loaded.LastPageId, Nothing),
-                .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal)
+                .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
+                .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
             }
             If loaded IsNot Nothing AndAlso loaded.Pages IsNot Nothing Then
                 For Each kv As KeyValuePair(Of String, PageState) In loaded.Pages
                     If Not String.IsNullOrEmpty(kv.Key) AndAlso kv.Value IsNot Nothing Then
                         _state.Pages(kv.Key) = Copy(kv.Value)
+                    End If
+                Next
+            End If
+            If loaded IsNot Nothing AndAlso loaded.Sections IsNot Nothing Then
+                For Each kv As KeyValuePair(Of String, Boolean) In loaded.Sections
+                    If Not String.IsNullOrEmpty(kv.Key) Then
+                        _state.Sections(kv.Key) = kv.Value
                     End If
                 Next
             End If
@@ -83,6 +91,24 @@ Namespace Shell
             Touch()
         End Sub
 
+        Friend Function SectionExpandedOf(sectionId As String) As Boolean?
+            If String.IsNullOrEmpty(sectionId) OrElse _state.Sections Is Nothing Then Return Nothing
+            Dim expanded As Boolean
+            If _state.Sections.TryGetValue(sectionId, expanded) Then Return expanded
+            Return Nothing
+        End Function
+
+        Friend Sub SetSectionExpanded(sectionId As String, expanded As Boolean)
+            If String.IsNullOrEmpty(sectionId) Then Return
+            If _state.Sections Is Nothing Then
+                _state.Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+            End If
+            Dim existing As Boolean
+            If _state.Sections.TryGetValue(sectionId, existing) AndAlso existing = expanded Then Return
+            _state.Sections(sectionId) = expanded
+            Touch()
+        End Sub
+
         Friend Sub Touch()
             _dirty = True
             If String.IsNullOrWhiteSpace(_contextKey) Then Return
@@ -99,7 +125,8 @@ Namespace Shell
 
             Dim snapshot As New NavState With {
                 .LastPageId = _state.LastPageId,
-                .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal)
+                .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
+                .Sections = CopyCappedSections(_state.Sections)
             }
             For Each kv As KeyValuePair(Of String, PageState) In _state.Pages
                 snapshot.Pages(kv.Key) = CopyCapped(kv.Value)
@@ -136,6 +163,20 @@ Namespace Shell
                 cloned.Groups = capped
             End If
             Return cloned
+        End Function
+
+        Private Shared Function CopyCappedSections(sections As Dictionary(Of String, Boolean)) As Dictionary(Of String, Boolean)
+            Dim result As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+            If sections Is Nothing OrElse sections.Count = 0 Then Return result
+            Dim keys As New List(Of String)()
+            For Each k As String In sections.Keys
+                If Not String.IsNullOrEmpty(k) Then keys.Add(k)
+            Next
+            keys.Sort(StringComparer.Ordinal)
+            For i As Integer = 0 To Math.Min(63, keys.Count - 1)
+                result(keys(i)) = sections(keys(i))
+            Next
+            Return result
         End Function
 
         Private Sub OnSaveTimerTick(sender As Object, e As EventArgs)

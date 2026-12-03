@@ -133,13 +133,8 @@ Friend NotInheritable Class FilePanelWindow
             .Severity = Tone.Neutral,
             .HelpSurface = HelpSurfaceId,
             .Answers = New DialogAnswer() {
-                New DialogAnswer("no", Localization.T("Нет"), AnswerRole.Cancel) With {
-                    .Glyph = "nav.close",
-                    .IsDefault = True
-                },
-                New DialogAnswer("yes", Localization.T("Да"), AnswerRole.Affirmative) With {
-                    .Glyph = "action.confirm"
-                }
+                New DialogAnswer("no", Localization.T("Нет"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("yes", Localization.T("Да"), AnswerRole.Affirmative)
             }
         }
     End Function

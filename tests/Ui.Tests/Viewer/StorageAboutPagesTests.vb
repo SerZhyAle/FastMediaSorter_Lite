@@ -140,6 +140,80 @@ Public NotInheritable Class StorageAboutPagesTests
     End Function
 
     <Fact>
+    Public Async Function Storage_Clear_Reports_Retained_Active_Sessions_With_Warning_Tone() As Task
+        Dim where As CacheLocations = TempLocations()
+        Directory.CreateDirectory(where.ArchiveRoot)
+        Dim live As String = Path.Combine(where.ArchiveRoot, "111-live")
+        Dim stale As String = Path.Combine(where.ArchiveRoot, "222-stale")
+        For Each dir As String In New String() {live, stale}
+            Directory.CreateDirectory(dir)
+            File.WriteAllBytes(Path.Combine(dir, "x.bin"), New Byte(4) {})
+            Directory.SetLastWriteTimeUtc(dir, Date.UtcNow.AddHours(-48))
+        Next
+        where.IsLiveProcess = Function(pid As Integer) pid = 111
+        StoragePage.Locations = Function() where
+
+        Dim fixture As New ViewerFixture()
+        Dim page As SettingsPage = StoragePage.Build(fixture.Context(), New StoragePage.Sizes())
+        Dim session As New FixtureSession()
+
+        Await RowOf(page, "archive_cache_limit").Command.Run.Invoke(Context(session))
+        Assert.True(Directory.Exists(live))
+        Assert.False(Directory.Exists(stale))
+        Dim notice = session.Notices.Single()
+        Assert.Equal(Tone.Warning, notice.Tone)
+        Assert.NotEqual(StorageMeasurements.DoneText(StorageMeasurements.ArchiveId), notice.Text)
+        Assert.Equal(StorageMeasurements.OutcomeText(StorageMeasurements.ArchiveId, New CacheCleanupResult(1, 1, Nothing)), notice.Text)
+        Assert.Equal(1, session.RefreshCount)
+    End Function
+
+    <Fact>
+    Public Async Function Storage_Clear_Continues_Past_Locked_File_And_Reports_Partial_Cleanup() As Task
+        Dim where As CacheLocations = TempLocations()
+        StoragePage.Locations = Function() where
+        Dim locked As String = Path.Combine(where.DecodeDir, "a-locked.dec")
+        Dim free As String = Path.Combine(where.DecodeDir, "b-free.dec")
+        File.WriteAllBytes(locked, New Byte(9) {})
+        File.WriteAllBytes(free, New Byte(9) {})
+
+        Dim fixture As New ViewerFixture()
+        Dim page As SettingsPage = StoragePage.Build(fixture.Context(), New StoragePage.Sizes())
+        Dim session As New FixtureSession()
+
+        Using held As New FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Await RowOf(page, "decode_cache_limit").Command.Run.Invoke(Context(session))
+        End Using
+
+        Assert.False(File.Exists(free))
+        Assert.True(File.Exists(locked))
+        Dim notice = session.Notices.Single()
+        Assert.Equal(Tone.Warning, notice.Tone)
+        Assert.NotEqual(StorageMeasurements.DoneText(StorageMeasurements.DecodeId), notice.Text)
+        Assert.Equal(1, session.RefreshCount)
+    End Function
+
+    <Fact>
+    Public Async Function Storage_Clear_Reports_Total_Failure_With_Danger_Tone() As Task
+        Dim where As CacheLocations = TempLocations()
+        StoragePage.Locations = Function() where
+        Dim locked As String = Path.Combine(where.DecodeDir, "only-locked.dec")
+        File.WriteAllBytes(locked, New Byte(9) {})
+
+        Dim fixture As New ViewerFixture()
+        Dim page As SettingsPage = StoragePage.Build(fixture.Context(), New StoragePage.Sizes())
+        Dim session As New FixtureSession()
+
+        Using held As New FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Await RowOf(page, "decode_cache_limit").Command.Run.Invoke(Context(session))
+        End Using
+
+        Assert.True(File.Exists(locked))
+        Dim notice = session.Notices.Single()
+        Assert.Equal(Tone.Danger, notice.Tone)
+        Assert.Equal(1, session.RefreshCount)
+    End Function
+
+    <Fact>
     Public Async Function Storage_Ocr_Clear_Goes_Through_The_Two_Host_Members() As Task
         Dim where As CacheLocations = TempLocations()
         StoragePage.Locations = Function() where
@@ -285,10 +359,13 @@ Public NotInheritable Class StorageAboutPagesTests
     End Function
 
     <Fact>
-    Public Sub About_SendLogs_Over_The_Ceiling_Offers_No_Send()
+    Public Sub About_SendLogs_Over_The_Ceiling_Disables_Send_And_Defaults_Open()
         Dim question As QuestionDialog = AboutPage.ConsentQuestion(FakePackage(overSize:=True))
-        Assert.DoesNotContain(question.Answers, Function(a) a.Id = "send")
-        Assert.Contains(question.Answers, Function(a) a.Id = "open" AndAlso a.IsDefault)
+        Dim sendAns = question.Answers.Single(Function(a) a.Id = "send")
+        Assert.False(sendAns.Enabled)
+        Dim openAns = question.Answers.Single(Function(a) a.Id = "open")
+        Assert.True(openAns.IsDefault)
+        Assert.NotNull(openAns.OnPress)
         Assert.Equal(New String() {"app.log"}, question.Details.Invoke().ToArray())
     End Sub
 
@@ -308,6 +385,6 @@ Public NotInheritable Class StorageAboutPagesTests
         Dim fixture As New ViewerFixture()
         Dim tree As NavTree = SettingsWindow.Spec(fixture.Context()).Tree.Invoke()
         Dim program As NavSection = tree.Sections.First(Function(s) s.Id = "program")
-        Assert.Equal(New String() {"hotkeys", "gestures", "storage", "about"}, program.Entries.Select(Function(e) e.Id).ToArray())
+        Assert.Equal(New String() {"hotkeys", "gestures", "storage", "companion-programs", "about"}, program.Entries.Select(Function(e) e.Id).ToArray())
     End Sub
 End Class

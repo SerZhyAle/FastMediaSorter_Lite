@@ -89,6 +89,31 @@ Public NotInheritable Class PageHeaderFacts
     End Sub
 
     <Fact>
+    Public Sub Command_Availability_Disables_The_Header_Button_And_Says_Why()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim body As New StubPageBody()
+                Dim page As New PageNode("p", "Title", "app.info")
+                Dim reason As String = "A service is registered, it runs the server."
+                Dim content As New SettingsPage With {
+                    .Commands = New KitCommand() {
+                        New KitCommand("refused", "Refused", Function(c) Task.CompletedTask) With {
+                            .Availability = Function() Availability.Restricted(reason)},
+                        New KitCommand("ready", "Ready", Function(c) Task.CompletedTask) With {
+                            .Availability = Function() Availability.Ready}}}
+                Dim header = CreateHeader(host, page, content, body)
+                Dim bar As ShellCommandHost = DirectCast(header.CommandBar, ShellCommandHost)
+                Dim buttons As Button() = bar.Children.OfType(Of Button)().ToArray()
+                Assert.Equal(2, buttons.Length)
+                Assert.False(buttons(0).IsEnabled)
+                Assert.Equal(reason, DirectCast(buttons(0).ToolTip, String))
+                Assert.True(buttons(1).IsEnabled)
+                Assert.Null(buttons(1).ToolTip)
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Purpose_MovesBelow_WhenNarrow_And_HelpHidden_And_OrderOfEndGroup()
         Sta.Run(
             Sub()

@@ -285,7 +285,8 @@ Friend NotInheritable Class ExchangeAccountDialogs
     ''' <summary>exchange-standard-save / exchange-standard-read (structure/v-dialogs.md 5.2): choose settings groups
     ''' to save to or read from the exchange server standard.</summary>
     Friend Shared Function Standard(save As Boolean, serverName As String,
-                                    accepted As StrongBox(Of IReadOnlyList(Of String))) As EditorDialog
+                                    accepted As StrongBox(Of IReadOnlyList(Of String)),
+                                    Optional sealedMode As Boolean = False) As EditorDialog
         Dim id As String = If(save, "exchange-standard-save", "exchange-standard-read")
         Dim title As String = If(save, ExchangeEntryText.SaveStandardTitle(serverName), ExchangeEntryText.ReadStandardTitle(serverName))
         Dim confirmCaption As String = If(save, ExchangeEntryText.SaveStandardConfirm(), ExchangeEntryText.ReadStandardConfirm())
@@ -297,7 +298,7 @@ Friend NotInheritable Class ExchangeAccountDialogs
                 New InfoSetting("explanation", String.Empty) With {
                     .Value = Function() If(save, ExchangeEntryText.SaveStandardExplanation(), ExchangeEntryText.ReadStandardExplanation())},
                 New InfoSetting("operator-note", String.Empty) With {
-                    .Value = Function() ExchangeEntryText.OperatorCanReadNote(),
+                    .Value = Function() If(sealedMode, ExchangeEntryText.SealedStandardNote(), ExchangeEntryText.OperatorCanReadNote()),
                     .Tone = Function() Tone.Neutral}}}
 
         Dim groupRows As New List(Of SettingBase)()
@@ -346,16 +347,14 @@ Friend NotInheritable Class ExchangeAccountDialogs
             .SaveCaption = confirmCaption,
             .Validate = validate,
             .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.Glyph = "action.cancel"},
-                New DialogAnswer("save", confirmCaption, AnswerRole.Affirmative) With {
-                    .IsDefault = True,
-                    .Glyph = If(save, "action.upload", Nothing)}}}
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),
+                New DialogAnswer("save", confirmCaption, AnswerRole.Affirmative) With {.IsDefault = True}}}
     End Function
 
     ''' <summary>Door target of exchange-standard (4.0.7): kit only.</summary>
-    Friend Shared Function StandardKit(owner As IWin32Window, save As Boolean, serverName As String) As IReadOnlyList(Of String)
+    Friend Shared Function StandardKit(owner As IWin32Window, save As Boolean, serverName As String, sealedMode As Boolean) As IReadOnlyList(Of String)
         Dim accepted As New StrongBox(Of IReadOnlyList(Of String))()
-        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Standard(save, serverName, accepted))
+        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Standard(save, serverName, accepted, sealedMode))
         Return If(outcome.IsAffirmative, accepted.Value, Nothing)
     End Function
 

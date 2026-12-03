@@ -16,6 +16,7 @@ Namespace Shell
         Implements INotifyPropertyChanged
 
         Private _isOpen As Boolean
+        Private _isExpanded As Boolean = True
 
         Public Sub New(kind As RailRowKind, id As String, caption As String)
             Me.Kind = kind
@@ -33,6 +34,20 @@ Namespace Shell
         Public Property Badge As String
         Public Property BadgeTone As Tone
         Public Property Tip As String
+        Public Property IsCollapsible As Boolean
+        Public Property IsIndented As Boolean
+        Public Property SectionId As String
+
+        Public Property IsExpanded As Boolean
+            Get
+                Return _isExpanded
+            End Get
+            Set(value As Boolean)
+                If _isExpanded = value Then Return
+                _isExpanded = value
+                RaiseEvent PropertyChanged(Me, New PropertyChangedEventArgs(NameOf(IsExpanded)))
+            End Set
+        End Property
 
         ' 02-G search-hit metadata
         Public Property Hit As SearchHit
@@ -80,7 +95,10 @@ Namespace Shell
                     CInt(State).ToString(Globalization.CultureInfo.InvariantCulture), "|",
                     If(Badge, ""), "|",
                     CInt(BadgeTone).ToString(Globalization.CultureInfo.InvariantCulture), "|",
-                    If(Tip, ""))
+                    If(Tip, ""), "|",
+                    If(IsCollapsible, "1", "0"),
+                    If(IsExpanded, "1", "0"),
+                    If(IsIndented, "1", "0"))
             End Get
         End Property
 

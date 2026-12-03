@@ -111,6 +111,9 @@ Public NotInheritable Class ConnectionDiagnosisMessages
     ' LIVE-BROADCAST descriptor) is refused with this one local row - kind local, step `-`, no "update" demand. The wire reason
     ' `version-unsupported` keeps its own row above.
     Public Shared ReadOnly FormatUnsupported As New ConnectionDiagnosisMessage("format-unsupported", ConnectionDiagnosisKind.Local, Nothing, False)
+    ' DEVICE-EXCHANGE 1.28 section 52 item HB (ticket FMSWIN-0520): a device enrolled after a sealed settings standard was saved
+    ' has no entry in `box.keys` and cannot open it; kind local, step `-`.
+    Public Shared ReadOnly SettingsNotAddressed As New ConnectionDiagnosisMessage("settings-not-addressed", ConnectionDiagnosisKind.Local, Nothing, False)
 
     ' Fallback generic refusal (DEVICE-EXCHANGE 7.10)
     Public Shared ReadOnly Refused As New ConnectionDiagnosisMessage("refused", ConnectionDiagnosisKind.Wire, ConnectionDiagnosisStep.Operator, False)
@@ -122,7 +125,7 @@ Public NotInheritable Class ConnectionDiagnosisMessages
         LimitReachedClipboard, NotPermitted, Declined, Timeout, Unsupported,
         UnreachableServer, UnreachableDevice, Unanswered, TlsFailed, CertificateChanged,
         EmptyCredential, ServerOffline, ResourceLocked, ClipboardEmpty,
-        SharePaused, E2eMissing, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, AdminDisabled,
+        SharePaused, E2eMissing, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
         NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, Refused
     }
 

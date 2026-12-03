@@ -13,10 +13,14 @@ Imports System.Windows.Automation
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
+Imports Fms.UiKit.Host
+Imports Fms.UiKit.Shell
+Imports Fms.UiKit.Theme
 
 ''' <summary>
-''' WPF canvas element for the kit image editor (slice 23-O): draws the fitted 32bpp bitmap,
-''' crop frame with DPI-scaled grips, and live rubber-band gesture preview. Swallows mouse wheel.
+''' WPF canvas element for the kit image editor (slice 23-O): draws the fitted 32bpp bitmap (or the colour
+''' preview while values are pending), crop frame with DPI-scaled grips, and the live gesture preview - the
+''' rubber band, the brush stroke and the eraser stroke. A text click is reported to the body. Swallows mouse wheel.
 ''' </summary>
 Friend NotInheritable Class EditorCanvasElement
     Inherits FrameworkElement
@@ -25,20 +29,20 @@ Friend NotInheritable Class EditorCanvasElement
     Private Const Crop_Grip_Size As Integer = 7
     Private Const Crop_Min_Drag_Pixels As Integer = 2
 
-    Private Shared ReadOnly HairlinePen As System.Windows.Media.Pen = CreateFrozenPen(
-        System.Windows.Media.Color.FromRgb(90, 90, 90), 1.0, dashed:=False)
-    Private Shared ReadOnly DimShadeBrush As SolidColorBrush = CreateFrozenBrush(
-        System.Windows.Media.Color.FromArgb(120, 0, 0, 0))
-    Private Shared ReadOnly CropWhitePen As System.Windows.Media.Pen = CreateFrozenPen(
-        Colors.White, 1.0, dashed:=False)
-    Private Shared ReadOnly CropBlackDashPen As System.Windows.Media.Pen = CreateFrozenPen(
-        Colors.Black, 1.0, dashed:=True)
-    Private Shared ReadOnly GripFillBrush As SolidColorBrush = CreateFrozenBrush(Colors.White)
-    Private Shared ReadOnly GripBorderPen As System.Windows.Media.Pen = CreateFrozenPen(
-        Colors.Black, 1.0, dashed:=False)
-
     Private ReadOnly _model As EditorModel
+    Private _themeHost As IKitHost
+    Private _hairlineBrush As System.Windows.Media.Brush
+    Private _hairlinePen As System.Windows.Media.Pen
+    Private _cropLightBrush As System.Windows.Media.Brush
+    Private _cropLightPen As System.Windows.Media.Pen
+    Private _cropDarkBrush As System.Windows.Media.Brush
+    Private _cropDarkDashPen As System.Windows.Media.Pen
+    Private _gripBorderBrush As System.Windows.Media.Brush
+    Private _gripBorderPen As System.Windows.Media.Pen
     Private _source As BitmapSource
+    ' The picture without drawings as the eraser preview shows it, converted once per base picture.
+    Private _underlay As BitmapSource
+    Private _underlayOf As Bitmap
     Private _gestureActive As Boolean
     Private _gestureAnchor As System.Drawing.Point
     Private _gestureCurrent As System.Drawing.Point
@@ -61,12 +65,25 @@ Friend NotInheritable Class EditorCanvasElement
         _model.ActiveGestureCancel = AddressOf CancelGesture
         AddHandler _model.PixelsChanged, AddressOf OnPixelsChanged
         AddHandler _model.StateChanged, AddressOf OnModelStateChanged
+        _themeHost = KitApp.Host
+        If _themeHost IsNot Nothing Then
+            AddHandler _themeHost.ThemeChanged, AddressOf OnThemeChanged
+        End If
         RebuildImageSource()
     End Sub
 
+    ''' <summary>A click with the text tool, in picture pixels; the body asks for the text.</summary>
+    Friend Event TextRequested(origin As System.Drawing.Point)
+
     Friend Sub Detach()
+        _underlay = Nothing
+        _underlayOf = Nothing
         RemoveHandler _model.PixelsChanged, AddressOf OnPixelsChanged
         RemoveHandler _model.StateChanged, AddressOf OnModelStateChanged
+        If _themeHost IsNot Nothing Then
+            RemoveHandler _themeHost.ThemeChanged, AddressOf OnThemeChanged
+            _themeHost = Nothing
+        End If
     End Sub
 
     ''' <summary>Converts a GDI+ 32bpp bitmap to a frozen WPF <see cref="BitmapSource"/> without re-encoding PNG.</summary>
@@ -116,7 +133,7 @@ Friend NotInheritable Class EditorCanvasElement
 
     Protected Overrides Sub OnMouseLeftButtonDown(e As MouseButtonEventArgs)
         MyBase.OnMouseLeftButtonDown(e)
-        If _model.Saving OrElse _model.Document.Bitmap Is Nothing Then Return
+        If Not _model.CanEdit OrElse _model.Document.Bitmap Is Nothing Then Return
 
         Dim fit As Rectangle = CurrentFitRect()
         If fit.Width <= 0 OrElse fit.Height <= 0 Then Return
@@ -135,11 +152,17 @@ Friend NotInheritable Class EditorCanvasElement
         End If
 
         If _gestureActive Then Return
+        ' Text goes where the click is, so a click beside the picture places nothing.
+        If _model.CurrentTool = EditorTool.Text AndAlso Not fit.Contains(canvasPt) Then Return
+        If _model.CurrentTool = EditorTool.Eraser AndAlso Not PrepareUnderlay() Then
+            e.Handled = True
+            Return
+        End If
 
         _gestureAnchor = EditorGeometry.CanvasToImage(canvasPt, fit, _model.Document.Bitmap.Size)
         _gestureCurrent = _gestureAnchor
         _brushPoints.Clear()
-        If _model.CurrentTool = EditorTool.Brush Then _brushPoints.Add(_gestureAnchor)
+        If IsFreehand(_model.CurrentTool) Then _brushPoints.Add(_gestureAnchor)
 
         If _model.CurrentTool = EditorTool.Crop Then
             BeginCropDrag(canvasPt, fit)
@@ -158,13 +181,17 @@ Friend NotInheritable Class EditorCanvasElement
         Dim pos As System.Windows.Point = e.GetPosition(Me)
         Dim canvasPt As New System.Drawing.Point(CInt(Math.Round(pos.X)), CInt(Math.Round(pos.Y)))
 
-        If _model.CurrentTool = EditorTool.Crop Then
-            UpdateCropCursor(canvasPt)
-        Else
-            Cursor = Cursors.Cross
+        If _model.Adjusting Then
+            Cursor = Cursors.Arrow
+            Return
         End If
+        Select Case _model.CurrentTool
+            Case EditorTool.Crop : UpdateCropCursor(canvasPt)
+            Case EditorTool.Text : Cursor = Cursors.IBeam
+            Case Else : Cursor = Cursors.Cross
+        End Select
 
-        If Not _gestureActive Then Return
+        If Not _gestureActive OrElse _model.CurrentTool = EditorTool.Text Then Return
 
         Dim fit As Rectangle = CurrentFitRect()
         If fit.Width <= 0 OrElse fit.Height <= 0 Then Return
@@ -179,7 +206,7 @@ Friend NotInheritable Class EditorCanvasElement
             Return
         End If
 
-        If _model.CurrentTool = EditorTool.Brush Then
+        If IsFreehand(_model.CurrentTool) Then
             If _brushPoints.Count = 0 OrElse _brushPoints(_brushPoints.Count - 1) <> imagePt Then
                 _brushPoints.Add(imagePt)
             End If
@@ -208,11 +235,22 @@ Friend NotInheritable Class EditorCanvasElement
             Return
         End If
 
-        If _model.CurrentTool = EditorTool.Brush Then
+        If _model.CurrentTool = EditorTool.Text Then
+            InvalidateVisual()
+            e.Handled = True
+            RaiseEvent TextRequested(_gestureAnchor)
+            Return
+        End If
+
+        If IsFreehand(_model.CurrentTool) Then
             If _brushPoints.Count > 0 Then
                 Dim copy As New List(Of System.Drawing.Point)(_brushPoints)
                 _brushPoints.Clear()
-                _model.CommitBrush(copy)
+                If _model.CurrentTool = EditorTool.Eraser Then
+                    _model.CommitErase(copy)
+                Else
+                    _model.CommitBrush(copy)
+                End If
             End If
         Else
             Dim rect As Rectangle = EditorGeometry.NormalizeDrag(_gestureAnchor, _gestureCurrent)
@@ -244,7 +282,10 @@ Friend NotInheritable Class EditorCanvasElement
         Dim targetRect As New Rect(fit.Left, fit.Top, fit.Width, fit.Height)
         RenderOptions.SetBitmapScalingMode(Me, BitmapScalingMode.HighQuality)
         dc.DrawImage(_source, targetRect)
-        dc.DrawRectangle(Nothing, HairlinePen, New Rect(fit.Left - 0.5, fit.Top - 0.5, fit.Width + 1.0, fit.Height + 1.0))
+        Dim hairline As System.Windows.Media.Pen = ResolvePen("CropFrameInk", False, _hairlineBrush, _hairlinePen)
+        If hairline IsNot Nothing Then
+            dc.DrawRectangle(Nothing, hairline, New Rect(fit.Left - 0.5, fit.Top - 0.5, fit.Width + 1.0, fit.Height + 1.0))
+        End If
 
         If _model.CurrentTool = EditorTool.Crop Then
             If _model.HasCropFrame Then RenderCropFrame(dc, fit)
@@ -319,15 +360,20 @@ Friend NotInheritable Class EditorCanvasElement
     Private Sub RenderCropFrame(dc As DrawingContext, fit As Rectangle)
         Dim frame As Rectangle = EditorGeometry.ImageToCanvas(_model.Document.CropRect, fit, _model.Document.Bitmap.Size)
 
-        DrawBand(dc, fit.Left, fit.Top, fit.Right, frame.Top)
-        DrawBand(dc, fit.Left, frame.Bottom, fit.Right, fit.Bottom)
-        DrawBand(dc, fit.Left, frame.Top, frame.Left, frame.Bottom)
-        DrawBand(dc, frame.Right, frame.Top, fit.Right, frame.Bottom)
+        Dim shade As System.Windows.Media.Brush = ResolveBrush("CropShade")
+        If shade IsNot Nothing Then
+            DrawBand(dc, shade, fit.Left, fit.Top, fit.Right, frame.Top)
+            DrawBand(dc, shade, fit.Left, frame.Bottom, fit.Right, fit.Bottom)
+            DrawBand(dc, shade, fit.Left, frame.Top, frame.Left, frame.Bottom)
+            DrawBand(dc, shade, frame.Right, frame.Top, fit.Right, frame.Bottom)
+        End If
 
         Dim outline As New Rect(frame.Left + 0.5, frame.Top + 0.5,
                                 Math.Max(1.0, frame.Width - 1.0), Math.Max(1.0, frame.Height - 1.0))
-        dc.DrawRectangle(Nothing, CropWhitePen, outline)
-        dc.DrawRectangle(Nothing, CropBlackDashPen, outline)
+        Dim cropLight As System.Windows.Media.Pen = ResolvePen("CropOutlineLight", False, _cropLightBrush, _cropLightPen)
+        Dim cropDarkDash As System.Windows.Media.Pen = ResolvePen("CropOutlineDark", True, _cropDarkBrush, _cropDarkDashPen)
+        If cropLight IsNot Nothing Then dc.DrawRectangle(Nothing, cropLight, outline)
+        If cropDarkDash IsNot Nothing Then dc.DrawRectangle(Nothing, cropDarkDash, outline)
 
         Dim grip As Double = GripSizeUnits()
         Dim half As Double = grip / 2.0
@@ -339,14 +385,16 @@ Friend NotInheritable Class EditorCanvasElement
             New System.Windows.Point(frame.Right, frame.Bottom), New System.Windows.Point(midX, frame.Bottom),
             New System.Windows.Point(frame.Left, frame.Bottom), New System.Windows.Point(frame.Left, midY)}
 
+        Dim gripFill As System.Windows.Media.Brush = ResolveBrush("CropOutlineLight")
+        Dim gripBorder As System.Windows.Media.Pen = ResolvePen("CropOutlineDark", False, _gripBorderBrush, _gripBorderPen)
         For Each pt As System.Windows.Point In pts
-            dc.DrawRectangle(GripFillBrush, GripBorderPen, New Rect(pt.X - half, pt.Y - half, grip, grip))
+            dc.DrawRectangle(gripFill, gripBorder, New Rect(pt.X - half, pt.Y - half, grip, grip))
         Next
     End Sub
 
-    Private Shared Sub DrawBand(dc As DrawingContext, left As Integer, top As Integer, right As Integer, bottom As Integer)
+    Private Shared Sub DrawBand(dc As DrawingContext, shade As System.Windows.Media.Brush, left As Integer, top As Integer, right As Integer, bottom As Integer)
         If right <= left OrElse bottom <= top Then Return
-        dc.DrawRectangle(DimShadeBrush, Nothing, New Rect(left, top, right - left, bottom - top))
+        dc.DrawRectangle(shade, Nothing, New Rect(left, top, right - left, bottom - top))
     End Sub
 
     Private Sub RenderGesturePreview(dc As DrawingContext, fit As Rectangle)
@@ -356,16 +404,22 @@ Friend NotInheritable Class EditorCanvasElement
         Dim scaleX As Double = fit.Width / CDbl(bmp.Width)
         Dim scaleY As Double = fit.Height / CDbl(bmp.Height)
         Dim c As System.Drawing.Color = _model.CurrentColor
+        ' Content exception (UI-46 / FMSWIN-0530): user drawing colour, not chrome.
         Dim brush As New SolidColorBrush(System.Windows.Media.Color.FromArgb(c.A, c.R, c.G, c.B))
         brush.Freeze()
 
         dc.PushClip(New RectangleGeometry(New Rect(fit.Left, fit.Top, fit.Width, fit.Height)))
         Try
-            If _model.CurrentTool = EditorTool.Brush Then
-                RenderBrushPreview(dc, fit, scaleX, scaleY, brush)
-            Else
-                RenderShapePreview(dc, fit, scaleX, scaleY, brush)
-            End If
+            Select Case _model.CurrentTool
+                Case EditorTool.Brush
+                    RenderBrushPreview(dc, fit, scaleX, scaleY, brush)
+                Case EditorTool.Eraser
+                    RenderEraserPreview(dc, fit, scaleX, scaleY, brush)
+                Case EditorTool.Text
+                    ' Nothing to preview before the text is typed.
+                Case Else
+                    RenderShapePreview(dc, fit, scaleX, scaleY, brush)
+            End Select
         Finally
             dc.Pop()
         End Try
@@ -381,6 +435,36 @@ Friend NotInheritable Class EditorCanvasElement
             Return
         End If
 
+        dc.DrawGeometry(Nothing, RoundPen(brush, strokeW), StrokePath(fit, scaleX, scaleY))
+    End Sub
+
+    ''' <summary>Shows the picture without drawings inside the eraser's stroke.</summary>
+    Private Sub RenderEraserPreview(dc As DrawingContext, fit As Rectangle, scaleX As Double, scaleY As Double, brush As SolidColorBrush)
+        If _underlay Is Nothing OrElse _brushPoints.Count = 0 Then Return
+        Dim strokeW As Double = Math.Max(1.0, _model.Document.EraserWidth * Math.Min(scaleX, scaleY))
+
+        Dim covered As Geometry
+        If _brushPoints.Count = 1 Then
+            covered = New EllipseGeometry(New System.Windows.Point(fit.Left + _brushPoints(0).X * scaleX,
+                                                                   fit.Top + _brushPoints(0).Y * scaleY),
+                                          strokeW / 2.0, strokeW / 2.0)
+        Else
+            covered = StrokePath(fit, scaleX, scaleY).GetWidenedPathGeometry(RoundPen(brush, strokeW))
+        End If
+
+        Dim whole As New Rect(fit.Left, fit.Top, fit.Width, fit.Height)
+        dc.PushClip(covered)
+        Try
+            ' The surround first: where the picture underneath is transparent, it must show through.
+            Dim surround As System.Windows.Media.Brush = ResolveBrush("PhotoSurround")
+            If surround IsNot Nothing Then dc.DrawRectangle(surround, Nothing, whole)
+            dc.DrawImage(_underlay, whole)
+        Finally
+            dc.Pop()
+        End Try
+    End Sub
+
+    Private Function StrokePath(fit As Rectangle, scaleX As Double, scaleY As Double) As StreamGeometry
         Dim geo As New StreamGeometry()
         Using ctx As StreamGeometryContext = geo.Open()
             ctx.BeginFigure(New System.Windows.Point(fit.Left + _brushPoints(0).X * scaleX,
@@ -393,14 +477,32 @@ Friend NotInheritable Class EditorCanvasElement
             Next
         End Using
         geo.Freeze()
-        Dim pen As New System.Windows.Media.Pen(brush, strokeW) With {
+        Return geo
+    End Function
+
+    Private Shared Function RoundPen(brush As SolidColorBrush, width As Double) As System.Windows.Media.Pen
+        Dim pen As New System.Windows.Media.Pen(brush, width) With {
             .StartLineCap = PenLineCap.Round,
             .EndLineCap = PenLineCap.Round,
             .LineJoin = PenLineJoin.Round
         }
         pen.Freeze()
-        dc.DrawGeometry(Nothing, pen, geo)
-    End Sub
+        Return pen
+    End Function
+
+    Private Shared Function IsFreehand(tool As EditorTool) As Boolean
+        Return tool = EditorTool.Brush OrElse tool = EditorTool.Eraser
+    End Function
+
+    Private Function PrepareUnderlay() As Boolean
+        Dim underneath As Bitmap = _model.EraserUnderlay()
+        If underneath Is Nothing Then Return False
+        If underneath IsNot _underlayOf OrElse _underlay Is Nothing Then
+            _underlay = ToImageSource(underneath)
+            _underlayOf = underneath
+        End If
+        Return _underlay IsNot Nothing
+    End Function
 
     Private Sub RenderShapePreview(dc As DrawingContext, fit As Rectangle, scaleX As Double, scaleY As Double, brush As SolidColorBrush)
         Dim r As Rectangle = EditorGeometry.NormalizeDrag(_gestureAnchor, _gestureCurrent)
@@ -446,7 +548,7 @@ Friend NotInheritable Class EditorCanvasElement
     End Function
 
     Private Sub RebuildImageSource()
-        _source = ToImageSource(_model.Document.Bitmap)
+        _source = ToImageSource(If(_model.PreviewBitmap, _model.Document.Bitmap))
         InvalidateVisual()
     End Sub
 
@@ -458,18 +560,27 @@ Friend NotInheritable Class EditorCanvasElement
         InvalidateVisual()
     End Sub
 
-    Private Shared Function CreateFrozenBrush(c As System.Windows.Media.Color) As SolidColorBrush
-        Dim b As New SolidColorBrush(c)
-        b.Freeze()
-        Return b
+    Private Sub OnThemeChanged(sender As Object, e As EventArgs)
+        InvalidateVisual()
+    End Sub
+
+    Private Function ResolveBrush(role As String) As System.Windows.Media.Brush
+        Return TryCast(TryFindResource(ThemeResources.Key(role)), System.Windows.Media.Brush)
     End Function
 
-    Private Shared Function CreateFrozenPen(c As System.Windows.Media.Color, thickness As Double, dashed As Boolean) As System.Windows.Media.Pen
-        Dim b As SolidColorBrush = CreateFrozenBrush(c)
-        Dim p As New System.Windows.Media.Pen(b, thickness)
-        If dashed Then p.DashStyle = DashStyles.Dash
-        p.Freeze()
-        Return p
+    Private Function ResolvePen(role As String, dashed As Boolean,
+                                ByRef cachedBrush As System.Windows.Media.Brush,
+                                ByRef cachedPen As System.Windows.Media.Pen) As System.Windows.Media.Pen
+        Dim b As System.Windows.Media.Brush = ResolveBrush(role)
+        If b Is Nothing Then Return Nothing
+        If b IsNot cachedBrush OrElse cachedPen Is Nothing Then
+            cachedBrush = b
+            Dim p As New System.Windows.Media.Pen(b, 1.0)
+            If dashed Then p.DashStyle = DashStyles.Dash
+            p.Freeze()
+            cachedPen = p
+        End If
+        Return cachedPen
     End Function
 
 End Class

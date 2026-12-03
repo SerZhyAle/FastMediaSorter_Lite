@@ -68,9 +68,9 @@ Public Class ChromeWindowCommandsMovableTests
         handle = ChromeSurface.CreatePanelHandleItem("chrome_WindowControls")
         items = New List(Of ChromeItem) From {
             New ChromeItem("win_Grip", ChromeItemKind.Text) With {.IsMoveGrip = True},
-            New ChromeItem("win_Minimize", ChromeItemKind.Button) With {.CustomGlyph = ChromeCustomGlyph.WindowMinimize},
-            New ChromeItem("win_Maximize", ChromeItemKind.Button) With {.CustomGlyph = ChromeCustomGlyph.WindowMaximize},
-            New ChromeItem("win_Close", ChromeItemKind.Button) With {.CustomGlyph = ChromeCustomGlyph.WindowClose}}
+            New ChromeItem("win_Minimize", ChromeItemKind.Button) With {.GlyphId = "nav.minimize"},
+            New ChromeItem("win_Maximize", ChromeItemKind.Button) With {.GlyphId = "nav.maximize"},
+            New ChromeItem("win_Close", ChromeItemKind.Button) With {.GlyphId = "nav.close"}}
         surface.PinAtStart = True
         surface.ExtraPadding = ChromeMetrics.WindowControlsExtraPadding
         surface.PinItem = pin

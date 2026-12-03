@@ -1346,7 +1346,10 @@ Public Module LogPackage
         "Exchange_ListenPort", "Exchange_KeepRunningOnExit", "Exchange_EverStarted",
         "FileManagerViewMode", "FileManagerContentMode", "FileManagerShowHiddenFiles", "FileManagerNonMediaOpenAction",
         "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort",
-        "FilesTwoPanes", "FilesPaneModeA", "FilesPaneModeB", "FilesShowTree"
+        "FilesTwoPanes", "FilesPaneModeA", "FilesPaneModeB", "FilesShowTree",
+        "ExplorerMenuEnabled", "ExplorerMenuOpenImages", "ExplorerMenuOpenVideoAudio", "ExplorerMenuOpenDocuments",
+        "ExplorerMenuOpenArchives", "ExplorerMenuOpenFolder", "ExplorerMenuConvertDocument", "ExplorerMenuScheduleBackup",
+        "ExplorerMenuScheduleOperation", "ExplorerMenuShareFolder", "ExplorerMenuBroadcast"
     }
 
     ''' <summary>"|"-joined path lists: the author learns how many, never which.</summary>

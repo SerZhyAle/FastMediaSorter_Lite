@@ -16,6 +16,7 @@ Friend NotInheritable Class SettingsUiContext
     Public Property SchemaVersion As Integer = 2
     Public Property LastPageId As String = "general"
     Public Property Pages As New Dictionary(Of String, SettingsPageContext)(StringComparer.Ordinal)
+    Public Property NavSections As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
 
     Public Sub New()
     End Sub
@@ -75,6 +76,15 @@ Friend NotInheritable Class SettingsUiContext
                 state.SchemaVersion = 2
             End If
             If state.LastPageId Is Nothing Then state.LastPageId = "general"
+            If state.NavSections Is Nothing Then
+                state.NavSections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+            ElseIf state.NavSections.Count > 64 Then
+                Dim kept As New Dictionary(Of String, Boolean)(64, StringComparer.Ordinal)
+                For Each secKey As String In state.NavSections.Keys.Where(Function(k) Not String.IsNullOrEmpty(k)).OrderBy(Function(k) k, StringComparer.Ordinal).Take(64)
+                    kept(secKey) = state.NavSections(secKey)
+                Next
+                state.NavSections = kept
+            End If
             For Each id As String In state.Pages.Keys.ToArray()
                 Dim pageState As SettingsPageContext = state.Pages(id)
                 If pageState Is Nothing OrElse pageState.Groups Is Nothing OrElse pageState.Groups.Count > 64 Then

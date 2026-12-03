@@ -12,13 +12,15 @@ Imports Fms.UiKit.Model
 ''' <summary>Opened values of the welcome wizard so Commit writes only what the user changed (22-J1).</summary>
 Friend Structure WelcomeSnapshot
     Friend ReadOnly Language As String
+    Friend ReadOnly UiTheme As ThemeMode
     Friend ReadOnly Scheme As Integer
     Friend ReadOnly WheelZooms As Boolean
     Friend ReadOnly KeyOne As String
     Friend ReadOnly DeleteBin As Boolean
 
-    Friend Sub New(language As String, scheme As Integer, wheelZooms As Boolean, keyOne As String, deleteBin As Boolean)
+    Friend Sub New(language As String, uiTheme As ThemeMode, scheme As Integer, wheelZooms As Boolean, keyOne As String, deleteBin As Boolean)
         Me.Language = If(language, String.Empty)
+        Me.UiTheme = uiTheme
         Me.Scheme = scheme
         Me.WheelZooms = wheelZooms
         Me.KeyOne = If(keyOne, String.Empty)
@@ -26,7 +28,7 @@ Friend Structure WelcomeSnapshot
     End Sub
 
     Friend Shared Function FromHost(host As IWelcomeHost) As WelcomeSnapshot
-        Return New WelcomeSnapshot(host.CurrentLanguage, host.ColorScheme, host.WheelZooms, host.KeyOneFolder, host.DeleteToRecycleBin)
+        Return New WelcomeSnapshot(host.CurrentLanguage, host.UiTheme, host.ColorScheme, host.WheelZooms, host.KeyOneFolder, host.DeleteToRecycleBin)
     End Function
 End Structure
 
@@ -56,6 +58,21 @@ Friend NotInheritable Class WelcomeApply
             Return Localization.T("Колесо меняет масштаб у курсора, файлы листают стрелки.")
         End If
         Return Localization.T("Колесо переходит к следующему или предыдущему файлу, а Ctrl с колесом меняет масштаб.")
+    End Function
+
+    Friend Shared Function UiThemeName(mode As ThemeMode) As String
+        Select Case mode
+            Case ThemeMode.Light : Return Localization.T("Светлая")
+            Case ThemeMode.Dark : Return Localization.T("Тёмная")
+            Case Else : Return Localization.T("Как в системе")
+        End Select
+    End Function
+
+    Friend Shared Function DraftUiTheme(draft As DraftValues, fallback As ThemeMode) As ThemeMode
+        If draft Is Nothing OrElse Not draft.IsChanged("ui-theme") Then Return fallback
+        Dim raw As String = draft.Get(Of String)("ui-theme")
+        If String.IsNullOrEmpty(raw) Then Return fallback
+        Return ThemeModes.Parse(raw)
     End Function
 
     Friend Shared Function SchemeName(index As Integer) As String
@@ -94,6 +111,7 @@ Friend NotInheritable Class WelcomeApply
     Friend Shared Function FinishSummary(host As IWelcomeHost, draft As DraftValues, opened As WelcomeSnapshot) As String
         Dim lang As String = DraftString(draft, "language", opened.Language)
         Dim langIndex As Integer = Math.Max(0, Localization.IndexOf(lang))
+        Dim uiTheme As ThemeMode = DraftUiTheme(draft, opened.UiTheme)
         Dim scheme As Integer = DraftScheme(draft, opened.Scheme)
         Dim wheelZooms As Boolean = DraftBool(draft, "wheel-zooms", opened.WheelZooms)
         Dim keyOne As String = DraftString(draft, "key-one", opened.KeyOne)
@@ -107,6 +125,8 @@ Friend NotInheritable Class WelcomeApply
         Return String.Join(Environment.NewLine, {
             Localization.TF("{0}: {1} - {2}", Localization.T("Язык интерфейса"),
                             Localization.Names(langIndex), WherePath("interface_language")),
+            Localization.TF("{0}: {1} - {2}", Localization.T("Тема оформления"),
+                            UiThemeName(uiTheme), WherePath("ui_theme")),
             Localization.TF("{0}: {1} - {2}", Localization.T("Внешний вид"), SchemeName(scheme),
                             WherePath("background_color")),
             Localization.TF("{0}: {1} - {2}", Localization.T("Масштабирование колёсиком"),
@@ -124,6 +144,11 @@ Friend NotInheritable Class WelcomeApply
         If Not String.IsNullOrEmpty(lang) AndAlso Not String.Equals(lang, host.CurrentLanguage, StringComparison.Ordinal) Then
             host.SetUiLanguage(lang)
             host.SaveSettingsNow()
+        End If
+
+        Dim uiTheme As ThemeMode = DraftUiTheme(draft, opened.UiTheme)
+        If uiTheme <> opened.UiTheme Then
+            host.ApplyUiTheme(uiTheme)
         End If
 
         Dim scheme As Integer = DraftScheme(draft, opened.Scheme)
@@ -213,22 +238,23 @@ Friend NotInheritable Class WelcomeDialogs
         End Try
     End Sub
 
-    Private Shared Function InfoParts(what As Func(Of String), why As Func(Of String),
+    Private Shared Function InfoParts(stepId As String, what As Func(Of String), why As Func(Of String),
                                       how As Func(Of String), where As Func(Of String)) As SettingGroup
-        Return New SettingGroup("guide", String.Empty) With {
+        Dim guideId As String = stepId & "-guide"
+        Return New SettingGroup(guideId, String.Empty) With {
             .Collapsible = False,
             .Rows = New SettingBase() {
-                New InfoSetting("what", Localization.T("Что это")) With {.Value = what},
-                New InfoSetting("why", Localization.T("Зачем")) With {.Value = why},
-                New InfoSetting("how", Localization.T("Как будет работать")) With {.Value = how},
-                New InfoSetting("where", Localization.T("Где это менять")) With {.Value = where}}}
+                New InfoSetting(guideId & "-what", Localization.T("Что это")) With {.Value = what},
+                New InfoSetting(guideId & "-why", Localization.T("Зачем")) With {.Value = why},
+                New InfoSetting(guideId & "-how", Localization.T("Как будет работать")) With {.Value = how},
+                New InfoSetting(guideId & "-where", Localization.T("Где это менять")) With {.Value = where}}}
     End Function
 
     Private Shared Function StepOf(host As IWelcomeHost, kind As WelcomeStep,
                                    draft As DraftValues, opened As WelcomeSnapshot) As WizardStep
         Select Case kind
             Case WelcomeStep.Language
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("language",
                     Function() Localization.T("Язык, на котором говорят окна, подсказки и сообщения программы."),
                     Function() Localization.T("Программа выбрала язык по настройкам Windows. Если вам нужен другой, выберите его здесь."),
                     Function() Localization.T("Все окна, подсказки и вопросы сразу станут на этом языке. Сменить его можно в любой момент в окне настроек."),
@@ -250,11 +276,22 @@ Friend NotInheritable Class WelcomeDialogs
                     .Skippable = True}
 
             Case WelcomeStep.Appearance
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("appearance",
                     Function() Localization.T("Фон вокруг картинки и то, что делает колесо мыши."),
                     Function() Localization.T("Фон должен спокойно обрамлять снимок, а колесо не должно случайно менять масштаб, когда вы листаете."),
                     Function() WelcomeApply.AppearanceHow(WelcomeApply.DraftBool(draft, "wheel-zooms", opened.WheelZooms)),
-                    Function() Localization.TF("Фон - {0}; колесо - {1}.", WelcomeApply.WherePath("background_color"), WelcomeApply.WherePath("wheel_zooms")))
+                    Function() Localization.TF("Тема - {0}; фон - {1}; колесо - {2}.",
+                                               WelcomeApply.WherePath("ui_theme"),
+                                               WelcomeApply.WherePath("background_color"),
+                                               WelcomeApply.WherePath("wheel_zooms")))
+                Dim themeChoice As New ChoiceSetting("ui-theme", Localization.T("Тема оформления")) With {
+                    .Style = ChoiceStyle.DropDown,
+                    .Read = Function() ThemeModes.ToSetting(opened.UiTheme),
+                    .DefaultValue = Function() ThemeModes.ToSetting(WelcomeRules.DefaultUiTheme),
+                    .Choices = Function() {
+                        New ChoiceItem("system", Localization.T("Как в системе")),
+                        New ChoiceItem("light", Localization.T("Светлая")),
+                        New ChoiceItem("dark", Localization.T("Тёмная"))}}
                 Dim schemeChoice As New ChoiceSetting("color-scheme", Localization.T("Цвет фона")) With {
                     .Style = ChoiceStyle.DropDown,
                     .Read = Function()
@@ -274,12 +311,12 @@ Friend NotInheritable Class WelcomeDialogs
                     .DefaultValue = Function() WelcomeRules.DefaultWheelZooms}
                 Dim controlsGroup As New SettingGroup("controls", String.Empty) With {
                     .Collapsible = False,
-                    .Rows = New SettingBase() {schemeChoice, wheelBool}}
+                    .Rows = New SettingBase() {themeChoice, schemeChoice, wheelBool}}
                 Return New WizardStep("appearance", Localization.T("Внешний вид"), New SettingGroup() {guide, controlsGroup}) With {
                     .Skippable = True}
 
             Case WelcomeStep.Sorting
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("sorting",
                     Function() Localization.T("Цифры 0-9 переносят открытый файл в папку, закреплённую за этой клавишей."),
                     Function() Localization.T("Сортировка одним нажатием - основной приём медиа- и файлового менеджера. Папки назначаются заранее, поэтому нажатие не требует раздумий."),
                     Function() Localization.T("Цифра переносит файл. Shift с цифрой верхнего ряда копирует его в ту же папку вместо переноса."),
@@ -305,7 +342,7 @@ Friend NotInheritable Class WelcomeDialogs
                              End Function}
 
             Case WelcomeStep.Delete
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("delete",
                     Function() Localization.T("Del отправляет файл в Корзину, откуда его можно восстановить. Shift+Del удаляет окончательно."),
                     Function() Localization.T("Ошибка при сортировке не должна стоить файла. Корзина - страховка, которая есть почти всегда."),
                     Function() Localization.T("Если на диске нет Корзины (сетевой диск, флешка), программа скажет об этом до удаления."),
@@ -321,7 +358,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Skippable = True}
 
             Case WelcomeStep.Associations
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("associations",
                     Function() Localization.T("Двойной щелчок по картинке в Проводнике откроет её в этой программе."),
                     Function() Localization.T("Файловые связи меняют то, что делает Проводник, поэтому без вашего согласия ничего не меняется."),
                     Function() Localization.T("Если включить, связи записываются только для вашей учётной записи и не требуют прав администратора. Изменить это можно в настройках."),
@@ -337,7 +374,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Skippable = True}
 
             Case Else
-                Dim guide = InfoParts(
+                Dim guide = InfoParts("finish",
                     Function() Localization.T("Выбранное сохранено. Всё остальное осталось по умолчанию."),
                     Function() Localization.T("Эти шаги - всё, что нужно понять новичку. Остальные параметры собраны в окне настроек, где работает поиск."),
                     Function() Localization.T("Откройте папку, чтобы начать. Окно настроек и F1 вернут эту справку в любой момент."),

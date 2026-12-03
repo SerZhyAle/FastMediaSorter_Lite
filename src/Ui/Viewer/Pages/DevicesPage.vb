@@ -213,8 +213,8 @@ Friend NotInheritable Class DevicesPage
                                   ExchangeEntryText.UpdateAddressQuestion(oldAddress, newAddress)) With {
             .Severity = Tone.Info,
             .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", Localization.T("Нет"), AnswerRole.Cancel),
-                New DialogAnswer("ok", Localization.T("Да"), AnswerRole.Affirmative) With {.IsDefault = True}}}
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),
+                New DialogAnswer("ok", ExchangeEntryText.UpdateAddressButton(), AnswerRole.Affirmative) With {.IsDefault = True}}}
     End Function
 
     Friend Shared Function SignOutQuestion(displayName As String, login As String) As QuestionDialog
@@ -222,8 +222,8 @@ Friend NotInheritable Class DevicesPage
                                   ExchangeEntryText.SignOutQuestion(displayName, login)) With {
             .Severity = Tone.Warning,
             .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", Localization.T("Нет"), AnswerRole.Cancel) With {.IsDefault = True},
-                New DialogAnswer("signout", Localization.T("Да"), AnswerRole.Destructive)}}
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("signout", ExchangeEntryText.SignOutButton(), AnswerRole.Destructive)}}
     End Function
 
     Private Shared Function IsAttached(row As DeviceListRow) As Boolean

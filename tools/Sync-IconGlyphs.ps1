@@ -46,7 +46,7 @@ trap {
 # source of truth; adding a mapped meaning means adding it here as well.
 $glyphIds = @(
     # Dialog answers and command verbs (WINDOWS-UI 0.4 section 11: a glyph on every command button).
-    'action.confirm', 'action.cancel', 'nav.close', 'action.save', 'action.remove', 'action.reset', 'action.clear-all', 'action.clear-input',
+    'action.confirm', 'action.cancel', 'nav.close', 'nav.minimize', 'action.save', 'action.remove', 'action.reset', 'action.clear-all', 'action.clear-input',
     'action.import', 'action.export', 'action.swap', 'action.revert', 'action.test-connection', 'action.install',
     'action.reconnect', 'action.verify', 'action.show-code', 'action.paste', 'action.move', 'action.run', 'action.undo',
     'action.redo', 'action.adjust', 'action.filter', 'action.email', 'action.change-password', 'action.mount-disk',
@@ -77,7 +77,7 @@ $glyphIds = @(
     # BUTTONS 2.0 section 2 rule 3: a menu carries a trailing downward marker and child navigation a trailing
     # reading-direction chevron, both from ICON-SET (specification 279 T-3): the chrome's menu button and path list
     # draw nav.dropdown, a submenu row draws nav.go-to (rtl "mirror" in the vocabulary).
-    'nav.dropdown', 'nav.go-to',
+    'nav.dropdown', 'nav.go-to', 'nav.maximize', 'nav.restore', 'view.always-on-top', 'view.always-on-top--off',
     # The site header's theme switch (BUTTONS 2.0: a header command carries its glyph; PAGE-STYLE 3.1).
     'app.theme',
     # L0351: the catalog reuses ruled by ICON-SET 0.39 section 24 item C.1 - the accounts and Drive sign-in
@@ -92,7 +92,7 @@ $glyphIds = @(
     'content.devices', 'feature.publishing', 'content.server-clipboard', 'device.computer', 'feature.transfer-queue',
     'feature.remote-admin', 'system.service',
     'status.error', 'status.locked', 'status.ok', 'status.unknown', 'status.warning',
-    'system.internet', 'system.wifi', 'tool.brush', 'tool.oval', 'tool.rectangle', 'view.grid'
+    'system.internet', 'system.wifi', 'tool.brush', 'tool.eraser', 'tool.oval', 'tool.rectangle', 'tool.text', 'view.grid'
 )
 
 # ICON-SET section 15 (0.30): a meaning the catalog has no record for is drawn by the product, shipped under the

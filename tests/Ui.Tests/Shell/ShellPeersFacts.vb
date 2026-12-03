@@ -55,8 +55,25 @@ Public NotInheritable Class ShellPeersFacts
 
                     Dim headingRow = w.Rail.Rows.First(Function(r) r.Kind = RailRowKind.Heading)
                     Dim headingPeer = New NavRailItemPeer(headingRow, railPeer)
-                    Assert.Equal(AutomationControlType.Text, headingPeer.GetAutomationControlType())
+                    Assert.Equal(AutomationControlType.ListItem, headingPeer.GetAutomationControlType())
                     Assert.Null(headingPeer.GetPattern(PatternInterface.SelectionItem))
+                    Dim expandProvider = TryCast(headingPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                    Assert.NotNull(expandProvider)
+                    Assert.Equal(System.Windows.Automation.ExpandCollapseState.Expanded, expandProvider.ExpandCollapseState)
+                    expandProvider.Collapse()
+                    Dim collapsedHeadingRow = w.Rail.Rows.First(Function(r) r.Id = headingRow.Id)
+                    Assert.False(collapsedHeadingRow.IsExpanded)
+                    Dim collapsedPeer = New NavRailItemPeer(collapsedHeadingRow, railPeer)
+                    Dim collapsedProvider = DirectCast(collapsedPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                    Assert.Equal(System.Windows.Automation.ExpandCollapseState.Collapsed, collapsedProvider.ExpandCollapseState)
+                    collapsedProvider.Expand()
+                    Assert.True(w.Rail.Rows.First(Function(r) r.Id = headingRow.Id).IsExpanded)
+
+                    Dim staticHeadingRow = New NavRailRow(RailRowKind.Heading, "static-h", "Static") With {.IsCollapsible = False}
+                    Dim staticPeer = New NavRailItemPeer(staticHeadingRow, railPeer)
+                    Assert.Equal(AutomationControlType.Text, staticPeer.GetAutomationControlType())
+                    Assert.Null(staticPeer.GetPattern(PatternInterface.SelectionItem))
+                    Assert.Null(staticPeer.GetPattern(PatternInterface.ExpandCollapse))
 
                     Dim statusPeer = DirectCast(UIElementAutomationPeer.CreatePeerForElement(w.StatusBandControl), StatusBandPeer)
                     Assert.Equal("status", statusPeer.GetAutomationId())

@@ -168,4 +168,43 @@ Public NotInheritable Class NavRailBuilderFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub NamedSection_IndentsEntries_UnnamedSectionDoesNot()
+        ShellSample.Reset()
+        Dim parts = New ShellFixtureParts("all", {"sharing", "scheduling", "exchange-server"})
+        Dim rows = NavRailBuilder.Build(ShellSample.Tree(), parts, New ShellFixtureStrings(), ShellSample.Catalog())
+        Assert.True(rows.First(Function(r) r.Id = "overview").IsIndented)
+        Assert.True(rows.First(Function(r) r.Id = "folders").IsIndented)
+        Assert.True(rows.First(Function(r) r.Id = "folders-smb").IsIndented)
+        Assert.True(rows.First(Function(r) r.Id = "scheduled").IsIndented)
+        Assert.False(rows.First(Function(r) r.Id = "about").IsIndented)
+    End Sub
+
+    <Fact>
+    Public Sub CollapsedSection_HidesEntries_And_ExpandAllIncludesThem()
+        ShellSample.Reset()
+        Dim parts = New ShellFixtureParts("all", {"sharing", "scheduling", "exchange-server"})
+        Dim tree = ShellSample.Tree()
+        Dim collapsed = NavRailBuilder.Build(tree, parts, New ShellFixtureStrings(), ShellSample.Catalog(),
+                                             Function(secId) If(secId = "work", CType(False, Boolean?), Nothing))
+        Assert.Equal({"#work", "#service", "live", "scheduled", "server", "about"}, DrawnSignatureIds(collapsed))
+        Assert.False(collapsed.First(Function(r) r.Id = "work").IsExpanded)
+
+        Dim expanded = NavRailBuilder.Build(tree, parts, New ShellFixtureStrings(), ShellSample.Catalog(),
+                                            Function(secId) If(secId = "work", CType(False, Boolean?), Nothing),
+                                            expandAll:=True)
+        Assert.Equal({"#work", "overview", "folders", "folders-smb", "folders-sftp", "#service", "live", "scheduled", "server", "about"},
+                     DrawnSignatureIds(expanded))
+        Assert.True(expanded.First(Function(r) r.Id = "work").IsExpanded)
+    End Sub
+
+    <Fact>
+    Public Sub SectionIdOfPage_ReturnsOwningSection()
+        ShellSample.Reset()
+        Dim tree = ShellSample.Tree()
+        Assert.Equal("work", NavRailBuilder.SectionIdOfPage(tree, "folders-smb"))
+        Assert.Equal("more", NavRailBuilder.SectionIdOfPage(tree, "about"))
+        Assert.Null(NavRailBuilder.SectionIdOfPage(tree, "missing"))
+    End Sub
+
 End Class

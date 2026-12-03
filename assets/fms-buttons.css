@@ -44,6 +44,8 @@
 /* the width floor of the profile, for the controls whose caption is a glyph or a few letters; text buttons reach it by padding */
 .theme-btn,.copybox .copy{min-width:var(--btn-min)}
 .btn,.btn:hover,.theme-btn,.theme-btn:hover,.nav-doc,.site-nav .nav-doc,.lang-menu>summary{transform:none}
+/* PAGE-STYLE 4.3 (3.14): icon-only theme toggle - square var(--btn-min) hit target (32 pointer / 48 touch), matching .to-top */
+.theme-btn{width:var(--btn-min);height:var(--btn-min);min-width:var(--btn-min);min-height:var(--btn-min);padding:0;gap:0}
 
 /* content-fit width: a button never stretches in a grid cell or a column, and a caption that cannot fit even alone wraps */
 .btn{width:fit-content;max-width:100%;flex:0 1 auto;justify-self:start;white-space:normal;overflow-wrap:break-word}
@@ -84,7 +86,6 @@
   background:var(--acc);color:var(--acc-ink);
   text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em;
 }
-.theme-btn[aria-pressed="true"]{border-color:var(--acc);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}
 
 /* ---------- pressed: a one-pixel inner ring in the text colour for the moment of the press (no layout change) ---------- */
 .btn:active,.theme-btn:active,.site-nav .nav-doc:active,.lang-menu>summary:active,.copybox .copy:active,.to-top:active,

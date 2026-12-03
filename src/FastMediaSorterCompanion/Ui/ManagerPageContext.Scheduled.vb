@@ -222,7 +222,8 @@ Partial Friend NotInheritable Class ManagerPageContext
 
     ''' <summary>Opens D5 «Операция по расписанию» (slices 14-D..14-F). A new operation when <paramref name="operationId"/>
     ''' is empty. Shows D3 <c>scheduled-password-not-stored</c> after D5 closes if the credential write failed.</summary>
-    Friend Async Function EditOperationAsync(session As IPageSession, operationId As String, folder As String) As Task
+    Friend Async Function EditOperationAsync(session As IPageSession, operationId As String, folder As String,
+                                             Optional initialAction As ScheduledAction = ScheduledAction.Copy) As Task
         If session Is Nothing OrElse (Engine Is Nothing AndAlso RunScheduledSave Is Nothing) Then Return
         Dim operation As ScheduledOperation = Nothing
         If Not String.IsNullOrEmpty(operationId) AndAlso Engine IsNot Nothing Then
@@ -233,7 +234,7 @@ Partial Friend NotInheritable Class ManagerPageContext
             End If
         End If
         PasswordStoreFailedFor = Nothing
-        Await session.ShowAsync(ScheduledOperationEditor.Build(Me, operation, If(folder, "")))
+        Await session.ShowAsync(ScheduledOperationEditor.Build(Me, operation, If(folder, ""), initialAction:=initialAction))
         If Not String.IsNullOrEmpty(PasswordStoreFailedFor) Then
             PasswordStoreFailedFor = Nothing
             Await session.ShowAsync(ScheduledOutcomeDialogs.PasswordNotStored())

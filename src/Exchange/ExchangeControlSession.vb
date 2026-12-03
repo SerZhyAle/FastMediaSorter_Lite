@@ -607,11 +607,32 @@ Friend NotInheritable Class ExchangeControlSession
         Return False
     End Function
 
-    ''' <summary>`settings_save_standard` -> `settings_saved` or `refused` (item EO): one request, one answer (item EF). Sent only
+    ''' <summary>True when the `welcome` of the live connection lists `settings`, `settings-sealed` and `sealed`, and this device holds
+    ''' its own E2E key (DEVICE-EXCHANGE 1.28 items GY, HA).</summary>
+    Public Function OffersSealedSettings() As Boolean
+        Dim features As IReadOnlyList(Of String) = FeaturesOfConnection()
+        If features Is Nothing OrElse Not _sealed.HasOwnKey Then Return False
+        Dim hasSettings As Boolean = False
+        Dim hasSettingsSealed As Boolean = False
+        Dim hasSealed As Boolean = False
+        For Each feature As String In features
+            If String.Equals(feature, ExchangeWire.FeatureSettings, StringComparison.Ordinal) Then
+                hasSettings = True
+            ElseIf String.Equals(feature, ExchangeWire.FeatureSettingsSealed, StringComparison.Ordinal) Then
+                hasSettingsSealed = True
+            ElseIf String.Equals(feature, ExchangeSealedNames.FeatureSealed, StringComparison.Ordinal) Then
+                hasSealed = True
+            End If
+        Next
+        Return hasSettings AndAlso hasSettingsSealed AndAlso hasSealed
+    End Function
+
+    ''' <summary>`settings_save_standard` -> `settings_saved` or `refused` (item EO / GZ): one request, one answer (item EF). Sent only
     ''' on the person's act; nothing in this session sends it on its own (item ER).</summary>
     Public Async Function SaveSettingsStandardAsync(appId As String, formatVersion As Integer, settingsPayload As String, timestamp As String,
                                                     ct As CancellationToken) As Task(Of ExchangeSettingsRequestResult)
         If Not OffersSettings() Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NotOffered)
+        If formatVersion = 2 AndAlso Not OffersSealedSettings() Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NotOffered)
         Dim reply As ExchangeEnvelope = Await RequestAsync(ExchangeMessages.SettingsSaveStandard(appId, formatVersion, settingsPayload, timestamp),
                                                            {ExchangeEnvelopeTypes.SettingsSaved}, 15000, ct).ConfigureAwait(False)
         If reply Is Nothing Then Return ExchangeSettingsRequestResult.Without(ExchangeSettingsRequestOutcome.NoAnswer)

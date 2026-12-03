@@ -57,15 +57,21 @@ Public NotInheritable Class DevicesPageTests
     End Function
 
     <Fact>
-    Public Sub Confirm_questions_have_expected_defaults()
+    Public Sub Confirm_questions_have_expected_defaults_and_named_verbs()
         Dim updateQ = DevicesPage.UpdateAddressQuestion("old:443", "new:443")
         Assert.Equal("q.devices-update-address", updateQ.Id)
         Assert.True(updateQ.Answers.Single(Function(a) a.Id = "ok").IsDefault)
+        Assert.Equal(Localization.T("Отмена"), updateQ.Answers.Single(Function(a) a.Id = "cancel").Caption)
+        Assert.Equal(ExchangeEntryText.UpdateAddressButton(), updateQ.Answers.Single(Function(a) a.Id = "ok").Caption)
+        Assert.DoesNotContain(updateQ.Answers, Function(a) a.Caption = Localization.T("Да") OrElse a.Caption = Localization.T("Нет"))
 
         Dim signOutQ = DevicesPage.SignOutQuestion("Home", "alex")
         Assert.Equal("q.devices-sign-out", signOutQ.Id)
         Assert.True(signOutQ.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
         Assert.Equal(AnswerRole.Destructive, signOutQ.Answers.Single(Function(a) a.Id = "signout").Role)
+        Assert.Equal(Localization.T("Отмена"), signOutQ.Answers.Single(Function(a) a.Id = "cancel").Caption)
+        Assert.Equal(ExchangeEntryText.SignOutButton(), signOutQ.Answers.Single(Function(a) a.Id = "signout").Caption)
+        Assert.DoesNotContain(signOutQ.Answers, Function(a) a.Caption = Localization.T("Да") OrElse a.Caption = Localization.T("Нет"))
     End Sub
 
 End Class

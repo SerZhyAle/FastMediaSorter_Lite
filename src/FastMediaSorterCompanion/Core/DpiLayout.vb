@@ -289,16 +289,6 @@ Friend Module DpiLayout
         NudgeOnScreen(f, wa)
     End Sub
 
-    ''' <summary>Hands a button to the shared answer row (<see cref="DialogButtonRow"/>, BUTTONS 2.0 sections 3 and 4;
-    ''' ticket 243 T-8b). The row owns the button's size, margin and place, and its width already holds the padding of
-    ''' the caption - so the 12 px the Companion's own <c>NewButton</c> puts inside the button is dropped here, or the
-    ''' caption would be asked to fit in a box 24 px narrower than the row measured. Name, handlers, DialogResult and
-    ''' the glyph the button already carries are kept.</summary>
-    Friend Function AddAnswer(row As DialogButtonRow, button As Button, role As DialogButtonRole, Optional glyphId As String = Nothing) As Button
-        button.Padding = Padding.Empty
-        Return row.Add(button, role, glyphId)
-    End Function
-
     ''' <summary>Keeps the docked answer row of a window with a FIXED client size clear of the content above it: the window
     ''' is authored with the room of a one-line row, and a row that wraps in a longer language or at a higher scale is
     ''' taller (a bottom-docked row grows upwards over the controls). The window is made taller by exactly the missing

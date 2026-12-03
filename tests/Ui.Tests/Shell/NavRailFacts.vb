@@ -250,17 +250,51 @@ Public NotInheritable Class NavRailFacts
     End Sub
 
     <Fact>
-    Public Sub Heading_IsStepped()
+    Public Sub StaticHeading_IsStepped()
         Sta.Run(
             Sub()
                 Dim rail As New NavRail()
                 Dim rows As NavRailRow() = {
-                    New NavRailRow(RailRowKind.Heading, "h1", "Head"),
+                    New NavRailRow(RailRowKind.Heading, "h1", "Head") With {.IsCollapsible = False},
                     New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info"}
                 }
                 rail.SetRows(rows)
                 rail.SelectedItem = rows(0)
                 Assert.Same(rows(1), rail.SelectedItem)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub CollapsibleHeading_SelectsWithoutChangingOpenPage_And_Toggles()
+        Sta.Run(
+            Sub()
+                Dim rail As New NavRail()
+                Dim heading = New NavRailRow(RailRowKind.Heading, "h1", "Head") With {.IsCollapsible = True, .IsExpanded = True}
+                Dim p1 = New NavRailRow(RailRowKind.Page, "p1", "P1") With {.Glyph = "app.info", .SectionId = "h1", .IsIndented = True}
+                rail.SetRows(New NavRailRow() {heading, p1})
+                rail.OpenPageId = "p1"
+
+                Dim toggles As Integer = 0
+                Dim expandArgs As NavRailSectionExpandEventArgs = Nothing
+                AddHandler rail.SectionToggleRequested, Sub(s, e) toggles += 1
+                AddHandler rail.SectionExpandRequested, Sub(s, e) expandArgs = e
+
+                rail.SelectedItem = heading
+                Assert.Same(heading, rail.SelectedItem)
+                Assert.Equal("p1", rail.OpenPageId)
+
+                rail.Activate(heading)
+                Assert.Equal(1, toggles)
+
+                rail.RequestSectionExpanded(heading, False)
+                Assert.NotNull(expandArgs)
+                Assert.False(expandArgs.Expanded)
+
+                ' Collapsing a section while its child had focus moves selection to the heading.
+                rail.SelectedItem = p1
+                Dim collapsedHeading = New NavRailRow(RailRowKind.Heading, "h1", "Head") With {.IsCollapsible = True, .IsExpanded = False}
+                rail.SetRows(New NavRailRow() {collapsedHeading})
+                Assert.Same(collapsedHeading, rail.SelectedItem)
             End Sub)
     End Sub
 

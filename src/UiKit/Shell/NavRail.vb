@@ -3,6 +3,7 @@ Imports System.Windows
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Input
+Imports System.Windows.Media
 Imports System.Windows.Threading
 
 Namespace Shell
@@ -15,6 +16,65 @@ Namespace Shell
         End Sub
 
         Public ReadOnly Property Row As NavRailRow
+    End Class
+
+    Friend NotInheritable Class NavRailSectionExpandEventArgs
+        Inherits EventArgs
+
+        Public Sub New(row As NavRailRow, expanded As Boolean)
+            Me.Row = row
+            Me.Expanded = expanded
+        End Sub
+
+        Public ReadOnly Property Row As NavRailRow
+        Public ReadOnly Property Expanded As Boolean
+    End Class
+
+    Friend NotInheritable Class DisclosureMarker
+
+        Private Sub New()
+        End Sub
+
+        Public Shared ReadOnly IsExpandedProperty As DependencyProperty = DependencyProperty.RegisterAttached(
+            "IsExpanded", GetType(Boolean), GetType(DisclosureMarker),
+            New PropertyMetadata(True, AddressOf OnIsExpandedChanged))
+
+        Public Shared Function GetIsExpanded(element As DependencyObject) As Boolean
+            If element Is Nothing Then Return True
+            Return CBool(element.GetValue(IsExpandedProperty))
+        End Function
+
+        Public Shared Sub SetIsExpanded(element As DependencyObject, value As Boolean)
+            If element Is Nothing Then Return
+            element.SetValue(IsExpandedProperty, value)
+        End Sub
+
+        Private Shared Sub OnIsExpandedChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim fe As FrameworkElement = TryCast(d, FrameworkElement)
+            If fe Is Nothing Then Return
+            RemoveHandler fe.Loaded, AddressOf OnElementLoaded
+            AddHandler fe.Loaded, AddressOf OnElementLoaded
+            ApplyAngle(fe, CBool(e.NewValue))
+        End Sub
+
+        Private Shared Sub OnElementLoaded(sender As Object, e As RoutedEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            ApplyAngle(fe, GetIsExpanded(fe))
+        End Sub
+
+        Private Shared Sub ApplyAngle(fe As FrameworkElement, isExpanded As Boolean)
+            Dim angle As Double
+            If isExpanded Then
+                angle = 0.0
+            ElseIf fe.FlowDirection = FlowDirection.RightToLeft Then
+                angle = 90.0
+            Else
+                angle = -90.0
+            End If
+            fe.RenderTransform = New RotateTransform(angle)
+        End Sub
+
     End Class
 
     Friend NotInheritable Class NavRail
@@ -48,6 +108,18 @@ Namespace Shell
         Friend Event PageRequested As EventHandler(Of NavRailEventArgs)
         Friend Event JumpRequested As EventHandler(Of NavRailEventArgs)
         Friend Event HitRequested As EventHandler(Of NavRailEventArgs)
+        Friend Event SectionToggleRequested As EventHandler(Of NavRailEventArgs)
+        Friend Event SectionExpandRequested As EventHandler(Of NavRailSectionExpandEventArgs)
+
+        Friend Shared Function IsRowSelectable(row As NavRailRow) As Boolean
+            Return row IsNot Nothing AndAlso (row.Kind <> RailRowKind.Heading OrElse row.IsCollapsible)
+        End Function
+
+        Friend Sub RequestSectionExpanded(row As NavRailRow, expanded As Boolean)
+            If row Is Nothing OrElse row.Kind <> RailRowKind.Heading OrElse Not row.IsCollapsible Then Return
+            If row.IsExpanded = expanded Then Return
+            RaiseEvent SectionExpandRequested(Me, New NavRailSectionExpandEventArgs(row, expanded))
+        End Sub
 
         Friend Property CoalesceDelay As TimeSpan
             Get
@@ -140,11 +212,21 @@ Namespace Shell
                                          String.Equals(row.Id, _openPageId, StringComparison.Ordinal)
                 row.IsOpen = openNow
                 If openNow Then openRow = row
-                If Not String.IsNullOrEmpty(focusedId) AndAlso row.Kind <> RailRowKind.Heading AndAlso
+                If Not String.IsNullOrEmpty(focusedId) AndAlso IsRowSelectable(row) AndAlso
                    String.Equals(row.Id, focusedId, StringComparison.Ordinal) Then
                     refocusRow = row
                 End If
             Next
+
+            If refocusRow Is Nothing AndAlso focusedRow IsNot Nothing AndAlso Not String.IsNullOrEmpty(focusedRow.SectionId) Then
+                For Each row As NavRailRow In _rows
+                    If row IsNot Nothing AndAlso row.Kind = RailRowKind.Heading AndAlso row.IsCollapsible AndAlso
+                       String.Equals(row.Id, focusedRow.SectionId, StringComparison.Ordinal) Then
+                        refocusRow = row
+                        Exit For
+                    End If
+                Next
+            End If
 
             _suppressSelectionEvent = True
             Try
@@ -168,17 +250,22 @@ Namespace Shell
         End Sub
 
         Friend Function MeasureWidest() As Double
-            If _rows Is Nothing OrElse _rows.Count = 0 Then Return 0.0
+            Return MeasureWidest(_rows)
+        End Function
+
+        Friend Function MeasureWidest(rows As IReadOnlyList(Of NavRailRow)) As Double
+            If rows Is Nothing OrElse rows.Count = 0 Then Return 0.0
 
             ApplyTemplate()
             UpdateLayout()
 
+            Dim useRealized As Boolean = Object.ReferenceEquals(rows, _rows)
             Dim widest As Double = 0.0
             Dim inf As New Size(Double.PositiveInfinity, Double.PositiveInfinity)
 
-            For Each row As NavRailRow In _rows
+            For Each row As NavRailRow In rows
                 If row Is Nothing Then Continue For
-                Dim container As NavRailItem = TryCast(ItemContainerGenerator.ContainerFromItem(row), NavRailItem)
+                Dim container As NavRailItem = If(useRealized, TryCast(ItemContainerGenerator.ContainerFromItem(row), NavRailItem), Nothing)
                 If container IsNot Nothing Then
                     container.ApplyTemplate()
                     container.Measure(inf)
@@ -216,6 +303,10 @@ Namespace Shell
                     RaiseEvent JumpRequested(Me, New NavRailEventArgs(row))
                 Case RailRowKind.Hit
                     RaiseEvent HitRequested(Me, New NavRailEventArgs(row))
+                Case RailRowKind.Heading
+                    If row.IsCollapsible Then
+                        RaiseEvent SectionToggleRequested(Me, New NavRailEventArgs(row))
+                    End If
             End Select
         End Sub
 
@@ -229,7 +320,7 @@ Namespace Shell
             Next
             If target Is Nothing Then
                 For Each r As NavRailRow In _rows
-                    If r IsNot Nothing AndAlso r.Kind <> RailRowKind.Heading Then
+                    If IsRowSelectable(r) Then
                         target = r
                         Exit For
                     End If
@@ -255,7 +346,7 @@ Namespace Shell
 
         Friend Sub SelectFirstSelectable()
             For Each r As NavRailRow In _rows
-                If r IsNot Nothing AndAlso r.Kind <> RailRowKind.Heading Then
+                If IsRowSelectable(r) Then
                     _suppressSelectionEvent = True
                     Try
                         SelectedItem = r
@@ -305,7 +396,8 @@ Namespace Shell
 
         Friend Sub OnItemMouseReleased(row As NavRailRow)
             If row Is Nothing Then Return
-            If row.Kind = RailRowKind.Jump OrElse row.Kind = RailRowKind.Hit Then
+            If row.Kind = RailRowKind.Jump OrElse row.Kind = RailRowKind.Hit OrElse
+               (row.Kind = RailRowKind.Heading AndAlso row.IsCollapsible) Then
                 Activate(row)
             End If
         End Sub
@@ -325,18 +417,18 @@ Namespace Shell
             Dim selected As NavRailRow = TryCast(SelectedItem, NavRailRow)
             If selected Is Nothing Then Return
 
-            If selected.Kind = RailRowKind.Heading Then
+            If selected.Kind = RailRowKind.Heading AndAlso Not selected.IsCollapsible Then
                 Dim idx As Integer = SelectedIndex
                 Dim nextRow As NavRailRow = Nothing
                 For i As Integer = idx + 1 To _rows.Count - 1
-                    If _rows(i) IsNot Nothing AndAlso _rows(i).Kind <> RailRowKind.Heading Then
+                    If IsRowSelectable(_rows(i)) Then
                         nextRow = _rows(i)
                         Exit For
                     End If
                 Next
                 If nextRow Is Nothing Then
                     For i As Integer = idx - 1 To 0 Step -1
-                        If _rows(i) IsNot Nothing AndAlso _rows(i).Kind <> RailRowKind.Heading Then
+                        If IsRowSelectable(_rows(i)) Then
                             nextRow = _rows(i)
                             Exit For
                         End If
@@ -358,20 +450,45 @@ Namespace Shell
                     _coalesceTimer.Stop()
                     _coalesceTimer.Interval = _coalesceDelay
                     _coalesceTimer.Start()
-                Case RailRowKind.Jump, RailRowKind.Hit
+                Case RailRowKind.Jump, RailRowKind.Hit, RailRowKind.Heading
                     ' Cursor moves; OpenPageId does not change.
             End Select
         End Sub
 
         Protected Overrides Sub OnPreviewKeyDown(e As KeyEventArgs)
-            If e.Key = Key.Left OrElse e.Key = Key.Right Then
+            Dim isRtl As Boolean = (FlowDirection = FlowDirection.RightToLeft)
+            Dim collapseKey As Key = If(isRtl, Key.Right, Key.Left)
+            Dim expandKey As Key = If(isRtl, Key.Left, Key.Right)
+            Dim selected As NavRailRow = TryCast(SelectedItem, NavRailRow)
+
+            If e.Key = collapseKey OrElse e.Key = expandKey Then
+                If selected IsNot Nothing Then
+                    If selected.Kind = RailRowKind.Heading AndAlso selected.IsCollapsible Then
+                        If e.Key = collapseKey AndAlso selected.IsExpanded Then
+                            RequestSectionExpanded(selected, False)
+                        ElseIf e.Key = expandKey AndAlso Not selected.IsExpanded Then
+                            RequestSectionExpanded(selected, True)
+                        End If
+                    ElseIf e.Key = collapseKey AndAlso Not String.IsNullOrEmpty(selected.SectionId) Then
+                        For Each r As NavRailRow In _rows
+                            If r IsNot Nothing AndAlso r.Kind = RailRowKind.Heading AndAlso r.IsCollapsible AndAlso
+                               String.Equals(r.Id, selected.SectionId, StringComparison.Ordinal) Then
+                                SelectedItem = r
+                                UpdateLayout()
+                                Dim container As NavRailItem = TryCast(ItemContainerGenerator.ContainerFromItem(r), NavRailItem)
+                                If container IsNot Nothing Then container.Focus()
+                                Exit For
+                            End If
+                        Next
+                    End If
+                End If
                 e.Handled = True
                 Return
             End If
-            Dim selected As NavRailRow = TryCast(SelectedItem, NavRailRow)
+
             If selected IsNot Nothing Then
                 If e.Key = Key.Enter OrElse e.Key = Key.Space Then
-                    If selected.Kind = RailRowKind.Jump Then
+                    If selected.Kind = RailRowKind.Jump OrElse (selected.Kind = RailRowKind.Heading AndAlso selected.IsCollapsible) Then
                         Activate(selected)
                         e.Handled = True
                         Return

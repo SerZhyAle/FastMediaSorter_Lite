@@ -214,7 +214,7 @@ Public NotInheritable Class ProbeStageFacts
     Public Sub ScriptedAnswerDrawsRefusalInProbeAndCapture(isEditor As Boolean)
         Sta.Run(
             Sub()
-                Using SceneLanguage.Apply("en")
+                Using SceneLanguage.Apply("ru")
                     Dim host = ListTestHost.EnsureHost()
                     Const refusal As String = "Scripted refusal."
                     Dim calls As Integer = 0
@@ -253,7 +253,7 @@ Public NotInheritable Class ProbeStageFacts
                                 End Function) With {.Confirm = True}
                         End Function
 
-                    Dim scene As New ProbeScene With {.Language = "en", .SetId = "viewer-only"}
+                    Dim scene As New ProbeScene With {.Language = "ru", .SetId = "viewer-only"}
                     Dim options = ProbeOptions.Default
                     For Each state In {"default", "unknown", "refused"}
                         scene.State = state

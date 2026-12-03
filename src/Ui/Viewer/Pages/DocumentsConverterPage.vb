@@ -76,13 +76,13 @@ Friend NotInheritable Class DocumentsConverterPage
             .Validate = Function(v) If(String.IsNullOrEmpty(v) OrElse DocHtmlConverterLocator.IsAcceptableExplicitPath(v),
                                        Nothing, Localization.T("Нужен полный путь к doc-html-translate.exe.")),
             .Read = Function() ctx.Preferences.Invoke().DocumentConverterLocation,
-            .Write = Sub(v) PageRows.Store(ctx, Sub(p) p.DocumentConverterLocation = If(v, String.Empty).Trim()),
-            .Command = checkCmd}
+            .Write = Sub(v) PageRows.Store(ctx, Sub(p) p.DocumentConverterLocation = If(v, String.Empty).Trim())}
 
         Dim checkState As New StateSetting("doc_converter_check", Localization.T("Проверить doc-html-translate")) With {
             .Text = Function() If(String.IsNullOrEmpty(state.Text), hint, state.Text),
             .Tone = Function() If(String.IsNullOrEmpty(state.Text), Tone.Neutral, state.Tone),
-            .Busy = Function() state.Busy}
+            .Busy = Function() state.Busy,
+            .Command = checkCmd}
 
         Dim destination = PageRows.Choice(ctx, "doc_converter_destination", Localization.T("Где открывать готовую страницу"),
             Localization.T("В просмотрщике страница открывается поверх документа, с командами возврата к нему, сохранения и повторной обработки. Для этого нужен включённый просмотр HTML; без него страница открывается в браузере."),

@@ -136,6 +136,9 @@ Public Class ScheduledEditorTests
 
         Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
         End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        End Sub
     End Class
 
     ' ---- 14-D core editor facts ---------------------------------------------------------------------------
@@ -397,7 +400,9 @@ Public Class ScheduledEditorTests
             Assert.Equal(Tone.Neutral, summary.Tone.Invoke())
             Assert.Equal(Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2} МБ.", 250, 5, 50),
                          summary.Value.Invoke())
-            Assert.True(Visible(RowOf(dialog, "preview-list")))
+            Dim previewRow = Assert.IsType(Of ListSetting)(RowOf(dialog, "preview-list"))
+            Assert.Equal(8, previewRow.MaxRows)
+            Assert.True(Visible(previewRow))
             Assert.Equal(ScheduledExecutor.PreviewLineCap, holder.Lines().Count)
             Assert.True(Visible(RowOf(dialog, "preview-truncated")))
 

@@ -1621,6 +1621,21 @@ begin
   ShellExec('runas', 'powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+procedure RemoveExplorerContextMenu;
+var
+  Subkeys: TArrayOfString;
+  I: Integer;
+begin
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\shell\FastMediaSorter.ExplorerMenu');
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Directory\Background\shell\FastMediaSorter.ExplorerMenu');
+  if RegGetSubkeyNames(HKCU, 'Software\Classes\SystemFileAssociations', Subkeys) then
+  begin
+    for I := 0 to GetArrayLength(Subkeys) - 1 do
+      RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\SystemFileAssociations\' + Subkeys[I] + '\shell\FastMediaSorter.ExplorerMenu');
+  end;
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\FastMediaSorter.ExplorerMenu');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   { stop-companion.ps1 (below) stops the sharing service unconditionally so no worker
@@ -1703,6 +1718,7 @@ begin
   { Both names: which one was registered depends on the OS this was installed on. }
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Applications\{#AppExeName}');
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\Applications\{#AppExeNameX86}');
+  RemoveExplorerContextMenu;
 
   RemoveShareManagerAutostart;
 end;

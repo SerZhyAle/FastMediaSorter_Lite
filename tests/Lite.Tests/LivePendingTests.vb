@@ -54,16 +54,17 @@ Public Class LivePendingTests
     End Sub
 
     <Theory>
-    <InlineData(404, LivePendingState.NotStarted)>
-    <InlineData(503, LivePendingState.StartedNoUpload)>
-    <InlineData(200, LivePendingState.Started)>
-    <InlineData(401, LivePendingState.Started)>
-    <InlineData(410, LivePendingState.Unknown)>
-    <InlineData(500, LivePendingState.Unknown)>
-    <InlineData(403, LivePendingState.Unknown)>
-    <InlineData(0, LivePendingState.Unknown)>
-    Public Sub Classify_Maps_The_Status_Line(status As Integer, expected As LivePendingState)
-        Assert.Equal(expected, LivePendingProbe.Classify(status))
+    <InlineData(404, CInt(LivePendingState.NotStarted))>
+    <InlineData(503, CInt(LivePendingState.StartedNoUpload))>
+    <InlineData(200, CInt(LivePendingState.Started))>
+    <InlineData(401, CInt(LivePendingState.Started))>
+    <InlineData(410, CInt(LivePendingState.Unknown))>
+    <InlineData(500, CInt(LivePendingState.Unknown))>
+    <InlineData(403, CInt(LivePendingState.Unknown))>
+    <InlineData(0, CInt(LivePendingState.Unknown))>
+    Public Sub Classify_Maps_The_Status_Line(status As Integer, expected As Integer)
+        ' The state enum is Friend, so a public test signature carries its integer value (BC30909 otherwise).
+        Assert.Equal(CType(expected, LivePendingState), LivePendingProbe.Classify(status))
     End Sub
 
     <Fact>

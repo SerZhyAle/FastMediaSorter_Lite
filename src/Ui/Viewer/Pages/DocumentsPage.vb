@@ -17,16 +17,11 @@ Friend NotInheritable Class DocumentsPage
     End Function
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
-        Return New PageNode("documents", Localization.T("Документы"), "content.document") With {
+        Return New PageNode("documents", Localization.T("Общие"), "content.document") With {
             .Purpose = Localization.T("Что общего у всех документов: запоминание места и вида, переход между файлами, чтение вслух и кэш в памяти. У каждого вида документа есть своя страница ниже."),
             .HelpId = "settings.documents",
-            .Content = Function() Build(ctx),
-            .Children = New PageNode() {
-                DocumentsPdfPage.Node(ctx),
-                DocumentsEpubPage.Node(ctx),
-                DocumentsTextPage.Node(ctx),
-                DocumentsHtmlPage.Node(ctx),
-                DocumentsConverterPage.Node(ctx)}}
+            .Keywords = New String() {Localization.T("Документы")},
+            .Content = Function() Build(ctx)}
     End Function
 
     Private Shared Function Build(ctx As ViewerPageContext) As SettingsPage

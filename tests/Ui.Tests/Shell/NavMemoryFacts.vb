@@ -129,4 +129,63 @@ Public NotInheritable Class NavMemoryFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub SectionExpansion_PersistsAcrossReopen_KeepsOpenPageAndWidth_And_AutoExpandsOnNavigate()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                PageHost.RegisterBody(GetType(SettingsPage), Function(p, c, s, h) New StubPageBody(p, c))
+
+                Dim makeSpec As Func(Of WindowSpec) =
+                    Function()
+                        Dim p1 As New PageNode("p1", "Page One With Long Caption", "app.info") With {.Content = Function() New SettingsPage()}
+                        Dim p2 As New PageNode("p2", "Page Two", "content.folder") With {.Content = Function() New SettingsPage()}
+                        Dim tree As New NavTree With {
+                            .Sections = New NavSection() {
+                                New NavSection("s1", "First Section") With {.Entries = New NavEntry() {p1}},
+                                New NavSection("s2", "Second Section") With {.InitiallyOpen = False, .Entries = New NavEntry() {p2}}
+                            }
+                        }
+                        Return New WindowSpec("sec-mem", Function() "SecMem", Function() tree) With {
+                            .ContextKey = "SecMemCtx",
+                            .FirstPage = "p1"
+                        }
+                    End Function
+
+                Dim spec1 = makeSpec()
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec1}, Array.Empty(Of DialogScene)()))
+                Dim w1 As New KitWindow(spec1, host) With {.Left = -32000}
+                w1.Show()
+                Assert.Equal("p1", w1.CurrentPageId)
+                Dim initialWidth As Double = w1.View.RailWidth
+
+                Dim s1Row = w1.Rail.Rows.First(Function(r) r.Id = "s1")
+                w1.Rail.RequestSectionExpanded(s1Row, False)
+                Assert.Equal("p1", w1.CurrentPageId)
+                Assert.Equal(initialWidth, w1.View.RailWidth)
+                Assert.DoesNotContain(w1.Rail.Rows, Function(r) r.Id = "p1")
+                Assert.False(w1.Rail.Rows.First(Function(r) r.Id = "s1").IsExpanded)
+
+                Assert.False(w1.Rail.Rows.First(Function(r) r.Id = "s2").IsExpanded)
+                w1.Navigate("p2")
+                Assert.Equal("p2", w1.CurrentPageId)
+                Assert.True(w1.Rail.Rows.First(Function(r) r.Id = "s2").IsExpanded)
+                Assert.True(w1.Rail.Rows.First(Function(r) r.Id = "p2").IsOpen)
+                Assert.False(w1.Rail.Rows.First(Function(r) r.Id = "s1").IsExpanded)
+
+                w1.Close()
+
+                Dim w2 As New KitWindow(makeSpec(), host) With {.Left = -32000}
+                w2.Show()
+                Assert.Equal("p2", w2.CurrentPageId)
+                Assert.False(w2.Rail.Rows.First(Function(r) r.Id = "s1").IsExpanded)
+                Assert.DoesNotContain(w2.Rail.Rows, Function(r) r.Id = "p1")
+
+                w2.Navigate("p1")
+                Assert.True(w2.Rail.Rows.First(Function(r) r.Id = "s1").IsExpanded)
+                Assert.True(w2.Rail.Rows.First(Function(r) r.Id = "p1").IsOpen)
+                w2.Close()
+            End Sub)
+    End Sub
+
 End Class

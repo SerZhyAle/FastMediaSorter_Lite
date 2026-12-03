@@ -68,6 +68,34 @@ Friend NotInheritable Class AskSpecs
             defaultIndex:=CollisionSkip, cancelIndex:=CollisionSkip, detail:=detail)
     End Function
 
+    ''' <summary>The index of "Replace" in <see cref="BatchNameCollision"/>.</summary>
+    Friend Const BatchCollisionReplace As Integer = 0
+    ''' <summary>The index of "Keep both" in <see cref="BatchNameCollision"/>.</summary>
+    Friend Const BatchCollisionKeepBoth As Integer = 1
+    ''' <summary>The index of "Skip matching" in <see cref="BatchNameCollision"/>.</summary>
+    Friend Const BatchCollisionSkip As Integer = 2
+    ''' <summary>The index of "Cancel" in <see cref="BatchNameCollision"/> - also the default and Escape answer.</summary>
+    Friend Const BatchCollisionCancel As Integer = 3
+
+    ''' <summary>Batch name collision question (PB-6, FMSWIN-0534): four named answers on kit D1 with explanations
+    ''' in Detail; Cancel stays the default and Escape answer.</summary>
+    Friend Shared Function BatchNameCollision(colliding As Integer, total As Integer) As AskSpec
+        Dim detail As String =
+            Localization.T("Сохранить оба") & " - " & Localization.T("новые файлы получат имя вида «имя (2)»") & vbLf &
+            Localization.T("Пропустить совпадающие") & " - " & Localization.T("остальные файлы будут обработаны")
+        Return New AskSpec(
+            Localization.T("Совпадение имён"),
+            Localization.TF("В папке назначения уже есть файлов с такими именами: {0} из {1}", colliding, total),
+            AskIcon.Warning,
+            New List(Of AskButton) From {
+                New AskButton(Localization.T("Заменить"), destructive:=True, role:=ButtonGlyphRole.Caution, glyphId:="action.replace"),
+                New AskButton(Localization.T("Сохранить оба"), glyphId:="action.copy"),
+                New AskButton(Localization.T("Пропустить совпадающие"), glyphId:="action.skip"),
+                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
+            defaultIndex:=BatchCollisionCancel, cancelIndex:=BatchCollisionCancel, detail:=detail) With {
+            .Id = "q.batch-collision"}
+    End Function
+
     ''' <summary>The standing "replace" policy is about to overwrite something - asked once a session. The default
     ''' is the way out.</summary>
     Friend Shared Function ReplacePolicyWarning(fileName As String, Optional questionId As String = Nothing) As AskSpec
@@ -85,8 +113,8 @@ Friend NotInheritable Class AskSpecs
     Friend Const ImportMerge As Integer = 1
     Friend Const ImportCancel As Integer = 2
 
-    ''' <summary>The settings import preview: replace everything the file describes, merge only what differs from
-    ''' the defaults, or leave. Cancel is the default, as it was.</summary>
+    ''' <summary>The settings import preview: replace the settings with what the file describes, merge only what
+    ''' the file holds, or leave. Cancel is the default, as it was.</summary>
     Friend Shared Function SettingsImport(summary As String) As AskSpec
         Return New AskSpec(
             Localization.T("Настройки"),
@@ -97,7 +125,7 @@ Friend NotInheritable Class AskSpecs
                 New AskButton(Localization.T("Объединить"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.import"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=ImportCancel, cancelIndex:=ImportCancel,
-            detail:=Localization.T("Заменить - взять все настройки из файла. Объединить - взять только то, что отличается от значений по умолчанию.")) With {
+            detail:=Localization.T("Заменить - взять настройки из файла; не указанные в нём вернутся к значениям по умолчанию. Объединить - взять только то, что есть в файле. История, закладки и личные пути, которых нет в файле, сохраняются.")) With {
             .Id = "ask-settings-import"}
     End Function
 
@@ -119,41 +147,19 @@ Friend NotInheritable Class AskSpecs
             defaultIndex:=ConflictSwap, cancelIndex:=ConflictCancel)
     End Function
 
-    Friend Const EditorCloseSave As Integer = 0
-    Friend Const EditorCloseDiscard As Integer = 1
-    Friend Const EditorCloseCancel As Integer = 2
-
-    ''' <summary>Closing the image editor with unsaved edits (126 UX-605). The answers are
-    ''' NAMED - the old Yes/No box made the user press "No" to mean "keep editing", which
-    ''' is a question about the buttons rather than about the work. Both real answers are
-    ''' destructive in their own way ("Сохранить" overwrites the original, "Не сохранять"
-    ''' throws the edits away), so the default - and Escape - is "Отмена" (audit 046 C-01:
-    ''' a stray Enter from the editing session must not land on either).</summary>
-    Friend Shared Function EditorUnsavedClose() As AskSpec
-        Return New AskSpec(
-            Localization.T("Правки не сохранены"),
-            Localization.T("Закрыть редактор и потерять несохранённые правки?"),
-            AskIcon.Warning,
-            New List(Of AskButton) From {
-                New AskButton(Localization.T("Сохранить"), destructive:=True, role:=ButtonGlyphRole.Affirmative, glyphId:="action.save"),
-                New AskButton(Localization.T("Не сохранять"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.revert"),
-                New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
-            defaultIndex:=EditorCloseCancel, cancelIndex:=EditorCloseCancel)
-    End Function
-
     Friend Const TextEditUnsavedSave As Integer = 0
     Friend Const TextEditUnsavedDiscard As Integer = 1
     Friend Const TextEditUnsavedCancel As Integer = 2
 
-    ''' <summary>Leaving a text with unsaved edits (277 section 7.1 item 3): every way out of the document asks this one
-    ''' question. Keeps the image editor's shape: the default and Escape stay in the text.</summary>
+    ''' <summary>Leaving a text with unsaved edits (277 section 7.1 item 3, FMSWIN-0534): Save is affirmative
+    ''' (non-destructive), Discard is destructive, and the default and Escape stay in the text.</summary>
     Friend Shared Function TextEditUnsaved(fileName As String) As AskSpec
         Return New AskSpec(
             Localization.T("Правки не сохранены"),
             Localization.TF("В файле {0} есть несохранённые правки.", fileName),
             AskIcon.Warning,
             New List(Of AskButton) From {
-                New AskButton(Localization.T("Сохранить"), destructive:=True, role:=ButtonGlyphRole.Affirmative, glyphId:="action.save"),
+                New AskButton(Localization.T("Сохранить"), destructive:=False, role:=ButtonGlyphRole.Affirmative, glyphId:="action.save"),
                 New AskButton(Localization.T("Не сохранять"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.revert"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
             defaultIndex:=TextEditUnsavedCancel, cancelIndex:=TextEditUnsavedCancel)
@@ -258,7 +264,7 @@ Friend NotInheritable Class AskSpecs
             New List(Of AskButton) From {
                 New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
-            defaultIndex:=1, cancelIndex:=1)
+            defaultIndex:=1, cancelIndex:=1) With {.Id = "ask-reset-hotkeys"}
     End Function
 
     ''' <summary>21-D2 Q8: put every mouse gesture back to its factory action. Cancel is the safe default.</summary>
@@ -270,7 +276,7 @@ Friend NotInheritable Class AskSpecs
             New List(Of AskButton) From {
                 New AskButton(Localization.T("Вернуть к умолчаниям"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.reset"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
-            defaultIndex:=1, cancelIndex:=1)
+            defaultIndex:=1, cancelIndex:=1) With {.Id = "ask-reset-gesture-actions"}
     End Function
 
     ''' <summary>21-F Q9: clear the shown recent list (files or folders). Cancel is the safe default.</summary>
@@ -282,7 +288,7 @@ Friend NotInheritable Class AskSpecs
             New List(Of AskButton) From {
                 New AskButton(Localization.T("Очистить"), destructive:=True, role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
                 New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing)},
-            defaultIndex:=1, cancelIndex:=1)
+            defaultIndex:=1, cancelIndex:=1) With {.Id = "ask-clear-recent-list"}
     End Function
 
     Friend Const ProfileResetExecute As Integer = 0
@@ -849,6 +855,7 @@ Friend NotInheritable Class AskSpecs
         Dim none As New AskFileFacts(1024, New Date(2026, 1, 2, 3, 4, 5))
         Return New List(Of AskSpec) From {
             NameCollision("photo.jpg", none, none),
+            BatchNameCollision(3, 10),
             ReplacePolicyWarning("photo.jpg"),
             SettingsImport("1"),
             HotkeyConflict("Ctrl+K", "Action"),
@@ -856,7 +863,6 @@ Friend NotInheritable Class AskSpecs
             ResetGestureActions(),
             ClearRecentList(False),
             ProfileResetConfirm(),
-            EditorUnsavedClose(),
             TextEditUnsaved("note.txt"),
             TextEditConflict("note.txt"),
             TextEditMissing("note.txt"),

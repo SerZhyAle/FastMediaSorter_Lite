@@ -32,7 +32,7 @@ Friend NotInheritable Class KitAskConvert
                 role = AnswerRole.Negative
             End If
             answers(i) = New DialogAnswer(AnswerPrefix & i.ToString(), button.Caption, role) With {
-                .Glyph = If(String.IsNullOrEmpty(button.GlyphId), Nothing, button.GlyphId),
+                .Glyph = If(role = AnswerRole.Other AndAlso Not String.IsNullOrEmpty(button.GlyphId), button.GlyphId, Nothing),
                 .IsDefault = (i = spec.DefaultIndex AndAlso Not button.Destructive)}
         Next
         Dim resolvedId As String = If(String.IsNullOrEmpty(spec.Id), id, spec.Id)

@@ -194,7 +194,8 @@ Friend NotInheritable Class GeneralPage
             Localization.T("Восстановить по умолчанию"), destructive:=True)
     End Function
 
-    ''' <summary>D1 Tell: the settings were applied but could not be written; the backup path must be read whole.</summary>
+    ''' <summary>D1 Tell: the settings could not be written and the change was taken back; the backup path must
+    ''' be read whole.</summary>
     Friend Shared Function WriteFailedQuestion(text As String) As QuestionDialog
         Return New QuestionDialog("q.settings-write-failed", Localization.T("Настройки"), text) With {
             .Severity = Tone.Warning,
@@ -236,18 +237,16 @@ Friend NotInheritable Class GeneralPage
                 Dim plan As SettingsTransferPlan = Await Task.Run(Function() SettingsTransfer.ReadImport(path, live))
                 If plan.Failed IsNot Nothing Then c.Session.Notify(plan.Failed.Text, Tone.Danger) : Return
                 If plan.NothingToChange Then
-                    c.Session.Notify(Localization.T("Файл прочитан. Отличий от текущих настроек нет."))
+                    c.Session.Notify(plan.Summary)
                     Return
                 End If
-                Dim question As QuestionDialog = PageRows.ToQuestion(AskSpecs.SettingsImport(
-                    Localization.TF("Файл прочитан. Изменится параметров: {0}.", plan.ReplaceCount) & Environment.NewLine &
-                    Localization.TF("При объединении изменится параметров: {0}.", plan.MergeCount)))
-                question.Details = Function() plan.ReplaceLines
+                Dim question As QuestionDialog = PageRows.ToQuestion(AskSpecs.SettingsImport(plan.Summary))
+                question.Details = Function() plan.DetailLines
                 Dim answer As DialogOutcome = Await c.Session.ShowAsync(question)
                 If Not answer.IsAffirmative Then Return
                 Dim incoming = If(answer.Role = AnswerRole.Destructive, plan.Replace, plan.Merge)   ' «Заменить» is the destructive answer
                 Await Finish(ctx, c, SettingsTransfer.ApplyWithBackup(live, incoming,
-                                                                   Function() ctx.Host.ReplacePreferences(incoming)))
+                                                                   Function(p) ctx.Host.ReplacePreferences(p)))
             End Function) With {.Glyph = "action.import"}
     End Function
 
@@ -257,7 +256,7 @@ Friend NotInheritable Class GeneralPage
                 Dim live As ModernViewerPreferences = ctx.Preferences.Invoke()
                 Dim defaults As ModernViewerPreferences = SettingsTransfer.Defaults(live)
                 Await Finish(ctx, c, SettingsTransfer.ApplyWithBackup(live, defaults,
-                                                                   Function() ctx.Host.ReplacePreferences(defaults)))
+                                                                   Function(p) ctx.Host.ReplacePreferences(p)))
             End Function) With {
             .Glyph = "action.reset", .Rank = CommandRank.Destructive,
             .Confirm = Function(c) DefaultsQuestion()}

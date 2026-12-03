@@ -67,6 +67,9 @@ Namespace Dialogs
                 If a.OnPress IsNot Nothing AndAlso a.Role = AnswerRole.Cancel Then
                     issues.Add("Cancel answer cannot declare OnPress: " & a.Id)
                 End If
+                If a.Role <> AnswerRole.Other AndAlso Not String.IsNullOrEmpty(a.Glyph) Then
+                    issues.Add("Reading-end answer must not declare a glyph: " & a.Id)
+                End If
                 If a.IsDefault Then
                     defaultCount += 1
                     If a.Role = AnswerRole.Destructive Then

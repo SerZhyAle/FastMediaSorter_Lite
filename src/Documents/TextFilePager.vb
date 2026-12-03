@@ -147,6 +147,10 @@ Public NotInheritable Class TextFilePager
 
         Dim lineStart As Integer = FindLineStart(span, cutInSpan, lineFloor)
         If lineStart > 0 Then Return from + lineStart
+        ' A line longer than the margin can end right at the cut: the cut goes before its CR.
+        If UnitAt(span, cutInSpan) = 10 AndAlso UnitAt(span, cutInSpan - _unitBytes) = 13 Then
+            Return from + cutInSpan - _unitBytes
+        End If
         Return from + FindCharacterBoundary(span, cutInSpan)
     End Function
 

@@ -15,6 +15,7 @@
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html","holder":"src/FastMediaSorterCompanion/Core/ShareLinks.vb","kind":"guide"}
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/server.html","holder":"src/FastMediaSorterCompanion/Core/ShareLinks.vb","kind":"edition"}
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/server.html","holder":"src/FastMediaSorterCompanion/Core/HostingText.vb","kind":"edition"}
+{"address":"https://serzhyale.github.io/FastMediaSorter_Lite/","holder":"src/FastMediaSorterCompanion/Ui/Dialogs/SettingsDialogScenes.vb","kind":"landing"}
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/","holder":"publishing/installer/FastMediaSorter.iss","kind":"landing"}
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/publish-folders-android.html","holder":"publishing/installer/FastMediaSorter.iss","kind":"guide","note":"ShareGuideUrl appends ?lang=ru or ?lang=uk; the guide page reads it"}
 {"address":"https://serzhyale.github.io/FastMediaSorter_Lite/trust.html","holder":"publishing/installer/FastMediaSorter.iss","kind":"trust","carried":"built","fragment":"SiteBaseUrl + 'trust.html'"}

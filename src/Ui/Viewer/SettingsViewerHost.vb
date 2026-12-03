@@ -79,7 +79,7 @@ Friend Interface ISettingsViewerHost
     ''' main window, the clipboard), as <c>Table_Form.SendLogs.vb</c> fills them.</summary>
     Function LogPackagePortsFor(owner As IntPtr) As LogPackagePorts
     ''' <summary>20-F2: deletes the stored recognition results on disk (<c>Main_Form.ClearOcrResultCacheOnDisk</c>).</summary>
-    Sub ClearOcrDiskCache()
+    Function ClearOcrDiskCache() As CacheCleanupResult
     ''' <summary>20-F2: drops the in-memory recognition results only (<c>Main_Form.ClearOcrResultCache(memoryOnly:=True)</c>).</summary>
     Sub ClearOcrMemoryCache()
     ''' <summary>20-C2: applies recipients overlay visibility and appearance (<c>Main_Form.ApplyRecipientsOverlay</c>).</summary>
@@ -120,6 +120,10 @@ Friend Interface ISettingsViewerHost
     Function IsLiveBroadcastOpenWithRegistered() As Boolean
     ''' <summary>21-E: registers or unregisters .fmsbcast in Open with; False on registry failure.</summary>
     Function SetLiveBroadcastOpenWith(register As Boolean) As Boolean
+    ''' <summary>FMSWIN-0518: writes or removes Explorer context menu entries for the active preferences.</summary>
+    Function SyncExplorerContextMenu() As Boolean
+    ''' <summary>FMSWIN-0518: removes all Explorer context menu entries registered by this product.</summary>
+    Function RemoveExplorerContextMenu() As Boolean
     ''' <summary>21-F: copy of the recent files list in stored order (<c>Main_Form.RecentFilesSnapshot</c>).</summary>
     Function RecentFilesSnapshot() As List(Of String)
     ''' <summary>21-F: copy of the recent folders list in stored order (<c>Main_Form.RecentFoldersSnapshot</c>).</summary>
@@ -145,6 +149,12 @@ Friend Interface ISettingsViewerHost
     Function CameraPresent() As Boolean
     ''' <summary>21-G1: opens the Share Manager main window (<c>Main_Form.OpenShareManagerWindow</c>).</summary>
     Sub OpenShareManagerWindow()
+    ''' <summary>FMSWIN-0521: whether the Media Exchange Server payload is installed (<c>Main_Form.ExchangeServerComponentInstalled</c>).</summary>
+    Function ExchangeServerComponentInstalled() As Boolean
+    ''' <summary>FMSWIN-0521: opens the Scheduled file operations window (<c>Main_Form.ActivateScheduleWindowEntryPoint</c>).</summary>
+    Sub OpenScheduledOperationsWindow()
+    ''' <summary>FMSWIN-0521: opens the Media Exchange Server window (<c>Main_Form.ActivateExchangeServerEntryPoint</c>).</summary>
+    Sub OpenExchangeServerWindow()
     ''' <summary>21-G1: opens a saved resource in the viewer (<c>Main_Form.ConnectAndEnterResource</c>).</summary>
     Sub ConnectAndEnterResource(descriptor As ResourceDescriptor)
     ''' <summary>21-G1 / 21-H: tells the viewer that resources changed or were removed (<c>Main_Form.ApplyResourceChanges</c>).</summary>

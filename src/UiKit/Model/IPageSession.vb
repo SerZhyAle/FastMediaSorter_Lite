@@ -17,6 +17,8 @@ Namespace Model
         Function RunInStatusAsync(caption As String,
                                   work As Func(Of IProgressSink, CancellationToken, Task)) As Task
         Sub SetTitleDetail(text As String)
+        ''' <summary>Persistent page status shown in the window status line beneath transient notices and running work; Nothing/empty clears it.</summary>
+        Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral)
     End Interface
 
 End Namespace

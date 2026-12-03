@@ -114,6 +114,8 @@ Public Module IconMap
         {"editor_Tool_Oval", New IconMeaning("editor_Tool_Oval", "tool.oval", "Овал", IconRole.Content)},
         {"editor_Tool_Rectangle_Filled", New IconMeaning("editor_Tool_Rectangle_Filled", "", "Залитый прямоугольник", IconRole.Content, DesktopMeaningsProposal)},
         {"editor_Tool_Oval_Filled", New IconMeaning("editor_Tool_Oval_Filled", "", "Залитый овал", IconRole.Content, DesktopMeaningsProposal)},
+        {"editor_Tool_Text", New IconMeaning("editor_Tool_Text", "tool.text", "Текст", IconRole.Content)},
+        {"editor_Tool_Eraser", New IconMeaning("editor_Tool_Eraser", "tool.eraser", "Ластик", IconRole.Content)},
         {"thumbnail_Image_Missing", New IconMeaning("thumbnail_Image_Missing", "content.image", "Изображение", IconRole.Content)},
         {"thumbnail_Video_Missing", New IconMeaning("thumbnail_Video_Missing", "content.video", "Видео", IconRole.Content)},
         {"settingsNavGeneral", New IconMeaning("settingsNavGeneral", "app.settings", "Настройки менеджера..", IconRole.Content)},
@@ -196,7 +198,12 @@ Public Module IconMap
         {"shareStatus", New IconMeaning("shareStatus", "status.unknown", "Раздача выключена", IconRole.State, surface:=SM)},
         {"folderReadOnly", New IconMeaning("folderReadOnly", "status.locked", "Только чтение", IconRole.State, surface:=SM)},
         {"collapsibleSection", New IconMeaning("collapsibleSection", "nav.expand", "Развернуть", IconRole.Content, surface:=SM)},
-        {"collapsibleSectionOpen", New IconMeaning("collapsibleSectionOpen", "nav.collapse", "Свернуть", IconRole.Content, surface:=SM)}
+        {"collapsibleSectionOpen", New IconMeaning("collapsibleSectionOpen", "nav.collapse", "Свернуть", IconRole.Content, surface:=SM)},
+        {"chkbox_Top_Most", New IconMeaning("chkbox_Top_Most", "view.always-on-top", "Поверх всех окон", IconRole.Content)},
+        {"win_Minimize", New IconMeaning("win_Minimize", "nav.minimize", "Свернуть окно", IconRole.Content)},
+        {"win_Maximize", New IconMeaning("win_Maximize", "nav.maximize", "Развернуть окно", IconRole.Content)},
+        {"win_Restore", New IconMeaning("win_Restore", "nav.restore", "Восстановить окно", IconRole.Content)},
+        {"win_Close", New IconMeaning("win_Close", "nav.close", "Закрыть окно", IconRole.Content)}
     }
 
     ''' <summary>Viewer toolbar controls that carry a vocabulary id but deliberately draw a
@@ -234,6 +241,26 @@ Public Module IconMap
         If meaning Is Nothing OrElse meaning.Surface <> IconSurface.Viewer Then Return False
         If String.IsNullOrEmpty(meaning.GlyphId) Then Return False
         Return Not TextCaptionToolbarControls.Contains(controlName)
+    End Function
+
+    ''' <summary>The exact set of catalog glyph ids whose vocabulary record carries <c>"rtl": "mirror"</c>
+    ''' (ICON-RENDER rule 7; UI-45). Pinned to <c>vocabulary.jsonl</c> by <c>IconographyContractTests</c>.</summary>
+    Public ReadOnly RtlMirroredGlyphIds As IReadOnlySet(Of String) = New HashSet(Of String)(StringComparer.Ordinal) From {
+        "action.redo",
+        "action.undo",
+        "media.to-end",
+        "media.to-start",
+        "nav.back",
+        "nav.exit",
+        "nav.forward",
+        "nav.go-to",
+        "nav.open-external"
+    }
+
+    ''' <summary>True when <paramref name="glyphId"/> mirrors horizontally in a right-to-left layout according to
+    ''' the icon vocabulary's <c>rtl</c> field.</summary>
+    Public Function MirrorsInRtl(glyphId As String) As Boolean
+        Return Not String.IsNullOrEmpty(glyphId) AndAlso RtlMirroredGlyphIds.Contains(glyphId)
     End Function
 
     Public Function TryGet(controlName As String, ByRef meaning As IconMeaning) As Boolean

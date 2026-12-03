@@ -573,6 +573,7 @@ Public Class Main_Form
         End If
     End Sub
 
+#If NETFRAMEWORK Then
     Private Sub btn_RecentFiles_Click(sender As Object, e As EventArgs) Handles btn_RecentFiles.Click
         If recent_Media_File_List Is Nothing OrElse
             recent_Media_File_List.Count = 0 Then
@@ -601,6 +602,7 @@ Public Class Main_Form
 
         menu.Show(btn_RecentFiles, New Point(0, btn_RecentFiles.Height))
     End Sub
+#End If
 
 
     Private Sub Button2_Click(sender As Object, e As EventArgs) Handles btn_Prev_File.Click

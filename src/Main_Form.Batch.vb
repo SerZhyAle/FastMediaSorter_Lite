@@ -402,29 +402,12 @@ Partial Public Class Main_Form
     ''' Enter already typed for the next picture lands here.
     ''' </summary>
     Private Function AskBatchCollision(owner As IWin32Window, colliding As Integer, total As Integer) As CollisionAnswer?
-        Dim replace_Button As New TaskDialogCommandLinkButton(Localization.T("Заменить"))
-        Dim both_Button As New TaskDialogCommandLinkButton(Localization.T("Сохранить оба"),
-                                                          Localization.T("новые файлы получат имя вида «имя (2)»"))
-        Dim skip_Button As New TaskDialogCommandLinkButton(Localization.T("Пропустить совпадающие"),
-                                                          Localization.T("остальные файлы будут обработаны"))
-        Dim cancel_Button As TaskDialogButton = TaskDialogButton.Cancel
-
-        Dim page As New TaskDialogPage With {
-            .Caption = Localization.T("Совпадение имён"),
-            .Heading = Localization.TF("В папке назначения уже есть файлов с такими именами: {0} из {1}", colliding, total),
-            .Icon = TaskDialogIcon.Warning,
-            .AllowCancel = True}
-        page.Buttons.Add(replace_Button)
-        page.Buttons.Add(both_Button)
-        page.Buttons.Add(skip_Button)
-        page.Buttons.Add(cancel_Button)
-        page.DefaultButton = cancel_Button
-
-        Dim pressed As TaskDialogButton = If(owner IsNot Nothing, TaskDialog.ShowDialog(owner, page), TaskDialog.ShowDialog(page))
-        If pressed Is replace_Button Then Return CollisionAnswer.Replace
-        If pressed Is both_Button Then Return CollisionAnswer.KeepBoth
-        If pressed Is skip_Button Then Return CollisionAnswer.Skip
-        Return Nothing
+        Select Case AskDialogs.Choose(owner, AskSpecs.BatchNameCollision(colliding, total))
+            Case AskSpecs.BatchCollisionReplace : Return CollisionAnswer.Replace
+            Case AskSpecs.BatchCollisionKeepBoth : Return CollisionAnswer.KeepBoth
+            Case AskSpecs.BatchCollisionSkip : Return CollisionAnswer.Skip
+            Case Else : Return Nothing
+        End Select
     End Function
 
     ''' <summary>

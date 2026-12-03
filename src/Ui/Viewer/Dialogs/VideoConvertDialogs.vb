@@ -21,10 +21,8 @@ Friend NotInheritable Class VideoConvertDialogs
             .Detail = If(hasAlpha, Localization.T("Прозрачность будет залита чёрным."), Nothing),
             .Option = New DialogOption(Localization.T("Не спрашивать до закрытия программы")),
             .Answers = {
-                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {
-                    .Glyph = "action.cancel", .IsDefault = True},
-                New DialogAnswer("convert", Localization.T("Преобразовать"), AnswerRole.Destructive) With {
-                    .Glyph = "action.convert"}}}
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("convert", Localization.T("Преобразовать"), AnswerRole.Destructive)}}
     End Function
 
     Friend Shared Function ConfirmReplace(owner As IWin32Window, sourceName As String, targetName As String,

@@ -45,7 +45,7 @@ Partial Friend NotInheritable Class TrayContext
     Friend Sub New(initialFolder As String, Optional windowRequested As Boolean = False, Optional silentLaunch As Boolean = False,
                    Optional addResourceRequested As Boolean = False, Optional schedulePayload As String = "",
                    Optional addResourceCameraRequested As Boolean = False, Optional broadcastPayload As String = "",
-                   Optional pageId As String = "")
+                   Optional pageId As String = "", Optional exchangeServerRequested As Boolean = False)
         ' Capture before resume or a window can write any manager settings. Silent/folder launches only leave the pending marker.
         _freshProfile = ManagerWelcomeStore.CaptureFreshProfile()
         Dim welcomeDue As Boolean = WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), _freshProfile, silentLaunch, Not String.IsNullOrEmpty(initialFolder))
@@ -118,7 +118,8 @@ Partial Friend NotInheritable Class TrayContext
             .SchedulePayload = If(schedulePayload, ""),
             .BroadcastPayload = If(broadcastPayload, ""),
             .Folder = startupFolder,
-            .PageId = If(pageId, "")
+            .PageId = If(pageId, ""),
+            .ExchangeServerRequested = exchangeServerRequested
         }
         Dim startupRequest As LandingRequest = ShareLanding.ColdStartRequest(startupPlan)
         _pendingStartupLanding = ShareLanding.Resolve(startupRequest, LandingFactsNow(folder:=startupFolder, firstStartDueOverride:=welcomeDue))
@@ -205,17 +206,8 @@ Partial Friend NotInheritable Class TrayContext
     Private Shared Function CreateMenuShell() As ContextMenuStrip
         Dim menu As New ContextMenuStrip()
 
-        ' Primary action (bold) - open the Share Manager window.
+        ' Primary action - open the Share Manager window. No row sets a font: this menu is the system-menu variant.
         Dim miOpen As New ToolStripMenuItem(Localization.T("Открыть менеджер общего доступа")) With {.Name = "trayOpen"}
-        Dim boldFont As New Font(menu.Font, FontStyle.Bold)
-        miOpen.Font = boldFont
-        AddHandler menu.Disposed,
-            Sub()
-                Try
-                    boldFont.Dispose()
-                Catch
-                End Try
-            End Sub
         menu.Items.Add(miOpen)
         menu.Items.Add(New ToolStripSeparator())
 
@@ -522,7 +514,7 @@ Partial Friend NotInheritable Class TrayContext
             Case LandingWindow.W1
                 ShowShareMainKit(landing.NodeId, landing.GroupId)
             Case LandingWindow.W2
-                ShowScheduledOperations(landing.DialogArg, landing.NodeId)
+                ShowScheduledOperations(landing.DialogArg, landing.NodeId, landing.Dialog = LandingDialog.ScheduledBackupEditor)
             Case LandingWindow.W3
                 ShowExchangeServerKit(landing.NodeId)
         End Select
@@ -565,6 +557,8 @@ Partial Friend NotInheritable Class TrayContext
                 ShowBroadcastsWindow(landing.DialogArg)
             Case LandingDialog.ScheduledEditor
                 ShowScheduledOperations(landing.DialogArg)
+            Case LandingDialog.ScheduledBackupEditor
+                ShowScheduledOperations(landing.DialogArg, "scheduled", initialBackup:=True)
         End Select
     End Sub
 
@@ -1029,9 +1023,10 @@ Partial Friend NotInheritable Class TrayContext
     ' --- scheduled file operations (ticket 222, 7.3) ---------------------------------------------------
 
     ''' <summary>Opens the standalone Scheduled operations window (L0297), on top of whoever woke us.</summary>
-    Private Sub ShowScheduledOperations(folder As String, Optional pageId As String = "scheduled")
+    Private Sub ShowScheduledOperations(folder As String, Optional pageId As String = "scheduled", Optional initialBackup As Boolean = False)
         Dim targetPage As String = If(String.IsNullOrEmpty(pageId), "scheduled", pageId)
-        Dim window As Fms.UiKit.Shell.KitWindow = ScheduledWindow.Open(Nothing, targetPage, folder)
+        Dim initialAction As ScheduledAction = If(initialBackup, ScheduledAction.Backup, ScheduledAction.Copy)
+        Dim window As Fms.UiKit.Shell.KitWindow = ScheduledWindow.Open(Nothing, targetPage, folder, initialAction)
         If window IsNot Nothing Then ForceToForeground(window)
     End Sub
 

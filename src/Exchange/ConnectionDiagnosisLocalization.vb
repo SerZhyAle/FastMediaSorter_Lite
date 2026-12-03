@@ -170,6 +170,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "The server did not accept these settings: they are damaged or too large."},
             {"app-id-mismatch", "This server does not keep settings of this program for this account."},
             {"version-incompatible", "The server does not support this version of the settings format."},
+            {"settings-not-addressed", "This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings."},
             {"refused", "The server refused this."}
         }
         MessageTexts("en") = msgs
@@ -262,6 +263,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Сервер не принял эти настройки: они повреждены или слишком велики."},
             {"app-id-mismatch", "Этот сервер не хранит настройки этой программы для этого аккаунта."},
             {"version-incompatible", "Сервер не поддерживает эту версию формата настроек."},
+            {"settings-not-addressed", "Это устройство добавили после сохранения стандартных настроек, поэтому оно не может их открыть. Сохраните стандартные настройки заново с устройства, на котором они уже есть."},
             {"refused", "Сервер отказал в этом."}
         }
         MessageTexts("ru") = msgs
@@ -354,6 +356,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Сервер не прийняв ці налаштування: вони пошкоджені або завеликі."},
             {"app-id-mismatch", "Цей сервер не зберігає налаштування цієї програми для цього акаунта."},
             {"version-incompatible", "Сервер не підтримує цю версію формату налаштувань."},
+            {"settings-not-addressed", "Цей пристрій додали після збереження стандартних налаштувань, тому він не може їх відкрити. Збережіть стандартні налаштування знову з пристрою, на якому вони вже є."},
             {"refused", "Сервер відмовив у цьому."}
         }
         MessageTexts("uk") = msgs
@@ -451,6 +454,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Der Server hat diese Einstellungen nicht angenommen: Sie sind beschädigt oder zu groß."},
             {"app-id-mismatch", "Dieser Server speichert keine Einstellungen dieses Programms für dieses Konto."},
             {"version-incompatible", "Der Server unterstützt diese Version des Einstellungsformats nicht."},
+            {"settings-not-addressed", "Dieses Gerät wurde nach dem Speichern der Standardeinstellungen hinzugefügt und kann sie nicht öffnen. Speichern Sie die Standardeinstellungen erneut von einem Gerät, auf dem sie bereits vorhanden sind."},
             {"refused", "Der Server hat dies abgelehnt."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -539,6 +543,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "El servidor no aceptó estos ajustes: están dañados o son demasiado grandes."},
             {"app-id-mismatch", "Este servidor no guarda ajustes de este programa para esta cuenta."},
             {"version-incompatible", "El servidor no admite esta versión del formato de ajustes."},
+            {"settings-not-addressed", "Este dispositivo se añadió después de guardar los ajustes estándar, por lo que no puede abrirlos. Vuelve a guardar los ajustes estándar desde un dispositivo que ya los tenga."},
             {"refused", "El servidor rechazó esta solicitud."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -627,6 +632,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Le serveur n'a pas accepté ces paramètres : ils sont endommagés ou trop volumineux."},
             {"app-id-mismatch", "Ce serveur ne conserve pas les paramètres de ce programme pour ce compte."},
             {"version-incompatible", "Le serveur ne prend pas en charge cette version du format des paramètres."},
+            {"settings-not-addressed", "Cet appareil a été ajouté après l'enregistrement des paramètres standard, il ne peut donc pas les ouvrir. Enregistrez de nouveau les paramètres standard depuis un appareil qui les possède déjà."},
             {"refused", "Le serveur a refusé cette requête."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -715,6 +721,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Il server non ha accettato queste impostazioni: sono danneggiate o troppo grandi."},
             {"app-id-mismatch", "Questo server non conserva le impostazioni di questo programma per questo account."},
             {"version-incompatible", "Il server non supporta questa versione del formato delle impostazioni."},
+            {"settings-not-addressed", "Questo dispositivo è stato aggiunto dopo il salvataggio delle impostazioni standard, quindi non può aprirle. Salva di nuovo le impostazioni standard da un dispositivo che le ha già."},
             {"refused", "Il server ha rifiutato la richiesta."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -803,6 +810,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "サーバーはこの設定を受け付けませんでした。設定が壊れているか、大きすぎます。"},
             {"app-id-mismatch", "このサーバーは、このアカウントのこのプログラムの設定を保存しません。"},
             {"version-incompatible", "サーバーはこのバージョンの設定形式に対応していません。"},
+            {"settings-not-addressed", "このデバイスは標準設定の保存後に追加されたため、開くことができません。その設定をすでに持つデバイスから標準設定をもう一度保存してください。"},
             {"refused", "サーバーが接続を拒否しました。"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -891,6 +899,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "서버가 이 설정을 받지 않았습니다. 설정이 손상되었거나 너무 큽니다."},
             {"app-id-mismatch", "이 서버는 이 계정의 이 프로그램 설정을 보관하지 않습니다."},
             {"version-incompatible", "서버가 이 버전의 설정 형식을 지원하지 않습니다."},
+            {"settings-not-addressed", "이 기기는 표준 설정이 저장된 후에 추가되어 열 수 없습니다. 해당 설정이 이미 있는 기기에서 표준 설정을 다시 저장하세요."},
             {"refused", "서버가 요청을 거부했습니다."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -979,6 +988,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Serwer nie przyjął tych ustawień: są uszkodzone lub zbyt duże."},
             {"app-id-mismatch", "Ten serwer nie przechowuje ustawień tego programu dla tego konta."},
             {"version-incompatible", "Serwer nie obsługuje tej wersji formatu ustawień."},
+            {"settings-not-addressed", "To urządzenie zostało dodane po zapisaniu ustawień standardowych, więc nie może ich otworzyć. Zapisz ustawienia standardowe ponownie z urządzenia, które już je ma."},
             {"refused", "Serwer odrzucił żądanie."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1067,6 +1077,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "O servidor não aceitou estas configurações: elas estão danificadas ou são grandes demais."},
             {"app-id-mismatch", "Este servidor não guarda configurações deste programa para esta conta."},
             {"version-incompatible", "O servidor não oferece suporte a esta versão do formato de configurações."},
+            {"settings-not-addressed", "Este dispositivo foi adicionado depois que as configurações padrão foram salvas, por isso não pode abri-las. Salve as configurações padrão novamente a partir de um dispositivo que já tenha essas configurações."},
             {"refused", "O servidor recusou a solicitação."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1155,6 +1166,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "Sunucu bu ayarları kabul etmedi: ayarlar bozuk ya da çok büyük."},
             {"app-id-mismatch", "Bu sunucu, bu hesap için bu programın ayarlarını tutmuyor."},
             {"version-incompatible", "Sunucu, ayar biçiminin bu sürümünü desteklemiyor."},
+            {"settings-not-addressed", "Bu cihaz, standart ayarlar kaydedildikten sonra eklendiği için bunları açamıyor. Standart ayarları bu ayarlara zaten sahip olan bir cihazdan yeniden kaydedin."},
             {"refused", "Sunucu isteği reddetti."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1243,6 +1255,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "服务器未接受这些设置：设置已损坏或过大。"},
             {"app-id-mismatch", "此服务器不为此账户保存此程序的设置。"},
             {"version-incompatible", "服务器不支持此版本的设置格式。"},
+            {"settings-not-addressed", "此设备是在保存标准设置之后添加的，因此无法打开它。请从已有这些设置的设备重新保存标准设置。"},
             {"refused", "服务器拒绝了此请求。"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1334,6 +1347,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "لم يقبل الخادم هذه الإعدادات: إنها تالفة أو كبيرة جدًا."},
             {"app-id-mismatch", "لا يحتفظ هذا الخادم بإعدادات هذا البرنامج لهذا الحساب."},
             {"version-incompatible", "لا يدعم الخادم هذا الإصدار من تنسيق الإعدادات."},
+            {"settings-not-addressed", "أُضيف هذا الجهاز بعد حفظ الإعدادات القياسية، لذلك لا يمكنه فتحها. احفظ الإعدادات القياسية مرة أخرى من جهاز يمتلك تلك الإعدادات بالفعل."},
             {"refused", "رفض الخادم هذا."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1422,6 +1436,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "सर्वर ने ये सेटिंग्स स्वीकार नहीं कीं: वे खराब हैं या बहुत बड़ी हैं।"},
             {"app-id-mismatch", "यह सर्वर इस खाते के लिए इस प्रोग्राम की सेटिंग्स नहीं रखता।"},
             {"version-incompatible", "सर्वर सेटिंग्स फ़ॉर्मैट के इस संस्करण का समर्थन नहीं करता।"},
+            {"settings-not-addressed", "यह डिवाइस मानक सेटिंग्स सहेजे जाने के बाद जोड़ा गया था, इसलिए वह उन्हें खोल नहीं सकता। जिस डिवाइस में वे सेटिंग्स पहले से हैं, वहाँ से मानक सेटिंग्स फिर से सहेजें।"},
             {"refused", "सर्वर ने इसे अस्वीकार किया।"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1510,6 +1525,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "সার্ভার এই সেটিংস গ্রহণ করেনি: সেগুলি ক্ষতিগ্রস্ত বা খুব বড়।"},
             {"app-id-mismatch", "এই সার্ভার এই অ্যাকাউন্টের জন্য এই প্রোগ্রামের সেটিংস রাখে না।"},
             {"version-incompatible", "সার্ভার সেটিংস ফরম্যাটের এই সংস্করণ সমর্থন করে না।"},
+            {"settings-not-addressed", "স্ট্যান্ডার্ড সেটিংস সংরক্ষণ করার পরে এই ডিভাইসটি যোগ করা হয়েছে, তাই এটি তা খুলতে পারবে না। যে ডিভাইসে সেই সেটিংস আগে থেকেই আছে, সেখান থেকে স্ট্যান্ডার্ড সেটিংস আবার সংরক্ষণ করুন।"},
             {"refused", "সার্ভার এটি প্রত্যাখ্যান করেছে।"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1598,6 +1614,7 @@ Public Module ConnectionDiagnosisLocalization
             {"invalid-payload", "سرور نے یہ سیٹنگز قبول نہیں کیں: یہ خراب ہیں یا بہت بڑی ہیں۔"},
             {"app-id-mismatch", "یہ سرور اس اکاؤنٹ کے لیے اس پروگرام کی سیٹنگز نہیں رکھتا۔"},
             {"version-incompatible", "سرور سیٹنگز فارمیٹ کے اس ورژن کو سپورٹ نہیں کرتا۔"},
+            {"settings-not-addressed", "یہ ڈیوائس معیاری سیٹنگز محفوظ ہونے کے بعد شامل کی گئی تھی، اس لیے یہ انہیں کھول نہیں سکتی۔ کسی ایسے ڈیوائس سے معیاری سیٹنگز دوبارہ محفوظ کریں جس پر وہ سیٹنگز پہلے سے موجود ہیں۔"},
             {"refused", "سرور نے اسے مسترد کر دیا۔"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {

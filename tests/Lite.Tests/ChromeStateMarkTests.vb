@@ -48,12 +48,15 @@ Public Class ChromeStateMarkTests
         Return If(values(index - 1).Length > 0, values(index - 1), values(0))
     End Function
 
-    ''' <summary>A theme whose accent IS the panel fill and whose accent ink IS the plain ink: with it a checked item can differ from
-    ''' an unchecked one only by a mark that does not depend on colour (the colour is converted to one value by construction).</summary>
+    ''' <summary>A theme whose fills and accent collapse to the panel fill: with it a checked item can differ from
+    ''' an unchecked one only by a mark that does not depend on colour.</summary>
     Private Shared Function ColourBlindTheme(dark As Boolean) As ChromeTheme
         Dim theme As ChromeTheme = If(dark, ChromeTheme.FromScheme(Color.FromArgb(32, 32, 32), Color.Gainsboro, False),
                                       ChromeTheme.FromScheme(Color.White, Color.Black, False))
+        theme.ItemHover = theme.PanelFill
+        theme.Hairline = theme.PanelFill
         theme.Accent = theme.PanelFill
+        theme.FocusRing = theme.PanelFill
         theme.AccentForeground = theme.Foreground
         Return theme
     End Function
@@ -147,7 +150,7 @@ Public Class ChromeStateMarkTests
     End Sub
 
     <Fact, Trait("Kind", "UiForm"), Trait("Form", "ChromeSurface")>
-    Public Sub The_bar_is_painted_in_the_ink_layer_with_the_accent_ink_so_it_reads_on_a_translucent_face()
+    Public Sub The_bar_is_painted_in_the_ink_layer_with_the_accent_ring_colour_so_it_reads_on_a_translucent_face()
         OnSta(Sub()
                   For Each dark As Boolean In New Boolean() {False, True}
                       For Each scale As Single In New Single() {1.0F, 1.75F}
@@ -164,6 +167,7 @@ Public Class ChromeStateMarkTests
                               surface.InkExternal = True
                               surface.LayoutItems()
                               Dim bar As Rectangle = ChromeSurface.CheckedBarBounds(item.Bounds, scale, False, surface.ItemHeight(), False)
+                              Dim expectedBarColor As Color = If(ChromeTheme.ContrastRatio(theme.FocusRing, theme.ItemHover) >= 3.0R, theme.FocusRing, theme.Foreground)
                               Using ink As New Bitmap(surface.Width, surface.Height, Imaging.PixelFormat.Format32bppArgb)
                                   Using g As Graphics = Graphics.FromImage(ink)
                                       g.Clear(Color.Transparent)
@@ -171,14 +175,49 @@ Public Class ChromeStateMarkTests
                                   End Using
                                   Dim centre As Color = ink.GetPixel(bar.Left + bar.Width \ 2, bar.Top + bar.Height \ 2)
                                   Assert.Equal(255, CInt(centre.A))
-                                  Assert.Equal(theme.AccentForeground.ToArgb(), centre.ToArgb())
+                                  Assert.Equal(expectedBarColor.ToArgb(), centre.ToArgb())
                               End Using
-                              ' The fill layer holds the accent under it; the ink on it reads as the contract asks (3:1 for a meaningful mark).
-                              Assert.True(ChromeTheme.ContrastRatio(theme.AccentForeground, theme.Accent) >= 3.0R,
-                                          "accent ink on the accent fill: " & ChromeTheme.ContrastRatio(theme.AccentForeground, theme.Accent).ToString("0.00"))
                           End Using
                       Next
                   Next
+              End Sub)
+    End Sub
+
+    <Fact, Trait("Kind", "UiForm"), Trait("Form", "ChromeSurface")>
+    Public Sub A_default_button_draws_its_inside_accent_ring_without_changing_size_and_the_dotted_focus_rect_sits_inside()
+        OnSta(Sub()
+                  Dim theme As ChromeTheme = ChromeTheme.FromScheme(Color.FromArgb(32, 32, 32), Color.Gainsboro, False)
+                  Using font As New Font("Segoe UI", ChromeMetrics.TextSize, GraphicsUnit.Pixel),
+                        symbols As New Font("Segoe UI Symbol", ChromeMetrics.SymbolSize, GraphicsUnit.Pixel),
+                        plainSurface As New ChromeSurface(),
+                        defaultSurface As New ChromeSurface()
+                      plainSurface.Configure(theme, 1.0F, False, font, symbols)
+                      defaultSurface.Configure(theme, 1.0F, False, font, symbols)
+                      Dim plainItem As New ChromeItem("btn_Plain", ChromeItemKind.Button) With {.Caption = "OK"}
+                      Dim defaultItem As New ChromeItem("btn_Default", ChromeItemKind.Button) With {.Caption = "OK", .IsDefault = True}
+                      plainSurface.SetItems(New List(Of ChromeItem) From {plainItem})
+                      defaultSurface.SetItems(New List(Of ChromeItem) From {defaultItem})
+                      plainSurface.Size = plainSurface.PreferredPanelSize()
+                      defaultSurface.Size = defaultSurface.PreferredPanelSize()
+                      plainSurface.LayoutItems()
+                      defaultSurface.LayoutItems()
+                      Assert.Equal(plainItem.Bounds, defaultItem.Bounds)
+                      Assert.Equal(plainSurface.Size, defaultSurface.Size)
+
+                      Using plainBmp As Bitmap = PaintFills(plainSurface),
+                            defaultBmp As Bitmap = PaintFills(defaultSurface)
+                          ' Outer 2-unit ring is drawn in FocusRing along the top/bottom edge without changing button size.
+                          Dim ringPixel As Color = defaultBmp.GetPixel(defaultItem.Bounds.Left + defaultItem.Bounds.Width \ 2, defaultItem.Bounds.Top)
+                          Dim plainPixel As Color = plainBmp.GetPixel(plainItem.Bounds.Left + plainItem.Bounds.Width \ 2, plainItem.Bounds.Top)
+                          Assert.NotEqual(plainPixel.ToArgb(), ringPixel.ToArgb())
+                          Assert.Equal(theme.FocusRing.ToArgb(), ringPixel.ToArgb())
+                      End Using
+
+                      Dim focusRect As Rectangle = ChromeSurface.FocusRectBounds(defaultItem.Bounds, 1.0F)
+                      Assert.False(focusRect.IsEmpty)
+                      Assert.True(focusRect.Top >= defaultItem.Bounds.Top + ChromeMetrics.DefaultRingWidth)
+                      Assert.True(focusRect.Left >= defaultItem.Bounds.Left + ChromeMetrics.DefaultRingWidth)
+                  End Using
               End Sub)
     End Sub
 
@@ -186,7 +225,7 @@ Public Class ChromeStateMarkTests
     Public Sub One_mark_per_checked_item_pin_checkbox_and_high_contrast_keep_theirs()
         Dim glyph As New ChromeItem("a", ChromeItemKind.Toggle) With {.GlyphId = "media.previous", .Checked = True}
         Dim word As New ChromeItem("b", ChromeItemKind.Toggle) With {.Caption = "Word", .Checked = True}
-        Dim onTop As New ChromeItem("c", ChromeItemKind.Toggle) With {.CustomGlyph = ChromeCustomGlyph.OnTop, .Checked = True}
+        Dim onTop As New ChromeItem("c", ChromeItemKind.Toggle) With {.GlyphId = "view.always-on-top", .Checked = True}
         Dim box As New ChromeItem("d", ChromeItemKind.Toggle) With {.Checked = True}
         Dim pin As New ChromeItem("e", ChromeItemKind.Toggle) With {.IsPin = True, .Checked = True}
         Dim off As New ChromeItem("f", ChromeItemKind.Toggle) With {.GlyphId = "media.previous"}
@@ -215,14 +254,18 @@ Public Class ChromeStateMarkTests
             Dim height As Integer = Math.Max(UiScale.Px(ChromeMetrics.ItemHeight, scale), ChromeMetrics.MinTarget)
             Dim wide As New Rectangle(40, 10, 220, height)
             Dim narrow As New Rectangle(40, 10, Math.Max(UiScale.Px(ChromeMetrics.TransportButtonWidth, scale), ChromeMetrics.MinTarget), height)
-            Dim rings As Integer = UiScale.Px(ChromeMetrics.FocusRingInset, scale) + UiScale.Px(ChromeMetrics.FocusRingWidth, scale)
+            Dim bottomPad As Integer = UiScale.Px(ChromeMetrics.CheckedMarkInset, scale)
             For Each bounds As Rectangle In New Rectangle() {wide, narrow}
+                Dim focusRect As Rectangle = ChromeSurface.FocusRectBounds(bounds, scale)
+                Assert.False(focusRect.IsEmpty)
+                Assert.True(bounds.Contains(focusRect))
                 For Each startAligned As Boolean In New Boolean() {False, True}
                     Dim ltr As Rectangle = ChromeSurface.CheckedBarBounds(bounds, scale, startAligned, height, False)
                     Dim rtl As Rectangle = ChromeSurface.CheckedBarBounds(bounds, scale, startAligned, height, True)
                     Assert.False(ltr.IsEmpty)
                     Assert.True(bounds.Contains(ltr) AndAlso bounds.Contains(rtl))
-                    Assert.True(bounds.Bottom - ltr.Bottom >= rings, "the bar must stand clear of both focus contours")
+                    Assert.True(bounds.Bottom - ltr.Bottom >= bottomPad, "the bar must stay inside the item frame")
+                    Assert.True(ltr.Top >= focusRect.Bottom, "the bar must stay below the dotted focus rectangle")
                     Assert.True(ltr.Width >= 1 AndAlso ltr.Height >= 1)
                     If startAligned Then
                         ' Reading order: the start side leads, so the right-to-left bar is the left-to-right one mirrored in the item.
@@ -243,15 +286,15 @@ Public Class ChromeStateMarkTests
     Public Sub A_checked_menu_row_paints_a_check_mark_in_the_leading_glyph_column_and_indents_its_caption()
         OnSta(Sub()
                   For Each rtl As Boolean In New Boolean() {False, True}
-                      For Each opaque As Boolean In New Boolean() {True, False}
-                          Dim theme As ChromeTheme = ChromeTheme.FromScheme(Color.White, Color.Black, False)
-                          If opaque Then theme.PanelOpacity = 1.0R
+                      For Each palette As ThemePalette In New ThemePalette() {ThemePalette.Light, ThemePalette.Dark}
+                          Dim theme As ChromeTheme = ChromeTheme.ForMenu(palette)
                           Using font As New Font("Segoe UI", UiScale.Px(ChromeMetrics.TextSize, 1.0F), GraphicsUnit.Pixel),
                                 symbols As New Font("Segoe UI Symbol", UiScale.Px(ChromeMetrics.SymbolSize, 1.0F), GraphicsUnit.Pixel),
                                 menu As New ChromeMenu()
                               menu.Configure(theme, 1.0F, rtl, font, symbols)
                               Dim surface As ChromeSurface = menu.Surface
-                              Assert.Equal(Not opaque, surface.InkExternal)
+                              Assert.False(surface.InkExternal)
+                              Assert.Equal(ChromeMetrics.MenuRowHeight, surface.ItemHeight())
                               Dim uncheckedItem As New ChromeItem("stay", ChromeItemKind.Button) With {.Caption = Localization.T("Проиграть и стоп")}
                               Dim checkedItem As New ChromeItem("repeat", ChromeItemKind.Toggle) With {.Caption = Localization.T("По кругу"), .Checked = True}
                               Dim sameCaptionUnchecked As New ChromeItem("repeat_off", ChromeItemKind.Button) With {.Caption = Localization.T("По кругу")}
@@ -265,25 +308,18 @@ Public Class ChromeStateMarkTests
                               surface.LayoutItems()
                               Dim rowBounds As Rectangle = surface.Items(1).Bounds
                               Dim column As Integer = surface.ItemHeight()
-                              Dim bar As Rectangle = ChromeSurface.CheckedBarBounds(rowBounds, 1.0F, True, column, rtl)
                               Dim checkStart As Integer = If(rtl, rowBounds.Right - column, rowBounds.Left)
-                              Dim checkRegion As New Rectangle(checkStart, rowBounds.Top, column, bar.Top - rowBounds.Top)
+                              Dim checkRegion As New Rectangle(checkStart, rowBounds.Top, column, rowBounds.Height)
 
                               Using painted As Bitmap = PaintFills(surface)
-                                  ' A translucent menu paints fills in OnPaint and glyphs/captions in the ink layer (ChromeMenu.Configure).
-                                  If surface.InkExternal Then
-                                      Using g As Graphics = Graphics.FromImage(painted)
-                                          surface.PaintInk(g)
-                                      End Using
-                                  End If
                                   Dim tickPixels As Integer = 0
-                                  Dim accentFill As Integer = theme.Accent.ToArgb()
+                                  Dim neutralFill As Integer = theme.PanelFill.ToArgb()
                                   For y As Integer = checkRegion.Top To checkRegion.Bottom - 1
                                       For x As Integer = checkRegion.Left To checkRegion.Right - 1
-                                          If painted.GetPixel(x, y).ToArgb() <> accentFill Then tickPixels += 1
+                                          If painted.GetPixel(x, y).ToArgb() <> neutralFill Then tickPixels += 1
                                       Next
                                   Next
-                                  Assert.True(tickPixels > 10, "expected a visible check mark in the leading column, rtl=" & rtl.ToString() & " opaque=" & opaque.ToString())
+                                  Assert.True(tickPixels > 10, "expected a visible check mark in the leading column, rtl=" & rtl.ToString() & " dark=" & palette.IsDark.ToString())
                               End Using
                           End Using
                       Next
@@ -460,7 +496,7 @@ Public Class ChromeStateMarkTests
                           Dim items As New List(Of ChromeItem) From {
                               New ChromeItem("btn_choose_file", ChromeItemKind.Button) With {.GlyphId = "action.edit"},
                               New ChromeItem("cmbox_Media_Folder", ChromeItemKind.Button) With {.PreferredWidth = ChromeMetrics.PathWidth, .MinimumWidth = ChromeMetrics.PathMinWidth, .Caption = "C:\Pictures"},
-                              New ChromeItem("chkbox_Top_Most", ChromeItemKind.Toggle) With {.CustomGlyph = ChromeCustomGlyph.OnTop},
+                              New ChromeItem("chkbox_Top_Most", ChromeItemKind.Toggle) With {.GlyphId = "view.always-on-top"},
                               sort,
                               New ChromeItem("btn_A", ChromeItemKind.Button) With {.GlyphId = "action.edit"},
                               New ChromeItem("btn_B", ChromeItemKind.Button) With {.GlyphId = "action.edit"},

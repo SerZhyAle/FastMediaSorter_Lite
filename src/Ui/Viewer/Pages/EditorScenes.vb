@@ -16,7 +16,7 @@ Friend NotInheritable Class EditorScenes
     End Sub
 
     Friend Shared ReadOnly StateNames As String() = {
-        "default", "changed", "crop", "refused", "saving", "failed", "steps-dropped"
+        "default", "changed", "crop", "refused", "saving", "failed", "steps-dropped", "adjust"
     }
 
     Friend Shared Function All() As ProbeSceneSpec()

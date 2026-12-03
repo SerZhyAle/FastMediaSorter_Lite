@@ -36,7 +36,16 @@ Public Class ShareDoorsTests
         Dim minimums As String() = Regex.Matches(policy, "(?m)^    Friend ReadOnly (Min\w+Version) As New Version\(").
             Cast(Of Match)().Select(Function(declaration) declaration.Groups(1).Value).ToArray()
         Assert.Equal({"MinConsentVersion", "MinAddResourceVersion", "MinScheduleVersion",
-                      "MinPhoneCodeVersion", "MinClipboardVersion"}, minimums)
+                      "MinPhoneCodeVersion", "MinClipboardVersion", "MinExchangeWindowVersion"}, minimums)
+    End Sub
+
+    <Fact>
+    Public Sub Exchange_server_launcher_never_offers_download_when_missing()
+        Dim source As String = File.ReadAllText(Path.Combine(SourceDirectory(), "Main_Form.ShareLauncher.vb"))
+        Dim launcher As String = Regex.Match(source, "(?ms)^    Private Async Function ActivateExchangeServerEntryPointAsync\b.*?^    End Function").Value
+        Assert.Contains("ExchangeServerComponentInstalled()", launcher)
+        Assert.DoesNotContain("OfferShareComponentDownload", launcher)
+        Assert.DoesNotContain("ExchangeProcess", source)
     End Sub
 
     Private Shared Function SourceDirectory() As String

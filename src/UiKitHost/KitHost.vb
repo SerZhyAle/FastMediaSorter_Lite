@@ -139,12 +139,20 @@ Friend MustInherit Class KitHost
     Public Function LoadNavState(contextKey As String) As NavState Implements IKitHost.LoadNavState
         Dim result As New NavState With {
             .LastPageId = "",
-            .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal)
+            .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
+            .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
         }
         If String.IsNullOrWhiteSpace(contextKey) Then Return result
         Dim invalid As Boolean = False
         Dim ctx As SettingsUiContext = SettingsUiContext.Read(ReadStoredText(contextKey), invalid)
         result.LastPageId = ctx.LastPageId
+        If ctx.NavSections IsNot Nothing Then
+            For Each kv As KeyValuePair(Of String, Boolean) In ctx.NavSections
+                If Not String.IsNullOrEmpty(kv.Key) Then
+                    result.Sections(kv.Key) = kv.Value
+                End If
+            Next
+        End If
         For Each kv As KeyValuePair(Of String, SettingsPageContext) In ctx.Pages
             Dim ps As New PageState With {
                 .Groups = New Dictionary(Of String, Boolean)(StringComparer.Ordinal),
@@ -176,6 +184,27 @@ Friend MustInherit Class KitHost
         For Each kv As KeyValuePair(Of String, SettingsPageContext) In existing.Pages
             outCtx.Pages(kv.Key) = kv.Value
         Next
+        If existing.NavSections IsNot Nothing Then
+            For Each kv As KeyValuePair(Of String, Boolean) In existing.NavSections
+                If Not String.IsNullOrEmpty(kv.Key) Then
+                    outCtx.NavSections(kv.Key) = kv.Value
+                End If
+            Next
+        End If
+        If state.Sections IsNot Nothing Then
+            For Each kv As KeyValuePair(Of String, Boolean) In state.Sections
+                If Not String.IsNullOrEmpty(kv.Key) Then
+                    outCtx.NavSections(kv.Key) = kv.Value
+                End If
+            Next
+        End If
+        If outCtx.NavSections.Count > 64 Then
+            Dim capped As New Dictionary(Of String, Boolean)(64, StringComparer.Ordinal)
+            For Each secKey As String In outCtx.NavSections.Keys.OrderBy(Function(k) k, StringComparer.Ordinal).Take(64)
+                capped(secKey) = outCtx.NavSections(secKey)
+            Next
+            outCtx.NavSections = capped
+        End If
         If state.Pages IsNot Nothing Then
             For Each kv As KeyValuePair(Of String, PageState) In state.Pages
                 Dim prev As SettingsPageContext = Nothing

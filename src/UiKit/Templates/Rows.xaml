@@ -192,6 +192,62 @@
     </DataTemplate>
     <!-- 03-G end: Number -->
 
+    <!-- 03-G begin: NumberRange -->
+    <DataTemplate DataType="{x:Type rows:NumberRangeRowModel}">
+        <StackPanel Orientation="Horizontal"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="{Binding Id}">
+            <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                       FontSize="{DynamicResource Metric.Text}"
+                       VerticalAlignment="Center"
+                       Visibility="{Binding Source.LowLabel, Converter={StaticResource Rows.StrToVis}}">
+                <TextBlock.Text>
+                    <Binding Path="Source.LowLabel" />
+                </TextBlock.Text>
+            </TextBlock>
+            <Border Width="{DynamicResource Metric.Gap}"
+                    Visibility="{Binding Source.LowLabel, Converter={StaticResource Rows.StrToVis}}"
+                    IsHitTestVisible="False" />
+            <rows:NumberBox Value="{Binding Low, Mode=TwoWay}"
+                            Minimum="{Binding Source.Minimum}"
+                            Maximum="{Binding Source.Maximum}"
+                            Increment="{Binding Source.Increment}"
+                            Width="{DynamicResource Metric.NumberWidth}"
+                            rows:EditorHooks.CommitOn="EnterAndFocusLoss"
+                            AutomationProperties.AutomationId="{Binding LowAutomationId}"
+                            AutomationProperties.Name="{Binding LowName}"
+                            AutomationProperties.HelpText="{Binding EffectiveHelpText}" />
+            <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+            <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
+                       FontSize="{DynamicResource Metric.Text}"
+                       VerticalAlignment="Center"
+                       Visibility="{Binding Source.HighLabel, Converter={StaticResource Rows.StrToVis}}">
+                <TextBlock.Text>
+                    <Binding Path="Source.HighLabel" />
+                </TextBlock.Text>
+            </TextBlock>
+            <Border Width="{DynamicResource Metric.Gap}"
+                    Visibility="{Binding Source.HighLabel, Converter={StaticResource Rows.StrToVis}}"
+                    IsHitTestVisible="False" />
+            <rows:NumberBox Value="{Binding High, Mode=TwoWay}"
+                            Minimum="{Binding Source.Minimum}"
+                            Maximum="{Binding Source.Maximum}"
+                            Increment="{Binding Source.Increment}"
+                            Width="{DynamicResource Metric.NumberWidth}"
+                            rows:EditorHooks.CommitOn="EnterAndFocusLoss"
+                            AutomationProperties.AutomationId="{Binding HighAutomationId}"
+                            AutomationProperties.Name="{Binding HighName}"
+                            AutomationProperties.HelpText="{Binding EffectiveHelpText}" />
+            <TextBlock Style="{DynamicResource Kit.UnitText}"
+                       Visibility="{Binding Source.Unit, Converter={StaticResource Rows.StrToVis}}">
+                <TextBlock.Text>
+                    <Binding Path="Source.Unit" />
+                </TextBlock.Text>
+            </TextBlock>
+        </StackPanel>
+    </DataTemplate>
+    <!-- 03-G end: NumberRange -->
+
     <!-- 03-G begin: Decimal -->
     <DataTemplate DataType="{x:Type rows:DecimalRowModel}">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -786,6 +842,33 @@
         </ContentPresenter>
     </DataTemplate>
     <!-- 03-I end: List -->
+
+    <!-- 03-I begin: LevelMeter -->
+    <DataTemplate DataType="{x:Type rows:LevelMeterRowModel}">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <ProgressBar Style="{DynamicResource Kit.ProgressTrack}"
+                         Width="{DynamicResource Metric.ProgressWidth}"
+                         Height="{DynamicResource Metric.ProgressHeight}"
+                         Minimum="0"
+                         Maximum="1"
+                         Value="{Binding Level, Mode=OneWay}"
+                         Focusable="False"
+                         IsTabStop="False"
+                         VerticalAlignment="Center"
+                         AutomationProperties.AutomationId="{Binding Id}"
+                         AutomationProperties.Name="{Binding PlainCaption}"
+                         AutomationProperties.HelpText="{Binding EffectiveHelpText}" />
+            <TextBlock Style="{DynamicResource Kit.UnitText}"
+                       Typography.NumeralAlignment="Tabular"
+                       VerticalAlignment="Center"
+                       Visibility="{Binding ValueText, Converter={StaticResource Rows.StrToVis}}">
+                <TextBlock.Text>
+                    <Binding Path="ValueText" />
+                </TextBlock.Text>
+            </TextBlock>
+        </StackPanel>
+    </DataTemplate>
+    <!-- 03-I end: LevelMeter -->
 
     <!-- 03-I begin: Custom -->
     <DataTemplate DataType="{x:Type rows:CustomRowModel}">

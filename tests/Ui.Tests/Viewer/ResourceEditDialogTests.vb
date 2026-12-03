@@ -158,6 +158,9 @@ Public NotInheritable Class ResourceEditDialogTests
         End Function
         Public Sub SetTitleDetail(detail As String) Implements IPageSession.SetTitleDetail
         End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        End Sub
     End Class
 
 End Class

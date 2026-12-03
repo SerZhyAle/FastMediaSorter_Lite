@@ -119,6 +119,9 @@ Friend Module WelcomeRules
     ''' <summary>The value the wheel reads when nothing is stored: flipping files, not zooming (Lifecycle "WheelZooms" "0").</summary>
     Friend Const DefaultWheelZooms As Boolean = False
 
+    ''' <summary>The UI theme a fresh install gets: follow Windows (ThemeMode.System).</summary>
+    Friend Const DefaultUiTheme As ThemeMode = ThemeMode.System
+
     ''' <summary>
     ''' Whether the wizard runs on this launch. A launch with a file argument never gets it (T-2, the picture is the
     ''' user's intent). A launch with a stored DoneValue never gets it (T-5). Otherwise it runs for a fresh profile
@@ -160,7 +163,7 @@ Friend Module WelcomeRules
     Friend Function WhereRowIds(wizardStep As WelcomeStep) As String()
         Select Case wizardStep
             Case WelcomeStep.Language : Return New String() {"interface_language"}
-            Case WelcomeStep.Appearance : Return New String() {"background_color", "wheel_zooms"}
+            Case WelcomeStep.Appearance : Return New String() {"ui_theme", "background_color", "wheel_zooms"}
             Case WelcomeStep.Sorting : Return New String() {"advance_after_copy"}
             Case WelcomeStep.Delete : Return New String() {"delete_to_recycle_bin", "confirm_delete"}
             Case WelcomeStep.Associations : Return New String() {"image_associations", "video_associations"}
@@ -179,6 +182,7 @@ Friend Module WelcomeRules
     Friend Function WherePathKeys(rowId As String) As String()
         Select Case rowId
             Case "interface_language" : Return New String() {"Общие", "Основные настройки", "Язык интерфейса"}
+            Case "ui_theme" : Return New String() {"Общие", "Язык и оформление", "Тема оформления"}
             Case "background_color" : Return New String() {"Изображения", "Фон изображения", "Цвет фона"}
             Case "wheel_zooms" : Return New String() {"Изображения", "Основные настройки", "Масштабирование колёсиком"}
             Case "advance_after_copy" : Return New String() {"Файлы", "Основные настройки", "Переходить к следующему файлу после копирования"}

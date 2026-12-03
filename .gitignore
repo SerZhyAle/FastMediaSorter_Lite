@@ -32,6 +32,12 @@ payload/filedo/*
 !tests/Lite.Tests/TestData/archives/encrypted-headers.7z
 !tests/Lite.Tests/TestData/archives/encrypted-data.7z
 
+# NuGet packages.config restore target (src/packages.config). `nuget restore` in build.ps1 and
+# release.yml recreates it, so the restored files stay out of git.
+/packages/
+# Visual Studio per-user project settings
+*.vbproj.user
+
 # Auto-generated version file
 src/My Project/VersionInfo.vb
 

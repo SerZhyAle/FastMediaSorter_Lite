@@ -31,9 +31,9 @@ Friend NotInheritable Class SendLogsDialogs
             .Answers = {
                 New DialogAnswer("open", Localization.T("Открыть архив"), AnswerRole.Other) With {
                     .Glyph = "nav.open-external", .OnPress = reveal, .IsDefault = package.OverSizeLimit},
-                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.Glyph = "action.cancel"},
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),
                 New DialogAnswer("send", Localization.T("Отправить"), AnswerRole.Affirmative) With {
-                    .Glyph = "action.confirm", .Enabled = Not package.OverSizeLimit, .IsDefault = Not package.OverSizeLimit}}}
+                    .Enabled = Not package.OverSizeLimit, .IsDefault = Not package.OverSizeLimit}}}
     End Function
 
     ''' <summary>True when the person pressed «Отправить». Esc, the close box and «Отмена» answer False; the caller

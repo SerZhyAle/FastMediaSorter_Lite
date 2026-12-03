@@ -59,6 +59,10 @@ Friend Enum CompanionCommandKind
     ClipboardSend = 8
     ''' <summary>Spec 230: "get the clipboard from the server" - the mirror intent.</summary>
     ClipboardGet = 9
+    ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3) in the Share Manager.</summary>
+    ExchangeServer = 10
+    ''' <summary>FMSWIN-0518: open the Scheduled file operations editor pre-filled with a Backup operation for the folder.</summary>
+    ScheduleBackup = 11
 End Enum
 
 ''' <summary>What a WM_COPYDATA payload asks of the Share Manager, parsed strictly.</summary>
@@ -66,6 +70,10 @@ Friend NotInheritable Class CompanionCommand
     Public Const BroadcastCommandPrefix As String = "::fms-broadcast::"
     ''' <summary>"::fms-schedule::" plus a folder (or nothing: just the page). Frozen once it ships.</summary>
     Public Const ScheduleCommandPrefix As String = "::fms-schedule::"
+    ''' <summary>FMSWIN-0518: "::fms-schedule-backup::" plus a folder opens the Scheduled editor pre-filled as Backup.</summary>
+    Public Const ScheduleBackupCommandPrefix As String = "::fms-schedule-backup::"
+    ''' <summary>FMSWIN-0521: "::fms-exchange::" opens the Media Exchange Server window (W3).</summary>
+    Public Const ExchangeCommand As String = "::fms-exchange::"
 
     Friend ReadOnly Property Kind As CompanionCommandKind
     ''' <summary>The canonical folder or target path (fully qualified, no trailing separator) for ShareFolder / Broadcast.</summary>
@@ -110,6 +118,16 @@ Friend NotInheritable Class CompanionCommand
         If String.Equals(payload, Program.ClipboardGetCommand, StringComparison.Ordinal) Then
             Return New CompanionCommand(CompanionCommandKind.ClipboardGet, "")
         End If
+        If String.Equals(payload, ExchangeCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.ExchangeServer, "")
+        End If
+        If payload.StartsWith(ScheduleBackupCommandPrefix, StringComparison.Ordinal) Then
+            Dim rawFolder As String = payload.Substring(ScheduleBackupCommandPrefix.Length).Trim()
+            If rawFolder.Length = 0 Then Return New CompanionCommand(CompanionCommandKind.ScheduleBackup, "")
+            Dim canonicalBackup As String = CanonicalFolder(rawFolder)
+            If canonicalBackup.Length = 0 Then Return Invalid
+            Return New CompanionCommand(CompanionCommandKind.ScheduleBackup, canonicalBackup)
+        End If
         If payload.StartsWith(ScheduleCommandPrefix, StringComparison.Ordinal) Then
             Dim rawFolder As String = payload.Substring(ScheduleCommandPrefix.Length).Trim()
             If rawFolder.Length = 0 Then Return New CompanionCommand(CompanionCommandKind.Schedule, "")
@@ -132,6 +150,11 @@ Friend NotInheritable Class CompanionCommand
     Friend Shared Function CanonicalFolder(raw As String) As String
         If String.IsNullOrWhiteSpace(raw) Then Return ""
         Dim path As String = raw.Trim()
+        If path.Length = 3 AndAlso
+           ((path(0) >= "A"c AndAlso path(0) <= "Z"c) OrElse (path(0) >= "a"c AndAlso path(0) <= "z"c)) AndAlso
+           path(1) = ":"c AndAlso path(2) = """"c Then
+            path = path.Substring(0, 2) & "\"
+        End If
         If path.StartsWith("\\?\", StringComparison.Ordinal) OrElse path.StartsWith("\\.\", StringComparison.Ordinal) Then Return ""
         If path.IndexOfAny(New Char() {"*"c, "?"c, "<"c, ">"c, "|"c, """"c}) >= 0 Then Return ""
         Dim isDrive As Boolean = path.Length >= 3 AndAlso Char.IsLetter(path(0)) AndAlso path(1) = ":"c AndAlso (path(2) = "\"c OrElse path(2) = "/"c)

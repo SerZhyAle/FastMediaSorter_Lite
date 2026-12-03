@@ -30,6 +30,8 @@ Public NotInheritable Class Stage04MetricFacts
             (NameOf(KitMetrics.ProgressWidth), 120.0),
             (NameOf(KitMetrics.ProgressHeight), 8.0),
             (NameOf(KitMetrics.TipMaxWidth), 480.0),
+            (NameOf(KitMetrics.TipPadX), 6.0),
+            (NameOf(KitMetrics.TipPadY), 2.0),
             (NameOf(KitMetrics.DialogNarrow), 400.0),
             (NameOf(KitMetrics.DialogMedium), 480.0),
             (NameOf(KitMetrics.DialogWide), 640.0),

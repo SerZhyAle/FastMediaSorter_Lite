@@ -279,10 +279,12 @@ Public Module TextReaderLayout
     ''' Every hit of <paramref name="query"/> in the lines, in reading order. Literal by default; a regular
     ''' expression only when <paramref name="useRegex"/>, bounded by <see cref="RegexTimeout"/> per line. An
     ''' invalid pattern or a timeout ends the search with what was found and sets <paramref name="problem"/>.
-    ''' Hits never overlap and an empty hit is skipped.
+    ''' Hits never overlap and an empty hit is skipped. <paramref name="firstLineStart"/> is the column of the
+    ''' first line the search starts at; a word or lookbehind test still sees the text before it.
     ''' </summary>
     Public Function FindMatches(lines As String(), query As String, matchCase As Boolean, wholeWord As Boolean,
-                                useRegex As Boolean, ByRef problem As String) As List(Of TextMatch)
+                                useRegex As Boolean, ByRef problem As String,
+                                Optional firstLineStart As Integer = 0) As List(Of TextMatch)
         problem = Nothing
         Dim matches As New List(Of TextMatch)()
         If lines Is Nothing OrElse String.IsNullOrEmpty(query) Then Return matches
@@ -300,7 +302,7 @@ Public Module TextReaderLayout
             End Try
             For line As Integer = 0 To lines.Length - 1
                 Try
-                    Dim hit As Match = expression.Match(lines(line))
+                    Dim hit As Match = expression.Match(lines(line), SearchStart(lines(line), line, firstLineStart))
                     While hit.Success
                         If hit.Length > 0 Then
                             matches.Add(New TextMatch(line, hit.Index, hit.Length))
@@ -322,7 +324,7 @@ Public Module TextReaderLayout
         Dim comparison As StringComparison = If(matchCase, StringComparison.Ordinal, StringComparison.OrdinalIgnoreCase)
         For line As Integer = 0 To lines.Length - 1
             Dim text As String = lines(line)
-            Dim index As Integer = text.IndexOf(query, comparison)
+            Dim index As Integer = text.IndexOf(query, SearchStart(text, line, firstLineStart), comparison)
             While index >= 0
                 matches.Add(New TextMatch(line, index, query.Length))
                 If matches.Count >= MaxMatches Then
@@ -333,6 +335,10 @@ Public Module TextReaderLayout
             End While
         Next
         Return matches
+    End Function
+
+    Private Function SearchStart(text As String, line As Integer, firstLineStart As Integer) As Integer
+        Return If(line = 0, Math.Min(Math.Max(0, firstLineStart), text.Length), 0)
     End Function
 
     ''' <summary>The first hit at or after a line, for a new search that starts where the reader is; wraps to

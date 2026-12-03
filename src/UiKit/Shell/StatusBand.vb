@@ -139,8 +139,9 @@ Namespace Shell
             End If
 
             Dim notice As StatusLine = If(_session IsNot Nothing, _session.Notice, Nothing)
+            Dim pageStatus As StatusLine = If(_session IsNot Nothing, _session.PageStatus, Nothing)
             Dim running As StatusLine = If(_session IsNot Nothing, _session.Running, Nothing)
-            Dim merged As StatusLine = Merge(declared, notice, running)
+            Dim merged As StatusLine = Merge(declared, notice, running, pageStatus)
 
             Dim oldText As String = Text
 
@@ -207,12 +208,16 @@ Namespace Shell
             Return hostBar.FocusFirstEnabled()
         End Function
 
-        Friend Shared Function Merge(declared As StatusLine, notice As StatusLine, running As StatusLine) As StatusLine
-            Dim primary As StatusLine = If(running, If(notice, declared))
+        Friend Shared Function Merge(declared As StatusLine, notice As StatusLine, running As StatusLine,
+                                     Optional pageStatus As StatusLine = Nothing) As StatusLine
+            Dim baseLine As StatusLine = If(pageStatus, declared)
+            Dim primary As StatusLine = If(running, If(notice, baseLine))
             If primary Is Nothing Then Return Nothing
             Dim cmd As KitCommand = If(running IsNot Nothing AndAlso running.Command IsNot Nothing,
                                        running.Command,
-                                       If(declared IsNot Nothing, declared.Command, Nothing))
+                                       If(baseLine IsNot Nothing AndAlso baseLine.Command IsNot Nothing,
+                                          baseLine.Command,
+                                          If(declared IsNot Nothing, declared.Command, Nothing)))
             Return New StatusLine With {
                 .Text = primary.Text,
                 .Tone = primary.Tone,

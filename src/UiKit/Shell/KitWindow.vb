@@ -100,6 +100,8 @@ Namespace Shell
                     AddHandler _rail.PageRequested, AddressOf OnRailPageRequested
                     AddHandler _rail.JumpRequested, AddressOf OnRailJumpRequested
                     AddHandler _rail.HitRequested, AddressOf OnRailHitRequested
+                    AddHandler _rail.SectionToggleRequested, AddressOf OnRailSectionToggleRequested
+                    AddHandler _rail.SectionExpandRequested, AddressOf OnRailSectionExpandRequested
                     _view.Rail = _rail
 
                     If spec.Searchable Then
@@ -305,11 +307,12 @@ Namespace Shell
             End Try
         End Sub
 
-        Friend Sub RebuildRail(Optional forceRows As Boolean = False)
+        Friend Sub RebuildRail(Optional forceRows As Boolean = False, Optional measureWidth As Boolean = True)
             If Not _hasShell OrElse _rail Is Nothing Then Return
             Dim tree As NavTree = If(_spec.Tree IsNot Nothing, _spec.Tree.Invoke(), Nothing)
             _currentTree = tree
-            Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog)
+            Dim allExpanded As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True)
+            Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog, AddressOf SectionExpandedOf, expandAll:=False)
             Dim changed As Boolean = Not NavRailBuilder.SameRows(_rail.Rows, built)
 
             If Not forceRows AndAlso Not changed Then Return
@@ -317,16 +320,18 @@ Namespace Shell
             If Not _inSearchMode OrElse forceRows Then
                 _rail.SetRows(built)
                 _rail.OpenPageId = _currentPageId
-                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+                If measureWidth Then
+                    _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(allExpanded), _host.Metrics())
+                End If
             End If
 
-            If changed AndAlso _searchIndex IsNot Nothing Then
+            If measureWidth AndAlso changed AndAlso _searchIndex IsNot Nothing Then
                 _searchIndex.Drop()
                 _searchIndex.Begin(tree, Dispatcher)
             End If
 
             If Not String.IsNullOrEmpty(_currentPageId) Then
-                Dim drawn As IReadOnlyList(Of String) = NavRailBuilder.DrawnPageIds(built)
+                Dim drawn As IReadOnlyList(Of String) = NavRailBuilder.DrawnPageIds(allExpanded)
                 If Not ContainsOrdinal(drawn, _currentPageId) Then
                     NavigateInternal(Nothing, Nothing, force:=False)
                 End If
@@ -363,7 +368,10 @@ Namespace Shell
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
                                    New Action(Sub()
                                                   If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
-                                                      _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+                                                      Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,
+                                                                                                         NavRailBuilder.Build(_currentTree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True),
+                                                                                                         _rail.Rows)
+                                                      _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics())
                                                   End If
                                                   _placer.ClampToWorkArea()
                                               End Sub))
@@ -522,7 +530,10 @@ Namespace Shell
             MyBase.OnDpiChanged(oldDpi, newDpi)
             If Not _hasShell Then Return
             If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
-                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(), _host.Metrics())
+                Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,
+                                                                   NavRailBuilder.Build(_currentTree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True),
+                                                                   _rail.Rows)
+                _view.RailWidth = ShellRules.RailWidth(_rail.MeasureWidest(widthRows), _host.Metrics())
             End If
         End Sub
 
@@ -533,16 +544,8 @@ Namespace Shell
 
         ''' <summary>The page a request opens, or Nothing when it opens none.</summary>
         Private Function ResolveTarget(tree As NavTree, pageId As String, force As Boolean) As String
-            Dim drawn As IReadOnlyList(Of String)
-            If _rail IsNot Nothing Then
-                Dim rows As IReadOnlyList(Of NavRailRow) = If(_inSearchMode,
-                                                              NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog),
-                                                              _rail.Rows)
-                drawn = NavRailBuilder.DrawnPageIds(rows)
-            Else
-                Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog)
-                drawn = NavRailBuilder.DrawnPageIds(built)
-            End If
+            Dim built As IReadOnlyList(Of NavRailRow) = NavRailBuilder.Build(tree, _host.Parts, _host.Strings, KitApp.Catalog, expandAll:=True)
+            Dim drawn As IReadOnlyList(Of String) = NavRailBuilder.DrawnPageIds(built)
 
             If Not String.IsNullOrEmpty(pageId) AndAlso Not String.IsNullOrEmpty(_currentPageId) AndAlso Not force Then
                 Dim mappedReq As String = ShellRules.[Alias](pageId, _spec.Aliases)
@@ -735,9 +738,16 @@ Namespace Shell
 
                 _currentPageId = target
                 If _memory IsNot Nothing Then _memory.LastPageId = target
+                EnsureSectionExpanded(tree, target)
                 If _rail IsNot Nothing Then _rail.OpenPageId = target
                 UpdateWindowTitle()
-                If Not force Then RebuildRail()
+                If Not force Then
+                    RebuildRail()
+                Else
+                    RebuildRail(forceRows:=True, measureWidth:=False)
+                End If
+            ElseIf EnsureSectionExpanded(tree, target) Then
+                RebuildRail(forceRows:=True, measureWidth:=False)
             End If
 
             If Not String.IsNullOrEmpty(rowId) AndAlso _pages.CurrentBody IsNot Nothing Then
@@ -791,6 +801,46 @@ Namespace Shell
                 Dim msg As String = If(_host.Strings IsNot Nothing, _host.Strings.CommandFailed, "CommandFailed")
                 _sessionImpl.Notify(msg, Tone.Danger)
             End Try
+        End Sub
+
+        Private Function SectionExpandedOf(sectionId As String) As Boolean?
+            If _memory Is Nothing Then Return Nothing
+            Return _memory.SectionExpandedOf(sectionId)
+        End Function
+
+        Private Function EnsureSectionExpanded(tree As NavTree, pageId As String) As Boolean
+            If tree Is Nothing OrElse tree.Sections Is Nothing OrElse String.IsNullOrEmpty(pageId) OrElse _memory Is Nothing Then
+                Return False
+            End If
+            Dim secId As String = NavRailBuilder.SectionIdOfPage(tree, pageId)
+            If String.IsNullOrEmpty(secId) Then Return False
+            Dim targetSection As NavSection = Nothing
+            For Each sec As NavSection In tree.Sections
+                If sec IsNot Nothing AndAlso String.Equals(sec.Id, secId, StringComparison.Ordinal) Then
+                    targetSection = sec
+                    Exit For
+                End If
+            Next
+            If targetSection Is Nothing OrElse String.IsNullOrEmpty(targetSection.Caption) OrElse Not targetSection.Collapsible Then
+                Return False
+            End If
+            Dim remembered As Boolean? = _memory.SectionExpandedOf(secId)
+            Dim currentlyExpanded As Boolean = If(remembered.HasValue, remembered.Value, targetSection.InitiallyOpen)
+            If currentlyExpanded Then Return False
+            _memory.SetSectionExpanded(secId, True)
+            Return True
+        End Function
+
+        Private Sub OnRailSectionToggleRequested(sender As Object, e As NavRailEventArgs)
+            If e Is Nothing OrElse e.Row Is Nothing OrElse _memory Is Nothing Then Return
+            _memory.SetSectionExpanded(e.Row.Id, Not e.Row.IsExpanded)
+            RebuildRail(forceRows:=True, measureWidth:=False)
+        End Sub
+
+        Private Sub OnRailSectionExpandRequested(sender As Object, e As NavRailSectionExpandEventArgs)
+            If e Is Nothing OrElse e.Row Is Nothing OrElse _memory Is Nothing Then Return
+            _memory.SetSectionExpanded(e.Row.Id, e.Expanded)
+            RebuildRail(forceRows:=True, measureWidth:=False)
         End Sub
 
         Private Sub OnRailHitRequested(sender As Object, e As NavRailEventArgs)

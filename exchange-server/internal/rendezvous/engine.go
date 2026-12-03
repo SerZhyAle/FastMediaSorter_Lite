@@ -224,6 +224,9 @@ func (e *Engine) features() []string {
 	}
 	if e.cfg.Settings != nil {
 		out = append(out, wire.FeatureSettings)
+		if e.settingsSealedListed() {
+			out = append(out, wire.FeatureSettingsSealed)
+		}
 	}
 	if e.notesListed() {
 		out = append(out, wire.FeatureNotes) // after settings (ticket L0321 Assumed 8)
@@ -238,6 +241,10 @@ func (e *Engine) features() []string {
 		out = append(out, wire.FeatureTickets)
 	}
 	return out
+}
+
+func (e *Engine) settingsSealedListed() bool {
+	return e.cfg.Settings != nil && e.cfg.Features.Sealed
 }
 
 func (e *Engine) scheduleListed() bool {

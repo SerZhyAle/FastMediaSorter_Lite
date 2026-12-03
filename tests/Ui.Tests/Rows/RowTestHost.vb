@@ -81,6 +81,9 @@ Namespace Rows
             LastTitleDetail = text
         End Sub
 
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        End Sub
+
     End Class
 
     Friend NotInheritable Class RowBench

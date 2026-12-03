@@ -29,6 +29,10 @@ Public NotInheritable Class ValueSettingFacts
         Assert.Equal(100, n.Maximum)
         Assert.Equal(1, n.Increment)
 
+        Dim rng As New NumberRangeSetting("rng", "Range")
+        Assert.Equal(100, rng.Maximum)
+        Assert.Equal(1, rng.Increment)
+
         Dim d As New DecimalSetting("d", "Decimal")
         Assert.Equal(1, d.Decimals)
         Assert.Equal(100D, d.Maximum)
@@ -121,6 +125,7 @@ Public NotInheritable Class ValueSettingFacts
             GetType(PathSetting),
             GetType(SliderSetting),
             GetType(NumberSetting),
+            GetType(NumberRangeSetting),
             GetType(DecimalSetting),
             GetType(OptionalNumberSetting),
             GetType(TimeSetting),

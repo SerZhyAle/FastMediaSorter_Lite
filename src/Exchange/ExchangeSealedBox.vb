@@ -68,6 +68,11 @@ Friend NotInheritable Class ExchangeSealedContext
     ''' <summary>Context of the `projects.json` box (item GJ), addressed to the devices of the entry that hold `e2e-v1`.</summary>
     Public Const TicketProjects As String = "ticket-projects"
 
+    ''' <summary>Context of a sealed settings standard box (DEVICE-EXCHANGE 1.28 item GZ): `settings:&lt;appId&gt;`.</summary>
+    Public Shared Function Settings(appId As String) As String
+        Return Build("settings:", appId)
+    End Function
+
     Private Shared Function Build(prefix As String, id As String) As String
         If String.IsNullOrEmpty(id) Then Throw New ArgumentException("id", NameOf(id))
         Return prefix & id

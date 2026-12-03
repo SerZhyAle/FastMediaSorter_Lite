@@ -33,6 +33,9 @@ Namespace Rows
             Dim numberSet = TryCast(setting, NumberSetting)
             If numberSet IsNot Nothing Then Return New NumberRowModel(numberSet, scope)
 
+            Dim rangeSet = TryCast(setting, NumberRangeSetting)
+            If rangeSet IsNot Nothing Then Return New NumberRangeRowModel(rangeSet, scope)
+
             Dim decimalSet = TryCast(setting, DecimalSetting)
             If decimalSet IsNot Nothing Then Return New DecimalRowModel(decimalSet, scope)
 
@@ -74,6 +77,9 @@ Namespace Rows
 
             Dim listSet = TryCast(setting, ListSetting)
             If listSet IsNot Nothing Then Return New ListRowModel(listSet, scope)
+
+            Dim meterSet = TryCast(setting, LevelMeterSetting)
+            If meterSet IsNot Nothing Then Return New LevelMeterRowModel(meterSet, scope)
 
             Throw New NotSupportedException("No row model for " & setting.GetType().Name)
         End Function

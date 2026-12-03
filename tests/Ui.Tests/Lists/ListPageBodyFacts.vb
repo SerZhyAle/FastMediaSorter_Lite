@@ -148,6 +148,63 @@ Public NotInheritable Class ListPageBodyFacts
             End Sub)
     End Sub
 
+    ''' <summary>A head line above the list (the Share Manager's "disks shared: N, open: M") reads the source the list
+    ''' loads. It used to be re-read BEFORE the list reload and never after the first load, so it showed the previous
+    ''' answer: "1 disk, none open" beside a row that said Open.</summary>
+    <Fact>
+    Public Sub Rows_above_the_list_are_read_again_after_every_load()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim notice As Action = Nothing
+                Dim body As ListPageBody = Nothing
+                Dim headSeen As String = ""
+                Dim data As New List(Of FixtureOperation)(ListPageFixtures.Data)
+                Dim head As New SettingGroup("head", "") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New StateSetting("head.state", "Head") With {
+                            .Text = Function()
+                                        headSeen = If(body Is Nothing, "-", body.List.Core.MatchedCount.ToString())
+                                        Return headSeen
+                                    End Function,
+                            .Tone = Function() Tone.Neutral}}}
+                Dim content As New ListPage With {
+                    .List = ListFixtures.Operations(data, New List(Of String)()),
+                    .Above = New SettingGroup() {head},
+                    .Subscribe = Function(changed)
+                                     notice = changed
+                                     Return New TestSubscription(Sub()
+                                                                 End Sub)
+                                 End Function}
+                Dim page As New PageNode("ops-above", "Operations", "nav.list") With {.Content = Function() content}
+                body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
+                    Dim before As Integer = body.List.Core.MatchedCount
+                    Dim deadline As DateTime = DateTime.UtcNow.AddSeconds(5)
+                    Do While headSeen <> before.ToString() AndAlso DateTime.UtcNow < deadline
+                        ListTestHost.Pump(win.Dispatcher)
+                    Loop
+                    Assert.Equal(before.ToString(), headSeen)
+
+                    data.Add(New FixtureOperation With {
+                        .Id = "op99998", .Name = "Поздняя операция", .Action = "Копировать",
+                        .Source = "D:\Фото\Новая", .LastResult = "Готово", .Enabled = True})
+                    notice()
+                    deadline = DateTime.UtcNow.AddSeconds(5)
+                    Do While headSeen <> (before + 1).ToString() AndAlso DateTime.UtcNow < deadline
+                        ListTestHost.Pump(win.Dispatcher)
+                    Loop
+                    Assert.Equal((before + 1).ToString(), headSeen)
+                Finally
+                    body.Close()
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
     <Fact>
     Public Sub Page_without_subscription_keeps_working()
         Sta.Run(

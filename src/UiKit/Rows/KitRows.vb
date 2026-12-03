@@ -128,6 +128,10 @@ Namespace Controls
             _stack.Refresh()
         End Sub
 
+        Friend Sub Close()
+            If _stack IsNot Nothing Then _stack.Close()
+        End Sub
+
         Private Sub EnsureBuilt()
             If _built Then Return
             Rebuild()

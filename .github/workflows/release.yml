@@ -85,8 +85,8 @@ jobs:
 
       - uses: NuGet/setup-nuget@fd55a6f3b34392fa83fde1454582407d8c714123 # v4
 
-      # Кэш NuGet-пакетов. Эффект небольшой (packages/ вендорится в репо),
-      # но шаг дешёвый и страхует restore от обращений к сети.
+      # NuGet package cache. packages/ is not vendored in the repo: the restore below
+      # recreates it from src/packages.config. The step is cheap and shields restore from the network.
       - name: Cache NuGet packages
         uses: actions/cache@v4
         with:

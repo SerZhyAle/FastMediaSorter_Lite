@@ -60,6 +60,18 @@ Friend Module ShareActivationPolicy
     ''' </summary>
     Friend ReadOnly MinClipboardVersion As New Version(26, 10, 16, 0)
 
+    ''' <summary>
+    ''' The first build that understands the exchange-server window intent (FMSWIN-0521: <c>::fms-exchange::</c> over the
+    ''' wake, or <c>--exchange-server</c> on a cold start). An older receiver gets the plain wake instead.
+    ''' </summary>
+    Friend ReadOnly MinExchangeWindowVersion As New Version(26, 12, 2, 0)
+
+    ''' <summary>
+    ''' The first build that understands the scheduled-backup prefill intent (FMSWIN-0518: <c>::fms-schedule-backup::</c>
+    ''' plus a folder). An older receiver falls back to <see cref="MinScheduleVersion"/> or the plain wake.
+    ''' </summary>
+    Friend ReadOnly MinScheduleBackupVersion As New Version(26, 12, 2, 0)
+
     ''' <summary>Spec 227 T-3: phone connection code command prefix.</summary>
     Friend Const PhoneCodeCommandPrefix As String = "::fms-phone-code::"
     ''' <summary>Spec 227 T-3: phone connection code file command prefix.</summary>
@@ -85,6 +97,18 @@ Friend Module ShareActivationPolicy
     ''' is not proof - the plain wake is the fallback, never an error.</summary>
     Friend Function IsClipboardCapable(companionVersion As Version) As Boolean
         Return companionVersion IsNot Nothing AndAlso companionVersion >= MinClipboardVersion
+    End Function
+
+    ''' <summary>The exchange-server window intent travels only to a Share Manager proven to know it (FMSWIN-0521); an unknown
+    ''' version is not proof - the plain wake is the fallback, never an error.</summary>
+    Friend Function IsExchangeWindowCapable(companionVersion As Version) As Boolean
+        Return companionVersion IsNot Nothing AndAlso companionVersion >= MinExchangeWindowVersion
+    End Function
+
+    ''' <summary>The scheduled-backup prefill intent travels only to a Share Manager proven to know it (FMSWIN-0518); an
+    ''' unknown version falls back to the general schedule intent or plain wake.</summary>
+    Friend Function IsScheduleBackupCapable(companionVersion As Version) As Boolean
+        Return companionVersion IsNot Nothing AndAlso companionVersion >= MinScheduleBackupVersion
     End Function
 
     ''' <summary>The phone code travels only to a viewer proven to know it (spec 227); an unknown version is not

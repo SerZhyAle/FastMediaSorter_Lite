@@ -32,6 +32,7 @@ Namespace Fixtures
                     fx.SettingsHost.ShareInstalled = False
                     fx.SettingsHost.SharingInstalled = False
                     fx.SettingsHost.SchedulingInstalled = False
+                    fx.SettingsHost.ExchangeServerInstalled = False
                     fx.SettingsHost.CustomResourceSource = New ResourceListSource(
                         readValue:=Function(k) String.Empty,
                         writeValue:=Sub(k, v) Return,

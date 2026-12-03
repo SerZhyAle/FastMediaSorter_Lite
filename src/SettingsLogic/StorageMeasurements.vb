@@ -81,28 +81,34 @@ Friend NotInheritable Class StorageMeasurements
         End Select
     End Function
 
-    ''' <summary>Empties the cache. The OCR cache clears through the two delegates (the disk cache, then the in-memory
-    ''' result cache of the viewer, which this file cannot name); the other four go through CacheMaintenance.
-    ''' An unknown id throws <see cref="ArgumentOutOfRangeException"/>.</summary>
-    Friend Shared Sub Clear(cacheId As String, where As CacheLocations,
-                            clearOcrDisk As Action, clearOcrMemory As Action)
+    ''' <summary>Empties the cache and returns the structured cleanup summary. The OCR cache clears through the two
+    ''' delegates (the disk cache, then the in-memory result cache of the viewer, which this file cannot name); the other
+    ''' four go through CacheMaintenance. An unknown id throws <see cref="ArgumentOutOfRangeException"/>.</summary>
+    Friend Shared Function Clear(cacheId As String, where As CacheLocations,
+                                 clearOcrDisk As Func(Of CacheCleanupResult),
+                                 clearOcrMemory As Action) As CacheCleanupResult
         If where Is Nothing Then Throw New ArgumentNullException(NameOf(where))
         Select Case cacheId
             Case DecodeId
-                CacheMaintenance.ClearFiles(where.DecodeDir, where.DecodePattern)
+                Return CacheMaintenance.ClearFiles(where.DecodeDir, where.DecodePattern)
             Case ThumbId
-                CacheMaintenance.ClearFiles(where.ThumbnailDir, where.ThumbnailPattern, "*.tmp")
+                Return CacheMaintenance.ClearFiles(where.ThumbnailDir, where.ThumbnailPattern, "*.tmp")
             Case OcrId
-                If clearOcrDisk IsNot Nothing Then clearOcrDisk()
+                Dim result As CacheCleanupResult = CacheCleanupResult.Empty
+                If clearOcrDisk IsNot Nothing Then
+                    Dim diskResult As CacheCleanupResult = clearOcrDisk()
+                    If diskResult IsNot Nothing Then result = diskResult
+                End If
                 If clearOcrMemory IsNot Nothing Then clearOcrMemory()
+                Return result
             Case ArchiveId
-                CacheMaintenance.ClearSessions(where.ArchiveRoot, Date.UtcNow, LiveProbe(where))
+                Return CacheMaintenance.ClearSessions(where.ArchiveRoot, Date.UtcNow, LiveProbe(where))
             Case RemoteId
-                CacheMaintenance.ClearSessions(where.RemoteRoot, Date.UtcNow, LiveProbe(where))
+                Return CacheMaintenance.ClearSessions(where.RemoteRoot, Date.UtcNow, LiveProbe(where))
             Case Else
                 Throw New ArgumentOutOfRangeException(NameOf(cacheId), cacheId, "Unknown cache id.")
         End Select
-    End Sub
+    End Function
 
     Private Shared Function LiveProbe(where As CacheLocations) As Func(Of Integer, Boolean)
         Dim probe As Func(Of Integer, Boolean) = where.IsLiveProcess
@@ -144,6 +150,30 @@ Friend NotInheritable Class StorageMeasurements
             Case Else
                 Throw New ArgumentOutOfRangeException(NameOf(cacheId), cacheId, "Unknown cache id.")
         End Select
+    End Function
+
+    ''' <summary>The notification line after an explicit clear, reporting complete deletion, retained active sessions,
+    ''' partial failures, or total failure honestly (STORAGE-MANAGEMENT 0.1 section 2.4 rule 3).</summary>
+    Friend Shared Function OutcomeText(cacheId As String, result As CacheCleanupResult) As String
+        Dim done As String = DoneText(cacheId)
+        If result Is Nothing OrElse result.IsComplete Then Return done
+        If result.HasFailures Then
+            Dim reason As String = FailureText.Describe(result.Failures(0).Cause)
+            If result.HasSkippedActive Then
+                Return Localization.TF("Очищено частично: удалено {0}, активных сеансов оставлено {1}, не удалось удалить {2}. {3}",
+                                       result.DeletedCount, result.SkippedActiveCount, result.FailedCount, reason)
+            End If
+            If result.DeletedCount > 0 Then
+                Return Localization.TF("Очищено частично: удалено {0}, не удалось удалить {1}. {2}",
+                                       result.DeletedCount, result.FailedCount, reason)
+            End If
+            Return Localization.TF("Не удалось очистить ({0}): {1}", result.FailedCount, reason)
+        End If
+        If result.DeletedCount > 0 Then
+            Return Localization.TF("Удалено: {0}. Активных сеансов оставлено: {1}.",
+                                   result.DeletedCount, result.SkippedActiveCount)
+        End If
+        Return Localization.TF("Ничего не удалено: активных сеансов оставлено {0}.", result.SkippedActiveCount)
     End Function
 
     ''' <summary>Bytes as megabytes with one decimal in the current culture (the usage label's number).</summary>

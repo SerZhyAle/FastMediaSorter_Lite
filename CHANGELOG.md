@@ -10,6 +10,7 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ### Added
 
+- **Half turn, colour adjustments, text and eraser in the image editor (FMSWIN-0545).** The 64-bit viewer's editor turns a picture by 180° in one undo step. **Adjust** opens a panel with brightness (-100 to +100), contrast and saturation (0 to 200 %) and a grayscale, sepia or negative filter, with a live preview; the picture changes only on **Apply**, as one undo step. The **Text** tool (`T`) puts one line of text in the current colour where you click. The **Eraser** (`E`) removes only what you drew or typed since the editor opened - the picture underneath comes back, also after a crop, a turn, a flip or an adjustment, and nothing becomes transparent.
 - **The author on every About screen (FMSWIN-0450).** The viewer's **About** settings page and the About group at the top of Share Manager's **Help** page show the author, Serhii Zhyhunenko, with the address https://sza.od.ua. The 32-bit viewer gets an About window, opened by a button in its settings (Russian and English), with the version, the author and links to the program's page and help. The command-line help of the Media Exchange Server ends with the author line.
 - **Choose a task or check that everything works from the Share Manager overview (FMSWIN-0379).** At the foot of the overview, "What do you want to do?.." lists tasks that start the flows Share Manager already has: open a folder on the phone, copy, move or archive a folder on a schedule, connect this PC to an exchange server, set up your own exchange server, broadcast the screen or sound, repeat the first-time setup, and "The phone cannot connect". A task whose component is not installed or offered is not listed. "Check that everything works" opens the Health check window: for each installed component it lists every check (background start at sign-in, the folder-sharing server, its port and firewall, scheduled operations, the exchange account, the local exchange server) with the verdict Works, Does not work or Could not check, the reason in words and one button that opens the exact setting or the existing repair. The run changes nothing by itself. "Test internet access" is its own button and the only check that contacts a third party (check-host.net); it runs only when you click it. "Copy for support" puts the result on the clipboard as readable JSON without PIN, password, login, fingerprint, folder names or error texts, and "Send the logs to the author" adds it to the archive as diagnostics.json when the check ran in the session.
 - **Delete an exchange account from Share Manager (FMSWIN-0381).** Open the exchange account page and confirm deletion with the account password. Use the portal instructions or contact the server operator if you cannot sign in.
@@ -18,6 +19,8 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 - **Choose where saved video frames go (FMSWIN-0418).** In the 64-bit viewer, Settings, Video page, pick a folder for the frames the "Save the video frame" gesture action saves, or return to the default `Pictures\Frames`.
 
 ### Changed
+
+- **Share Manager's tray menus are plain Windows menus (FMSWIN-0549).** The first row of the tray menu is no longer bold, and the tray menu shown while a clipboard shortcut runs follows the dark theme.
 
 - **Find task guides from the corresponding window help and in the website's language.** The guides show requirements, package availability and the result of each task.
 
@@ -33,6 +36,7 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ### Fixed
 
+- **Importing viewer settings (FMSWIN-0546).** In the 64-bit viewer **Merge** takes every value the file holds, also one equal to the default. History, bookmarks, document appearance and personal paths that a file does not carry stay as they are under **Merge** and **Replace**. The preview lists what **Replace** changes, what **Merge** changes and which keys of the file will not be imported. A file over 64 MB, with a key written twice or made by a newer version is refused before anything changes. If the settings cannot be saved, the previous values are put back and the message names the backup.
 - **Typing in the folder box (FMSWIN-0421).** In the 64-bit and the 32-bit viewer a held `Delete` or move key repeats in the box as in any text field, and a server folder that is still connecting no longer takes the keys typed there; `Enter` drops that connection and opens what you typed.
 - **Commands that arrive too late (FMSWIN-0421).** A program that is too busy to take a command within the one second its sender waits no longer runs it afterwards.
 - **Developer commands (FMSWIN-0421).** `stream-catalog build` and `stream-catalog check` work without "Allow commands from other programs", like the older switches. `commands --developer` lists them, and `docs/CLI.md` documents them apart. `build` over an existing archive without `--overwrite` now answers the reason `exists`.
@@ -40,6 +44,8 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 - **Screen readers on help pages (FMSWIN-0421).** The product mark of a help page names the product when the heading does not.
 - **Cyrillic text on the website (FMSWIN-0252).** The Russian and Ukrainian landings and guides load web fonts with Cyrillic headings and body text.
 - **Exchange account deletion (FMSWIN-0383).** The Media Exchange Server confirms deletion after it erases the account's stored data. It reports storage errors and resumes interrupted deletions at startup before accepting connections.
+- **Closing the log mail without sending (FMSWIN-0543).** Share Manager deletes the log archive from the temporary folder when you close the mail editor without sending, as the viewer does. An archive you showed in its folder first is kept.
+- **Search in a large text file finds matches on very long lines (FMSWIN-0544).** The 64-bit viewer shows a large file in parts, and a line longer than 4 KiB can continue into the next part. A search of the whole file finds a match that runs across that boundary and highlights it in the part where it starts. A Windows line ending stays whole when such a line ends exactly at the boundary.
 
 ## [26.11.19.1500] - 2026-11-19
 

@@ -639,6 +639,29 @@ Friend NotInheritable Class ExchangeEntrySession
         Return session IsNot Nothing AndAlso session.State = ExchangeAgentState.Online AndAlso session.OffersSettings()
     End Function
 
+    ''' <summary>Ticket FMSWIN-0520, DEVICE-EXCHANGE 1.28 items GY, HA: True while this entry's live connection lists `settings`,
+    ''' `settings-sealed` and `sealed`, and this device holds its own E2E key.</summary>
+    Friend Function OffersSealedSettings() As Boolean
+        Dim session As ExchangeControlSession = Current()
+        Return session IsNot Nothing AndAlso session.State = ExchangeAgentState.Online AndAlso session.OffersSealedSettings()
+    End Function
+
+    ''' <summary>Loads this entry's own P-256 device key for one sealed operation (the caller disposes it), or Nothing when absent.</summary>
+    Friend Function LoadOwnDeviceKey() As ExchangeDeviceKey
+        Return _ports.Entries.DeviceKeysFor(_entry.Id).TryLoad(_entry.DeviceId)
+    End Function
+
+    ''' <summary>The kept TOFU keys of this entry (item DG).</summary>
+    Friend Function SealedTrustStore() As IExchangeSealedTrustStore
+        Return TrustStore()
+    End Function
+
+    ''' <summary>The live sealed directory of this entry, or Nothing while there is no live control session.</summary>
+    Friend Function SealedDirectory() As IExchangeSealedDirectory
+        Dim session As ExchangeControlSession = Current()
+        Return If(session Is Nothing, Nothing, session.Sealed)
+    End Function
+
     ''' <summary>Ticket L0296: the person's "Save as STANDARD" over this entry's own control stream (item EO).</summary>
     Friend Async Function SaveSettingsStandardAsync(appId As String, formatVersion As Integer, settingsPayload As String, timestamp As String,
                                                     ct As CancellationToken) As Task(Of ExchangeSettingsRequestResult)

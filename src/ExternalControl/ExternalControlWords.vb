@@ -94,11 +94,15 @@ Public NotInheritable Class ExternalControlWords
         Select Case key
             Case ExternalControlKeys.OfflineSince : Return Localization.TF("Не в сети с {0}", args)
             Case ExternalControlKeys.AlwaysBody : Return Localization.TF("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", args)
-            Case ExternalControlKeys.PromptTitle : Return Localization.TF("{0} просит {1}", args)
+            Case ExternalControlKeys.PromptTitle : Return Localization.TF("{0} просит {1}", Arg(args, 0), Arg(args, 1))
             Case ExternalControlKeys.PromptKind : Return Localization.TF("Вид: {0}", args)
             Case ExternalControlKeys.PromptCountdown : Return Localization.TF("Ответьте в течение {0} с. Без ответа команда не выполняется.", args)
             Case Else : Return Text(key)
         End Select
+    End Function
+
+    Private Shared Function Arg(args As Object(), index As Integer) As Object
+        Return If(args IsNot Nothing AndAlso index >= 0 AndAlso index < args.Length, args(index), Nothing)
     End Function
 
     ''' <summary>The name of a risk class in the program's words (<c>class-*</c>).</summary>

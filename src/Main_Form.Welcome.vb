@@ -8,12 +8,14 @@ Imports System.Windows.Forms
 ''' <summary>Host contract for the kit welcome wizard (22-J1) so declarations never reference Main_Form.</summary>
 Friend Interface IWelcomeHost
     ReadOnly Property CurrentLanguage As String
+    ReadOnly Property UiTheme As ThemeMode
     ReadOnly Property ColorScheme As Integer
     ReadOnly Property WheelZooms As Boolean
     ReadOnly Property KeyOneFolder As String
     ReadOnly Property DeleteToRecycleBin As Boolean
     Sub SetUiLanguage(code As String)
     Sub SaveSettingsNow()
+    Sub ApplyUiTheme(mode As ThemeMode)
     Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean)
     Sub ApplyKeyOne(folder As String)
     Sub ApplyDeleteToRecycleBin(toBin As Boolean)
@@ -35,6 +37,12 @@ Friend NotInheritable Class WelcomeMainHost
     Public ReadOnly Property CurrentLanguage As String Implements IWelcomeHost.CurrentLanguage
         Get
             Return Localization.CurrentCode
+        End Get
+    End Property
+
+    Public ReadOnly Property UiTheme As ThemeMode Implements IWelcomeHost.UiTheme
+        Get
+            Return ThemeService.Mode
         End Get
     End Property
 
@@ -68,6 +76,10 @@ Friend NotInheritable Class WelcomeMainHost
 
     Public Sub SaveSettingsNow() Implements IWelcomeHost.SaveSettingsNow
         _form.SaveSettingsNow()
+    End Sub
+
+    Public Sub ApplyUiTheme(mode As ThemeMode) Implements IWelcomeHost.ApplyUiTheme
+        ThemeService.SetMode(mode)
     End Sub
 
     Public Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean) Implements IWelcomeHost.ApplyAppearance

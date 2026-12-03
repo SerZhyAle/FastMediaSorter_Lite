@@ -107,6 +107,19 @@ Public Class TrayMenuTests
         End Using
     End Sub
 
+    ''' <summary>UI-SIZING section 8: the tray menu is the system-menu variant - neither the menu nor a row sets a font of
+    ''' its own, and every row that does something has an accessible name.</summary>
+    <Fact>
+    Public Sub Tray_menu_rows_keep_the_system_menu_font_and_have_a_name()
+        Using menu As ContextMenuStrip = TrayContext.CreateMenuShellForTests()
+            Assert.Equal(SystemFonts.MenuFont, menu.Font)
+            For Each item As ToolStripItem In menu.Items
+                Assert.Equal(menu.Font, item.Font)
+                If TypeOf item Is ToolStripMenuItem Then Assert.False(String.IsNullOrEmpty(item.AccessibilityObject.Name), item.Name)
+            Next
+        End Using
+    End Sub
+
     Private Shared Function MakeSnapshot(tray As TrayState, broadcasts As Boolean, exchangeInstalled As Boolean, onAir As Boolean) As ManagerSnapshot
         Dim parts As New Dictionary(Of String, SnapshotPart)(StringComparer.Ordinal) From {
             {"sharing", New SnapshotPart With {.Id = "sharing", .Mark = OverviewMark.Working}}

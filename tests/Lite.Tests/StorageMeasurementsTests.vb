@@ -96,8 +96,26 @@ Public Class StorageMeasurementsTests
     <Fact>
     Public Sub Ocr_clear_calls_the_disk_action_first_then_the_memory_action_once_each()
         Dim calls As New List(Of String)
-        StorageMeasurements.Clear("ocr_cache_clear", Where(), Sub() calls.Add("disk"), Sub() calls.Add("memory"))
+        Dim result As CacheCleanupResult = StorageMeasurements.Clear("ocr_cache_clear", Where(),
+            Function()
+                calls.Add("disk")
+                Return CacheCleanupResult.Empty
+            End Function,
+            Sub() calls.Add("memory"))
         Assert.Equal(New String() {"disk", "memory"}, calls.ToArray())
+        Assert.True(result.IsComplete)
+    End Sub
+
+    <Fact>
+    Public Sub Ocr_clear_propagates_disk_cleanup_summary()
+        Dim diskSummary As New CacheCleanupResult(2, 0, New CacheCleanupFailure() {New CacheCleanupFailure("a.json", New UnauthorizedAccessException())})
+        Dim memoryCalled As Boolean = False
+        Dim result As CacheCleanupResult = StorageMeasurements.Clear("ocr_cache_clear", Where(),
+            Function() diskSummary,
+            Sub() memoryCalled = True)
+        Assert.True(memoryCalled)
+        Assert.Equal(2, result.DeletedCount)
+        Assert.Equal(1, result.FailedCount)
     End Sub
 
     <Fact>
@@ -111,7 +129,10 @@ Public Class StorageMeasurementsTests
             Directory.SetLastWriteTimeUtc(dir, Date.UtcNow.AddHours(-48))
         Next
         loc.IsLiveProcess = Function(pid As Integer) pid = 111
-        StorageMeasurements.Clear("archive_cache_clear", loc, Nothing, Nothing)
+        Dim result As CacheCleanupResult = StorageMeasurements.Clear("archive_cache_clear", loc, Nothing, Nothing)
+        Assert.Equal(1, result.DeletedCount)
+        Assert.Equal(1, result.SkippedActiveCount)
+        Assert.Equal(0, result.FailedCount)
         Assert.True(Directory.Exists(live))
         Assert.False(Directory.Exists(dead))
     End Sub
@@ -120,9 +141,42 @@ Public Class StorageMeasurementsTests
     Public Sub An_unknown_id_throws()
         Dim loc As CacheLocations = Where()
         Assert.Throws(Of ArgumentOutOfRangeException)(Function() StorageMeasurements.Bytes("nope", loc))
-        Assert.Throws(Of ArgumentOutOfRangeException)(Sub() StorageMeasurements.Clear("nope", loc, Nothing, Nothing))
+        Assert.Throws(Of ArgumentOutOfRangeException)(Function() StorageMeasurements.Clear("nope", loc, Nothing, Nothing))
         Assert.Throws(Of ArgumentOutOfRangeException)(Function() StorageMeasurements.ConfirmText("nope"))
         Assert.Throws(Of ArgumentOutOfRangeException)(Function() StorageMeasurements.DoneText("nope"))
+        Assert.Throws(Of ArgumentOutOfRangeException)(Function() StorageMeasurements.OutcomeText("nope", CacheCleanupResult.Empty))
+    End Sub
+
+    <Fact>
+    Public Sub OutcomeText_reports_complete_retained_active_partial_and_total_failure()
+        Assert.Equal(StorageMeasurements.DoneText(StorageMeasurements.ArchiveId),
+                     StorageMeasurements.OutcomeText(StorageMeasurements.ArchiveId, New CacheCleanupResult(2, 0, Nothing)))
+
+        Dim keptSome As String = StorageMeasurements.OutcomeText(StorageMeasurements.ArchiveId, New CacheCleanupResult(1, 2, Nothing))
+        Assert.NotEqual(StorageMeasurements.DoneText(StorageMeasurements.ArchiveId), keptSome)
+        Assert.Contains("1", keptSome)
+        Assert.Contains("2", keptSome)
+
+        Dim keptOnly As String = StorageMeasurements.OutcomeText(StorageMeasurements.ArchiveId, New CacheCleanupResult(0, 3, Nothing))
+        Assert.NotEqual(StorageMeasurements.DoneText(StorageMeasurements.ArchiveId), keptOnly)
+        Assert.Contains("3", keptOnly)
+
+        Dim failure As New CacheCleanupFailure("locked.dec", New UnauthorizedAccessException())
+        Dim cause As String = FailureText.Describe(failure.Cause)
+
+        Dim partialFail As String = StorageMeasurements.OutcomeText(StorageMeasurements.DecodeId, New CacheCleanupResult(4, 0, New CacheCleanupFailure() {failure}))
+        Assert.Contains("4", partialFail)
+        Assert.Contains("1", partialFail)
+        Assert.Contains(cause, partialFail)
+
+        Dim mixed As String = StorageMeasurements.OutcomeText(StorageMeasurements.ArchiveId, New CacheCleanupResult(1, 2, New CacheCleanupFailure() {failure}))
+        Assert.Contains("1", mixed)
+        Assert.Contains("2", mixed)
+        Assert.Contains(cause, mixed)
+
+        Dim totalFail As String = StorageMeasurements.OutcomeText(StorageMeasurements.DecodeId, New CacheCleanupResult(0, 0, New CacheCleanupFailure() {failure}))
+        Assert.Contains("1", totalFail)
+        Assert.Contains(cause, totalFail)
     End Sub
 
     <Fact>

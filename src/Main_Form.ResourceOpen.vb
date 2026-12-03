@@ -154,23 +154,6 @@ Partial Public Class Main_Form
         Return entries
     End Function
 
-    ''' <summary>Fills the folder menu's "Resources" submenu: the recent ones, then the manager. Rebuilt on
-    ''' every Opening so a resource removed since is never offered.</summary>
-    Private Sub RebuildResourceMenu(parent As ToolStripMenuItem)
-        parent.DropDownItems.Clear()
-        Dim recent As List(Of ResourceDescriptor) = RecentResources()
-        For Each r As ResourceDescriptor In recent
-            Dim chosen As ResourceDescriptor = r
-            Dim item As New ToolStripMenuItem(r.DisplayName) With {.ToolTipText = ResourceMessages.DisplayAddress(r)}
-            AddHandler item.Click, Sub() ConnectAndEnterResource(chosen, "")
-            parent.DropDownItems.Add(item)
-        Next
-        If recent.Count > 0 Then parent.DropDownItems.Add(New ToolStripSeparator())
-        Dim manage As New ToolStripMenuItem(Localization.T("Управление ресурсами.."))
-        AddHandler manage.Click, Sub() ShowResourceManager()
-        parent.DropDownItems.Add(manage)
-    End Sub
-
     ''' <summary>
     ''' "RE" inside a resource: ask the server for the folder again, then show it. The listing is replaced
     ''' only when the new one arrived whole - a link that drops mid-way leaves the old list and says so,

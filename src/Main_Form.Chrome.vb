@@ -218,19 +218,19 @@ Partial Public Class Main_Form
         items.Add(grip)
 
         Dim minimize As New ChromeItem("win_Minimize", ChromeItemKind.Button) With {
-            .CustomGlyph = ChromeCustomGlyph.WindowMinimize,
+            .GlyphId = "nav.minimize",
             .AccessibleName = Localization.T("Свернуть окно"),
             .Tooltip = Localization.T("Свернуть окно"),
             .Action = AddressOf ChromeMinimizeViewer}
         items.Add(minimize)
 
         Dim maximize As New ChromeItem("win_Maximize", ChromeItemKind.Button) With {
-            .CustomGlyph = ChromeCustomGlyph.WindowMaximize,
+            .GlyphId = "nav.maximize",
             .Action = AddressOf ChromeToggleMaximized}
         items.Add(maximize)
 
         Dim closeItem As New ChromeItem("win_Close", ChromeItemKind.Button) With {
-            .CustomGlyph = ChromeCustomGlyph.WindowClose,
+            .GlyphId = "nav.close",
             .AccessibleName = Localization.T("Закрыть окно"),
             .Action = AddressOf ChromeCloseViewer}
         items.Add(closeItem)
@@ -274,13 +274,13 @@ Partial Public Class Main_Form
         If maximizeItem Is Nothing Then Return
         Dim caption As String = If(maximized, Localization.T("Восстановить окно"), Localization.T("Развернуть окно"))
         Dim tooltip As String = If(fullscreen, Localization.T("Окно раскрыто на весь экран. Выйдите клавишей F7 или Esc."), caption)
-        Dim glyph As ChromeCustomGlyph = If(maximized, ChromeCustomGlyph.WindowRestore, ChromeCustomGlyph.WindowMaximize)
+        Dim glyphId As String = If(maximized, "nav.restore", "nav.maximize")
         If maximizeItem.Enabled = Not fullscreen AndAlso maximizeItem.AccessibleName = caption AndAlso
-           maximizeItem.Tooltip = tooltip AndAlso maximizeItem.CustomGlyph = glyph Then Return
+           maximizeItem.Tooltip = tooltip AndAlso maximizeItem.GlyphId = glyphId Then Return
         maximizeItem.Enabled = Not fullscreen
         maximizeItem.AccessibleName = caption
         maximizeItem.Tooltip = tooltip
-        maximizeItem.CustomGlyph = glyph
+        maximizeItem.GlyphId = glyphId
         p.Host.Surface.LayoutItems()
         p.Host.Surface.Invalidate()
     End Sub
@@ -321,8 +321,7 @@ Partial Public Class Main_Form
             If carrier Is cmbox_Sort OrElse carrier Is btn_RecentFiles OrElse carrier Is btn_Resource Then kind = ChromeItemKind.MenuButton
             Dim item As New ChromeItem(carrier.Name, kind) With {
                 .Destructive = carrier Is bt_Delete OrElse carrier Is btn_ToVideo,
-                .ShowCaptionWithGlyph = carrier Is btn_Prev_File OrElse carrier Is btn_Next_File OrElse carrier Is bt_Delete OrElse carrier Is btn_Tracks,
-                .MirrorInRtl = carrier Is btn_Prev_File OrElse carrier Is btn_Next_File}
+                .ShowCaptionWithGlyph = carrier Is btn_Prev_File OrElse carrier Is btn_Next_File OrElse carrier Is bt_Delete OrElse carrier Is btn_Tracks}
             Dim meaning As IconMeaning = IconMap.GetMeaning(carrier.Name)
             If meaning IsNot Nothing Then item.GlyphId = meaning.GlyphId
             If carrier Is btn_Move_Table Then item.GlyphId = "app.settings"
@@ -330,9 +329,6 @@ Partial Public Class Main_Form
             ' now carry the catalogue's own picture (WINDOWS-UI 0.4 section 11 item 1).
             If carrier Is btn_Tracks Then item.GlyphId = "media.audio-track"
             If carrier Is lbl_Info Then item.GlyphId = "app.info"
-            ' "On top" was a bare check box that meant something only in its tooltip; the catalogue has no glyph for
-            ' it yet, so the surface paints one from lines (125 UX-311).
-            If carrier Is chkbox_Top_Most Then item.CustomGlyph = ChromeCustomGlyph.OnTop
             Dim source As Control = carrier
             item.Action = Sub() InvokeOnClick(source, EventArgs.Empty)
             If carrier Is chkbox_Top_Most Then
@@ -359,7 +355,7 @@ Partial Public Class Main_Form
             If carrier Is cmbox_Sort Then item.Action = Sub() ChromeShowSort(item)
             If carrier Is btn_RecentFiles Then item.Action = Sub() ChromeShowRecentFiles(item)
             If carrier Is btn_Resource Then item.Action = Sub() ChromeShowResourceMenu(item)
-            If carrier Is btn_choose_file Then item.SecondaryAction = Sub() ShowOpenUrlPrompt()
+            If carrier Is btn_choose_file Then item.SecondaryAction = Sub() ChromeShowOpenUrlMenu(item)
             If carrier Is btn_Translate Then item.SecondaryAction = Sub() btn_Translate_MouseUp(btn_Translate, New MouseEventArgs(MouseButtons.Right, 1, 0, 0, 0))
             If carrier Is cmbox_Media_Folder Then
                 item.PreferredWidth = ChromeMetrics.PathWidth
@@ -582,6 +578,10 @@ Partial Public Class Main_Form
         ChromeShowMenu(item, BuildResourceMenuEntries(includeNeverUsed:=True))
     End Sub
 
+    Private Sub ChromeShowOpenUrlMenu(item As ChromeItem)
+        ChromeShowMenu(item, BuildOpenUrlMenuEntries())
+    End Sub
+
     ''' <summary>The "»" list. Pointer profile: what did not fit in the row. Touch profile, where the button
     ''' stands always: also every command that a finger cannot read on its face, by name (<c>BUTTONS</c> 2.3
     ''' section 11).</summary>
@@ -621,7 +621,6 @@ Partial Public Class Main_Form
         Dim entry As ChromeMenuItem = ChromeOverflowEntry(source)
         entry.GlyphId = If(source.IsPin, If(source.Checked, "action.pin", "action.pin--off"), source.GlyphId)
         entry.Image = source.Image
-        entry.CustomGlyph = source.CustomGlyph
         entry.MirrorInRtl = source.MirrorInRtl
         If entry.Caption.Length = 0 Then entry.Caption = source.Tooltip
         Return entry
@@ -808,6 +807,8 @@ Partial Public Class Main_Form
             previousSymbolFont = chrome_Symbol_Font
             chrome_Symbol_Font = New Font("Segoe UI Symbol", targetSymbolSize, FontStyle.Regular, GraphicsUnit.Pixel)
         End If
+
+        ChromeToolTip.PaletteProvider = Function() ThemeService.Palette
 
         If chrome_Path IsNot Nothing Then
             chrome_Path.Configure(chrome_Theme, factor, Localization.IsRightToLeft(), chrome_Text_Font, chrome_Symbol_Font)
@@ -1061,6 +1062,7 @@ Partial Public Class Main_Form
         If carrier Is Nothing Then Return False
         Dim previousGlyph As String = item.GlyphId
         If carrier Is btn_Full_Screen Then item.GlyphId = If(is_Full_Screen_Mode, "media.exit-fullscreen", "media.fullscreen")
+        If carrier Is chkbox_Top_Most Then item.GlyphId = If(chkbox_Top_Most.Checked, "view.always-on-top", "view.always-on-top--off")
         Dim caption As String = item.Caption
         Dim visible As Boolean = True
         If TypeOf carrier Is Label Then

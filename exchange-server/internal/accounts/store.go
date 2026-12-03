@@ -96,7 +96,7 @@ const (
 )
 
 // NormalizeKind folds the spellings of a kind to one of the two. An empty kind is a member, and so are
-// the words an earlier build wrote (`full`, `family`), so a store from before 46 reads as it did.
+// the words an earlier build wrote (`full`, `family`), so a store from before 50 reads as it did.
 func NormalizeKind(k string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(k)) {
 	case "", KindMember, "family", "full":

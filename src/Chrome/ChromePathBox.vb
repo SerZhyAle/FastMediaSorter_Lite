@@ -47,6 +47,12 @@ Friend NotInheritable Class ChromePathBox
         AccessibleRole = AccessibleRole.ComboBox
         input.Name = "cmbox_Media_Folder_Editor"
         Controls.Add(input)
+        ChromeToolTip.Attach(tooltip,
+                             Function() If(textFont, input.Font),
+                             Function() scaleFactor,
+                             Function() rtl,
+                             Function() ChromeToolTip.ResolvePalette(theme),
+                             Function() theme.IsHighContrast OrElse SystemInformation.HighContrast)
         AddHandler input.MouseDown, Sub(sender, args)
                                         If args.Button = MouseButtons.Left Then BeginEditing()
                                     End Sub

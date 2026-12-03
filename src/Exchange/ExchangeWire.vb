@@ -79,6 +79,8 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeatureTickets As String = "tickets"
     ''' <summary>Ticket L0296, DEVICE-EXCHANGE 1.12 item EO: the server keeps application settings standards.</summary>
     Public Const FeatureSettings As String = "settings"
+    ''' <summary>Ticket FMSWIN-0520, DEVICE-EXCHANGE 1.28 item HA: the server keeps formatVersion 2 sealed settings standards (always alongside `settings` and `sealed`).</summary>
+    Public Const FeatureSettingsSealed As String = "settings-sealed"
 
     ' --- presence (6.1) ---
     Public Const PresenceOnline As String = "online"

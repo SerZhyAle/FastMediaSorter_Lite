@@ -12,11 +12,11 @@ Imports Xunit
 <Trait("Kind", "UiModel")>
 Public NotInheritable Class SettingsWindowTests
 
-    ' The 24 node ids of structure 1.2 (the page part of an alias value must be one of them).
+    ' The 26 node ids of structure 1.2 (the page part of an alias value must be one of them).
     Private Shared ReadOnly PageIds As String() = {
         "general", "recipients", "images", "video", "audio", "documents", "documents-pdf", "documents-epub",
-        "documents-text", "documents-html", "documents-converter", "files", "file-types", "history", "file-manager",
-        "resources", "devices", "external-control", "ocr", "translation", "hotkeys", "gestures", "storage", "about"}
+        "documents-text", "documents-html", "documents-converter", "files", "file-types", "explorer-menu", "history", "file-manager",
+        "resources", "devices", "external-control", "ocr", "translation", "hotkeys", "gestures", "storage", "companion-programs", "about"}
 
     Private Shared Function NewSpec() As WindowSpec
         Return SettingsWindow.Spec(New ViewerFixture().Context())
@@ -65,12 +65,12 @@ Public NotInheritable Class SettingsWindowTests
     End Sub
 
     <Fact>
-    Public Sub Tree_SixSections_InTheOrderOfStructure_1_2()
+    Public Sub Tree_SevenSections_InTheOrderOfStructure_1_2()
         Dim tree As NavTree = NewSpec().Tree.Invoke()
-        Assert.Equal({"main", "viewing", "files-folders", "network-devices", "image-text", "program"},
+        Assert.Equal({"main", "viewing", "sec-documents", "files-folders", "network-devices", "image-text", "program"},
                      tree.Sections.Select(Function(s) s.Id).ToArray())
-        Assert.Equal(New String() {"", Localization.T("ПРОСМОТР"), Localization.T("ФАЙЛЫ И ПАПКИ"), Localization.T("СЕТЬ И УСТРОЙСТВА"),
-                                   Localization.T("ТЕКСТ НА ИЗОБРАЖЕНИЯХ"), Localization.T("ПРОГРАММА")},
+        Assert.Equal(New String() {"", Localization.T("ПРОСМОТР"), Localization.T("ДОКУМЕНТЫ"), Localization.T("ФАЙЛЫ И ПАПКИ"),
+                                   Localization.T("СЕТЬ И УСТРОЙСТВА"), Localization.T("ТЕКСТ НА ИЗОБРАЖЕНИЯХ"), Localization.T("ПРОГРАММА")},
                      tree.Sections.Select(Function(s) s.Caption).ToArray())
     End Sub
 

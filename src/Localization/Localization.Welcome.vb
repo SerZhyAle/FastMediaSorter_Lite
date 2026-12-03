@@ -259,6 +259,11 @@ Partial Public NotInheritable Class Localization
             "Sfondo - {0}; rotella - {1}.", "Fondo - {0}; rueda - {1}.", "Fond - {0} ; molette - {1}.",
             "Fundo - {0}; roda - {1}.", "الخلفية - {0}؛ والعجلة - {1}.", "पृष्ठभूमि - {0}; व्हील - {1}.",
             "পটভূমি - {0}; চাকা - {1}.", "پس منظر - {0}؛ وہیل - {1}.", "背景 - {0}；滚轮 - {1}。")
+        Add("Тема - {0}; фон - {1}; колесо - {2}.",
+            "Theme - {0}; background - {1}; wheel - {2}.", "Тема - {0}; фон - {1}; колесо - {2}.", "Design - {0}; Hintergrund - {1}; Mausrad - {2}.",
+            "Tema - {0}; sfondo - {1}; rotella - {2}.", "Tema - {0}; fondo - {1}; rueda - {2}.", "Thème - {0} ; fond - {1} ; molette - {2}.",
+            "Tema - {0}; fundo - {1}; roda - {2}.", "السمة - {0}؛ والخلفية - {1}؛ والعجلة - {2}.", "थीम - {0}; पृष्ठभूमि - {1}; व्हील - {2}.",
+            "থিম - {0}; পটভূমি - {1}; চাকা - {2}.", "تھیم - {0}؛ پس منظر - {1}؛ وہیل - {2}.", "主题 - {0}；背景 - {1}；滚轮 - {2}。")
         Add("Папки назначаются здесь: {0}; переход после копирования - {1}.",
             "Folders are assigned here: {0}; moving on after copying - {1}.", "Папки призначаються тут: {0}; перехід після копіювання - {1}.", "Ordner werden hier festgelegt: {0}; der Wechsel nach dem Kopieren - {1}.",
             "Le cartelle si assegnano qui: {0}; il passaggio dopo la copia - {1}.", "Las carpetas se asignan aquí: {0}; pasar a la siguiente tras copiar - {1}.", "Les dossiers s'attribuent ici : {0} ; le passage au suivant après une copie - {1}.",

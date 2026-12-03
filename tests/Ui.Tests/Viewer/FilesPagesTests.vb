@@ -196,6 +196,6 @@ Public NotInheritable Class FilesPagesTests
     Public Sub Tree_Lists_Files_And_FileManager_Under_Files_And_Folders()
         Dim spec As WindowSpec = SettingsWindow.Spec(New ViewerFixture().Context())
         Dim section As NavSection = spec.Tree.Invoke().Sections.First(Function(s) s.Id = "files-folders")
-        Assert.Equal(New String() {"files", "file-types", "history", "file-manager"}, section.Entries.OfType(Of PageNode)().Select(Function(n) n.Id).ToArray())
+        Assert.Equal(New String() {"files", "file-types", "explorer-menu", "history", "file-manager"}, section.Entries.OfType(Of PageNode)().Select(Function(n) n.Id).ToArray())
     End Sub
 End Class

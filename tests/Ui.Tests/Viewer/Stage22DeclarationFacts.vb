@@ -208,6 +208,11 @@ Public NotInheritable Class Stage22DeclarationFacts
         Dim dlg = ExchangeAccountDialogs.Standard(save:=True, serverName:="Home Exchange", accepted:=accepted)
         Assert.Equal("exchange-standard-save", dlg.Id)
         Assert.Equal("exchange-mark", dlg.HeaderMark)
+        Dim noteRow = DirectCast(dlg.Groups(0).Rows(1), InfoSetting)
+        Assert.Equal(ExchangeEntryText.OperatorCanReadNote(), noteRow.Value.Invoke())
+        Dim sealedDlg = ExchangeAccountDialogs.Standard(save:=True, serverName:="Home Exchange", accepted:=accepted, sealedMode:=True)
+        Dim sealedNoteRow = DirectCast(sealedDlg.Groups(0).Rows(1), InfoSetting)
+        Assert.Equal(ExchangeEntryText.SealedStandardNote(), sealedNoteRow.Value.Invoke())
         Dim draft As New DraftValues()
         For Each groupId As String In ExchangeSettingsStandard.Groups
             draft.SetValue("group." & groupId, False)
@@ -366,6 +371,21 @@ Public NotInheritable Class Stage22DeclarationFacts
         Dim serverGroup = withServers.Steps.Last().Groups.FirstOrDefault(Function(g) g.Id = "servers")
         Assert.NotNull(serverGroup)
         Assert.Equal(2, serverGroup.Rows.Length)
+
+        Dim appearanceStep = unpacked.Steps.First(Function(s) s.Id = "appearance")
+        Dim controlsGroup = appearanceStep.Groups.First(Function(g) g.Id = "controls")
+        Dim themeRow = TryCast(controlsGroup.Rows.FirstOrDefault(Function(r) r.Id = "ui-theme"), ChoiceSetting)
+        Assert.NotNull(themeRow)
+        Assert.Equal(New String() {"system", "light", "dark"}, themeRow.Choices.Invoke().Select(Function(c) c.Id).ToArray())
+
+        Dim opened As WelcomeSnapshot = WelcomeSnapshot.FromHost(fakeHost)
+        WelcomeApply.Commit(fakeHost, New DraftValues(), opened)
+        Assert.Null(fakeHost.AppliedUiTheme)
+
+        Dim changedDraft As New DraftValues()
+        changedDraft.Set("ui-theme", "dark")
+        WelcomeApply.Commit(fakeHost, changedDraft, opened)
+        Assert.Equal(ThemeMode.Dark, fakeHost.AppliedUiTheme)
     End Sub
 
     <Fact>
@@ -394,6 +414,7 @@ Public NotInheritable Class Stage22DeclarationFacts
         Implements IWelcomeHost
 
         Private ReadOnly _servers As IReadOnlyList(Of WelcomeServerRow)
+        Friend AppliedUiTheme As ThemeMode?
 
         Friend Sub New(servers As IReadOnlyList(Of WelcomeServerRow))
             _servers = servers
@@ -402,6 +423,11 @@ Public NotInheritable Class Stage22DeclarationFacts
         Public ReadOnly Property CurrentLanguage As String Implements IWelcomeHost.CurrentLanguage
             Get
                 Return "en"
+            End Get
+        End Property
+        Public ReadOnly Property UiTheme As ThemeMode Implements IWelcomeHost.UiTheme
+            Get
+                Return ThemeMode.System
             End Get
         End Property
         Public ReadOnly Property ColorScheme As Integer Implements IWelcomeHost.ColorScheme
@@ -427,6 +453,9 @@ Public NotInheritable Class Stage22DeclarationFacts
         Public Sub SetUiLanguage(code As String) Implements IWelcomeHost.SetUiLanguage
         End Sub
         Public Sub SaveSettingsNow() Implements IWelcomeHost.SaveSettingsNow
+        End Sub
+        Public Sub ApplyUiTheme(mode As ThemeMode) Implements IWelcomeHost.ApplyUiTheme
+            AppliedUiTheme = mode
         End Sub
         Public Sub ApplyAppearance(scheme As Integer, wheelZooms As Boolean) Implements IWelcomeHost.ApplyAppearance
         End Sub

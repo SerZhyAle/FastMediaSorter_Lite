@@ -266,7 +266,7 @@ Friend NotInheritable Class HelpPage
             New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True}
         }
         If withinLimit Then
-            answers.Add(New DialogAnswer("send", Localization.T("Отправить автору"), AnswerRole.Affirmative) With {.Glyph = "action.email"})
+            answers.Add(New DialogAnswer("send", Localization.T("Отправить автору"), AnswerRole.Affirmative))
         End If
 
         Dim sev As Tone = If(isPartial OrElse Not withinLimit, Tone.Warning, Tone.Info)

@@ -128,11 +128,12 @@ Public Class ConnectionDiagnosisTests
         New String() {"invalid-payload", "wire", "-", "The server did not accept these settings: they are damaged or too large.", "Сервер не принял эти настройки: они повреждены или слишком велики.", "Сервер не прийняв ці налаштування: вони пошкоджені або завеликі."},
         New String() {"app-id-mismatch", "wire", "operator", "This server does not keep settings of this program for this account.", "Этот сервер не хранит настройки этой программы для этого аккаунта.", "Цей сервер не зберігає налаштування цієї програми для цього акаунта."},
         New String() {"version-incompatible", "wire", "operator", "The server does not support this version of the settings format.", "Сервер не поддерживает эту версию формата настроек.", "Сервер не підтримує цю версію формату налаштувань."},
+        New String() {"settings-not-addressed", "local", "-", "This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings.", "Это устройство добавили после сохранения стандартных настроек, поэтому оно не может их открыть. Сохраните стандартные настройки заново с устройства, на котором они уже есть.", "Цей пристрій додали після збереження стандартних налаштувань, тому він не може їх відкрити. Збережіть стандартні налаштування знову з пристрою, на якому вони вже є."},
         New String() {"refused", "wire", "operator", "The server refused this.", "Сервер отказал в этом.", "Сервер відмовив у цьому."}}
 
     <Fact>
     Public Sub EveryRowOfTheMessageTablesIsPinnedVerbatimWithItsKindAndStep()
-        Assert.Equal(43, MessageRows.Length)
+        Assert.Equal(44, MessageRows.Length)
         Dim seen As New HashSet(Of String)()
         For Each row As String() In MessageRows
             Dim code As String = row(0)
@@ -190,7 +191,7 @@ Public Class ConnectionDiagnosisTests
             "limit-reached-clipboard", "not-permitted", "declined", "timeout", "unsupported",
             "unreachable-server", "unreachable-device", "unanswered", "tls-failed", "certificate-changed",
             "empty-credential", "server-offline", "resource-locked", "clipboard-empty",
-            "share-paused", "e2e-missing", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "admin-disabled", "refused"
+            "share-paused", "e2e-missing", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
         }
 
         For Each code In codes
@@ -242,6 +243,29 @@ Public Class ConnectionDiagnosisTests
         Assert.Same(ConnectionDiagnosisMessages.Refused, ConnectionDiagnosisMessages.OfWire("e2e-missing-peer"))
         ' the row asks for no update (items DP and CK)
         Assert.DoesNotContain("update", english, StringComparison.OrdinalIgnoreCase)
+    End Sub
+
+    ''' <summary>DEVICE-EXCHANGE 1.28 section 52 item HB: `settings-not-addressed` is a local row (not a wire reason) with
+    ''' exact EN/RU/UK text from the contract and distinct translations in every shipped UI language.</summary>
+    <Fact>
+    Public Sub SettingsNotAddressedHasItsOwnSentenceInEveryInterfaceLanguageAndIsNotAWireReason()
+        Dim english As String = ConnectionDiagnosisLocalization.GetMessageText("settings-not-addressed", "en")
+        Assert.Equal("This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings.", english)
+        For Each code As String In Localization.Codes.Concat(Locales13).Distinct()
+            Dim text As String = ConnectionDiagnosisLocalization.GetMessageText("settings-not-addressed", code)
+            Assert.False(String.IsNullOrWhiteSpace(text), "settings-not-addressed missing for " & code)
+            Assert.NotEqual("settings-not-addressed", text)
+            If code <> "en" Then Assert.NotEqual(english, text)
+            Assert.DoesNotContain("{0}", text)
+            Assert.DoesNotContain(ChrW(&H201C).ToString(), text)
+            Assert.DoesNotContain(ChrW(&H201D).ToString(), text)
+            Assert.DoesNotContain("...", text)
+        Next
+        Assert.Equal(ConnectionDiagnosisKind.Local, ConnectionDiagnosisMessages.SettingsNotAddressed.Kind)
+        Assert.False(ConnectionDiagnosisMessages.SettingsNotAddressed.StepValue.HasValue)
+        Assert.False(ConnectionDiagnosisMessages.SettingsNotAddressed.IsWalked)
+        Assert.Same(ConnectionDiagnosisMessages.SettingsNotAddressed, ConnectionDiagnosisMessages.OfCode("settings-not-addressed"))
+        Assert.Same(ConnectionDiagnosisMessages.Refused, ConnectionDiagnosisMessages.OfWire("settings-not-addressed"))
     End Sub
 
     ''' <summary>DEVICE-EXCHANGE 1.3 amendment of 2026-10-17 (named by LIVE-BROADCAST 1.1): the one `format-unsupported` sentence, in the

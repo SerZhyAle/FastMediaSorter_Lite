@@ -131,6 +131,24 @@ Public Class TextFilePagerTests
     End Sub
 
     <Fact>
+    Public Sub A_line_longer_than_the_margin_keeps_its_CRLF_when_a_cut_falls_inside_it()
+        For Each sample As Encoding In New Encoding() {Encoding.ASCII, New UnicodeEncoding(False, False)}
+            ' The first nominal cut falls between the CR and the LF of a line far longer than the margin.
+            Dim units As Integer = TextFilePager.MinWindowBytes \ sample.GetByteCount("a")
+            Dim content As String = New String("a"c, units - 1) & vbCrLf & New String("b"c, units)
+            Dim path As String = WriteTemp(sample.GetBytes(content))
+            Try
+                Dim pager As New TextFilePager(path, sample, 0, TextFilePager.MinWindowBytes)
+                Assert.EndsWith("a", pager.ReadWindow(0))
+                Assert.StartsWith(vbCrLf, pager.ReadWindow(1))
+                Assert.Equal(content, Joined(pager))
+            Finally
+                File.Delete(path)
+            End Try
+        Next
+    End Sub
+
+    <Fact>
     Public Sub Seek_returns_the_window_holding_the_offset()
         Dim content As String = Repeat("line of text number" & vbLf, 6000)
         Dim path As String = WriteTemp(Encoding.ASCII.GetBytes(content))

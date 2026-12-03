@@ -145,9 +145,19 @@
           "anchor": "files"
         },
         {
+          "id": "settings.explorer-menu",
+          "name": "Explorer context menu",
+          "anchor": "files"
+        },
+        {
           "id": "settings.history",
           "name": "History",
           "anchor": "files"
+        },
+        {
+          "id": "settings.companion-programs",
+          "name": "Companion programs",
+          "anchor": "about"
         }
       ]
     },

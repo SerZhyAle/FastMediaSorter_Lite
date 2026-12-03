@@ -35,6 +35,7 @@ Friend NotInheritable Class ExchangeDevicesPage
             "kind",
             Localization.T("Тип"),
             Function() New ChoiceItem() {
+                New ChoiceItem("", Localization.T("Все типы")),
                 New ChoiceItem("device", ExchangeServerRows.DeviceKindCaption(DeviceListKind.Device)),
                 New ChoiceItem("resource", ExchangeServerRows.DeviceKindCaption(DeviceListKind.Resource)),
                 New ChoiceItem("broadcast", ExchangeServerRows.DeviceKindCaption(DeviceListKind.Broadcast)),

@@ -388,6 +388,11 @@ Friend NotInheritable Class ExchangeEntryText
         Return Localization.T("Оператор сервера может прочитать сохранённые настройки.")
     End Function
 
+    ''' <summary>DEVICE-EXCHANGE 1.28 section 52 item HB: verbatim honest disclosure for `formatVersion` 2 sealed settings standards.</summary>
+    Friend Shared Function SealedStandardNote() As String
+        Return Localization.T("Стандартные настройки шифруются на вашем устройстве для других ваших устройств с этой программой. Тот, кто управляет сервером обмена, видит только время сохранения и размер, но не сами настройки.")
+    End Function
+
     Friend Shared Function SaveStandardConfirm() As String
         Return Localization.T("Сохранить как СТАНДАРТ")
     End Function

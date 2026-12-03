@@ -55,6 +55,14 @@ Partial Public Class Main_Form
             toolTip.InitialDelay = 700  ' Time before appearing
             toolTip.ReshowDelay = 500   ' Time before reappearing
             toolTip.ShowAlways = True   ' Show even if form is not active
+#If Not NETFRAMEWORK Then
+            ChromeToolTip.Attach(toolTip,
+                                 Function() If(chrome_Text_Font, Me.Font),
+                                 Function() ChromeScale(),
+                                 Function() Localization.IsRightToLeft(),
+                                 Function() ThemeService.Palette,
+                                 Function() chrome_High_Contrast OrElse SystemInformation.HighContrast)
+#End If
         End If
 
         ' --- Buttons and Checkboxes ---
@@ -135,6 +143,7 @@ Partial Public Class Main_Form
             OpenPhoneConnectionCodeFile(argument.Substring(PhoneCodeFileCommandPrefix.Length))
             Return
         End If
+        If TryHandleExplorerConvertDocumentArgument(argument) Then Return
 #End If
 
         Dim is_Form_Minimized As Boolean = (Me.WindowState = FormWindowState.Minimized)
@@ -433,6 +442,8 @@ Partial Public Class Main_Form
         End If
 
 #If Not NETFRAMEWORK Then
+        argument_For_Path = ExplorerLaunchArguments.RepairDriveRootQuote(argument_For_Path)
+        If TryHandleExplorerConvertDocumentArgument(argument_For_Path) Then Return
         ' Specification 277: a file arriving from outside does not take an edited text away unasked.
         If Not TextEditorAllowsLeaving(Sub() ProcessArgument(argument_Raw_Text)) Then Return
         ' A file forwarded by another process can arrive before the deferred first-launch wizard.

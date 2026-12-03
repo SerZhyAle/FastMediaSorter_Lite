@@ -18,18 +18,23 @@ Imports System.Windows.Forms
 '     delete, translate).
 Partial Public Class Main_Form
 
+#If NETFRAMEWORK Then
     Private WithEvents btn_Overflow As Button      ' row 1
     Private WithEvents btn_Overflow_2 As Button    ' row 2
     Private overflow_Menu As ContextMenuStrip
     Private overflow_Menu_2 As ContextMenuStrip
-
-    ' Row height shared with ApplyModernStyling (set there); gap between the rows.
-    Private toolbar_Row_Height As Integer = 24
     Private Const Toolbar_Row_Gap As Integer = 2
-
-    ' Row 1 tail (after the priority core + folder box) and the whole of row 2, in
-    ' reading order. Built by BuildToolbarOverflow.
     Private toolbar_Row1_Tail As Control()
+    Private ReadOnly overflow_Menu_Signatures As New Dictionary(Of ContextMenuStrip, String)()
+    Private Const Folder_Box_Pref_Width As Integer = 320
+    Private Const Folder_Box_Min_Width As Integer = 90
+    Private laying_Out_Toolbar As Boolean = False
+#End If
+
+    ' Row height shared with ApplyModernStyling (set there).
+    Private toolbar_Row_Height As Integer = 24
+
+    ' Row 2 item order (shared with Main_Form.Chrome.vb). Built by BuildToolbarOverflow.
     Private toolbar_Row2_Items As Control()
 
     ' Toolbar items intentionally collapsed out of the layout entirely (kept hidden,
@@ -39,24 +44,13 @@ Partial Public Class Main_Form
     ' translate buttons, which are shown only for still images.
     Private ReadOnly toolbar_Hidden_Items As New HashSet(Of Control)()
 
-    ''' <summary>What each overflow menu was last built from, so LayoutToolbar - which
-    ''' runs on every file flip - can skip a rebuild that would produce the same menu.
-    ''' </summary>
-    Private ReadOnly overflow_Menu_Signatures As New Dictionary(Of ContextMenuStrip, String)()
-
-    ' Folder box width bounds (px). Preferred matches ApplyModernStyling's 320.
-    Private Const Folder_Box_Pref_Width As Integer = 320
-    Private Const Folder_Box_Min_Width As Integer = 90
-
-    ' Guards the self-triggered SizeChanged that setting the panel height raises.
-    Private laying_Out_Toolbar As Boolean = False
-
     ''' <summary>
-    ''' Creates the two right-edge overflow buttons + menus and records the row
-    ''' item order. Called from BuildModernLayout after the OCR/Share buttons are
+    ''' Records the row item order and, on the net48 fallback, creates the two right-edge
+    ''' overflow buttons + menus. Called from BuildModernLayout after the OCR/Share buttons are
     ''' added and before ApplyModernStyling (so the buttons are styled uniformly).
     ''' </summary>
     Friend Sub BuildToolbarOverflow(host As Panel)
+#If NETFRAMEWORK Then
         If host Is Nothing OrElse btn_Overflow IsNot Nothing Then Return
 
         btn_Overflow = New Button With {.Name = "btn_Overflow", .Text = "»", .AutoSize = True, .TabStop = False, .Visible = False}
@@ -67,11 +61,13 @@ Partial Public Class Main_Form
         overflow_Menu = New ContextMenuStrip()
         overflow_Menu_2 = New ContextMenuStrip()
 
-        ' Row 1 tail (the priority core chkbox/sort/folder-label/folder-box is
-        ' handled explicitly in LayoutRow1).
+        ' Row 1 tail (the priority core + folder box is handled explicitly in LayoutRow1).
         toolbar_Row1_Tail = New Control() {
             btn_choose_file, btn_Select_Folder, btn_Review, btn_Panel,
             btn_Full_Screen, lbl_Slideshow_Time, btn_Language, lbl_Info}
+#Else
+        If toolbar_Row2_Items IsNot Nothing Then Return
+#End If
 
         ' Row 2 (navigation + file actions). The two translate buttons sit at the
         ' end - our OCR overlay, then the "in browser" companion (doc-html-translate).
@@ -92,15 +88,17 @@ Partial Public Class Main_Form
         toolbar_Row2_Items = row2.ToArray()
     End Sub
 
-    ''' <summary>Localizes the overflow button tooltips. Called from
-    ''' InitializeTooltips and LngCh.</summary>
+    ''' <summary>Localizes the overflow button tooltips on net48. Called from InitializeTooltips and LngCh.</summary>
     Friend Sub LocalizeToolbarOverflow()
+#If NETFRAMEWORK Then
         If toolTip Is Nothing Then Return
         Dim tip As String = Localization.T("Ещё - кнопки, не поместившиеся в строку.")
         If btn_Overflow IsNot Nothing Then toolTip.SetToolTip(btn_Overflow, tip)
         If btn_Overflow_2 IsNot Nothing Then toolTip.SetToolTip(btn_Overflow_2, tip)
+#End If
     End Sub
 
+#If NETFRAMEWORK Then
     Private Function EffWidth(c As Control) As Integer
         If c Is cmbox_Media_Folder Then Return c.Width
         If c.AutoSize Then Return Math.Max(c.Width, c.PreferredSize.Width)
@@ -123,16 +121,13 @@ Partial Public Class Main_Form
         c.Top = CenterTop(c, rowTop, rowH)
         x += EffWidth(c) + c.Margin.Right
     End Sub
+#End If
 
     ''' <summary>
-    ''' Lays the toolbar out as two rows, shrinking the folder box and spilling a
-    ''' row's trailing controls into its overflow menu as needed. Cheap; safe to
-    ''' call on every resize / navigation.
+    ''' Lays the toolbar out as two rows on net48; no-op on mainline where floating ChromeHost owns layout.
     ''' </summary>
     Friend Sub LayoutToolbar()
-#If Not NETFRAMEWORK Then
-        If ModernChromeOn() Then Return
-#End If
+#If NETFRAMEWORK Then
         If Not modern_Layout_Built OrElse flow_Toolbar Is Nothing Then Return
         If toolbar_Row2_Items Is Nothing OrElse cmbox_Media_Folder Is Nothing Then Return
         If laying_Out_Toolbar Then Return
@@ -159,14 +154,14 @@ Partial Public Class Main_Form
             ' rectangles its controls had when the region was cut. A button shown or
             ' moved by this pass needs a new hole, or it is invisible and unclickable
             ' (audit B-03). Still inside the re-entrancy guard.
-#If NETFRAMEWORK Then
             If flow_Toolbar.Parent Is panel_Media Then ApplyToolbarRegion(True)
-#End If
         Finally
             laying_Out_Toolbar = False
         End Try
+#End If
     End Sub
 
+#If NETFRAMEWORK Then
     ''' <summary>Row 1: priority core (checkbox / sort / "Folder:" label) + the
     ''' flexible folder box + the file/folder action tail that overflows.</summary>
     Private Function LayoutRow1(rowTop As Integer, rowH As Integer, innerLeft As Integer, innerRight As Integer) As List(Of Control)
@@ -270,6 +265,7 @@ Partial Public Class Main_Form
         If showOverflow Then PinOverflowButton(btn_Overflow_2, rowTop, rowH, innerRight)
         Return menu
     End Function
+#End If
 
     ''' <summary>Collapses a toolbar item out of the layout entirely (or restores
     ''' it). Hidden items are skipped by LayoutRow1/LayoutRow2 and never re-shown by
@@ -284,6 +280,7 @@ Partial Public Class Main_Form
         End If
     End Sub
 
+#If NETFRAMEWORK Then
     Private Sub PinOverflowButton(b As Button, rowTop As Integer, rowH As Integer, innerRight As Integer)
         b.Left = innerRight - EffWidth(b) - b.Margin.Right
         b.Top = CenterTop(b, rowTop, rowH)
@@ -343,6 +340,7 @@ Partial Public Class Main_Form
 
         overflow_Menu_Signatures(menu) = signature
     End Sub
+#End If
 
     ''' <summary>
     ''' Empties a ToolStrip item collection AND disposes what it removes. Items.Clear on
@@ -402,6 +400,7 @@ Partial Public Class Main_Form
         End Select
     End Function
 
+#If NETFRAMEWORK Then
     Private Sub btn_Overflow_Click(sender As Object, e As EventArgs) Handles btn_Overflow.Click
         If overflow_Menu IsNot Nothing AndAlso overflow_Menu.Items.Count > 0 Then
             overflow_Menu.Show(btn_Overflow, New Point(0, btn_Overflow.Height))
@@ -426,5 +425,6 @@ Partial Public Class Main_Form
                 lbl_Slideshow_Time.TextChanged
         LayoutToolbar()
     End Sub
+#End If
 
 End Class

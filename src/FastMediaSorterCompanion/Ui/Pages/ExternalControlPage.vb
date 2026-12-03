@@ -349,12 +349,7 @@ Friend NotInheritable Class ExternalControlPage
     ' ---- D1 and D3 (Friend Shared: AccountDialogScenes builds them) ---------------------------------------
 
     Friend Shared Function AlwaysQuestion(deviceName As String) As QuestionDialog
-        Return New QuestionDialog("dlg-ec-always", W(ExternalControlKeys.AlwaysTitle),
-                                  ExternalControlWords.TextF(ExternalControlKeys.AlwaysBody, deviceName)) With {
-            .Severity = Tone.Warning,
-            .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", W(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True},
-                New DialogAnswer("always", W(ExternalControlKeys.Always), AnswerRole.Affirmative)}}
+        Return ExternalControlDialogs.AlwaysQuestion(deviceName)
     End Function
 
     ''' <summary>D3 of structure 7.10: the whole log, newest first, read off the UI thread by the table's Load.</summary>

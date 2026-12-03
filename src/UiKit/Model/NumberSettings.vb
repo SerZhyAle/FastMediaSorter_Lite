@@ -1,3 +1,5 @@
+Imports System.Globalization
+
 Namespace Model
 
     Public NotInheritable Class NumberSetting
@@ -68,6 +70,57 @@ Namespace Model
         Public Property Maximum As Integer                ' in the counted unit; 0 = no cap
         Public Property [Optional] As Boolean             ' False = Read never returns Nothing
         Public Property UnitTexts As Func(Of String())    ' the two unit texts, from the program's table
+    End Class
+
+    Public Structure NumberRange
+        Implements IEquatable(Of NumberRange)
+
+        Public ReadOnly Low As Integer
+        Public ReadOnly High As Integer
+
+        Public Sub New(low As Integer, high As Integer)
+            Me.Low = low
+            Me.High = high
+        End Sub
+
+        Public Overloads Function Equals(other As NumberRange) As Boolean Implements IEquatable(Of NumberRange).Equals
+            Return Low = other.Low AndAlso High = other.High
+        End Function
+
+        Public Overrides Function Equals(obj As Object) As Boolean
+            Return TypeOf obj Is NumberRange AndAlso Equals(DirectCast(obj, NumberRange))
+        End Function
+
+        Public Overrides Function GetHashCode() As Integer
+            Return (Low * 397) Xor High
+        End Function
+
+        Public Overrides Function ToString() As String
+            Return Low.ToString(CultureInfo.InvariantCulture) & "-" & High.ToString(CultureInfo.InvariantCulture)
+        End Function
+
+        Public Shared Operator =(a As NumberRange, b As NumberRange) As Boolean
+            Return a.Equals(b)
+        End Operator
+
+        Public Shared Operator <>(a As NumberRange, b As NumberRange) As Boolean
+            Return Not a.Equals(b)
+        End Operator
+    End Structure
+
+    Public NotInheritable Class NumberRangeSetting
+        Inherits ValueSetting(Of NumberRange)
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Minimum As Integer
+        Public Property Maximum As Integer = 100
+        Public Property Increment As Integer = 1
+        Public Property LowLabel As String
+        Public Property HighLabel As String
+        Public Property Unit As String
     End Class
 
 End Namespace

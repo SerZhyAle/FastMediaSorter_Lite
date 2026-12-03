@@ -83,6 +83,19 @@ Namespace Model
         Public Property MaxRows As Integer = 8
     End Class
 
+    ''' <summary>Read-only level meter (UI-32): a progress bar paired with its current value in words.</summary>
+    Public NotInheritable Class LevelMeterSetting
+        Inherits SettingBase
+
+        Public Sub New(id As String, caption As String)
+            MyBase.New(id, caption)
+        End Sub
+
+        Public Property Level As Func(Of Double)
+        Public Property ValueText As Func(Of Double, String)
+        Public Property RefreshEvery As TimeSpan = TimeSpan.FromMilliseconds(100)
+    End Class
+
     Public NotInheritable Class CustomSetting
         Inherits SettingBase
 

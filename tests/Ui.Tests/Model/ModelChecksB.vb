@@ -695,7 +695,7 @@ Public Class ModelChecksB
         If r Is Nothing Then Return False
         Return TypeOf r Is BoolSetting OrElse TypeOf r Is ChoiceSetting OrElse TypeOf r Is TextSetting OrElse
                TypeOf r Is PathSetting OrElse TypeOf r Is SliderSetting OrElse TypeOf r Is NumberSetting OrElse
-               TypeOf r Is DecimalSetting OrElse TypeOf r Is OptionalNumberSetting OrElse TypeOf r Is TimeSetting OrElse
+               TypeOf r Is NumberRangeSetting OrElse TypeOf r Is DecimalSetting OrElse TypeOf r Is OptionalNumberSetting OrElse TypeOf r Is TimeSetting OrElse
                TypeOf r Is DurationSetting OrElse TypeOf r Is SecretSetting OrElse TypeOf r Is ShortcutSetting OrElse
                TypeOf r Is PickSettingBase OrElse r.GetType().Name.StartsWith("CustomValueSetting", StringComparison.Ordinal)
     End Function

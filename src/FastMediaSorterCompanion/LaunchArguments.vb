@@ -28,6 +28,8 @@ Friend NotInheritable Class LaunchPlan
     Friend Property Folder As String
     ''' <summary>Optional target page from <c>show --page &lt;id&gt;</c> (spec 10-G2).</summary>
     Friend Property PageId As String = ""
+    ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3).</summary>
+    Friend Property ExchangeServerRequested As Boolean
 
     ''' <summary>The payload a second instance forwards to the first: the clipboard marker, the folder, the add-resource
     ''' intents, the schedule or broadcast payload, the show-window request or the plain-start marker - in that order.
@@ -40,6 +42,7 @@ Friend NotInheritable Class LaunchPlan
         If AddResourceRequested Then Return Program.AddResourceCommand
         If SchedulePayload.Length > 0 Then Return SchedulePayload
         If BroadcastPayload.Length > 0 Then Return BroadcastPayload
+        If ExchangeServerRequested Then Return Program.ExchangeServerCommand
         If WindowRequested Then Return Program.ShowWindowCommand
         If SilentTray Then Return ""
         Return Program.PlainStartCommand
@@ -79,6 +82,9 @@ Friend Module LaunchArguments
                    String.Equals(a, Program.AddResourceCommand, StringComparison.Ordinal) Then
                 plan.WindowRequested = True
                 plan.AddResourceRequested = True
+            ElseIf a.StartsWith(CompanionCommand.ScheduleBackupCommandPrefix, StringComparison.Ordinal) Then
+                plan.WindowRequested = True
+                If CompanionCommand.Parse(a).Kind = CompanionCommandKind.ScheduleBackup Then plan.SchedulePayload = a
             ElseIf a.StartsWith(CompanionCommand.ScheduleCommandPrefix, StringComparison.Ordinal) Then
                 ' Validated by the same parser a running instance applies; an invalid one is just a show-window.
                 plan.WindowRequested = True
@@ -88,6 +94,11 @@ Friend Module LaunchArguments
                 ' has no leading "-"), which never opened the window. Now it opens it; an invalid path is a show-window.
                 plan.WindowRequested = True
                 If CompanionCommand.Parse(a).Kind = CompanionCommandKind.Broadcast Then plan.BroadcastPayload = a
+            ElseIf String.Equals(a, Program.ExchangeServerFlag, StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, "/exchange-server", StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, CompanionCommand.ExchangeCommand, StringComparison.Ordinal) Then
+                plan.WindowRequested = True
+                plan.ExchangeServerRequested = True
             ElseIf String.Equals(a, Program.ShowWindowFlag, StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, "/show", StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, Program.ShowWindowCommand, StringComparison.Ordinal) Then

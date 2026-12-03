@@ -17,6 +17,8 @@ Friend NotInheritable Class ServerAdminContext
     Private ReadOnly _gate As New Object()
     Private ReadOnly _subscribers As New List(Of Action)()
     Private ReadOnly _results As New Dictionary(Of String, ServerActionResult)(StringComparer.Ordinal)
+    ''' <summary>The server state each page's last result was recorded in (see DropStaleFailures).</summary>
+    Private ReadOnly _resultKinds As New Dictionary(Of String, ExchangeRunKind)(StringComparer.Ordinal)
     Private ReadOnly _readSnapshot As Func(Of CancellationToken, Task(Of ExchangeSnapshot))
     Private ReadOnly _loadAccounts As Func(Of CancellationToken, Task(Of ExchangeAccountsView))
     Private ReadOnly _loadDevices As Func(Of String, CancellationToken, Task(Of IReadOnlyList(Of ExchangeDeviceListRow)))
@@ -105,7 +107,7 @@ Friend NotInheritable Class ServerAdminContext
 
     ''' <summary>Fixture override: initial draft values for `pending` / `invalid` scenes.</summary>
     Friend Property PendingLogDaysOverride As Integer?
-    Friend Property InvalidRangeOverride As PortRange?
+    Friend Property InvalidRangeOverride As NumberRange?
 
     ''' <summary>The three things W3 asks the Share Manager's main window to do. Assigned by MainWindow.ServerWindow.vb;
     ''' Nothing in fixtures - commands check IsNot Nothing.</summary>
@@ -244,9 +246,29 @@ Friend NotInheritable Class ServerAdminContext
         Dim m As ExchangeGroupModel = ExchangeGroupModel.Build(snap)
         _snapshot = snap
         _model = m
+        DropStaleFailures(m.Kind)
         SyncBaselines(snap, m)
         NotifyChanged()
     End Function
+
+    ''' <summary>A refused action's red line (for example "not started, a service is already running") describes
+    ''' the state the action was tried in, and nothing else cleared it: it sat under a green "running" line for as
+    ''' long as the window stayed open. When a
+    ''' refresh finds the server in another state than the one the failure was recorded in, the line is no news and
+    ''' goes. A success line is kept (it confirms what the person just did), and a failure in an unchanged state is
+    ''' kept too (the server is still not running).</summary>
+    Private Sub DropStaleFailures(kind As ExchangeRunKind)
+        SyncLock _gate
+            For Each pageId As String In _results.Keys.ToList()
+                Dim r As ServerActionResult = _results(pageId)
+                Dim recorded As ExchangeRunKind
+                If r IsNot Nothing AndAlso Not r.Ok AndAlso _resultKinds.TryGetValue(pageId, recorded) AndAlso recorded <> kind Then
+                    _results.Remove(pageId)
+                    _resultKinds.Remove(pageId)
+                End If
+            Next
+        End SyncLock
+    End Sub
 
     ''' <summary>Loads accounts off the UI thread; throws when the server is Broken / unreachable so ListPage shows its failed state.</summary>
     Friend Async Function LoadAccountsRowsAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of ExchangeAccountRow))
@@ -376,6 +398,7 @@ Friend NotInheritable Class ServerAdminContext
         If String.IsNullOrEmpty(pageId) Then Return
         SyncLock _gate
             _results(pageId) = If(result, New ServerActionResult("", True))
+            _resultKinds(pageId) = _model.Kind
         End SyncLock
         NotifyChanged()
     End Sub

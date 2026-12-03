@@ -71,18 +71,37 @@ Public Class AskModelTests
         Assert.True(spec.Buttons(AskSpecs.ImportReplace).Destructive)
     End Sub
 
-    ''' <summary>126 UX-605: the answers are NAMED - no Yes/No box where "No" means "keep
-    ''' editing". Both real answers are destructive in their own way, so the default - and
-    ''' Escape - is "Отмена": a stray Enter from the editing session lands on neither.</summary>
+    ''' <summary>277 / FMSWIN-0534: Save is affirmative (non-destructive), Discard is destructive, and the
+    ''' default - and Escape - is "Отмена": a stray Enter from the editing session lands on neither.</summary>
     <Fact>
     Public Sub The_editor_close_question_names_its_answers_and_defaults_to_cancel()
-        Dim spec As AskSpec = AskSpecs.EditorUnsavedClose()
+        Dim spec As AskSpec = AskSpecs.TextEditUnsaved("note.txt")
         Assert.Equal(3, spec.Buttons.Count)
-        Assert.Equal(AskSpecs.EditorCloseCancel, spec.DefaultIndex)
-        Assert.Equal(AskSpecs.EditorCloseCancel, spec.CancelIndex)
-        Assert.True(spec.Buttons(AskSpecs.EditorCloseSave).Destructive)
-        Assert.True(spec.Buttons(AskSpecs.EditorCloseDiscard).Destructive)
-        Assert.False(spec.Buttons(AskSpecs.EditorCloseCancel).Destructive)
+        Assert.Equal(AskSpecs.TextEditUnsavedCancel, spec.DefaultIndex)
+        Assert.Equal(AskSpecs.TextEditUnsavedCancel, spec.CancelIndex)
+        Assert.False(spec.Buttons(AskSpecs.TextEditUnsavedSave).Destructive)
+        Assert.True(spec.Buttons(AskSpecs.TextEditUnsavedDiscard).Destructive)
+        Assert.False(spec.Buttons(AskSpecs.TextEditUnsavedCancel).Destructive)
+    End Sub
+
+    ''' <summary>FMSWIN-0534 Q-01: batch name collision moves from TaskDialog to kit D1 with four named answers,
+    ''' explanations in Detail, Replace destructive, and Cancel as default and Escape.</summary>
+    <Fact>
+    Public Sub Batch_name_collision_names_four_answers_defaults_to_cancel_and_describes_options()
+        Dim spec As AskSpec = AskSpecs.BatchNameCollision(3, 10)
+        Assert.Equal("q.batch-collision", spec.Id)
+        Assert.Equal(4, spec.Buttons.Count)
+        Assert.Empty(AskRules.Problems(spec))
+        Assert.True(AskRules.DefaultIsSafe(spec))
+        Assert.Equal(AskSpecs.BatchCollisionCancel, spec.DefaultIndex)
+        Assert.Equal(AskSpecs.BatchCollisionCancel, spec.CancelIndex)
+        Assert.True(spec.Buttons(AskSpecs.BatchCollisionReplace).Destructive)
+        Assert.False(spec.Buttons(AskSpecs.BatchCollisionKeepBoth).Destructive)
+        Assert.False(spec.Buttons(AskSpecs.BatchCollisionSkip).Destructive)
+        Assert.False(spec.Buttons(AskSpecs.BatchCollisionCancel).Destructive)
+        Assert.False(String.IsNullOrWhiteSpace(spec.Detail))
+        Assert.Contains(Localization.T("новые файлы получат имя вида «имя (2)»"), spec.Detail, StringComparison.Ordinal)
+        Assert.Contains(Localization.T("остальные файлы будут обработаны"), spec.Detail, StringComparison.Ordinal)
     End Sub
 
     ''' <summary>UX-331: "No" used to read as "cancel"; the three answers have three different words and Cancel is

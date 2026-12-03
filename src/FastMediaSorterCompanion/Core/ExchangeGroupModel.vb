@@ -27,20 +27,33 @@ Friend NotInheritable Class ExchangeSnapshot
     ''' SCM and netsh) - never call it on the UI thread.</summary>
     Friend Shared Function Read() As ExchangeSnapshot
         Dim s As ExchangeSnapshot = ReadCheap()
-        s.Report = ExchangeProcess.Inspect()
-        If s.ServiceExists OrElse ExchangeProcess.RunningPid() > 0 Then
-            Dim reply As ExchangeAdminReply = ExchangeAdmin.SendAsync(New ExchangeAdminRequest(ExchangeAdminRequest.OpStatus), Threading.CancellationToken.None).GetAwaiter().GetResult()
-            If reply.Ok Then
-                Dim status As ExchangeAdminStatus = ExchangeAdminParser.Status(reply.DataJson)
-                s.Report.Sealed = status.Sealed
-                If status.LogRetentionDays > 0 Then
-                    s.Report.KeepAwake = status.KeepAwake
-                    s.Report.LogRetentionDays = status.LogRetentionDays
+        ' Each part is read on its own and a failure of one is logged and left at its cheap value: the
+        ' firewall line and the buttons it drives must never stay at "could not read" because the binary or
+        ' the service's admin pipe misbehaved. A throw out of this method leaves the window on the probe-free
+        ' snapshot with nothing in the log (an enabled "Allow access" button next to a disabled "Remove the
+        ' rule" after the rule was added).
+        s.Firewall = ExchangeFirewall.QueryRule()
+        Try
+            s.Report = ExchangeProcess.Inspect()
+            If s.ServiceExists OrElse ExchangeProcess.RunningPid() > 0 Then
+                Dim reply As ExchangeAdminReply = ExchangeAdmin.SendAsync(New ExchangeAdminRequest(ExchangeAdminRequest.OpStatus), Threading.CancellationToken.None).GetAwaiter().GetResult()
+                If reply.Ok Then
+                    Dim status As ExchangeAdminStatus = ExchangeAdminParser.Status(reply.DataJson)
+                    s.Report.Sealed = status.Sealed
+                    If status.LogRetentionDays > 0 Then
+                        s.Report.KeepAwake = status.KeepAwake
+                        s.Report.LogRetentionDays = status.LogRetentionDays
+                    End If
                 End If
             End If
-        End If
-        s.ConsolePid = ExchangeProcess.RunningPid()
-        s.Firewall = ExchangeFirewall.QueryRule()
+        Catch ex As Exception
+            AppFileLogger.LogException("Exchange snapshot: reading the binary or the admin status", ex)
+        End Try
+        Try
+            s.ConsolePid = ExchangeProcess.RunningPid()
+        Catch ex As Exception
+            AppFileLogger.LogException("Exchange snapshot: reading the console process", ex)
+        End Try
         Return s
     End Function
 

@@ -190,10 +190,7 @@ Friend NotInheritable Class FilePanelCommands
             .Severity = Tone.Neutral,
             .HelpSurface = FilePanelWindow.HelpSurfaceId,
             .Answers = New DialogAnswer() {
-                New DialogAnswer("ok", Localization.T("ОК"), AnswerRole.Affirmative) With {
-                    .Glyph = "action.confirm",
-                    .IsDefault = True
-                }
+                New DialogAnswer("ok", Localization.T("ОК"), AnswerRole.Affirmative) With {.IsDefault = True}
             }
         }
     End Function

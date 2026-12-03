@@ -18,6 +18,8 @@ Friend Enum EditorTool
     EllipseOutline
     EllipseFilled
     Crop
+    Text
+    Eraser
 End Enum
 
 ''' <summary>
@@ -192,6 +194,8 @@ Friend NotInheritable Class EditorToolCatalog
             Case EditorTool.EllipseOutline : Return Localization.T("Овал")
             Case EditorTool.EllipseFilled : Return Localization.T("Залитый овал")
             Case EditorTool.Crop : Return Localization.T("Обрезка")
+            Case EditorTool.Text : Return Localization.T("Текст")
+            Case EditorTool.Eraser : Return Localization.T("Ластик")
             Case Else : Return Localization.T("Кисть")
         End Select
     End Function
@@ -202,8 +206,16 @@ Friend NotInheritable Class EditorToolCatalog
             Case EditorTool.Brush : Return "B"
             Case EditorTool.RectangleOutline : Return "R"
             Case EditorTool.EllipseOutline : Return "O"
+            Case EditorTool.Text : Return "T"
+            Case EditorTool.Eraser : Return "E"
             Case Else : Return ""
         End Select
+    End Function
+
+    ''' <summary>True for the tools drawn by dragging from one corner to the other.</summary>
+    Friend Shared Function IsShape(tool As EditorTool) As Boolean
+        Return tool = EditorTool.RectangleOutline OrElse tool = EditorTool.RectangleFilled OrElse
+               tool = EditorTool.EllipseOutline OrElse tool = EditorTool.EllipseFilled
     End Function
 
     Friend Shared Function Hint(tool As EditorTool) As String
@@ -212,6 +224,12 @@ Friend NotInheritable Class EditorToolCatalog
 
         If tool = EditorTool.Crop Then
             Return Localization.TF("{0} (клавиша {1}; Enter - применить, Esc - снять рамку)", toolName, key)
+        End If
+        If tool = EditorTool.Text Then
+            Return Localization.TF("{0} (клавиша {1}; щелчок - ввести текст)", toolName, key)
+        End If
+        If tool = EditorTool.Eraser Then
+            Return Localization.TF("{0} (клавиша {1}; стирает только нарисованное)", toolName, key)
         End If
         If Not String.IsNullOrEmpty(key) Then
             If tool = EditorTool.RectangleOutline OrElse tool = EditorTool.EllipseOutline Then
