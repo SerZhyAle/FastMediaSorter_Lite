@@ -7,8 +7,8 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Mouse input as the tree sees it: the preview event, then, when asked, the bubbling one that inherits what

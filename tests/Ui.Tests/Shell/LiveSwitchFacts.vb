@@ -8,10 +8,10 @@ Imports System.Windows.Controls
 Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.ShellTests
 Imports Xunit

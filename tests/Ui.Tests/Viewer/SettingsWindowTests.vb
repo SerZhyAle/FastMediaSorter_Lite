@@ -2,8 +2,8 @@ Option Strict On
 
 Imports System.Linq
 Imports fmsl
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -69,8 +69,8 @@ Public NotInheritable Class SettingsWindowTests
         Dim tree As NavTree = NewSpec().Tree.Invoke()
         Assert.Equal({"main", "viewing", "sec-documents", "files-folders", "network-devices", "image-text", "program"},
                      tree.Sections.Select(Function(s) s.Id).ToArray())
-        Assert.Equal(New String() {"", Localization.T("ПРОСМОТР"), Localization.T("ДОКУМЕНТЫ"), Localization.T("ФАЙЛЫ И ПАПКИ"),
-                                   Localization.T("СЕТЬ И УСТРОЙСТВА"), Localization.T("ТЕКСТ НА ИЗОБРАЖЕНИЯХ"), Localization.T("ПРОГРАММА")},
+        Assert.Equal(New String() {"", Localization.T("Просмотр"), Localization.T("Документы"), Localization.T("Файлы и папки"),
+                                   Localization.T("Сеть и устройства"), Localization.T("Текст на изображениях"), Localization.TC("settings.nav", "Программа")},
                      tree.Sections.Select(Function(s) s.Caption).ToArray())
     End Sub
 

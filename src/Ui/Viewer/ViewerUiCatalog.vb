@@ -3,7 +3,7 @@ Option Strict On
 
 Imports System.Linq
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class ViewerUiCatalog
 

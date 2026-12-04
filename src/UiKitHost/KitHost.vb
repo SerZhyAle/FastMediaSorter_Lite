@@ -8,7 +8,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Text.Json
 Imports System.Windows.Forms
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 Imports Microsoft.Win32
 
 ''' <summary>IKitHost over the services both modern programs share. One instance per process.</summary>
@@ -489,7 +489,7 @@ Friend MustInherit Class KitHost
     End Sub
 
     Private Sub OnApplicationExit(sender As Object, e As EventArgs)
-        Fms.UiKit.Shell.KitApp.CloseAll()
+        Sza.UiKit.Shell.KitApp.CloseAll()
     End Sub
 
     Public MustOverride ReadOnly Property Profile As KitProfile Implements IKitHost.Profile

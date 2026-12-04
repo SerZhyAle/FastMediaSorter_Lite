@@ -9,7 +9,7 @@ Imports System.Reflection
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Descriptor, secret-handling and contract facts for W3 dialogs D4-D8 (FMSWIN-0393 stages 15-G1, 15-G2).</summary>
@@ -96,6 +96,75 @@ Public Class ServerDialogDescriptorTests
 
         Dim addDlg As EditorDialog = AccountDialog.Build(AccountDialogMode.Add, ServerTarget.Local, "", False, noop)
         Assert.Null(addDlg.SaveIsDestructive)
+    End Sub
+
+    <Fact>
+    Public Sub AccountAddEmptyLoginRefusesWithSpecificMessage()
+        Dim noop As Func(Of DraftValues, CancellationToken, Task(Of DraftResult)) = Function(d, ct) Task.FromResult(DraftResult.Applied)
+        Dim addDlg As EditorDialog = AccountDialog.Build(AccountDialogMode.Add, ServerTarget.Local, "", False, noop)
+        Dim loginRow As TextSetting = Assert.IsType(Of TextSetting)(addDlg.Groups(0).Rows.Single(Function(r) r.Id = "account.login"))
+
+        Dim emptyRowErr As String = loginRow.Validate.Invoke("")
+        Assert.Equal(ExchangeAdminText.LoginRequired(), emptyRowErr)
+        Assert.NotEqual(loginRow.Description, emptyRowErr)
+        Assert.Equal(ExchangeAdminText.LoginRequired(), loginRow.Validate.Invoke("   "))
+        Assert.Equal(ExchangeAdminText.LoginHint(), loginRow.Validate.Invoke("ab"))
+        Assert.Null(loginRow.Validate.Invoke("anna"))
+
+        Dim emptyDraft As New DraftValues()
+        Dim refused As DraftResult = addDlg.Validate.Invoke(emptyDraft)
+        Assert.Equal(DraftOutcome.Refused, refused.Outcome)
+        Assert.Equal("account.login", refused.FocusRowId)
+        Assert.Equal(ExchangeAdminText.LoginRequired(), refused.Message)
+    End Sub
+
+    <Fact>
+    Public Sub AccountDialogGroupOmitsRepeatingTitle()
+        Dim noop As Func(Of DraftValues, CancellationToken, Task(Of DraftResult)) = Function(d, ct) Task.FromResult(DraftResult.Applied)
+        Dim dialogs As EditorDialog() = {
+            AccountDialog.Build(AccountDialogMode.Add, ServerTarget.Local, "", False, noop, firstAccount:=False),
+            AccountDialog.Build(AccountDialogMode.Add, ServerTarget.Local, "", False, noop, firstAccount:=True),
+            AccountDialog.Build(AccountDialogMode.Add, ServerTarget.Remote, "", True, noop, offeredOverride:=True),
+            AccountDialog.Build(AccountDialogMode.Reset, ServerTarget.Local, "anna", False, noop),
+            AccountDialog.Build(AccountDialogMode.Kind, ServerTarget.Remote, "anna", False, noop, offeredOverride:=True)
+        }
+        For Each dlg As EditorDialog In dialogs
+            Dim group As SettingGroup = Assert.Single(dlg.Groups)
+            Assert.False(group.Collapsible)
+            Assert.True(String.IsNullOrEmpty(group.Caption))
+            Assert.True(group.HeaderCommands Is Nothing OrElse group.HeaderCommands.Count = 0)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Single_group_server_editors_omit_repeating_bands()
+        Dim groupIds As String() = {
+            "limits.main",
+            "inv.create.main",
+            "shared.main",
+            "remote.target.main",
+            "handover.password",
+            "connstring.main"}
+        Dim found As New HashSet(Of String)(StringComparer.Ordinal)
+
+        For Each scene As DialogScene In AllScenes()
+            For Each state As String In If(scene.States, New String() {"default"})
+                Dim editor As EditorDialog = TryCast(scene.Build(state), EditorDialog)
+                If editor Is Nothing Then Continue For
+
+                For Each group As SettingGroup In editor.Groups
+                    If Not groupIds.Contains(group.Id, StringComparer.Ordinal) Then Continue For
+                    Assert.False(group.Collapsible, $"Group '{group.Id}' must not be collapsible")
+                    Assert.True(String.IsNullOrEmpty(group.Caption), $"Group '{group.Id}' must not have a caption")
+                    Assert.True(group.HeaderCommands Is Nothing OrElse group.HeaderCommands.Count = 0)
+                    found.Add(group.Id)
+                Next
+            Next
+        Next
+
+        For Each groupId As String In groupIds
+            Assert.Contains(groupId, found)
+        Next
     End Sub
 
     <Fact>

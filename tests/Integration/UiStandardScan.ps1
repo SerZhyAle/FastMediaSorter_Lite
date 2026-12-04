@@ -37,7 +37,7 @@ Option Explicit On
 Option Strict On
 
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ' Comments mentioning New Button, Colors.Red, "#FF0000", "Kit.TextBox", MessageBox.Show are ignored.
 REM New TextBox and Brushes.Black in REM comment are also ignored.

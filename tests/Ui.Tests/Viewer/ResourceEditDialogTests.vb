@@ -6,7 +6,7 @@ Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports fmsl
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>FMSWIN-0479 / 21-H: D5 res_Edit declarations, secret handling, commit refusals and key reset.</summary>

@@ -12,11 +12,11 @@ Imports System.Windows.Input
 Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Threading
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Microsoft.Win32
 
 Namespace Dialogs

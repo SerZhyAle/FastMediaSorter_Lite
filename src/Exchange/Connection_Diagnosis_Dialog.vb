@@ -6,7 +6,7 @@ Imports System.Windows.Forms
 
 ''' <summary>
 ''' Door to the kit connection-diagnosis dialogs (spec 22 section 5.3; old WinForms form retired).
-''' Shared across the viewer, Share Manager and Lite.Tests without exposing Fms.UiKit types to linked callers.
+''' Shared across the viewer, Share Manager and Lite.Tests without exposing Sza.UiKit types to linked callers.
 ''' </summary>
 Public NotInheritable Class Connection_Diagnosis_Dialog
 

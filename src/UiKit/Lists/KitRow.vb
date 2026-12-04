@@ -1,5 +1,5 @@
 Imports System.ComponentModel
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Lists
     Public NotInheritable Class KitCell

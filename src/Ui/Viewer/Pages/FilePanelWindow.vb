@@ -6,7 +6,7 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The window «Файлы» (id files): the triage list and the file manager, one pane and places tree
 ''' (slices 23-H and 23-I; structure/v-filepanel.md 1.1, 1.2, 2).</summary>

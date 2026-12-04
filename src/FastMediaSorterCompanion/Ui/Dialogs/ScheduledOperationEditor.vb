@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 «Операция по расписанию» (structure/sm-scheduled.md 5-6; ticket FMSWIN-0403, slices 14-D and 14-E).</summary>
 Friend NotInheritable Class ScheduledOperationEditor
@@ -345,7 +345,7 @@ Friend NotInheritable Class ScheduledOperationEditor
                                         rowId As String, isDestination As Boolean,
                                         shape As Func(Of ScheduledEditorShape)) As ValuePicker(Of ScheduledLocation)()
         Return New ValuePicker(Of ScheduledLocation)() {
-            New ValuePicker(Of ScheduledLocation)("folder", Localization.T("Выбрать.."),
+            New ValuePicker(Of ScheduledLocation)("folder", Localization.T("Обзор.."),
                 Function(s, cur) ScheduledFileDialogs.PickFolderAsync(
                     If(s IsNot Nothing, s.OwnerHandle, IntPtr.Zero), cur,
                     Drafted(d, "source-recursive", start.SourceRecursive))) With {

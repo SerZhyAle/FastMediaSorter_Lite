@@ -1,5 +1,5 @@
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Shell
 

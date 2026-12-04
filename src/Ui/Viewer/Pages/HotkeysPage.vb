@@ -3,7 +3,7 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `hotkeys` (structure/v-settings-b.md section 7, slice 21-D1).</summary>
 Friend NotInheritable Class HotkeysPage
@@ -16,7 +16,7 @@ Friend NotInheritable Class HotkeysPage
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("hotkeys", Localization.T("Сочетания клавиш"), PageGlyph) With {
             .IdentityInk = "settingsNavGeneral",
-            .Purpose = Localization.T("Переназначьте клавиши действий: щёлкните сочетание в строке и нажмите новые клавиши - оно сохраняется сразу, Esc отменяет запись. Системные сочетания, F11 и Esc остаются за программой."),
+            .Purpose = Localization.T("Переназначьте клавиши действий. Системные сочетания, F11 и Esc остаются за программой."),
             .HelpId = "hotkeys",
             .Content = Function() Build(ctx)}
     End Function
@@ -41,7 +41,8 @@ Friend NotInheritable Class HotkeysPage
             .Check = Function(combo) CheckText(ctx, actionId, combo),
             .Display = Function(combo) HelpCardRows.DisplayKey(combo),
             .Clear = Sub() Commit(ctx, Sub(m) m.Clear(actionId)),
-            .Reset = Sub() Commit(ctx, Sub(m) m.ResetOne(actionId))}
+            .Reset = Sub() Commit(ctx, Sub(m) m.ResetOne(actionId)),
+            .IsDefault = Function() Bindings(ctx).IsDefault(actionId)}
     End Function
 
     Private Shared Function CheckText(ctx As ViewerPageContext, actionId As String, combo As String) As String

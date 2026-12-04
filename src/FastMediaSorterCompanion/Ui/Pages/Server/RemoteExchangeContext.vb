@@ -8,7 +8,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>State and cached remote views for the kit page `remote-exchange` (structure/sm-server.md 8).
 ''' FMSWIN-0393 stage 15-H / FMSWIN-0474.

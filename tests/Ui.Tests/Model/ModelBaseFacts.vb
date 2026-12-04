@@ -1,7 +1,7 @@
 Option Strict On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -77,7 +77,7 @@ Public NotInheritable Class ModelBaseFacts
         }
         For Each t As Type In expected
             Assert.True(t.IsPublic, t.FullName & " must be Public")
-            Assert.Equal("Fms.UiKit.Model", t.Namespace)
+            Assert.Equal("Sza.UiKit.Model", t.Namespace)
         Next
     End Sub
 

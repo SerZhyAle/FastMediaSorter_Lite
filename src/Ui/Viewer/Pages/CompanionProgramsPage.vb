@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `companion-programs` of the window `settings` (FMSWIN-0521). Lists optional local components
 ''' (with launchers when installed) and sibling SZA family programs with canonical links. No stored value and

@@ -14,11 +14,11 @@ Namespace Glyphs
         Private Shared ReadOnly TransformPattern As New Regex("([a-zA-Z]+)\s*\(([^)]*)\)", RegexOptions.Compiled)
         Private Shared ReadOnly NumberPattern As New Regex("[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", RegexOptions.Compiled)
 
-        Private ReadOnly _host As Global.Fms.UiKit.Host.IKitHost
+        Private ReadOnly _host As Global.Sza.UiKit.Host.IKitHost
         Private ReadOnly _cache As New Dictionary(Of String, Geometry)(StringComparer.Ordinal)
         Private ReadOnly _sync As New Object()
 
-        Public Sub New(host As Global.Fms.UiKit.Host.IKitHost)
+        Public Sub New(host As Global.Sza.UiKit.Host.IKitHost)
             If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
             _host = host
         End Sub

@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Запуск и оформление» (structure/sm-settings.md section 1, ticket FMSWIN-0401 slice 12-B).
 ''' One header-less group: logon behaviour, the viewer (or, without one, the app-commands switch), theme, language.</summary>

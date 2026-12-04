@@ -1,4 +1,4 @@
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Lists
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

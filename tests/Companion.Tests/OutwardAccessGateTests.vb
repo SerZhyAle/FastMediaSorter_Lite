@@ -73,8 +73,8 @@ Public Class OutwardAccessGateTests
     Public Async Function LinkDialogs_SaveAsync_refuses_with_the_gate_reason_while_closed() As System.Threading.Tasks.Task
         Dim model As New ExchangePublishingPageModel(Function() Nothing)
         Dim generated As New System.Runtime.CompilerServices.StrongBox(Of String)()
-        Dim draft As New Fms.UiKit.Model.DraftValues()
-        Dim result As Fms.UiKit.Model.DraftResult = Await LinkDialogs.SaveAsync(model, "Photos", draft, generated, System.Threading.CancellationToken.None)
+        Dim draft As New Sza.UiKit.Model.DraftValues()
+        Dim result As Sza.UiKit.Model.DraftResult = Await LinkDialogs.SaveAsync(model, "Photos", draft, generated, System.Threading.CancellationToken.None)
         Assert.False(result.IsApplied)
         Assert.Equal(OutwardAccessFeatures.Reason(), Assert.Single(result.Issues).Message)
         Assert.Null(generated.Value)

@@ -4,9 +4,9 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Windows
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 
 Namespace Probe
 

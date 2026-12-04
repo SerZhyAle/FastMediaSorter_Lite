@@ -5,7 +5,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>doc-convert (structure/v-dialogs.md 1.4a, Q-D1, 22-H2): one D5 with a radio choice of four modes;
 ''' returns the index of AskSpecs.DocumentConvert* so the caller's Select Case stays unchanged.</summary>

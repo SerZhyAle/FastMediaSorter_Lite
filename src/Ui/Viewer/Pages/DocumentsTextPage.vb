@@ -4,7 +4,7 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents-text` (structure/v-settings-b.md section 4, slice 21-C2).</summary>
 Friend NotInheritable Class DocumentsTextPage

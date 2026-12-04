@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `exchange-devices` «Устройства и ресурсы» (structure/sm-server.md 5). FMSWIN-0393 stage 15-E.</summary>
 Friend NotInheritable Class ExchangeDevicesPage

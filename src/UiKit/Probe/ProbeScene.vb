@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Globalization
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Probe
 

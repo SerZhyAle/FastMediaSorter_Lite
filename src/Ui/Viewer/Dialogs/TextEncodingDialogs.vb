@@ -6,7 +6,7 @@ Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>text-encoding (structure/v-dialogs.md 6.1, 22-I): D6 candidate picker with LTR monospace preview,
 ''' unreadable-character verdict and optional Auto-detect answer.</summary>

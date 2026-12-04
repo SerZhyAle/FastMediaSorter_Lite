@@ -8,8 +8,8 @@ Imports System.Diagnostics
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ''' <summary>What Share Manager declarations may touch.</summary>
 Friend NotInheritable Class ManagerPageContext

@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Probe
 

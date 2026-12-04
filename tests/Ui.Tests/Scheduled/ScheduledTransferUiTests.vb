@@ -9,7 +9,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Model facts of the export / import transfer commands and D3 outcome dialogs of W2

@@ -7,7 +7,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>diagnosis-run and diagnosis-verdict (structure/v-dialogs.md 2.3, 22-E): shared between the viewer and the
 ''' Share Manager. All visible words come from ConnectionDiagnosisLocalization (never viewer Localization).</summary>

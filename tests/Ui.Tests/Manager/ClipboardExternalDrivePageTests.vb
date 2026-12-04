@@ -7,7 +7,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Targeted model and command checks for pages <c>exchange-clipboard</c>, <c>external-control</c>

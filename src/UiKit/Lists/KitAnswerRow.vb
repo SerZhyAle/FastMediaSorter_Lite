@@ -1,10 +1,10 @@
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Namespace Controls
     ''' <summary>Reusable answer row for Canvas bodies: optional leading element at reading start

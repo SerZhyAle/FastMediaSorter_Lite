@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.IO
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>
 ''' System file dialogs and the shared viewer connection diagnosis dialog opened by the kit exchange account pages

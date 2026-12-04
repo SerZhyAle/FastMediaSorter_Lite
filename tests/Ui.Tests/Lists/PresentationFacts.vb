@@ -3,8 +3,8 @@ Option Strict On
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

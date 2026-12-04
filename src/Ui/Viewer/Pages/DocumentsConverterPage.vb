@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Globalization
 Imports System.Runtime.CompilerServices
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents-converter` (structure/v-settings-b.md section 6, slice 21-C3). The caption is a product name.</summary>
 Friend NotInheritable Class DocumentsConverterPage
@@ -79,7 +79,7 @@ Friend NotInheritable Class DocumentsConverterPage
             .Read = Function() ctx.Preferences.Invoke().DocumentConverterLocation,
             .Write = Sub(v) PageRows.Store(ctx, Sub(p) p.DocumentConverterLocation = If(v, String.Empty).Trim())}
 
-        Dim checkState As New StateSetting("doc_converter_check", Localization.T("Проверить doc-html-translate")) With {
+        Dim checkState As New StateSetting("doc_converter_check", Localization.T("Состояние")) With {
             .Text = Function() If(String.IsNullOrEmpty(state.Text), hint, state.Text),
             .Tone = Function() If(String.IsNullOrEmpty(state.Text), Tone.Neutral, state.Tone),
             .Busy = Function() state.Busy,

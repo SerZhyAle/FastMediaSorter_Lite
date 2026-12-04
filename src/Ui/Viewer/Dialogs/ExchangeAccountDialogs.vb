@@ -8,7 +8,7 @@ Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 exchange account dialogs (22-G, structure/v-dialogs.md 4.6, 5.1, 5.2):
 ''' exchange-password-change, exchange-connect, exchange-standard-save / exchange-standard-read.

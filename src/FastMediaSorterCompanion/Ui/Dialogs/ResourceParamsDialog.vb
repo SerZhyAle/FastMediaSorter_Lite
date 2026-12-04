@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend Enum ResourceParamsMode
     Add

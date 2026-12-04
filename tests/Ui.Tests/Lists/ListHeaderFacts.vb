@@ -3,8 +3,9 @@ Option Strict On
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
+Imports System.Windows.Media
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -115,12 +116,69 @@ Public NotInheritable Class ListHeaderFacts
             End Sub)
     End Sub
 
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub Column_chooser_aligns_checked_and_reset_items_on_one_caption_column(rtl As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                host.IsRightToLeft = rtl
+                Dim ran As New List(Of String)()
+                Dim spec = ListFixtures.Operations(ListFixtures.Rows(3), ran)
+                Dim list As New KitList(spec, New FixtureSession(), Nothing, host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    list.StateStore.SetVisible("source", False)
+
+                    Dim menu = ColumnChooser.BuildMenu(list.Source, list.StateStore, host.Strings, host)
+                    menu.PlacementTarget = list
+                    menu.Placement = Primitives.PlacementMode.Bottom
+                    menu.IsOpen = True
+                    Try
+                        ListTestHost.Pump(win.Dispatcher)
+                        menu.UpdateLayout()
+
+                        Dim items = menu.Items.OfType(Of MenuItem)().ToList()
+                        Assert.True(items.Count >= 2)
+                        Dim starts = items.Select(Function(mi) CaptionStartX(mi, menu)).ToArray()
+                        Dim expected As Double = starts(0)
+                        Assert.True(expected > host.Metrics().Glyph, $"expected glyph gutter > {host.Metrics().Glyph}, got {expected}")
+                        For Each x As Double In starts
+                            Assert.True(Math.Abs(x - expected) <= 0.5, $"caption start {x} misaligned with {expected} (rtl={rtl})")
+                        Next
+                    Finally
+                        menu.IsOpen = False
+                    End Try
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
     ''' <summary>The check mark that leads the caption in a chooser row.</summary>
     Private Shared Function MarkOf(item As MenuItem) As FrameworkElement
-        Dim header = Assert.IsType(Of DockPanel)(item.Header)
-        Dim mark = DirectCast(header.Children(0), FrameworkElement)
+        Dim mark = Assert.IsAssignableFrom(Of FrameworkElement)(item.Icon)
         Assert.Equal("KitGlyph", mark.GetType().Name)
         Return mark
+    End Function
+
+    Private Shared Function CaptionStartX(item As MenuItem, menu As ContextMenu) As Double
+        Dim access = Descendants(Of AccessText)(item).FirstOrDefault()
+        Dim caption As FrameworkElement = If(DirectCast(access, FrameworkElement), Descendants(Of TextBlock)(item).First())
+        Return caption.TransformToAncestor(menu).Transform(New Point(0, 0)).X
+    End Function
+
+    Private Shared Iterator Function Descendants(Of T As DependencyObject)(root As DependencyObject) As IEnumerable(Of T)
+        For index As Integer = 0 To VisualTreeHelper.GetChildrenCount(root) - 1
+            Dim child = VisualTreeHelper.GetChild(root, index)
+            Dim match = TryCast(child, T)
+            If match IsNot Nothing Then Yield match
+            For Each nested As T In Descendants(Of T)(child)
+                Yield nested
+            Next
+        Next
     End Function
 
 End Class

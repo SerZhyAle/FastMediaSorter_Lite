@@ -220,27 +220,27 @@ Public Class NetworkPolicyApplyTests
     <Fact>
     Public Sub ResultOf_MapsAppliedToAppliedAndEveryOtherResultToRefused()
         Using hive As New ScratchHive()
-            Assert.Same(Fms.UiKit.Model.DraftResult.Applied,
+            Assert.Same(Sza.UiKit.Model.DraftResult.Applied,
                         NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.Applied, Stopped())))
-            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+            Assert.NotSame(Sza.UiKit.Model.DraftResult.Applied,
                            NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.Declined, Stopped())))
-            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+            Assert.NotSame(Sza.UiKit.Model.DraftResult.Applied,
                            NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.SaveFailed, Stopped())))
-            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+            Assert.NotSame(Sza.UiKit.Model.DraftResult.Applied,
                            NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.PushRefused, Stopped())))
-            Assert.NotSame(Fms.UiKit.Model.DraftResult.Applied,
+            Assert.NotSame(Sza.UiKit.Model.DraftResult.Applied,
                            NetworkPage.ResultOf(New NetworkApplyOutcome(NetworkApplyResult.NotServed, Stopped())))
         End Using
     End Sub
 
-    Private Shared Sub SetDraftPending(d As Fms.UiKit.Model.DraftValues, rowId As String, value As Object)
-        GetType(Fms.UiKit.Model.DraftValues).
+    Private Shared Sub SetDraftPending(d As Sza.UiKit.Model.DraftValues, rowId As String, value As Object)
+        GetType(Sza.UiKit.Model.DraftValues).
             GetMethod("SetPending", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
             Invoke(d, New Object() {rowId, value})
     End Sub
 
-    Private Shared Sub RevertDraft(d As Fms.UiKit.Model.DraftValues)
-        GetType(Fms.UiKit.Model.DraftValues).
+    Private Shared Sub RevertDraft(d As Sza.UiKit.Model.DraftValues)
+        GetType(Sza.UiKit.Model.DraftValues).
             GetMethod("Revert", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
             Invoke(d, Nothing)
     End Sub
@@ -254,7 +254,7 @@ Public Class NetworkPolicyApplyTests
             .NetworkBaseline = New NetworkPolicyBaseline(2222, 2222, 10, False),
             .NetworkServiceHost = False
         }
-        Dim d As New Fms.UiKit.Model.DraftValues()
+        Dim d As New Sza.UiKit.Model.DraftValues()
 
         Assert.Equal("", NetworkPage.PendingLine(ctx, d))
 

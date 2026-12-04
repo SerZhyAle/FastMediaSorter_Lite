@@ -3,9 +3,9 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Collection("UiSerial")>

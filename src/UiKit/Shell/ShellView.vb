@@ -1,6 +1,6 @@
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Shell
 

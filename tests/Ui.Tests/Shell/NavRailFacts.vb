@@ -8,8 +8,8 @@ Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
 Imports System.Windows.Threading
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -377,6 +377,100 @@ Public NotInheritable Class NavRailFacts
                 Assert.True(longDetail.ActualHeight > shortDetail.ActualHeight * 1.4,
                             $"Expected wrapped detail height ({longDetail.ActualHeight:F1}) to exceed single line ({shortDetail.ActualHeight:F1}).")
             End Sub)
+    End Sub
+
+    <Theory>
+    <InlineData(FlowDirection.LeftToRight, 1.0)>
+    <InlineData(FlowDirection.LeftToRight, 1.75)>
+    <InlineData(FlowDirection.RightToLeft, 1.0)>
+    <InlineData(FlowDirection.RightToLeft, 1.75)>
+    Public Sub JumpRow_BadgeSitsInsideJumpFrame_LtrAndRtl_At100And175(direction As FlowDirection, factor As Double)
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost(dark:=False, factor:=factor)
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim metrics = host.Metrics()
+                Dim rail As New NavRail With {
+                    .FlowDirection = direction
+                }
+                Dim hostBox As New Border With {
+                    .FlowDirection = FlowDirection.LeftToRight,
+                    .Child = rail
+                }
+                Dim countJump = New NavRailRow(RailRowKind.Jump, "jump-scheduled", "Операции по расписанию") With {
+                    .Glyph = "app.schedule",
+                    .Badge = "16"
+                }
+                Dim alertJump = New NavRailRow(RailRowKind.Jump, "jump-exchange", "Сервер обмена") With {
+                    .Glyph = "source.exchange-server",
+                    .Badge = "!",
+                    .BadgeTone = Tone.Warning
+                }
+                Dim rows As NavRailRow() = {countJump, alertJump}
+                rail.SetRows(rows)
+                rail.ApplyTemplate()
+                Dim width As Double = ShellRules.RailWidth(rail.MeasureWidest(rows), metrics)
+                rail.Width = width
+                hostBox.Measure(New Size(width, 400.0))
+                hostBox.Arrange(New Rect(0.0, 0.0, width, 400.0))
+                hostBox.UpdateLayout()
+                Sta.PumpDispatcher()
+                hostBox.Measure(New Size(width, 400.0))
+                hostBox.Arrange(New Rect(0.0, 0.0, width, 400.0))
+                hostBox.UpdateLayout()
+
+                For Each row As NavRailRow In rows
+                    AssertJumpBadgeInsideFrame(hostBox, rail, row, direction, metrics)
+                Next
+
+                ' Narrow width forces caption wrapping; the badge must still keep its gap and stay inside PART_JumpFrame.
+                rail.Width = metrics.RailMinWidth
+                hostBox.Measure(New Size(metrics.RailMinWidth, 400.0))
+                hostBox.Arrange(New Rect(0.0, 0.0, metrics.RailMinWidth, 400.0))
+                hostBox.UpdateLayout()
+                AssertJumpBadgeInsideFrame(hostBox, rail, countJump, direction, metrics)
+            End Sub)
+    End Sub
+
+    Private Shared Sub AssertJumpBadgeInsideFrame(root As Visual, rail As NavRail, row As NavRailRow, direction As FlowDirection, metrics As Sza.UiKit.Host.KitMetrics)
+        Dim item = TryCast(rail.ItemContainerGenerator.ContainerFromItem(row), NavRailItem)
+        Assert.NotNull(item)
+        Dim frame = FindNamedChild(Of Border)(item, "PART_JumpFrame")
+        Dim badge = FindNamedChild(Of TextBlock)(item, "BadgeText")
+        Dim caption = FindNamedChild(Of TextBlock)(item, "CaptionText")
+        Assert.NotNull(frame)
+        Assert.NotNull(badge)
+        Assert.NotNull(caption)
+        Assert.Equal(Visibility.Visible, frame.Visibility)
+        Assert.Equal(Visibility.Visible, badge.Visibility)
+        Assert.True(badge.ActualWidth > 0.0 AndAlso badge.ActualHeight > 0.0)
+
+        Dim frameRect As Rect = frame.TransformToAncestor(root).TransformBounds(New Rect(0.0, 0.0, frame.ActualWidth, frame.ActualHeight))
+        Dim bt As Thickness = frame.BorderThickness
+        Dim innerRect As New Rect(frameRect.Left + bt.Left,
+                                  frameRect.Top + bt.Top,
+                                  Math.Max(0.0, frameRect.Width - bt.Left - bt.Right),
+                                  Math.Max(0.0, frameRect.Height - bt.Top - bt.Bottom))
+        Dim badgeRect As Rect = badge.TransformToAncestor(root).TransformBounds(New Rect(0.0, 0.0, badge.ActualWidth, badge.ActualHeight))
+        Dim captionRect As Rect = caption.TransformToAncestor(root).TransformBounds(New Rect(0.0, 0.0, caption.ActualWidth, caption.ActualHeight))
+
+        Const tol As Double = 0.5
+        Assert.True(badgeRect.Top >= innerRect.Top - tol, $"Badge top {badgeRect.Top:F2} clipped against frame inner top {innerRect.Top:F2}.")
+        Assert.True(badgeRect.Bottom <= innerRect.Bottom + tol, $"Badge bottom {badgeRect.Bottom:F2} clipped against frame inner bottom {innerRect.Bottom:F2}.")
+
+        If direction = FlowDirection.LeftToRight Then
+            Dim endInset As Double = innerRect.Right - badgeRect.Right
+            Assert.True(Math.Abs(endInset - metrics.RailInset) <= tol,
+                        $"LTR end inset {endInset:F2} differed from RailInset {metrics.RailInset:F2}.")
+            Assert.True(badgeRect.Left >= captionRect.Right + metrics.GroupGap - tol,
+                        $"LTR badge left {badgeRect.Left:F2} overlapped caption right {captionRect.Right:F2}.")
+        Else
+            Dim endInset As Double = badgeRect.Left - innerRect.Left
+            Assert.True(Math.Abs(endInset - metrics.RailInset) <= tol,
+                        $"RTL end inset {endInset:F2} differed from RailInset {metrics.RailInset:F2}.")
+            Assert.True(captionRect.Left >= badgeRect.Right + metrics.GroupGap - tol,
+                        $"RTL caption left {captionRect.Left:F2} overlapped badge right {badgeRect.Right:F2}.")
+        End If
     End Sub
 
     Private Shared Function FindNamedChild(Of T As FrameworkElement)(root As DependencyObject, name As String) As T

@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.IO
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page exchange-clipboard (ticket FMSWIN-0402, slice 13-H; structure/sm-account.md section 3).</summary>
 Friend NotInheritable Class ClipboardPage

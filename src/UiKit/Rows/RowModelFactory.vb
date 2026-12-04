@@ -1,4 +1,4 @@
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Rows
 

@@ -200,9 +200,9 @@ Partial Public Class Main_Form
     ' silent landing on the first page.
     ' ---------------------------------------------------------------------------------------------
     Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As CommandResponse
-        Dim spec As Fms.UiKit.Model.WindowSpec = ViewerUiCatalog.Settings(SettingsContext())
-        Dim parts As Fms.UiKit.Host.IInstalledParts = KitHost.Current.Parts
-        Dim catalog As Fms.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
+        Dim spec As Sza.UiKit.Model.WindowSpec = ViewerUiCatalog.Settings(SettingsContext())
+        Dim parts As Sza.UiKit.Host.IInstalledParts = KitHost.Current.Parts
+        Dim catalog As Sza.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
         Dim link As DeepLinkTarget = KitDeepLink.Resolve(catalog, node, parts, windowId:=SettingsWindow.Id)
         If link.Outcome = DeepLinkOutcome.Absent Then
             Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,

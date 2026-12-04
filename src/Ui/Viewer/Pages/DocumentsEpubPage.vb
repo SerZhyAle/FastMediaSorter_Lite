@@ -2,7 +2,7 @@
 Option Strict On
 Imports System.Globalization
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents-epub` (structure/v-settings-b.md section 3, slice 21-C2).</summary>
 Friend NotInheritable Class DocumentsEpubPage

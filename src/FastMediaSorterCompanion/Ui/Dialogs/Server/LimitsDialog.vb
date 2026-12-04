@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 account and server-policy limits editor (structure/sm-server.md 9.3). FMSWIN-0393 stages 15-G2 / 15-H.
 ''' Local target edits clipboard in MB (0 = server default, preserving untouched non-MB byte values);
@@ -93,7 +93,7 @@ Friend NotInheritable Class LimitsDialog
                 .ValueWhenTicked = If(clipOpt.HasValue, clipOpt.Value, 1048576), .Read = Function() clipOpt})
         End If
 
-        Dim group As New SettingGroup("limits.main", title) With {
+        Dim group As New SettingGroup("limits.main", String.Empty) With {
             .Collapsible = False,
             .Rows = rows.ToArray()}
 

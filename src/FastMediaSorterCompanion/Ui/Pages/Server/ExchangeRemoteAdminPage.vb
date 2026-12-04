@@ -7,7 +7,7 @@ Imports System.Diagnostics
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `exchange-remote-admin` «Доступ администратора по сети» (structure/sm-server.md 7).
 ''' FMSWIN-0393 stage 15-H / FMSWIN-0474. Part = "remote-admin": absent while the remote-admin gate is shut.</summary>

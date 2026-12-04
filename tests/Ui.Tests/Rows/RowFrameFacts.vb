@@ -6,8 +6,8 @@ Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
@@ -190,6 +190,29 @@ Public NotInheritable Class RowFrameFacts
                 Assert.False(fixedPeer.IsControlElement())
                 Assert.False(fixedPeer.IsContentElement())
                 Assert.Null(fixedPeer.GetPattern(PatternInterface.ExpandCollapse))
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Unnamed_non_collapsible_group_collapses_header_band()
+        Sta.Run(
+            Sub()
+                Dim flag As Boolean = False
+                Dim unnamed As New SettingGroup("g_unnamed", String.Empty) With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b_unnamed", "Option") With {
+                            .Read = Function() flag,
+                            .Write = Sub(v) flag = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {unnamed}, 744.0)
+                Dim block As GroupBlock = RowBench.Descendants(Of GroupBlock)(bench.Root).Single()
+                Dim header = TryCast(block.Template.FindName("PART_Header", block), UIElement)
+                Assert.NotNull(header)
+                Assert.Equal(Visibility.Collapsed, header.Visibility)
             End Sub)
     End Sub
 

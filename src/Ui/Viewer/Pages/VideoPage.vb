@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `video` of the window `settings` (structure/v-settings-a.md section 5, slice 20-D1). Every row AtOnce, every
 ''' row a property of the preferences object, so each goes through <see cref="PageRows"/> (write, then <c>ctx.Applied</c>, the

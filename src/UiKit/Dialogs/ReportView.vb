@@ -6,10 +6,10 @@ Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Interop
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 
@@ -83,6 +83,8 @@ Namespace Dialogs
                 }
                 AutomationProperties.SetName(_table, If(spec.Title, ""))
                 AddHandler _table.Selection.Changed, AddressOf OnTableSelectionChanged
+                _table.OnStateVisualChanged = AddressOf OnTableStateChanged
+                UpdateCopyEnabled(raiseChanged:=False)
                 _root.Children.Add(_table)
                 _tableRefreshStarted = True
                 Dim unused = _table.RefreshAsync()
@@ -185,6 +187,7 @@ Namespace Dialogs
             _session.EndSession()
             If _table IsNot Nothing Then
                 RemoveHandler _table.Selection.Changed, AddressOf OnTableSelectionChanged
+                _table.OnStateVisualChanged = Nothing
             End If
             If _dialog IsNot Nothing AndAlso _leadingButtons.Count > 0 Then
                 RemoveHandler _dialog.PreviewKeyDown, AddressOf OnDialogPreviewKeyDown
@@ -333,6 +336,27 @@ Namespace Dialogs
 
         Private Sub OnTableSelectionChanged(sender As Object, e As EventArgs)
             RefreshLeadingCommands()
+        End Sub
+
+        Private Sub OnTableStateChanged()
+            UpdateCopyEnabled(raiseChanged:=True)
+        End Sub
+
+        Private Sub UpdateCopyEnabled(raiseChanged As Boolean)
+            If _table Is Nothing OrElse _answers Is Nothing Then Return
+            Dim hasRows As Boolean = (_table.ProbeRowCount > 0)
+            Dim changed As Boolean = False
+            For Each a As DialogAnswer In _answers
+                If a IsNot Nothing AndAlso String.Equals(a.Id, "copy", StringComparison.Ordinal) Then
+                    If a.Enabled <> hasRows Then
+                        a.Enabled = hasRows
+                        changed = True
+                    End If
+                End If
+            Next
+            If changed AndAlso raiseChanged Then
+                RaiseEvent AnswersChanged(Me, EventArgs.Empty)
+            End If
         End Sub
 
         Private Async Sub OnDialogPreviewKeyDown(sender As Object, e As KeyEventArgs)

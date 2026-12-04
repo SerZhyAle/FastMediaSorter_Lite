@@ -9,7 +9,7 @@ Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Model facts of D5 «Операция по расписанию» and its side / preview groups

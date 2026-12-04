@@ -5,8 +5,8 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 

@@ -8,7 +8,7 @@ Imports System.Globalization
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `remote-exchange` «Сервер на другом компьютере» (structure/sm-server.md 8).
 ''' FMSWIN-0393 stage 15-H / FMSWIN-0474. Part = "remote-admin": absent while the remote-admin gate is shut.

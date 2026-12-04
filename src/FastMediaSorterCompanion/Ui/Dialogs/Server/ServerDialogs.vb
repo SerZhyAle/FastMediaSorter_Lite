@@ -8,8 +8,8 @@ Imports System.Linq
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>W3 dialog scene registration (M23) and the kit implementation of <see cref="IServerSetupDialogs"/>
 ''' and <see cref="IServerAdminDialogs"/> (FMSWIN-0393 stages 15-G1 and 15-G2).</summary>

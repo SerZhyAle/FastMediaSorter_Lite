@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page "overview" of share-main: structure/sm-shell.md 4.
 ''' Groups: state, attention, first-steps, checks, counters; header command overview-recheck; AsOf.</summary>
@@ -49,7 +49,6 @@ Friend NotInheritable Class OverviewPage
         Dim checks As New SettingGroup("checks", Localization.T("Проверки")) With {
             .Collapsible = True,
             .InitiallyOpen = False,
-            .OpenWhen = Function() If(SnapshotOf(ctx).Current.FailedCount > 0, True, CType(Nothing, Boolean?)),
             .Summary = Function() ChecksSummary(SnapshotOf(ctx).Current),
             .DynamicRows = Function() CheckRows(ctx),
             .Commands = New KitCommand() {CopyCommand(ctx)}}
@@ -130,7 +129,7 @@ Friend NotInheritable Class OverviewPage
                    targetWindow:="scheduled-manager")
         AddPartRow(rows, ctx, snap, "state.exchange-account", Localization.T("Учётная запись обмена"),
                    "exchange-account", targetPage:="exchange-account")
-        AddPartRow(rows, ctx, snap, "state.exchange-server", ProductNames.ExchangeServer, "exchange-server",
+        AddPartRow(rows, ctx, snap, "state.exchange-server", Localization.T("Сервер обмена"), "exchange-server",
                    targetWindow:="exchange-server")
         If snap.OnAir Then
             AddPartRow(rows, ctx, snap, "state.live", Localization.T("Живая трансляция"), "live", targetPage:="live")
@@ -191,7 +190,7 @@ Friend NotInheritable Class OverviewPage
                         Return If(idx >= 0, idx, Integer.MaxValue)
                     End Function).
             ThenBy(Function(l) l.OperationIndex).
-            Select(Function(l) CheckRow(ctx, l, "attention", "overview-attention", Tone.Danger, withTime:=False)).
+            Select(Function(l) CheckRow(ctx, l, "attention", "overview-attention", Tone.Danger, showInternetHint:=False)).
             ToArray()
     End Function
 
@@ -200,19 +199,16 @@ Friend NotInheritable Class OverviewPage
     Private Shared Function CheckRows(ctx As ManagerPageContext) As SettingBase()
         Return SnapshotOf(ctx).Current.Lines.
             Where(Function(l) l IsNot Nothing).
-            Select(Function(l) CheckRow(ctx, l, "check", "overview-checks", VerdictTone(l.Verdict), withTime:=True)).
+            Select(Function(l) CheckRow(ctx, l, "check", "overview-checks", VerdictTone(l.Verdict), showInternetHint:=True)).
             ToArray()
     End Function
 
     Private Shared Function CheckRow(ctx As ManagerPageContext, line As DiagnosticLine, prefix As String,
-                                     anchor As String, tone As Tone, withTime As Boolean) As SettingBase
+                                     anchor As String, tone As Tone, showInternetHint As Boolean) As SettingBase
         Dim token As String = DiagnosticsModel.CheckToken(line.Check)
         Dim rowId As String = prefix & "." & token & If(line.OperationIndex > 0, "." & line.OperationIndex.ToString(CultureInfo.InvariantCulture), "")
         Dim words As String = line.Reason
-        If withTime AndAlso line.TakenAt.HasValue Then
-            words = Localization.TF("{0} · проверено в {1}", line.Reason, AsOfText(line.TakenAt.Value))
-        End If
-        If withTime AndAlso token = "internet" AndAlso Not SnapshotOf(ctx).Current.FullRunAt.HasValue Then
+        If showInternetHint AndAlso token = "internet" AndAlso Not SnapshotOf(ctx).Current.FullRunAt.HasValue Then
             words = Localization.T("Ещё не проверялось: проверка из интернета запускается кнопкой «Проверить снова».")
         End If
         Dim action As ShellAction = ShellActions.From(line.Action)
@@ -226,6 +222,7 @@ Friend NotInheritable Class OverviewPage
             .Command = If(action = ShellAction.None, Nothing,
                 New KitCommand(rowId.Replace("."c, "-"c) & "-act", line.ActionText,
                                Function(c) ShellActions.Run(action, New KitShellSession(c.Session))) With {
+                    .Glyph = ActionGlyph(action),
                     .Elevated = ShellActions.IsElevated(action),
                     .CanRun = Function(c) ShellActions.CanRun(action),
                     .DisabledReason = Function(c) ShellActions.DisabledReason(action)})}
@@ -250,13 +247,28 @@ Friend NotInheritable Class OverviewPage
     End Function
 
     Friend Shared Function ChecksSummary(snap As ManagerSnapshot) As String
-        Dim total As Integer = snap.Lines.Count
+        Dim ok As Integer = Enumerable.Count(snap.Lines, Function(l) l IsNot Nothing AndAlso l.Verdict = DiagnosticVerdict.Works)
         Dim failed As Integer = Enumerable.Count(snap.Lines, Function(l) l IsNot Nothing AndAlso l.Verdict = DiagnosticVerdict.Fails)
         Dim unknown As Integer = Enumerable.Count(snap.Lines, Function(l) l IsNot Nothing AndAlso l.Verdict = DiagnosticVerdict.NotChecked)
-        If failed = 0 AndAlso unknown = 0 Then Return Localization.TF("Проверок: {0} · всё работает", total)
-        If unknown = 0 Then Return Localization.TF("Проверок: {0} · не работает: {1}", total, failed)
-        If failed = 0 Then Return Localization.TF("Проверок: {0} · не проверено: {1}", total, unknown)
-        Return Localization.TF("Проверок: {0} · не работает: {1} · не проверено: {2}", total, failed, unknown)
+        If failed = 0 AndAlso unknown = 0 Then Return Localization.TF("{0} в порядке", ok)
+        If unknown = 0 Then
+            Return If(IsSingularCount(failed),
+                      Localization.TF("{0} в порядке · {1} требует внимания", ok, failed),
+                      Localization.TF("{0} в порядке · {1} требуют внимания", ok, failed))
+        End If
+        If failed = 0 Then Return Localization.TF("{0} в порядке · не проверено: {1}", ok, unknown)
+        Return If(IsSingularCount(failed),
+                  Localization.TF("{0} в порядке · {1} требует внимания · не проверено: {2}", ok, failed, unknown),
+                  Localization.TF("{0} в порядке · {1} требуют внимания · не проверено: {2}", ok, failed, unknown))
+    End Function
+
+    Private Shared Function IsSingularCount(count As Integer) As Boolean
+        Dim absCount As Integer = Math.Abs(count)
+        Dim code As String = Localization.CurrentCode
+        If String.Equals(code, "ru", StringComparison.Ordinal) OrElse String.Equals(code, "uk", StringComparison.Ordinal) Then
+            Return (absCount Mod 10 = 1) AndAlso (absCount Mod 100 <> 11)
+        End If
+        Return absCount = 1
     End Function
 
     ' ---- counters: five read-only rows (4.6) -------------------------------------------------------------------
@@ -305,14 +317,6 @@ Friend NotInheritable Class OverviewPage
             .CanRun = Function(c) SnapshotOf(ctx).Current.WorkerAnsweredOnce}
     End Function
 
-    ''' <summary>The local short time when the moment is today, the local date and time otherwise (4.1).</summary>
-    Friend Shared Function AsOfText(moment As DateTime) As String
-        Dim local As DateTime = moment.ToLocalTime()
-        Return If(local.Date = DateTime.Now.Date,
-                  local.ToString("t", CultureInfo.CurrentCulture),
-                  local.ToString("g", CultureInfo.CurrentCulture))
-    End Function
-
     Private Shared Function SnapshotOf(ctx As ManagerPageContext) As ManagerSnapshotService
         Return If(ctx IsNot Nothing AndAlso ctx.Snapshot IsNot Nothing, ctx.Snapshot, ManagerSnapshotService.Instance)
     End Function
@@ -327,10 +331,18 @@ Friend NotInheritable Class OverviewPage
         Dim action As ShellAction = part.Action
         Return New KitCommand(rowId.Replace("."c, "-"c) & "-act", part.ActionText,
                               Function(c) ShellActions.Run(action, New KitShellSession(c.Session))) With {
+            .Glyph = ActionGlyph(action),
             .Elevated = ShellActions.IsElevated(action),
             .Rank = If(action = ShellAction.StopLive, CommandRank.Destructive, CommandRank.Normal),
             .CanRun = Function(c) ShellActions.CanRun(action),
             .DisabledReason = Function(c) ShellActions.DisabledReason(action)}
+    End Function
+
+    Private Shared Function ActionGlyph(action As ShellAction) As String
+        Select Case action
+            Case ShellAction.ScheduledJournal : Return "source.recent"
+            Case Else : Return ""
+        End Select
     End Function
 
     Friend Shared Function ToTone(mark As OverviewMark) As Tone

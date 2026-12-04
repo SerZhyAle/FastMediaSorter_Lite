@@ -10,7 +10,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Lists

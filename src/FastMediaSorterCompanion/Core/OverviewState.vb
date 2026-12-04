@@ -330,7 +330,7 @@ Friend Module OverviewState
             Dim text As String = If(reason.Length > 0,
                 Localization.TF("«{0}»: последний запуск не выполнен - {1}.", name, reason),
                 Localization.TF("«{0}»: последний запуск не выполнен.", name))
-            card.Warning = Warn(text, OverviewAction.ScheduledJournal, Localization.T("Журнал.."))
+            card.Warning = Warn(text, OverviewAction.ScheduledJournal, Localization.T("Журнал"))
         End If
         If card.Warning IsNot Nothing AndAlso card.Mark < OverviewMark.Attention Then card.Mark = OverviewMark.Attention
         Return card

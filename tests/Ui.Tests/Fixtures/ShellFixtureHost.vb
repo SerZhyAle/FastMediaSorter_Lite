@@ -4,7 +4,7 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Windows
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Fixtures
 

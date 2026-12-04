@@ -244,7 +244,7 @@ Friend Module DiagnosticsModel
             Case DiagnosticAction.PortRepair : Return Localization.T("Открыть порт..")
             Case DiagnosticAction.InternetInstructions : Return Localization.T("Инструкция по пробросу порта")
             Case DiagnosticAction.ResumeSchedule : Return Localization.T("Возобновить")
-            Case DiagnosticAction.ScheduledJournal : Return Localization.T("Журнал..")
+            Case DiagnosticAction.ScheduledJournal : Return Localization.T("Журнал")
             Case DiagnosticAction.RevealScheduled : Return Localization.T("Открыть..")
             Case DiagnosticAction.RevealAccount : Return Localization.T("Учётная запись..")
             Case DiagnosticAction.RevealExchangeService : Return Localization.T("Настройки сервера..")

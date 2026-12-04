@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D6 local account picker «Выберите учётную запись» (structure/sm-server.md 9.11). FMSWIN-0393 stage 15-G2.
 ''' Used by W3 exchange.devices.joinlocal and W1 exchange-account join-local.</summary>

@@ -1,18 +1,19 @@
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 
 Namespace Shell
 
-    ''' <summary>Internal flat command button strip used by PageHeader and StatusBand until 04-E KitCommandBar lands.</summary>
     Friend NotInheritable Class ShellCommandHost
         Inherits StackPanel
 
         Private ReadOnly _commands As KitCommand()
         Private ReadOnly _contextFactory As Func(Of CommandContext)
+        Private ReadOnly _runner As CommandRunner
         Private ReadOnly _buttons As New List(Of Tuple(Of KitCommand, Button))()
         Private ReadOnly _glyphOnly As Boolean
 
@@ -24,6 +25,7 @@ Namespace Shell
             VerticalAlignment = VerticalAlignment.Center
             _commands = If(commands, Array.Empty(Of KitCommand)())
             _contextFactory = contextFactory
+            _runner = New CommandRunner(Nothing, KitApp.Host)
             _glyphOnly = glyphOnly
 
             For i As Integer = 0 To _commands.Length - 1
@@ -55,7 +57,7 @@ Namespace Shell
                 Dim cmd As KitCommand = pair.Item1
                 Dim btn As Button = pair.Item2
                 Dim reason As String = Nothing
-                Dim enabled As Boolean = Evaluate(cmd, ctx, reason)
+                Dim enabled As Boolean = _runner.Evaluate(cmd, ctx, reason)
                 btn.IsEnabled = enabled
                 ' A refused command says why in its tooltip (the same as KitCommandButton).
                 ' A button with no visible caption names itself there otherwise.
@@ -71,28 +73,6 @@ Namespace Shell
                 End If
             Next
         End Sub
-
-        ''' <summary>Whether the command may run now: its Availability must be Ready (the same rule as
-        ''' CommandRunner.Evaluate - a header button used to read CanRun alone, so a command that states
-        ''' only an Availability stayed pressable while its page said it could not run) and CanRun must agree.
-        ''' <paramref name="reason"/> is the Availability's sentence when it refuses.</summary>
-        Private Shared Function Evaluate(cmd As KitCommand, ctx As CommandContext, ByRef reason As String) As Boolean
-            reason = Nothing
-            Try
-                Dim available As Availability = If(cmd.Availability Is Nothing, Nothing, cmd.Availability.Invoke())
-                If available IsNot Nothing AndAlso available.State <> PartState.Ready Then
-                    reason = available.Reason
-                    Return False
-                End If
-                If cmd.CanRun IsNot Nothing AndAlso Not cmd.CanRun.Invoke(ctx) Then
-                    If cmd.DisabledReason IsNot Nothing Then reason = cmd.DisabledReason.Invoke(ctx)
-                    Return False
-                End If
-                Return True
-            Catch
-                Return False
-            End Try
-        End Function
 
         Friend Function FocusFirstEnabled() As Boolean
             For Each pair As Tuple(Of KitCommand, Button) In _buttons
@@ -147,19 +127,13 @@ Namespace Shell
             AutomationProperties.SetAutomationId(btn, cmd.Id)
             AutomationProperties.SetName(btn, If(ShellRules.PlainCaption(cmd.Caption), cmd.Id))
 
-            Dim capturedCmd As KitCommand = cmd
             AddHandler btn.Click,
                 Async Sub(s, e)
-                    If capturedCmd.Run Is Nothing Then Return
                     Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
-                    Dim refusal As String = Nothing
-                    If Not Evaluate(capturedCmd, ctx, refusal) Then Return
-                    Try
-                        Await capturedCmd.Run.Invoke(ctx)
-                    Catch
-                    Finally
-                        RefreshEnabled()
-                    End Try
+                    Dim running = _runner.RunAsync(cmd, ctx)
+                    RefreshEnabled()
+                    Await running
+                    RefreshEnabled()
                 End Sub
 
             Return btn

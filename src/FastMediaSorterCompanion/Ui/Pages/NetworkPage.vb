@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Сеть» (structure/sm-settings.md section 2, ticket FMSWIN-0401 slice 12-C).
 ''' One header-less group with the draft set networkPolicy and the withdraw command.</summary>
@@ -139,10 +139,6 @@ Friend NotInheritable Class NetworkPage
                 .DraftSet = "networkPolicy",
                 .Read = Function() ctx.NetworkBaseline.LanOnly,
                 .DefaultValue = Function() False},
-            New StateSetting("lanOnlyState", "") With {
-                .Text = Function() NetworkStateText.LanOnlyLine(),
-                .Tone = Function() Tone.Warning,
-                .VisibleWhen = Function() NetworkStateText.LanOnlyLine().Length > 0},
             New NumberSetting("numPort", Localization.T("Порт")) With {
                 .Description = ShareText.PortHint(),
                 .Minimum = ShareSettings.MinFixedPort,
@@ -153,10 +149,6 @@ Friend NotInheritable Class NetworkPage
                 .Read = Function() ctx.NetworkBaseline.ShownPort,
                 .DefaultValue = Function() ShareSettings.SuggestedFixedPort,
                 .Command = pickFreePort},
-            New StateSetting("portState", "") With {
-                .Text = Function() ctx.NetworkPortLine(),
-                .Tone = Function() Tone.Warning,
-                .VisibleWhen = Function() ctx.NetworkPortLine().Length > 0},
             New NumberSetting("numMaxConns", Localization.T("Максимум одновременных подключений")) With {
                 .Description = Localization.T("Сколько устройств могут быть подключены одновременно. По умолчанию 10; можно от 1 до 99999. Значение меньше 2 может кратко отклонять переподключение телефона."),
                 .Minimum = ShareSettings.MinMaxConnections,
@@ -174,9 +166,29 @@ Friend NotInheritable Class NetworkPage
                 .VisibleWhen = Function() canWithdraw,
                 .Commands = New KitCommand() {withdrawCmd}}}
 
+        Dim lanOnlyWarning As New SettingGroup("network.lanOnly", "") With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .Availability = Function() If(NetworkStateText.LanOnlyLine().Length > 0,
+                                          Availability.Off(NetworkStateText.LanOnlyLine(), Nothing),
+                                          Availability.Ready),
+            .VisibleWhen = Function() NetworkStateText.LanOnlyLine().Length > 0,
+            .Rows = Array.Empty(Of SettingBase)()}
+
+        Dim portWarning As New SettingGroup("network.portWarning", "") With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .Availability = Function() If(ctx.NetworkPortLine().Length > 0,
+                                          Availability.Broken(ctx.NetworkPortLine(), Nothing),
+                                          Availability.Ready),
+            .VisibleWhen = Function() ctx.NetworkPortLine().Length > 0,
+            .Rows = Array.Empty(Of SettingBase)()}
+
         Return New SettingsPage With {
             .DraftSets = New DraftSet() {draftSet},
             .Groups = New SettingGroup() {
+                portWarning,
+                lanOnlyWarning,
                 New SettingGroup("access", "") With {.Collapsible = False, .Rows = rows}},
             .Refresh = Function(ct) ctx.RefreshNetworkAsync(ct),
             .RefreshEvery = TimeSpan.Zero,

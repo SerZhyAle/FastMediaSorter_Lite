@@ -6,10 +6,10 @@ Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Shapes
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit

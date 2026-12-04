@@ -1,5 +1,5 @@
 Imports System.Windows.Media
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 

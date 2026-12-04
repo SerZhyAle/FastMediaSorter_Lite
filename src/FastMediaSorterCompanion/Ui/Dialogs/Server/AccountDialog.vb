@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend Enum AccountDialogMode
     Add = 0
@@ -67,8 +67,7 @@ Friend NotInheritable Class AccountDialog
                 .MaxLength = ExchangeLoginRules.MaxLength + 8,
                 .LtrValue = True,
                 .Description = ExchangeAdminText.LoginHint(),
-                .Validate = Function(v) If(ExchangeLoginRules.Check(v) = ExchangeLoginRules.Verdict.Accepted,
-                                           Nothing, ExchangeAdminText.LoginHint())})
+                .Validate = AddressOf ValidateLogin})
         Else
             rows.Add(New InfoSetting("account.login", Localization.T("Логин")) With {
                 .Value = Function() Localization.LtrValue(If(login, "")),
@@ -134,7 +133,7 @@ Friend NotInheritable Class AccountDialog
                 saveCaption = Localization.T("Сохранить")
         End Select
 
-        Dim group As New SettingGroup("account.main", title) With {
+        Dim group As New SettingGroup("account.main", String.Empty) With {
             .Collapsible = False,
             .Rows = rows.ToArray()}
 
@@ -147,9 +146,9 @@ Friend NotInheritable Class AccountDialog
             .InitialFocus = If(mode = AccountDialogMode.Add, "account.login", Nothing),
             .Validate = Function(d)
                             If mode = AccountDialogMode.Add Then
-                                Dim entered As String = If(d.Get(Of String)("account.login"), "")
-                                If ExchangeLoginRules.Check(entered) <> ExchangeLoginRules.Verdict.Accepted Then
-                                    Return DraftResult.Refused(ExchangeAdminText.LoginHint(), "account.login")
+                                Dim loginError As String = ValidateLogin(d.Get(Of String)("account.login"))
+                                If loginError IsNot Nothing Then
+                                    Return DraftResult.Refused(loginError, "account.login")
                                 End If
                             End If
                             If (mode = AccountDialogMode.Kind OrElse (target = ServerTarget.Remote AndAlso mode = AccountDialogMode.Add)) AndAlso Not offered Then
@@ -164,6 +163,12 @@ Friend NotInheritable Class AccountDialog
             dialog.SaveIsDestructive = Function(d) True
         End If
         Return dialog
+    End Function
+
+    Private Shared Function ValidateLogin(value As String) As String
+        If String.IsNullOrWhiteSpace(value) Then Return ExchangeAdminText.LoginRequired()
+        If ExchangeLoginRules.Check(value) = ExchangeLoginRules.Verdict.Accepted Then Return Nothing
+        Return ExchangeAdminText.LoginHint()
     End Function
 
     Private Shared Function KindChoices(offered As Boolean, currentKind As String) As ChoiceItem()

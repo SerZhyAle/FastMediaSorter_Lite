@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The one command that turns the server features on (structure/sm-folders.md 1.7, 5.6 row 9, 5.7.1).
 ''' Built once per page build; sm-shell and sm-settings call Create for their own entry points.</summary>

@@ -3,7 +3,7 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The replace-with-video confirmation (q.video-replace) and conversion progress (video-convert) as kit dialogs.</summary>
 Friend NotInheritable Class VideoConvertDialogs

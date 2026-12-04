@@ -6,8 +6,8 @@ Option Infer On
 Imports System.IO
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Probe
 

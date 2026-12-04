@@ -8,7 +8,7 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The view menu of window <c>files</c> (slice 23-K): the rows that read and write the view, and the menu
 ''' of <c>cmd.view</c> that shows them.</summary>

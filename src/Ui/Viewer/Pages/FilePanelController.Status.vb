@@ -8,8 +8,8 @@ Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 ''' <summary>Slice 23-L: the running operation, its last report, and what the window status line and the recipient
 ''' legend read. A run started here lives in the kit's status operation, so both panes stay usable.</summary>

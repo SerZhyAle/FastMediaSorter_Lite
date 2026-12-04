@@ -10,7 +10,7 @@
     re-run to see more.
 
     The engineering fast tier checks placement, documentation and contract pointers without compiling;
-    the ui fast tier checks the UI standard source scan (KIT_API 8.5 W2/W3/W8) without compiling.
+    the ui fast tier checks the UI standard source scan (KIT_API 8.5 W2/W3/W8) and kit theme resource keys without compiling.
     Other areas without a measured fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
 
 .PARAMETER Fast
@@ -22,7 +22,7 @@
 .PARAMETER Build
     modern    src\Modern\FastMediaSorter.Modern.vbproj  (the net10 x64 mainline, Debug)
     companion src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj
-    uikit     src\UiKit\Fms.UiKit.vbproj
+    uikit     src\UiKit\Sza.UiKit.vbproj
 
 .PARAMETER Suite
     lite       tests\Lite.Tests\Lite.Tests.vbproj       (multi-targeted net48 + net10)
@@ -85,9 +85,10 @@ if ($Fast) {
         Stop-Run 2 'fast checks require -Area engineering or -Area ui alone; other areas have no measured fast check'
     }
     if ($Area -eq 'ui') {
-        Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8); $(Get-TreeLabel $root)"
+        Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8) and kit theme resource keys; $(Get-TreeLabel $root)"
         $checks = @(
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-UiStandard.ps1')
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-KitThemeKeys.ps1')
         )
     } else {
         Write-Subject 'Invoke-Tests' "fast engineering placement, documentation and contract pointers; $(Get-TreeLabel $root)"
@@ -118,7 +119,7 @@ if (-not $Build -and -not $Suite) {
 $projects = @{
     'build:modern'    = 'src\Modern\FastMediaSorter.Modern.vbproj'
     'build:companion' = 'src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj'
-    'build:uikit'     = 'src\UiKit\Fms.UiKit.vbproj'
+    'build:uikit'     = 'src\UiKit\Sza.UiKit.vbproj'
     'test:lite'       = 'tests\Lite.Tests\Lite.Tests.vbproj'
     'test:companion'  = 'tests\Companion.Tests\Companion.Tests.vbproj'
     'test:ui'         = 'tests\Ui.Tests\Ui.Tests.vbproj'

@@ -118,7 +118,7 @@ Partial Public Class Main_Form
             DismissNotifyToast()
             If message.Text.Length = 0 OrElse NotifyRules.ToastMilliseconds(message.Level) <= 0 Then Return
             KitWindows.EnsureApp()
-            notice_Handle = Fms.UiKit.Dialogs.KitNotices.Show(ViewerNotices.Toast(
+            notice_Handle = Sza.UiKit.Dialogs.KitNotices.Show(ViewerNotices.Toast(
                 message, Handle, Function() panel_Media.RectangleToScreen(panel_Media.ClientRectangle)))
             ' A window shown over the viewer hands the top back to an open popup chain (L0302).
             ChromeMenu.RaiseOpenChain()

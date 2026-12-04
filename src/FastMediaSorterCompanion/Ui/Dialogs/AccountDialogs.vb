@@ -7,7 +7,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 dlg-password-change and D4 dlg-account-delete (ticket FMSWIN-0402, part 13-E2; structure/sm-account.md 7.2 and
 ''' 7.3). The password change keeps a refusal inside the frame; the deletion asks the password in a D4 whose Check is the

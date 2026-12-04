@@ -4,7 +4,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `file-types` (structure/v-settings-b.md section 9, slice 21-E).</summary>
 Friend NotInheritable Class FileTypesPage

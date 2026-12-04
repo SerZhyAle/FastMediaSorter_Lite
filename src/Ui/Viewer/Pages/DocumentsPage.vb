@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents` (structure/v-settings-b.md section 1, slice 21-C1): what every document kind shares.</summary>
 Friend NotInheritable Class DocumentsPage

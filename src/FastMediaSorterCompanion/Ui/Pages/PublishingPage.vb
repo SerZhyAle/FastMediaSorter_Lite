@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page exchange-publishing (ticket FMSWIN-0402, slice 13-G; structure/sm-account.md section 2).</summary>
 Friend NotInheritable Class PublishingPage

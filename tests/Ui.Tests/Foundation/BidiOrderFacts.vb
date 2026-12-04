@@ -5,7 +5,7 @@ Imports System.Windows.Controls
 Imports System.Windows.Documents
 Imports System.Windows.Markup
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 Imports Xunit
 
 ''' <summary>The left-to-right mark inside kit text: what a person reads on screen, measured by the position of each

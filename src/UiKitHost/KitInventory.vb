@@ -4,7 +4,7 @@ Option Strict On
 Imports System.IO
 Imports System.Text
 Imports System.Text.Json
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class KitInventory
 

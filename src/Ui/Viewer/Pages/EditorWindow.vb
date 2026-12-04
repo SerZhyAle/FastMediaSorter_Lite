@@ -8,7 +8,7 @@ Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>
 ''' Modal return value of the kit image editor window (slice 23-O).

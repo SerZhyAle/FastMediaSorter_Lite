@@ -190,7 +190,7 @@ Public Module IconMap
         {"btnDisks", New IconMeaning("btnDisks", "content.disk-container", "Диски .fdd..", IconRole.Content, surface:=SM)},
         {"btnSettings", New IconMeaning("btnSettings", "app.settings", "Настройки менеджера..", IconRole.Content, surface:=SM)},
         {"managerWelcomeReplay", New IconMeaning("managerWelcomeReplay", "app.tour", "Первые шаги", IconRole.Content, surface:=SM)},
-        {"exchangeWelcomeReplay", New IconMeaning("exchangeWelcomeReplay", "app.tour", "Первоначальная настройка сервера", IconRole.Content, surface:=SM)},
+        {"exchangeWelcomeReplay", New IconMeaning("exchangeWelcomeReplay", "app.tour", "Первые шаги", IconRole.Content, surface:=SM)},
         {"btnRevealPassword", New IconMeaning("btnRevealPassword", "", "Показать пароль", IconRole.Content, DesktopMeaningsProposal, surface:=SM)},
         {"copy", New IconMeaning("copy", "action.copy", "Копировать в буфер", IconRole.Content, surface:=SM)},
         {"shareStatusOk", New IconMeaning("shareStatusOk", "status.ok", "Раздача с этого ПК работает", IconRole.State, surface:=SM)},

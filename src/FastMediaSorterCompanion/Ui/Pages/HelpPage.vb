@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.IO
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Справка и о программе» (structure/sm-settings.md section 4, ticket FMSWIN-0401 slice 12-E).
 ''' Three groups: about, documentation, related projects. About comes first so the author block (ABOUT-PAGE 1.1 rule 3)

@@ -232,12 +232,12 @@ $rxW2Template = [regex]::new(
 )
 $rxW2KitStyle = [regex]::new('"(?:Kit|Dialog)\.[A-Za-z0-9_.]+"')
 $rxW2Custom = [regex]::new(
-    '\bNew\s+(?:Fms\.UiKit\.Model\.)?(?:CustomSetting|CustomValueSetting|CustomPage)\b',
+    '\bNew\s+(?:Sza\.UiKit\.Model\.)?(?:CustomSetting|CustomValueSetting|CustomPage)\b',
     'IgnoreCase'
 )
 $rxW2ExtraView = [regex]::new('\bExtraViewFactory\b', 'IgnoreCase')
 $rxW2WinSub = [regex]::new(
-    '^\s*Inherits\s+(?:(?:Fms\.UiKit\.Shell\.)?KitWindow|(?:System\.Windows\.)?Window)\b',
+    '^\s*Inherits\s+(?:(?:Sza\.UiKit\.Shell\.)?KitWindow|(?:System\.Windows\.)?Window)\b',
     'IgnoreCase'
 )
 $rxW3ColourCode = [regex]::new(
@@ -265,7 +265,7 @@ $rxW3MinMaxDim = [regex]::new(
     'IgnoreCase'
 )
 $rxModelDecl = [regex]::new(
-    '\bNew\s+(?:Fms\.UiKit\.Model\.)?(?:WindowSpec|ListColumn\b)',
+    '\bNew\s+(?:Sza\.UiKit\.Model\.)?(?:WindowSpec|ListColumn\b)',
     'IgnoreCase'
 )
 $rxW3Font = [regex]::new(

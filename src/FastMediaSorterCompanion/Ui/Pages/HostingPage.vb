@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Хостинг» (structure/sm-settings.md section 3, ticket FMSWIN-0401 slice 12-D2).
 ''' Two groups: current status and Windows service management.</summary>
@@ -32,8 +32,8 @@ Friend NotInheritable Class HostingPage
         Dim p As Func(Of HostingProbe) = Function() ctx.HostingProbe
 
         Dim statusRows As SettingBase() = {
-            New StateSetting("hostMode", "") With {
-                .Text = Function() HostingText.HostModeLine(p().Mode),
+            New InfoSetting("hostMode", "") With {
+                .Value = Function() HostingText.HostModeLine(p().Mode),
                 .Tone = Function() Tone.Neutral},
             New InfoSetting("hostIntro", Localization.T("Хостинг")) With {
                 .Value = Function() HostingText.Intro(p().Mode),
@@ -47,7 +47,7 @@ Friend NotInheritable Class HostingPage
                 .Tone = Function() If(p().State = ServiceControl.ServiceState.Running, Tone.Ok, Tone.Neutral)},
             New StateSetting("serving", "") With {
                 .Text = Function() HostingText.ServingLine(p().Running, p().RootCount),
-                .Tone = Function() Tone.Neutral,
+                .Tone = Function() If(p().Running, Tone.Ok, Tone.Neutral),
                 .Busy = Function() ctx.HostingProbeBusy},
             New InfoSetting("stateStore", Localization.T("Папка")) With {
                 .Value = Function() HostingText.StateStoreLine(p().DataDir),
@@ -67,39 +67,39 @@ Friend NotInheritable Class HostingPage
                 .Value = Function() HostingText.ManageUnavailable(),
                 .Tone = Function() Tone.Neutral,
                 .VisibleWhen = Function() p().Installed AndAlso Not p().CanManage},
-            New ActionSetting("switchToService", HostingText.SwitchToServiceButton()) With {
+            New ActionSetting("switchToService", ServiceCommands.TitleOf(ServiceCommandKind.Switch)) With {
                 .Description = Localization.T("Служба стартует вместе с Windows и раздаёт папки, даже когда в систему никто не вошёл. Перед запуском вы увидите, что именно изменится."),
                 .VisibleWhen = Function() Not p().Installed AndAlso p().CanSwitch,
                 .Commands = New KitCommand() {ServiceCommands.Switch(p)}},
-            New ActionSetting("returnToUser", HostingText.ReturnToUserButton()) With {
+            New ActionSetting("returnToUser", ServiceCommands.TitleOf(ServiceCommandKind.ReturnToUser)) With {
                 .Description = Localization.T("Служба будет удалена, раздачу снова возьмёт эта программа. Ключ узла сохраняется, телефоны подключаться заново не придётся."),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage AndAlso p().IsOrdinary,
                 .Commands = New KitCommand() {ServiceCommands.ReturnToUser()}},
-            New ActionSetting("returnToUserPage", HostingText.ReturnToUserButton()) With {
+            New ActionSetting("returnToUserPage", ServiceCommands.TitleOf(ServiceCommandKind.ReturnToUser)) With {
                 .Description = Localization.T("Пользовательская редакция ставится отдельно: откроется её страница на сайте. Эта программа сама ничего не скачивает и не запускает."),
                 .VisibleWhen = Function() p().Installed AndAlso Not (p().CanManage AndAlso p().IsOrdinary),
                 .Commands = New KitCommand() {ServiceCommands.OpenServerPage("returnToUserPage", HostingText.ReturnToUserButton(), "nav.back")}},
-            New ActionSetting("startService", HostingText.StartServiceButton()) With {
+            New ActionSetting("startService", ServiceCommands.TitleOf(ServiceCommandKind.Start)) With {
                 .Description = Localization.T("Запускает установленную службу, чтобы она снова раздавала папки."),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage AndAlso Not p().Serving,
                 .Commands = New KitCommand() {ServiceCommands.Start()}},
-            New ActionSetting("stopService", HostingText.StopServiceButton()) With {
+            New ActionSetting("stopService", ServiceCommands.TitleOf(ServiceCommandKind.Stop)) With {
                 .Description = Localization.T("Раздача папок прекращается, пока служба не запущена снова. Настройки, ключ узла и список папок не меняются."),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage AndAlso p().Serving,
                 .Commands = New KitCommand() {ServiceCommands.Stop()}},
-            New ActionSetting("restartService", HostingText.RestartServiceButton()) With {
+            New ActionSetting("restartService", ServiceCommands.TitleOf(ServiceCommandKind.Restart)) With {
                 .Description = Localization.T("Нужно после изменений, которые служба читает только при запуске. Раздача прервётся на несколько секунд."),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage,
                 .Commands = New KitCommand() {ServiceCommands.Restart()}},
-            New ActionSetting("repairService", HostingText.RepairServiceButton()) With {
+            New ActionSetting("repairService", ServiceCommands.TitleOf(ServiceCommandKind.Repair)) With {
                 .Description = Localization.T("Заново ставит рабочую копию, регистрирует службу и создаёт правило брандмауэра для неё, затем перезапускает службу. Нужно, когда служба повреждена или порт закрыт."),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage,
                 .Commands = New KitCommand() {ServiceCommands.Repair(0)}},
-            New ActionSetting("grantRoots", HostingText.GrantRootsButton()) With {
+            New ActionSetting("grantRoots", ServiceCommands.TitleOf(ServiceCommandKind.Grant)) With {
                 .Description = HostingText.AccountNote(),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage AndAlso p().RootCount > 0,
                 .Commands = New KitCommand() {ServiceCommands.Grant(p)}},
-            New ActionSetting("removeRole", HostingText.RemoveRoleButton()) With {
+            New ActionSetting("removeRole", ServiceCommands.TitleOf(ServiceCommandKind.Remove)) With {
                 .Description = HostingText.RemoveNote(),
                 .VisibleWhen = Function() p().Installed AndAlso p().CanManage,
                 .Commands = New KitCommand() {ServiceCommands.Remove()}}}

@@ -11,10 +11,10 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 
 ''' <summary>One pane of window <c>files</c> (slice 23-Q): the path bar with the name filter, the list and the pane's
 ''' status line. Focus or a press anywhere inside makes the pane active.</summary>

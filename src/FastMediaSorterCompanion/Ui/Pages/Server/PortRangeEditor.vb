@@ -3,7 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Composite two-number editor for `exchange.ports.range` (FMSWIN-0393 stage 15-C, FMSWIN-0529).</summary>
 Friend NotInheritable Class PortRangeEditor

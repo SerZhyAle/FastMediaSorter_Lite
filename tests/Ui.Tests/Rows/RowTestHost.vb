@@ -10,10 +10,10 @@ Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Markup
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 
 Namespace Rows

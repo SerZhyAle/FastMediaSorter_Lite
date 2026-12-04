@@ -4,7 +4,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Runtime.CompilerServices
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents-html` (structure/v-settings-b.md section 5, slice 21-C3).</summary>
 Friend NotInheritable Class DocumentsHtmlPage

@@ -12,17 +12,17 @@ Namespace Theme
 
         ''' <summary>One Double per Double member of KitMetrics under "Metric.&lt;member&gt;", plus the composed
         ''' values.</summary>
-        Public Shared Function Build(metrics As Global.Fms.UiKit.Host.KitMetrics) As ResourceDictionary
+        Public Shared Function Build(metrics As Global.Sza.UiKit.Host.KitMetrics) As ResourceDictionary
             If metrics Is Nothing Then Throw New ArgumentNullException(NameOf(metrics))
             Dim dict As New ResourceDictionary()
 
-            For Each prop As PropertyInfo In GetType(Global.Fms.UiKit.Host.KitMetrics).GetProperties(BindingFlags.Public Or BindingFlags.Instance)
+            For Each prop As PropertyInfo In GetType(Global.Sza.UiKit.Host.KitMetrics).GetProperties(BindingFlags.Public Or BindingFlags.Instance)
                 If prop.PropertyType IsNot GetType(Double) Then Continue For
                 Dim raw As Double = CDbl(prop.GetValue(metrics))
                 Dim value As Double
-                If String.Equals(prop.Name, NameOf(Global.Fms.UiKit.Host.KitMetrics.Factor), StringComparison.Ordinal) Then
+                If String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.Factor), StringComparison.Ordinal) Then
                     value = raw
-                ElseIf String.Equals(prop.Name, NameOf(Global.Fms.UiKit.Host.KitMetrics.Border), StringComparison.Ordinal) Then
+                ElseIf String.Equals(prop.Name, NameOf(Global.Sza.UiKit.Host.KitMetrics.Border), StringComparison.Ordinal) Then
                     value = Math.Max(1.0, RoundHalf(raw))
                 Else
                     value = RoundHalf(raw)
@@ -48,6 +48,10 @@ Namespace Theme
             ' The gap around the frame of a rail row that is drawn as a button (a Jump row).
             dict(Key("RailButtonMargin")) = New Thickness(RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2),
                                                           RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2))
+            ' Inner margin applied to PART_RowContent on a Jump row so wrapped captions and badges stay inside PART_JumpFrame.
+            Dim railContentX As Double = RoundHalf(metrics.RailInset) + borderVal
+            Dim railContentY As Double = RoundHalf(metrics.Hair2) + borderVal + RoundHalf(metrics.Hair2)
+            dict(Key("RailButtonContentMargin")) = New Thickness(railContentX, railContentY, railContentX, railContentY)
 
             For i As Integer = 0 To SpacingSteps.Length - 1
                 dict(Key("Sp" & (i + 1).ToString(Globalization.CultureInfo.InvariantCulture))) = RoundHalf(SpacingSteps(i) * factor)

@@ -8,8 +8,8 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ''' <summary>Seeds <see cref="ManagerPageContext.Server"/> for every Ui.Tests fixture state (FMSWIN-0393 stage 15-B..F).</summary>
 Friend NotInheritable Class ManagerServer

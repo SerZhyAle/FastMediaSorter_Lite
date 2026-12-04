@@ -4,7 +4,7 @@ Option Strict On
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>download-progress (structure/v-dialogs.md 2.2, 22-D): kit D2 over DownloadJob with in-frame Retry and K-D5 commit.</summary>
 Friend NotInheritable Class DownloadDialogs

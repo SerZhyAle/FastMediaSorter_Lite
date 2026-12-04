@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `exchange-invitations` «Приглашения и регистрация» (structure/sm-server.md 6). FMSWIN-0393 stage 15-F.</summary>
 Friend NotInheritable Class ExchangeInvitationsPage

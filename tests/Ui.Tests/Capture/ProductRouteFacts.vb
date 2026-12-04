@@ -66,12 +66,12 @@ Public NotInheritable Class ProductRouteFacts
                     Dim catalog = If(route.HostWindow = "settings", viewer, manager)
                     Dim spec = catalog.Find(route.Window)
                     Assert.NotNull(spec)
-                    Dim pages = Fms.UiKit.Model.ModelWalk.Pages(spec.Tree?.Invoke())
+                    Dim pages = Sza.UiKit.Model.ModelWalk.Pages(spec.Tree?.Invoke())
                     Assert.Contains(pages, Function(p) p IsNot Nothing AndAlso String.Equals(p.Id, route.DialogId, StringComparison.Ordinal))
                 Case ProductRoute.RouteTargetKind.Window
                     Dim spec = viewer.Find(route.Window)
                     Assert.NotNull(spec)
-                    Dim pages = Fms.UiKit.Model.ModelWalk.Pages(spec.Tree?.Invoke())
+                    Dim pages = Sza.UiKit.Model.ModelWalk.Pages(spec.Tree?.Invoke())
                     Assert.Contains(pages, Function(p) p IsNot Nothing AndAlso String.Equals(p.Id, route.DialogId, StringComparison.Ordinal))
                 Case ProductRoute.RouteTargetKind.ViewerSurface
                     Assert.Equal("viewer", route.Window)

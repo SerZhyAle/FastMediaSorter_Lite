@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class DownloadJob(Of T)
     Private ReadOnly work As Func(Of IProgress(Of DownloadReport), CancellationToken, Task(Of T))

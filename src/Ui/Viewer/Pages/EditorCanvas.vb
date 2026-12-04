@@ -13,9 +13,9 @@ Imports System.Windows.Automation
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Shell
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Shell
+Imports Sza.UiKit.Theme
 
 ''' <summary>
 ''' WPF canvas element for the kit image editor (slice 23-O): draws the fitted 32bpp bitmap (or the colour

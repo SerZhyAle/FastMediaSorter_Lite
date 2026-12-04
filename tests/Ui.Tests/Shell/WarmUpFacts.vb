@@ -2,8 +2,8 @@ Option Strict On
 
 Imports System.Diagnostics
 Imports System.Windows
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -34,10 +34,10 @@ Public NotInheritable Class WarmUpFacts
                 KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
                 Assert.True(PageHost.HasBody(GetType(CustomPage)))
                 Dim asm = GetType(PageHost).Assembly
-                If asm.GetType("Fms.UiKit.Rows.SettingsPageBody") IsNot Nothing Then
+                If asm.GetType("Sza.UiKit.Rows.SettingsPageBody") IsNot Nothing Then
                     Assert.True(PageHost.HasBody(GetType(SettingsPage)))
                 End If
-                If asm.GetType("Fms.UiKit.Lists.ListPageBody") IsNot Nothing Then
+                If asm.GetType("Sza.UiKit.Lists.ListPageBody") IsNot Nothing Then
                     Assert.True(PageHost.HasBody(GetType(ListPage)))
                 End If
             End Sub)

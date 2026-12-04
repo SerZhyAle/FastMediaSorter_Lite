@@ -6,7 +6,7 @@ Option Infer On
 Imports System.IO
 Imports System.Linq
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Model facts of the page scheduled of W2 (ticket FMSWIN-0403, specification 14-sm-scheduled, slice 14-B).</summary>
@@ -102,6 +102,12 @@ Public Class ScheduledPageTests
             For Each id As String In {"name", "action", "where", "schedule", "last"}
                 Assert.True(columns.Single(Function(c) c.Id = id).DefaultVisible, id)
             Next
+            Dim nameCol = columns.Single(Function(c) c.Id = "name")
+            Dim whereCol = columns.Single(Function(c) c.Id = "where")
+            Dim lastCol = columns.Single(Function(c) c.Id = "last")
+            Assert.True(lastCol.Weight > nameCol.Weight)
+            Assert.True(lastCol.MinWidth >= 220)
+            Assert.Equal(ColumnTrim.Middle, whereCol.Trim)
         End Using
     End Sub
 

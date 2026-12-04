@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Draws a <see cref="FolderAccessQuestion"/> (slice 11-B1) as a kit D1 (slice 11-H).
 ''' The message is today's prompt verbatim, folder list included; only the two titles are new.

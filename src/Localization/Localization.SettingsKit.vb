@@ -15,12 +15,12 @@ Partial Public NotInheritable Class Localization
     Private Shared Sub AddSettingsKitStrings()
 
         ' --- N1-N5 + sec-documents: the tree headings of the window `settings` ---------------------------------
-        Add("ПРОСМОТР", "VIEWING", "ПЕРЕГЛЯД", "ANZEIGE", "VISUALIZZAZIONE", "VISUALIZACIÓN", "AFFICHAGE", "VISUALIZAÇÃO", "العرض", "देखना", "দেখা", "دیکھنا", "查看")
-        Add("ДОКУМЕНТЫ", "DOCUMENTS", "ДОКУМЕНТИ", "DOKUMENTE", "DOCUMENTI", "DOCUMENTOS", "DOCUMENTS", "DOCUMENTOS", "مستندات", "दस्तावेज़", "নথি", "دستاویزات", "文档")
-        Add("ФАЙЛЫ И ПАПКИ", "FILES AND FOLDERS", "ФАЙЛИ ТА ТЕКИ", "DATEIEN UND ORDNER", "FILE E CARTELLE", "ARCHIVOS Y CARPETAS", "FICHIERS ET DOSSIERS", "ARQUIVOS E PASTAS", "الملفات والمجلدات", "फ़ाइलें और फ़ोल्डर", "ফাইল ও ফোল্ডার", "فائلیں اور فولڈر", "文件和文件夹")
-        Add("СЕТЬ И УСТРОЙСТВА", "NETWORK AND DEVICES", "МЕРЕЖА ТА ПРИСТРОЇ", "NETZWERK UND GERÄTE", "RETE E DISPOSITIVI", "RED Y DISPOSITIVOS", "RÉSEAU ET APPAREILS", "REDE E DISPOSITIVOS", "الشبكة والأجهزة", "नेटवर्क और डिवाइस", "নেটওয়ার্ক ও ডিভাইস", "نیٹ ورک اور آلات", "网络和设备")
-        Add("ТЕКСТ НА ИЗОБРАЖЕНИЯХ", "TEXT IN IMAGES", "ТЕКСТ НА ЗОБРАЖЕННЯХ", "TEXT IN BILDERN", "TESTO NELLE IMMAGINI", "TEXTO EN IMÁGENES", "TEXTE DANS LES IMAGES", "TEXTO EM IMAGENS", "النص في الصور", "छवियों में पाठ", "ছবিতে লেখা", "تصاویر میں متن", "图像中的文字")
-        Add("ПРОГРАММА", "PROGRAM", "ПРОГРАМА", "PROGRAMM", "PROGRAMMA", "PROGRAMA", "PROGRAMME", "PROGRAMA", "البرنامج", "प्रोग्राम", "প্রোগ্রাম", "پروگرام", "程序")
+        ' «Просмотр» is in Localization.SettingsChrome.vb; «Документы» is in Localization.SortableContent.vb;
+        ' «Программа» uses context "settings.nav" to stay distinct from EXIF "Программа" (Software) in Localization.FileDetails.vb.
+        Add("Файлы и папки", "Files and folders", "Файли та теки", "Dateien und Ordner", "File e cartelle", "Archivos y carpetas", "Fichiers et dossiers", "Arquivos e pastas", "الملفات والمجلدات", "फ़ाइलें और फ़ोल्डर", "ফাইল ও ফোল্ডার", "فائلیں اور فولڈر", "文件和文件夹")
+        Add("Сеть и устройства", "Network and devices", "Мережа та пристрої", "Netzwerk und Geräte", "Rete e dispositivi", "Red y dispositivos", "Réseau et appareils", "Rede e dispositivos", "الشبكة والأجهزة", "नेटवर्क और डिवाइस", "নেটওয়ার্ক ও ডিভাইস", "نیٹ ورک اور آلات", "网络和设备")
+        Add("Текст на изображениях", "Text in images", "Текст на зображеннях", "Text in Bildern", "Testo nelle immagini", "Texto en imágenes", "Texte dans les images", "Texto em imagens", "النص في الصور", "छवियों में पाठ", "ছবিতে লেখা", "تصاویر میں متن", "图像中的文字")
+        AddC("settings.nav", "Программа", "Program", "Програма", "Programm", "Programma", "Programa", "Programme", "Programa", "البرنامج", "प्रोग्राम", "প্রোগ্রাম", "پروگرام", "程序")
 
         ' --- N6-N11: page `general` (N8 is the existing key «Плавающие панели», Localization.Chrome.vb) ----------
         Add("Язык, оформление, запуск программы и перенос настроек целиком.", "Language, appearance, program start-up and moving all settings at once.", "Мова, оформлення, запуск програми й перенесення налаштувань цілком.", "Sprache, Darstellung, Programmstart und Übertragen aller Einstellungen.", "Lingua, aspetto, avvio del programma e trasferimento di tutte le impostazioni.", "Idioma, apariencia, inicio del programa y traslado de toda la configuración.", "Langue, apparence, démarrage du programme et transfert de tous les paramètres.", "Idioma, aparência, inicialização do programa e transferência de todas as configurações.", "اللغة والمظهر وبدء تشغيل البرنامج ونقل الإعدادات كلها.", "भाषा, रूप, प्रोग्राम की शुरुआत और सभी सेटिंग्स का एक साथ स्थानांतरण।", "ভাষা, চেহারা, প্রোগ্রাম চালু হওয়া এবং সব সেটিংস একসাথে স্থানান্তর।", "زبان، ظاہری شکل، پروگرام کا آغاز اور تمام ترتیبات کی ایک ساتھ منتقلی۔", "语言、外观、程序启动以及整体迁移设置。")
@@ -107,19 +107,27 @@ Partial Public NotInheritable Class Localization
             "Folders set: {0} of 10", "Задано тек: {0} із 10", "Festgelegte Ordner: {0} von 10", "Cartelle impostate: {0} su 10",
             "Carpetas definidas: {0} de 10", "Dossiers définis : {0} sur 10", "Pastas definidas: {0} de 10", "المجلدات المحددة: {0} من 10",
             "सेट किए गए फ़ोल्डर: 10 में से {0}", "নির্ধারিত ফোল্ডার: 10টির মধ্যে {0}", "مقررہ فولڈرز: 10 میں سے {0}", "已设置文件夹：{0} / 10")
-        Add("Двойной клик по строке - перенести файл в папку этой клавиши, Shift + Enter - скопировать. F2 - ввести путь вручную, кнопка «Папка на этом компьютере..» - выбрать папку.",
-            "Double-click a row to move the file to that key's folder, Shift + Enter to copy. Press F2 to type a path, or use «Folder on this computer..» to pick one.",
-            "Подвійний клік по рядку - перенести файл у теку цієї клавіші, Shift + Enter - скопіювати. F2 - ввести шлях вручну, кнопка «Тека на цьому комп'ютері..» - вибрати теку.",
-            "Doppelklick auf eine Zeile verschiebt die Datei in den Ordner dieser Taste, Umschalt + Eingabe kopiert sie. F2 gibt den Pfad ein, «Ordner auf diesem Computer..» wählt ihn aus.",
-            "Doppio clic su una riga per spostare il file nella cartella del tasto, Maiusc + Invio per copiare. F2 per scrivere il percorso, «Cartella su questo computer..» per sceglierla.",
-            "Doble clic en una fila para mover el archivo a la carpeta de esa tecla, Mayús + Intro para copiar. F2 para escribir la ruta o «Carpeta en este equipo..» para elegirla.",
-            "Double-cliquez sur une ligne pour déplacer le fichier dans le dossier de cette touche, Maj + Entrée pour copier. F2 pour saisir un chemin, «Dossier sur cet ordinateur..» pour en choisir un.",
-            "Clique duas vezes em uma linha para mover o arquivo para a pasta dessa tecla, Shift + Enter para copiar. F2 para digitar o caminho ou «Pasta neste computador..» para escolher uma.",
-            "انقر مرتين على صف لنقل الملف إلى مجلد ذلك المفتاح، و Shift + Enter للنسخ. اضغط F2 لكتابة المسار يدوياً أو «مجلد على هذا الكمبيوتر..» لاختيار مجلد.",
-            "फ़ाइल को उस कुंजी के फ़ोल्डर में ले जाने के लिए पंक्ति पर डबल-क्लिक करें, कॉपी करने के लिए Shift + Enter दबाएँ। पथ लिखने के लिए F2 दबाएँ या «इस कंप्यूटर पर फ़ोल्डर..» चुनें।",
-            "ফাইলটি সেই কী-এর ফোল্ডারে সরাতে সারিতে ডাবল-ক্লিক করুন, কপি করতে Shift + Enter চাপুন। পাথ লিখতে F2 চাপুন বা «এই কম্পিউটারের ফোল্ডার..» বেছে নিন।",
-            "فائل کو اس کلید کے فولڈر میں منتقل کرنے کے لیے قطار پر ڈبل کلک کریں، کاپی کے لیے Shift + Enter دبائیں۔ راستہ لکھنے کے لیے F2 دبائیں یا «اس کمپیوٹر پر فولڈر..» منتخب کریں۔",
-            "双击某行可将文件移至该按键对应的文件夹，Shift + Enter 复制。按 F2 手动输入路径，或点击「此电脑上的文件夹..」选择文件夹。")
+        Add("Клавиша",
+            "Key", "Клавіша", "Taste", "Tasto",
+            "Tecla", "Touche", "Tecla", "المفتاح",
+            "कुंजी", "কী", "کلید", "按键")
+        Add("Каталог-получатель",
+            "Destination folder", "Тека-отримувач", "Zielordner", "Cartella di destinazione",
+            "Carpeta de destino", "Dossier de destination", "Pasta de destino", "مجلد الوجهة",
+            "गंतव्य फ़ोल्डर", "গন্তব্য ফোল্ডার", "منزل فولڈر", "目标文件夹")
+        Add("F2 - ввести путь вручную, кнопка «Папка на этом компьютере..» - выбрать папку.",
+            "Press F2 to type a path, or use «Folder on this computer..» to pick one.",
+            "F2 - ввести шлях вручну, кнопка «Тека на цьому комп'ютері..» - вибрати теку.",
+            "F2 gibt den Pfad ein, «Ordner auf diesem Computer..» wählt ihn aus.",
+            "F2 per scrivere il percorso, «Cartella su questo computer..» per sceglierla.",
+            "F2 para escribir la ruta o «Carpeta en este equipo..» para elegirla.",
+            "F2 pour saisir un chemin, «Dossier sur cet ordinateur..» pour en choisir un.",
+            "F2 para digitar o caminho ou «Pasta neste computador..» para escolher uma.",
+            "اضغط F2 لكتابة المسار يدوياً أو «مجلد على هذا الكمبيوتر..» لاختيار مجلد.",
+            "पथ लिखने के लिए F2 दबाएँ या «इस कंप्यूटर पर फ़ोल्डर..» चुनें।",
+            "পাথ লিখতে F2 চাপুন বা «এই কম্পিউটারের ফোল্ডার..» বেছে নিন।",
+            "راستہ لکھنے کے لیے F2 دبائیں یا «اس کمپیوٹر پر فولڈر..» منتخب کریں۔",
+            "按 F2 手动输入路径，或点击「此电脑上的文件夹..」选择文件夹。")
         Add("Для удаления файла папка не нужна.",
             "Deleting a file needs no folder.", "Для видалення файлу тека не потрібна.", "Zum Löschen einer Datei wird kein Ordner benötigt.", "Per eliminare un file non serve una cartella.",
             "Para eliminar un archivo no se necesita una carpeta.", "La suppression d'un fichier ne nécessite aucun dossier.", "Excluir um arquivo não precisa de pasta.", "حذف الملف لا يحتاج إلى مجلد.",

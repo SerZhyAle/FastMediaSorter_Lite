@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Диски FileDO» (structure/sm-folders.md section 4).</summary>
 Friend NotInheritable Class DisksPage

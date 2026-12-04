@@ -1,7 +1,7 @@
 Imports System.ComponentModel
 Imports System.Security
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Rows
 

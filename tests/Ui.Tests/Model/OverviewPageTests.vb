@@ -7,8 +7,8 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 ''' <summary>Pure model facts for slices 10-C and 10-D (<see cref="OverviewPage"/>, <see cref="FirstStepsGroup"/>).</summary>
@@ -43,17 +43,56 @@ Public Class OverviewPageTests
         Using SceneLanguage.Apply("ru")
             Dim okLine As New DiagnosticLine With {.Verdict = DiagnosticVerdict.Works, .Check = DiagnosticCheck.Autostart}
             Dim failLine As New DiagnosticLine With {.Verdict = DiagnosticVerdict.Fails, .Check = DiagnosticCheck.Firewall}
+            Dim failLine2 As New DiagnosticLine With {.Verdict = DiagnosticVerdict.Fails, .Check = DiagnosticCheck.Account}
             Dim unkLine As New DiagnosticLine With {.Verdict = DiagnosticVerdict.NotChecked, .Check = DiagnosticCheck.Internet}
 
             Dim allOk = MakeSnap({okLine})
-            Dim someFail = MakeSnap({okLine, failLine})
+            Dim oneFail = MakeSnap({okLine, failLine})
+            Dim multiFail = MakeSnap({okLine, failLine, failLine2})
             Dim someUnk = MakeSnap({okLine, unkLine})
-            Dim both = MakeSnap({okLine, failLine, unkLine})
+            Dim bothOne = MakeSnap({okLine, failLine, unkLine})
+            Dim bothMany = MakeSnap({okLine, failLine, failLine2, unkLine})
 
-            Assert.Equal(Localization.TF("Проверок: {0} · всё работает", 1), OverviewPage.ChecksSummary(allOk))
-            Assert.Equal(Localization.TF("Проверок: {0} · не работает: {1}", 2, 1), OverviewPage.ChecksSummary(someFail))
-            Assert.Equal(Localization.TF("Проверок: {0} · не проверено: {1}", 2, 1), OverviewPage.ChecksSummary(someUnk))
-            Assert.Equal(Localization.TF("Проверок: {0} · не работает: {1} · не проверено: {2}", 3, 1, 1), OverviewPage.ChecksSummary(both))
+            Assert.Equal(Localization.TF("{0} в порядке", 1), OverviewPage.ChecksSummary(allOk))
+            Assert.Equal(Localization.TF("{0} в порядке · {1} требует внимания", 1, 1), OverviewPage.ChecksSummary(oneFail))
+            Assert.Equal(Localization.TF("{0} в порядке · {1} требуют внимания", 1, 2), OverviewPage.ChecksSummary(multiFail))
+            Assert.Equal(Localization.TF("{0} в порядке · не проверено: {1}", 1, 1), OverviewPage.ChecksSummary(someUnk))
+            Assert.Equal(Localization.TF("{0} в порядке · {1} требует внимания · не проверено: {2}", 1, 1, 1), OverviewPage.ChecksSummary(bothOne))
+            Assert.Equal(Localization.TF("{0} в порядке · {1} требуют внимания · не проверено: {2}", 1, 2, 1), OverviewPage.ChecksSummary(bothMany))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Checks_group_stays_collapsed_omits_per_row_timestamp_and_unifies_exchange_caption()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("all-failing", "sharing-exchange")
+            Dim page As SettingsPage = OverviewPage.Build(ctx)
+
+            Dim checks As SettingGroup = page.Groups.Single(Function(g) g.Id = "checks")
+            Assert.False(checks.InitiallyOpen)
+            Assert.Null(checks.OpenWhen)
+            For Each r As StateSetting In checks.DynamicRows.Invoke().Cast(Of StateSetting)()
+                Assert.DoesNotContain("проверено в", r.Text.Invoke(), StringComparison.Ordinal)
+            Next
+
+            Dim state As SettingGroup = page.Groups.Single(Function(g) g.Id = "state")
+            Dim serverRow As StateSetting = DirectCast(state.DynamicRows.Invoke().Single(Function(r) r.Id = "state.exchange-server"), StateSetting)
+            Assert.Equal(Localization.T("Сервер обмена"), serverRow.Caption)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ShellStatus_returns_host_background_line_even_before_first_snapshot()
+        Using SceneLanguage.Apply("ru")
+            Dim userCtx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            userCtx.Snapshot = ManagerSnapshotService.ForTests(ManagerSnapshot.Empty)
+            userCtx.NetworkServiceHost = False
+            Assert.Equal(OverviewState.BackgroundHostLine(False), ShellStatus.Current(userCtx).Text)
+
+            Dim svcCtx As ManagerPageContext = ManagerFixture.Context("default", "server")
+            svcCtx.Snapshot = ManagerSnapshotService.ForTests(ManagerSnapshot.Empty)
+            svcCtx.NetworkServiceHost = True
+            Assert.Equal(OverviewState.BackgroundHostLine(True), ShellStatus.Current(svcCtx).Text)
         End Using
     End Sub
 

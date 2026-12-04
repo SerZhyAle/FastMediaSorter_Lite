@@ -182,7 +182,7 @@ Public Class PhoneCodeBuilderTests
             Dim code As String = String.Join(vbLf, ExchangeTestSupport.ReadSource("Core\" & file).Split({vbCrLf, vbLf}, StringSplitOptions.None).
                 Where(Function(l) Not l.TrimStart().StartsWith("'", StringComparison.Ordinal)))
             Assert.DoesNotContain("System.Windows", code)
-            Assert.DoesNotContain("Fms.UiKit", code)
+            Assert.DoesNotContain("Sza.UiKit", code)
             Assert.DoesNotContain("MessageBox", code)
         Next
     End Sub

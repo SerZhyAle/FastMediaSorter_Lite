@@ -1,6 +1,6 @@
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class FixtureSession
     Implements IPageSession

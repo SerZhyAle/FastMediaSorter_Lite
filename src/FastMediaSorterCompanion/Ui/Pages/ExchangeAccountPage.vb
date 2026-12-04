@@ -7,7 +7,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Threading
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page exchange-account (ticket FMSWIN-0402, part 13-E3; structure/sm-account.md section 1): the connection group
 ''' and the account's devices. Which commands and rows exist comes from <see cref="ExchangeAccountGroupModel"/>; every read

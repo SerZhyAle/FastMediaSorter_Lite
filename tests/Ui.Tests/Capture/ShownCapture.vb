@@ -16,11 +16,11 @@ Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
 Imports System.Windows.Threading
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Collection("UiSerial")>
@@ -395,10 +395,6 @@ Public Class ShownCapture
                         Select Case targetKind.Value
                             Case ProductRoute.RouteTargetKind.Dialog, ProductRoute.RouteTargetKind.DialogState
                                 hwnd = OpenRouteDialog(startedProcess.Id, route)
-                                If hwnd = IntPtr.Zero Then
-                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
-                                    Return
-                                End If
                                 Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
                                 If scaleRefusal IsNot Nothing Then
                                     CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
@@ -554,13 +550,12 @@ Public Class ShownCapture
     End Sub
 
     ''' <summary>
-    ''' Drives the started program along a declared route and returns the handle of the dialog it shows, or zero when
-    ''' the host window, one of the controls or the dialog did not appear in time (nothing is then captured).
+    ''' Identifies the failed step when the started program cannot reach the requested dialog.
     ''' </summary>
     Private Shared Function OpenRouteDialog(processId As Integer, route As ProductRoute) As IntPtr
         Dim hostWindow As IntPtr = TopWindowOf(processId, LandingTimeoutMs,
             Function(candidate) AutomationIdOf(candidate) = route.HostWindow AndAlso RouteControl(candidate, route.Steps(0)) IsNot Nothing)
-        If hostWindow = IntPtr.Zero Then Return IntPtr.Zero
+        If hostWindow = IntPtr.Zero Then Throw New InvalidOperationException($"{route.HostWindow} did not show enabled control {route.Steps(0).AutomationId}")
 
         For Each routeStep As ProductRoute.RouteStep In route.Steps
             Dim control As AutomationElement = Nothing
@@ -571,11 +566,13 @@ Public Class ShownCapture
                              RouteControl(hostWindow, routeStep))
                 If control Is Nothing Then Thread.Sleep(100)
             End While
-            If control Is Nothing Then Return IntPtr.Zero
-            If Not PressRouteControl(control, routeStep.Kind) Then Return IntPtr.Zero
+            If control Is Nothing Then Throw New InvalidOperationException($"enabled control {routeStep.AutomationId} did not show")
+            If Not PressRouteControl(control, routeStep.Kind) Then Throw New InvalidOperationException($"could not invoke {routeStep.AutomationId}")
         Next
 
-        Return TopWindowOf(processId, DialogTimeoutMs, Function(candidate) AutomationIdOf(candidate) = route.DialogId)
+        Dim dialog = TopWindowOf(processId, DialogTimeoutMs, Function(candidate) AutomationIdOf(candidate) = route.DialogId)
+        If dialog = IntPtr.Zero Then Throw New InvalidOperationException($"dialog {route.DialogId} did not show after invoking {route.Steps.Last().AutomationId}")
+        Return dialog
     End Function
 
     Private Shared Function AutomationIdOf(hwnd As IntPtr) As String

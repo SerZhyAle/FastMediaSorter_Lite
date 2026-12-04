@@ -5,12 +5,12 @@ Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

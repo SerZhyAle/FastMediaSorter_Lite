@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>«Операции»: page <c>scheduled</c> of the window W2 «Операции по расписанию» (structure/sm-scheduled.md 3;
 ''' ticket FMSWIN-0403, slice 14-B).</summary>
@@ -55,7 +55,7 @@ Friend NotInheritable Class ScheduledPage
                         c.Session?.OpenWindow("share-main", "overview")
                     End If
                     Return Task.CompletedTask
-                End Function) With {.Glyph = "action.share"}}
+                End Function) With {.Glyph = "nav.open-external"}}
     End Function
 
     ''' <summary>The tray's own way to the Share Manager's main window, which honours the switch of that window
@@ -156,24 +156,24 @@ Friend NotInheritable Class ScheduledPage
             .Details = Function(r) DetailGroups(ctx, r)}
         spec.Columns = New ListColumn(Of ScheduledListRow)() {
             New ListColumn(Of ScheduledListRow)("name", Localization.T("Название"), Function(r) r.NameText) With {
-                .MinWidth = 200, .Weight = 3, .Required = True,
+                .MinWidth = 140, .Weight = 1.5, .MaxWidth = 220, .Required = True,
                 .Glyph = Function(r) If(r.Skipped, "status.warning", Nothing),
                 .Tone = Function(r) If(r.Skipped, Tone.Warning, Tone.Neutral),
                 .SortKey = Function(r) r.NameText.ToUpperInvariant()},
             New ListColumn(Of ScheduledListRow)("action", Localization.T("Действие"), Function(r) r.ActionText) With {
-                .MinWidth = 116, .Weight = 1, .Priority = 3,
+                .MinWidth = 116, .Weight = 0, .MaxWidth = 160, .Priority = 3,
                 .SortKey = Function(r) CInt(r.State.Operation.Action)},
             New ListColumn(Of ScheduledListRow)("where", Localization.T("Источник и назначение"), Function(r) r.WhereText) With {
-                .MinWidth = 150, .Weight = 3, .Priority = 2, .Trim = ColumnTrim.Middle, .LtrValue = True},
+                .MinWidth = 170, .Weight = 2.5, .Priority = 2, .Trim = ColumnTrim.Middle, .LtrValue = True},
             New ListColumn(Of ScheduledListRow)("source", Localization.T("Источник"), Function(r) r.SourceText) With {
                 .MinWidth = 140, .Weight = 2, .Priority = 2, .DefaultVisible = False, .Trim = ColumnTrim.Middle, .LtrValue = True},
             New ListColumn(Of ScheduledListRow)("destination", Localization.T("Назначение"), Function(r) r.DestinationText) With {
                 .MinWidth = 140, .Weight = 2, .Priority = 2, .DefaultVisible = False, .Trim = ColumnTrim.Middle, .LtrValue = True},
             New ListColumn(Of ScheduledListRow)("schedule", Localization.T("Расписание"), Function(r) r.ScheduleText) With {
-                .MinWidth = 132, .Weight = 2, .Priority = 1,
+                .MinWidth = 128, .Weight = 0, .MaxWidth = 176, .Priority = 1,
                 .SortKey = Function(r) r.State.Operation.IntervalMinutes},
             New ListColumn(Of ScheduledListRow)("last", Localization.T("Последний запуск"), Function(r) r.LastText) With {
-                .MinWidth = 178, .Weight = 3, .Required = True, .Trim = ColumnTrim.End, .MaxLines = 1,
+                .MinWidth = 220, .Weight = 5, .Required = True, .Trim = ColumnTrim.End, .MaxLines = 1,
                 .Glyph = Function(r) LastGlyph(r),
                 .Tone = Function(r) ToKit(r.LastTone),
                 .SortKey = Function(r) If(r.State.Operation.Record.LastRunAt, DateTime.MinValue)},

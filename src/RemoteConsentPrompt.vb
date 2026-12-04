@@ -59,7 +59,7 @@ Friend NotInheritable Class RemoteConsentPrompt
                     Sub()
                         If answer.Task.IsCompleted Then Return
                         Try
-                            notice = Fms.UiKit.Dialogs.KitNotices.Show(
+                            notice = Sza.UiKit.Dialogs.KitNotices.Show(
                                 RemoteConsentNotice.Notice(words, askedAt, RemoteControlLimits.ConsentWindowSeconds,
                                                            Sub(allowed) _pending.Answer(openId, allowed)))
                         Catch ex As Exception

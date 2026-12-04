@@ -3,8 +3,8 @@ Option Strict On
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class BodyControlsFixture
     Private Sub New()

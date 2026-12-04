@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Hand-over and administrator-password frames of W3 (structure/sm-server.md 9.7, 9.8, 9.9).
 ''' FMSWIN-0393 stages 15-G1 and 15-G2.
@@ -34,7 +34,7 @@ Friend NotInheritable Class HandOverDialogs
         Dim desc As String = If(showOnce,
                                 Localization.T("Пароль показывается один раз: после закрытия этого окна его не получить."),
                                 If(kept, ExchangeAdminText.KeptIntro(), Nothing))
-        Dim rows As New SettingGroup("handover.password", Localization.T("Пароль")) With {
+        Dim rows As New SettingGroup("handover.password", String.Empty) With {
             .Collapsible = False,
             .Rows = New SettingBase() {
                 New InfoSetting("handover.login", Localization.T("Логин")) With {
@@ -114,7 +114,7 @@ Friend NotInheritable Class HandOverDialogs
                                        End Function) With {.Glyph = "action.copy"})
         End If
 
-        Dim main As New SettingGroup("connstring.main", ExchangeConnectionStringText.WindowTitle()) With {
+        Dim main As New SettingGroup("connstring.main", String.Empty) With {
             .Collapsible = False,
             .Rows = New SettingBase() {
                 New InfoSetting("connstring.intro", "") With {

@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Shared external-control confirmation dialogs compiled by both the mainline viewer and Share Manager.</summary>
 Friend NotInheritable Class ExternalControlDialogs

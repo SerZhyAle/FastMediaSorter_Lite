@@ -6,9 +6,9 @@ Imports System.Windows.Documents
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Threading
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Lists
 

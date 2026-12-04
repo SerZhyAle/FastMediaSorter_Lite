@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The page «Папки» of the main window: the shared folders (structure/sm-folders.md section 1).</summary>
 Friend NotInheritable Class FoldersPage

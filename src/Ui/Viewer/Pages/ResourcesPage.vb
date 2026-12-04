@@ -3,7 +3,7 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `resources` (21-G1, 21-G2; structure/v-settings-b.md section 11). A password or PIN is never a cell,
 ''' a tooltip or an automation value; the access column shows only the tick of a stored password.</summary>
@@ -53,7 +53,7 @@ Friend NotInheritable Class ResourcesPage
                 New ListColumn(Of ResourceRow)("name", Localization.T("Название"), Function(r) r.Descriptor.DisplayName) With {
                     .Weight = 2, .MinWidth = 110, .Required = True, .Priority = 0, .Trim = ColumnTrim.End},
                 New ListColumn(Of ResourceRow)("type", Localization.T("Тип"), Function(r) r.TypeText) With {
-                    .Weight = 1, .MinWidth = 96, .Priority = 3},
+                    .Weight = 0, .MinWidth = 96, .MaxWidth = 240, .Priority = 3},
                 New ListColumn(Of ResourceRow)("address", Localization.T("Адрес"), Function(r) Localization.LtrValue(r.AddressText)) With {
                     .Weight = 3, .MinWidth = 150, .Priority = 1, .Trim = ColumnTrim.Middle, .LtrValue = True},
                 New ListColumn(Of ResourceRow)("access", Localization.T("Доступ"), Function(r) r.AccessText) With {
@@ -76,7 +76,7 @@ Friend NotInheritable Class ResourcesPage
             .Rows = New SettingBase() {
                 New StateSetting("sharing_state", Localization.T("Состояние")) With {
                     .Text = Function() SharingStateText(ctx),
-                    .Tone = Function() Tone.Neutral},
+                    .Tone = Function() SharingStateTone(ctx)},
                 New InfoSetting("sftp_intro", Localization.T("Доступ к медиатеке с телефона")) With {
                     .Value = Function() Localization.TF("Общие папки этого компьютера показаны в списке ниже; изменять и удалять их можно в {0}.", ProductNames.ShareManager),
                     .IsData = False},
@@ -88,6 +88,11 @@ Friend NotInheritable Class ResourcesPage
                                 ctx.Host.OpenShareManagerWindow()
                                 Return Task.CompletedTask
                             End Function) With {.Glyph = "action.share"}}}}}
+    End Function
+
+    Private Shared Function SharingStateTone(ctx As ViewerPageContext) As Tone
+        If ctx.Host.SharingComponentInstalled() AndAlso ctx.Host.LocalShareCount() > 0 Then Return Tone.Ok
+        Return Tone.Neutral
     End Function
 
     Private Shared Function SharingStateText(ctx As ViewerPageContext) As String

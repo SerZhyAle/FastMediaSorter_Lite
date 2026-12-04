@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Rows backed by one property of ModernViewerPreferences: read now, write applies at once
 ''' (R21-1). The apply step is ctx.Applied (spec 01), the same Main_Form.ApplyModernPreferencesFromSettings

@@ -11,11 +11,11 @@ Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
+Imports Sza.UiKit.Theme
 
 ''' <summary>
 ''' CustomPage body for window <c>editor</c> (slice 23-O):

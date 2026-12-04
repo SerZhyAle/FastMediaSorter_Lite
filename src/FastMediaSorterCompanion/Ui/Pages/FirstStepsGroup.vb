@@ -3,7 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>structure/sm-shell.md 6: the group "first-steps" of page "overview". Seven static rows (M15); each row's
 ''' VisibleWhen hides it in a set where its part is absent (table 6.2).</summary>

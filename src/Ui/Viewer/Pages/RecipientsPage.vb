@@ -4,7 +4,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `recipients` of the window `settings` (structure/v-settings-a.md section 3, slice 20-C2).</summary>
 Friend NotInheritable Class RecipientsPage
@@ -66,10 +66,10 @@ Friend NotInheritable Class RecipientsPage
             .DefaultCommand = "slot_move",
             .Details = Function(r) SlotDetails(ctx, r),
             .Columns = New ListColumn(Of RecipientSlotRow)() {
-                New ListColumn(Of RecipientSlotRow)("key", Localization.T("клавиша"), Function(r) r.KeyLabel) With {
+                New ListColumn(Of RecipientSlotRow)("key", Localization.T("Клавиша"), Function(r) r.KeyLabel) With {
                     .MinWidth = 60, .Weight = 0, .Required = True, .Priority = 0,
                     .Align = ColumnAlign.Center, .LtrValue = True, .Sortable = False},
-                New ListColumn(Of RecipientSlotRow)("folder", Localization.T("каталог-получатель"), Function(r) r.Folder) With {
+                New ListColumn(Of RecipientSlotRow)("folder", Localization.T("Каталог-получатель"), Function(r) r.Folder) With {
                     .MinWidth = 300, .Weight = 1, .Trim = ColumnTrim.Middle, .Required = True, .Priority = 0,
                     .Sortable = False, .LtrValue = True,
                     .Glyph = Function(r) HealthGlyph(r),
@@ -124,7 +124,7 @@ Friend NotInheritable Class RecipientsPage
         Dim basic As New SettingGroup("basic", Localization.T("Папки получателей")) With {
             .InitiallyOpen = True,
             .Summary = Function() Localization.TF("Задано папок: {0} из 10", RecipientSlotStore.FilledCount()),
-            .Description = Localization.T("Двойной клик по строке - перенести файл в папку этой клавиши, Shift + Enter - скопировать. F2 - ввести путь вручную, кнопка «Папка на этом компьютере..» - выбрать папку."),
+            .Description = Localization.T("F2 - ввести путь вручную, кнопка «Папка на этом компьютере..» - выбрать папку."),
             .Rows = New SettingBase() {tableRow}}
 
         Return New SettingsPage With {

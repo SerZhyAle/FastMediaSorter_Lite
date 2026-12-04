@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Fixture data for stages 16-B, 16-C, 16-D1, 16-D2 and 16-E (pages broadcasts and live).</summary>
 Friend NotInheritable Class ManagerBroadcasts

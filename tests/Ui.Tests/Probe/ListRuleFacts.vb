@@ -6,12 +6,12 @@ Option Infer On
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Collection("UiSerial")>

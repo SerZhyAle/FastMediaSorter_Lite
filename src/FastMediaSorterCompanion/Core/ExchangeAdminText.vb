@@ -189,6 +189,10 @@ Friend Module ExchangeAdminText
         Return Localization.T("Логин: от 3 до 64 символов - строчные латинские буквы, цифры, точка, подчёркивание и дефис.")
     End Function
 
+    Friend Function LoginRequired() As String
+        Return Localization.T("Введите логин.")
+    End Function
+
     Friend Function GenerateChoice() As String
         Return Localization.T("Создать пароль (его покажут один раз)")
     End Function

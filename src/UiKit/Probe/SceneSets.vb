@@ -3,7 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Probe
 

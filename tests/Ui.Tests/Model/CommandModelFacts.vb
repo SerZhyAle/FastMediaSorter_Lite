@@ -1,5 +1,5 @@
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

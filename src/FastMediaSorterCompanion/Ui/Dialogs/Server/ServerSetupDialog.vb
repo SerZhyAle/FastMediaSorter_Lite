@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D7 «Мой сервер на этом ПК» (structure/sm-server.md 9.1). FMSWIN-0393 stage 15-G1.
 ''' The run happens in the Leave of step "account" (Validate then Leave with the frame busy); the result is read

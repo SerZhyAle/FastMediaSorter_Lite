@@ -6,7 +6,7 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Slice 23-L: the texts of the window status line and of a pane's own line.</summary>
 Friend NotInheritable Class FilePanelStatus

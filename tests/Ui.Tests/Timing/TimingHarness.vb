@@ -9,11 +9,11 @@ Imports System.Windows.Controls
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
 Imports System.Windows.Threading
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 
 Friend NotInheritable Class TimingHarness
 

@@ -29,6 +29,7 @@ Namespace Model
         Public Property Display As Func(Of String, String)    ' the combo as a person reads it; Nothing = shown as stored
         Public Property Clear As Action
         Public Property Reset As Action
+        Public Property IsDefault As Func(Of Boolean)         ' True = already at its factory binding; hides per-row Reset
     End Class
 
     Public NotInheritable Class ValuePicker(Of T)

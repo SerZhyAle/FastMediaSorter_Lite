@@ -2,7 +2,7 @@
 Option Strict On
 
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Today's Ask entry points on kit frames (KIT_API.md 5.6). Names only types both programs compile:
 ''' AskSpec, PromptSpec, AskRules - never AskSpecs, AskDialogs or ManagerBox.</summary>

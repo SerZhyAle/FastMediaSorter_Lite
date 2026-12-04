@@ -4,7 +4,7 @@ Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `storage` of the window `settings` (structure/v-settings-a.md section 13, slice 20-F2). One group without a
 ''' caption: four cache limits, the OCR disk-cache switch and the OCR limit; each limit carries the clear command of its cache.

@@ -9,7 +9,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Xunit

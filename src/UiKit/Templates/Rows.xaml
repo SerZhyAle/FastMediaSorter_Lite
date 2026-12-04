@@ -1,11 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:kit="clr-namespace:Fms.UiKit"
-                    xmlns:rows="clr-namespace:Fms.UiKit.Rows"
-                    xmlns:probe="clr-namespace:Fms.UiKit.Probe"
-                    xmlns:glyphs="clr-namespace:Fms.UiKit.Glyphs"
-                    xmlns:model="clr-namespace:Fms.UiKit.Model"
-                    xmlns:host="clr-namespace:Fms.UiKit.Host">
+                    xmlns:kit="clr-namespace:Sza.UiKit"
+                    xmlns:rows="clr-namespace:Sza.UiKit.Rows"
+                    xmlns:probe="clr-namespace:Sza.UiKit.Probe"
+                    xmlns:glyphs="clr-namespace:Sza.UiKit.Glyphs"
+                    xmlns:model="clr-namespace:Sza.UiKit.Model"
+                    xmlns:host="clr-namespace:Sza.UiKit.Host">
 
     <rows:RowBoolToVisibilityConverter x:Key="Rows.BoolToVis" />
     <rows:RowStringToVisibilityConverter x:Key="Rows.StrToVis" />
@@ -119,32 +119,34 @@
 
     <!-- 03-F begin: Text -->
     <DataTemplate DataType="{x:Type rows:TextRowModel}">
-        <TextBox x:Name="PART_TextEditor"
-                 Style="{DynamicResource Kit.TextBox}"
-                 MaxLength="{Binding Source.MaxLength}"
-                 MaxWidth="{DynamicResource Metric.EditorMaxWidth}"
-                 HorizontalAlignment="Left"
-                 MinWidth="{DynamicResource Metric.KeyBoxMinWidth}"
-                 rows:EditorHooks.CommitOn="EnterAndFocusLoss"
-                 rows:EditorHooks.LtrValue="{Binding Source.LtrValue}"
-                 rows:EditorHooks.Monospace="{Binding Source.Monospace}"
-                 rows:EditorHooks.Placeholder="{Binding Source.Placeholder}"
-                 AutomationProperties.AutomationId="{Binding Id}"
-                 AutomationProperties.Name="{Binding PlainCaption}"
-                 AutomationProperties.HelpText="{Binding EffectiveHelpText}">
-            <TextBox.Text>
-                <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
-            </TextBox.Text>
-        </TextBox>
+        <rows:CappedWidth x:Name="PART_TextCap"
+                          Limit="{DynamicResource Metric.EditorMaxWidth}"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center">
+            <TextBox x:Name="PART_TextEditor"
+                     Style="{DynamicResource Kit.TextBox}"
+                     MaxLength="{Binding Source.MaxLength}"
+                     rows:EditorHooks.CommitOn="EnterAndFocusLoss"
+                     rows:EditorHooks.LtrValue="{Binding Source.LtrValue}"
+                     rows:EditorHooks.Monospace="{Binding Source.Monospace}"
+                     rows:EditorHooks.Placeholder="{Binding Source.Placeholder}"
+                     AutomationProperties.AutomationId="{Binding Id}"
+                     AutomationProperties.Name="{Binding PlainCaption}"
+                     AutomationProperties.HelpText="{Binding EffectiveHelpText}">
+                <TextBox.Text>
+                    <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
+                </TextBox.Text>
+            </TextBox>
+        </rows:CappedWidth>
         <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding IsMultiLine}" Value="True">
+                <Setter TargetName="PART_TextCap" Property="Limit" Value="{DynamicResource Metric.RowMaxWidth}" />
+                <Setter TargetName="PART_TextCap" Property="HorizontalAlignment" Value="Stretch" />
                 <Setter TargetName="PART_TextEditor" Property="AcceptsReturn" Value="True" />
                 <Setter TargetName="PART_TextEditor" Property="TextWrapping" Value="Wrap" />
                 <Setter TargetName="PART_TextEditor" Property="VerticalContentAlignment" Value="Top" />
                 <Setter TargetName="PART_TextEditor" Property="Height" Value="Auto" />
                 <Setter TargetName="PART_TextEditor" Property="MinHeight" Value="{DynamicResource Metric.MultiLineMinHeight}" />
-                <Setter TargetName="PART_TextEditor" Property="MaxWidth" Value="{DynamicResource Metric.RowMaxWidth}" />
-                <Setter TargetName="PART_TextEditor" Property="HorizontalAlignment" Value="Stretch" />
                 <Setter TargetName="PART_TextEditor" Property="MinLines" Value="{Binding Source.Lines}" />
             </DataTrigger>
         </DataTemplate.Triggers>
@@ -710,39 +712,48 @@
     <!-- 03-I begin: State -->
     <DataTemplate DataType="{x:Type rows:StateRowModel}">
         <DockPanel LastChildFill="True">
-            <ContentPresenter DockPanel.Dock="Right"
-                              VerticalAlignment="Center"
-                              Visibility="{Binding RepairHost, Converter={StaticResource Rows.NullToVis}}">
-                <ContentPresenter.Content>
-                    <Binding Path="RepairHost" />
-                </ContentPresenter.Content>
-            </ContentPresenter>
+            <StackPanel DockPanel.Dock="Right"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding RepairHost, Converter={StaticResource Rows.NullToVis}}">
+                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                <ContentPresenter VerticalAlignment="Center">
+                    <ContentPresenter.Content>
+                        <Binding Path="RepairHost" />
+                    </ContentPresenter.Content>
+                </ContentPresenter>
+            </StackPanel>
             <rows:RowLinePanel VerticalAlignment="Center">
                 <glyphs:KitGlyph x:Name="PART_StateMark"
                                  GlyphId="{Binding Mark}"
                                  Side="{DynamicResource Metric.Glyph}"
                                  VerticalAlignment="Center"
                                  probe:ProbeHint.Allow="Decorative" />
-                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
-                <Button Style="{DynamicResource Kit.Link}"
-                        Command="{Binding FollowCommand}"
-                        Visibility="{Binding IsLink, Converter={StaticResource Rows.BoolToVis}}"
-                        AutomationProperties.AutomationId="{Binding Id}"
-                        AutomationProperties.Name="{Binding PlainCaption}">
-                    <Button.Content>
-                        <TextBlock VerticalAlignment="Center">
-                            <TextBlock.Text>
-                                <Binding Path="PlainCaption" />
-                            </TextBlock.Text>
-                        </TextBlock>
-                    </Button.Content>
-                </Button>
-                <TextBlock VerticalAlignment="Center"
-                           Visibility="{Binding IsLink, Converter={StaticResource Rows.BoolToVis}, ConverterParameter=Invert}">
-                    <TextBlock.Text>
-                        <Binding Path="PlainCaption" />
-                    </TextBlock.Text>
-                </TextBlock>
+                <Border Width="{DynamicResource Metric.Gap}"
+                        Visibility="{Binding PlainCaption, Converter={StaticResource Rows.StrToVis}}"
+                        IsHitTestVisible="False" />
+                <Grid VerticalAlignment="Center"
+                      Visibility="{Binding PlainCaption, Converter={StaticResource Rows.StrToVis}}">
+                    <Button Style="{DynamicResource Kit.Link}"
+                            Command="{Binding FollowCommand}"
+                            Visibility="{Binding IsLink, Converter={StaticResource Rows.BoolToVis}}"
+                            AutomationProperties.AutomationId="{Binding Id}"
+                            AutomationProperties.Name="{Binding PlainCaption}">
+                        <Button.Content>
+                            <TextBlock VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding Path="PlainCaption" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </Button.Content>
+                    </Button>
+                    <TextBlock VerticalAlignment="Center"
+                               Visibility="{Binding IsLink, Converter={StaticResource Rows.BoolToVis}, ConverterParameter=Invert}">
+                        <TextBlock.Text>
+                            <Binding Path="PlainCaption" />
+                        </TextBlock.Text>
+                    </TextBlock>
+                </Grid>
                 <Border Width="{DynamicResource Metric.Gap}"
                         Visibility="{Binding Words, Converter={StaticResource Rows.StrToVis}}"
                         IsHitTestVisible="False" />
@@ -777,13 +788,17 @@
     <!-- 03-I begin: Step -->
     <DataTemplate DataType="{x:Type rows:StepRowModel}">
         <DockPanel LastChildFill="True">
-            <ContentPresenter DockPanel.Dock="Right"
-                              VerticalAlignment="Center"
-                              Visibility="{Binding StepCommandHost, Converter={StaticResource Rows.NullToVis}}">
-                <ContentPresenter.Content>
-                    <Binding Path="StepCommandHost" />
-                </ContentPresenter.Content>
-            </ContentPresenter>
+            <StackPanel DockPanel.Dock="Right"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding StepCommandHost, Converter={StaticResource Rows.NullToVis}}">
+                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                <ContentPresenter VerticalAlignment="Center">
+                    <ContentPresenter.Content>
+                        <Binding Path="StepCommandHost" />
+                    </ContentPresenter.Content>
+                </ContentPresenter>
+            </StackPanel>
             <rows:RowLinePanel VerticalAlignment="Center">
                 <glyphs:KitGlyph GlyphId="status.ok"
                                  Ink="{DynamicResource Theme.Success}"
@@ -890,7 +905,8 @@
 
     <!-- 03-I begin: Custom -->
     <DataTemplate DataType="{x:Type rows:CustomRowModel}">
-        <ContentPresenter AutomationProperties.AutomationId="{Binding Id}">
+        <ContentPresenter HorizontalAlignment="Left"
+                          AutomationProperties.AutomationId="{Binding Id}">
             <ContentPresenter.Content>
                 <Binding Path="Element" />
             </ContentPresenter.Content>
@@ -898,7 +914,8 @@
     </DataTemplate>
 
     <DataTemplate DataType="{x:Type rows:CustomValueRowModel}">
-        <ContentPresenter AutomationProperties.AutomationId="{Binding Id}">
+        <ContentPresenter HorizontalAlignment="Left"
+                          AutomationProperties.AutomationId="{Binding Id}">
             <ContentPresenter.Content>
                 <Binding Path="Element" />
             </ContentPresenter.Content>

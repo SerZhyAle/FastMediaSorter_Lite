@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 ''' <summary>

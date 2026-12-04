@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>«Журнал»: page <c>scheduled-history</c> of the window W2 «Операции по расписанию» (structure/sm-scheduled.md 4;
 ''' ticket FMSWIN-0403, slice 14-C).</summary>
@@ -46,7 +46,7 @@ Friend NotInheritable Class ScheduledHistoryPage
                 New ListColumn(Of JournalEntry)("trigger", Localization.T("Запуск"),
                     Function(e) If(e.Kind = "run", ScheduledText.TriggerText(e.Trigger), "")) With {
                     .MinWidth = 110, .Weight = 0, .Priority = 1, .Sortable = False},
-                New ListColumn(Of JournalEntry)("result", Localization.T("Результат"), Function(e) ScheduledText.HistoryResultText(e)) With {
+                New ListColumn(Of JournalEntry)("result", Localization.T("Результат"), Function(e) ScheduledText.HistoryResultText(e, includeBackupRetention:=False)) With {
                     .MinWidth = 220, .Weight = 3, .Required = True, .Trim = ColumnTrim.Wrap, .MaxLines = 2, .Sortable = False,
                     .Tone = Function(e) ToKit(ScheduledHistoryRows.ResultTone(e)),
                     .Glyph = Function(e) GlyphFor(ScheduledHistoryRows.ResultTone(e))},
@@ -55,7 +55,11 @@ Friend NotInheritable Class ScheduledHistoryPage
             .Facets = New ListFacet(Of JournalEntry)() {
                 New ListFacet(Of JournalEntry)("operation", Localization.T("Операция"),
                     Function() OperationChoices(ctx),
-                    Function(e, id) String.IsNullOrEmpty(id) OrElse String.Equals(e.OperationId, id, StringComparison.Ordinal))},
+                    Function(e, id) String.IsNullOrEmpty(id) OrElse String.Equals(e.OperationId, id, StringComparison.Ordinal)),
+                New ListFacet(Of JournalEntry)("outcome", Localization.T("Результат"),
+                    Function() OutcomeChoices(),
+                    Function(e, id) Not String.Equals(id, "errors", StringComparison.Ordinal) OrElse
+                                    ScheduledHistoryRows.ResultTone(e) = ScheduledRowTone.Error)},
             .Details = Function(e) DetailGroups(e),
             .Commands = New KitCommand() {
                 New KitCommand("managerSchedClearHistory", Localization.T("Очистить журнал"),
@@ -63,7 +67,7 @@ Friend NotInheritable Class ScheduledHistoryPage
                         Await ctx.ClearHistoryAsync()
                         If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
                     End Function) With {
-                    .Glyph = "action.clear-all", .Rank = CommandRank.Destructive, .Place = CommandPlace.More,
+                    .Glyph = "action.clear-all", .Rank = CommandRank.Destructive, .Place = CommandPlace.Bar,
                     .CanRun = Function(c) ctx.Engine IsNot Nothing AndAlso ctx.LastHistory.Count > 0,
                     .Confirm = Function(c) ClearQuestion()}}}
         Return New ListPage With {
@@ -94,10 +98,16 @@ Friend NotInheritable Class ScheduledHistoryPage
         Return items.ToArray()
     End Function
 
+    Private Shared Function OutcomeChoices() As ChoiceItem()
+        Return New ChoiceItem() {
+            New ChoiceItem("", Localization.T("Все записи")),
+            New ChoiceItem("errors", Localization.T("Только ошибки"))}
+    End Function
+
     Private Shared Function CountsText(e As JournalEntry) As String
         If e.Kind <> "run" Then Return ""
-        If e.Failed = 0 AndAlso e.Skipped = 0 Then Return e.Count.ToString(CultureInfo.CurrentCulture)
-        Return Localization.TF("{0} / {1} / {2}", e.Count, e.Failed, e.Skipped)
+        If e.Failed = 0 AndAlso e.Skipped = 0 Then Return ScheduledText.FormatCount(e.Count)
+        Return Localization.TF("{0} / {1} / {2}", ScheduledText.FormatCount(e.Count), ScheduledText.FormatCount(e.Failed), ScheduledText.FormatCount(e.Skipped))
     End Function
 
     Private Shared Function DetailGroups(e As JournalEntry) As SettingGroup()
@@ -108,15 +118,16 @@ Friend NotInheritable Class ScheduledHistoryPage
                 New InfoSetting("entryTrigger", Localization.T("Запуск")) With {
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledText.TriggerText(e.Trigger)},
                 New InfoSetting("entryResult", Localization.T("Результат")) With {
-                    .Value = Function() ScheduledText.HistoryResultText(e), .Tone = Function() ToKit(ScheduledHistoryRows.ResultTone(e))},
+                    .Value = Function() ScheduledText.HistoryResultText(e, includeBackupRetention:=False), .Tone = Function() ToKit(ScheduledHistoryRows.ResultTone(e))},
                 PlaceRow("entrySource", Localization.T("Источник"), e.Source),
                 PlaceRow("entryDestination", Localization.T("Назначение"), e.Destination),
                 New InfoSetting("entrySize", Localization.T("Размер")) With {
                     .VisibleWhen = Function() e.Bytes > 0, .Value = Function() ScheduledText.SizeText(e.Bytes)},
                 New InfoSetting("entryDuration", Localization.T("Длительность")) With {
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledHistoryRows.DurationText(e)},
-                New InfoSetting("entryBin", Localization.T("Корзина")) With {
-                    .VisibleWhen = Function() Not String.IsNullOrEmpty(e.Verdict), .Value = Function() ScheduledText.RecordedVerdictText(e.Verdict)}}}}
+                New InfoSetting("entryBin", ScheduledText.VerdictCaption(e.Verdict)) With {
+                    .VisibleWhen = Function() Not String.IsNullOrEmpty(ScheduledText.RecordedVerdictText(e.Verdict)),
+                    .Value = Function() ScheduledText.RecordedVerdictText(e.Verdict)}}}}
     End Function
 
     ''' <summary>A detail row that names a place of the entry. A Windows path gets the folder button beside it; the

@@ -2,9 +2,10 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports System.Windows.Media
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 
@@ -85,6 +86,14 @@ Namespace Dialogs
                 _detailsList.SetResourceReference(FrameworkElement.StyleProperty, "Dialog.QuestionDetailsList")
                 AutomationProperties.SetName(_detailsList, If(spec.Title, ""))   ' the question names its list
                 _root.Children.Add(_detailsList)
+                Dim listBox As ListBox = _detailsList
+                AddHandler listBox.Loaded,
+                    Sub(sender, e)
+                        Dim dpiY As Double = VisualTreeHelper.GetDpi(listBox).DpiScaleY
+                        If dpiY <= 0.0 Then dpiY = 1.0
+                        Dim roundedBorder As Double = Math.Round(m.Border * dpiY, MidpointRounding.AwayFromZero) / dpiY
+                        listBox.Height = visibleRows * m.RowHeight + (2.0 * roundedBorder)
+                    End Sub
             End If
 
             If spec.Option IsNot Nothing Then

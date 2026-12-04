@@ -6,8 +6,8 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>D9 «В ЭФИРЕ» (FMSWIN-0393 stage 16-E; structure/sm-broadcasts.md section 5). Shown while a broadcast runs
 ''' and the option «Метка «В эфире» на экране» is on; it never takes focus. The handle lives in LiveOnAirState.ChipHandle.</summary>

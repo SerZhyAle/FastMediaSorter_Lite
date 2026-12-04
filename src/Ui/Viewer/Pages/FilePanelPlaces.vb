@@ -9,7 +9,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Declaration of the places tree <c>files.places</c> (slice 23-I, structure 3.2-3.5).</summary>
 Friend NotInheritable Class FilePanelPlaces
@@ -49,20 +49,20 @@ Friend NotInheritable Class FilePanelPlaces
         Dim text As String = If(String.IsNullOrEmpty(stateText), FilePanelController.ExchangeStateText(availability), stateText)
         Select Case availability
             Case ManagerExchangeAvailability.Available
-                Return Fms.UiKit.Model.Availability.Ready
+                Return Sza.UiKit.Model.Availability.Ready
             Case ManagerExchangeAvailability.Locked
-                Return Fms.UiKit.Model.Availability.Ready
+                Return Sza.UiKit.Model.Availability.Ready
             Case ManagerExchangeAvailability.Offline
-                Return Fms.UiKit.Model.Availability.Broken(text, retryCommand)
+                Return Sza.UiKit.Model.Availability.Broken(text, retryCommand)
             Case ManagerExchangeAvailability.SignInRequired,
                  ManagerExchangeAvailability.SharePaused,
                  ManagerExchangeAvailability.Revoked
-                Return Fms.UiKit.Model.Availability.Broken(text, openSettingsCommand)
+                Return Sza.UiKit.Model.Availability.Broken(text, openSettingsCommand)
             Case ManagerExchangeAvailability.Removed,
                  ManagerExchangeAvailability.Unsupported
-                Return Fms.UiKit.Model.Availability.Broken(text, Nothing)
+                Return Sza.UiKit.Model.Availability.Broken(text, Nothing)
             Case Else
-                Return Fms.UiKit.Model.Availability.Ready
+                Return Sza.UiKit.Model.Availability.Ready
         End Select
     End Function
 
@@ -232,17 +232,17 @@ Friend NotInheritable Class FilePanelPlaces
     End Function
 
     Private Shared Function PlaceAvailability(panel As FilePanelController, place As ManagerPlace) As Availability
-        If Not panel.IsPlaceFailed(place.Id) Then Return Fms.UiKit.Model.Availability.Ready
+        If Not panel.IsPlaceFailed(place.Id) Then Return Sza.UiKit.Model.Availability.Ready
         Dim retryCmd As New KitCommand("cmd.place_retry", Localization.T("Повторить"),
                                        Function(c) panel.OpenPlaceAsync(DriveNodePrefix & place.Id, panel.ActivePane)) With {.Glyph = "action.refresh"}
-        Return Fms.UiKit.Model.Availability.Broken(Localization.T("Это место недоступно"), retryCmd)
+        Return Sza.UiKit.Model.Availability.Broken(Localization.T("Это место недоступно"), retryCmd)
     End Function
 
     Private Shared Function ResourceAvailability(panel As FilePanelController, placeId As String, desc As ResourceDescriptor) As Availability
-        If Not panel.IsPlaceFailed(placeId) Then Return Fms.UiKit.Model.Availability.Ready
+        If Not panel.IsPlaceFailed(placeId) Then Return Sza.UiKit.Model.Availability.Ready
         Dim retryCmd As New KitCommand("cmd.res_retry", Localization.T("Повторить"),
                                        Function(c) panel.OpenPlaceAsync(ResourceNodePrefix & desc.Id, panel.ActivePane)) With {.Glyph = "action.refresh"}
-        Return Fms.UiKit.Model.Availability.Broken(Localization.T("Это место недоступно"), retryCmd)
+        Return Sza.UiKit.Model.Availability.Broken(Localization.T("Это место недоступно"), retryCmd)
     End Function
 
     Private Shared Function ResolveLocalNodePath(panel As FilePanelController, nodeId As String) As String

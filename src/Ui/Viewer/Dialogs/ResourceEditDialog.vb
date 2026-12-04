@@ -5,7 +5,7 @@ Imports System.Net
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 res_Edit (21-H, structure/v-settings-b.md section 12). The password is write-only: no reveal,
 ''' never shown, read once through TakeSecret inside Save.</summary>

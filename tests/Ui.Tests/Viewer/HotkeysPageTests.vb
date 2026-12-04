@@ -4,8 +4,8 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports fmsl
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -27,6 +27,7 @@ Public NotInheritable Class HotkeysPageTests
         Dim node As PageNode = HotkeysPage.Node(fixture.Context())
         Assert.Equal("hotkeys", node.Id)
         Assert.Equal("hotkeys", node.HelpId)
+        Assert.Equal(Localization.T("Переназначьте клавиши действий. Системные сочетания, F11 и Esc остаются за программой."), node.Purpose)
 
         Dim page As SettingsPage = BuildPage(fixture)
         Assert.Equal(HotkeyBindings.AreaIds(), page.Groups.Select(Function(g) g.Id).ToArray())
@@ -60,16 +61,21 @@ Public NotInheritable Class HotkeysPageTests
         Assert.NotNull(conflict)
         Assert.Contains(HotkeyBindings.CaptionOf(CustomHotkeys.Find(first.Id)), conflict)
 
+        Assert.True(second.IsDefault.Invoke())
         second.Write.Invoke(takenCombo)
         Assert.Equal(takenCombo, second.Read.Invoke())
         Assert.Equal(String.Empty, first.Read.Invoke())
+        Assert.False(second.IsDefault.Invoke())
+        Assert.False(first.IsDefault.Invoke())
         Assert.Contains("ReloadCustomHotkeys", fixture.SettingsHost.Calls)
 
         second.Clear.Invoke()
         Assert.Equal(String.Empty, second.Read.Invoke())
+        Assert.False(second.IsDefault.Invoke())
 
         second.Reset.Invoke()
         Assert.NotEqual(String.Empty, second.Read.Invoke())
+        Assert.True(second.IsDefault.Invoke())
     End Sub
 
     <Fact>

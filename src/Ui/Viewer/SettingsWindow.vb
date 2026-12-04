@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 Imports System.Collections.Generic
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The window `settings` (structure/v-settings-a.md 1.1-1.3, 1.6): the Settings window of the mainline viewer.</summary>
 Friend NotInheritable Class SettingsWindow
@@ -60,12 +60,12 @@ Friend NotInheritable Class SettingsWindow
     Private Shared Function Tree(ctx As ViewerPageContext) As NavTree
         Return New NavTree With {.Sections = New NavSection() {
             Section("main", "", GeneralPage.Node(ctx)),                 ' 20-C1
-            Section("viewing", Localization.T("ПРОСМОТР"), RecipientsPage.Node(ctx), ImagesPage.Node(ctx), VideoPage.Node(ctx), AudioPage.Node(ctx)),   ' 20-C2, 20-C3, 20-D1
-            Section("sec-documents", Localization.T("ДОКУМЕНТЫ"), DocumentsPage.Node(ctx), DocumentsPdfPage.Node(ctx), DocumentsEpubPage.Node(ctx), DocumentsTextPage.Node(ctx), DocumentsHtmlPage.Node(ctx), DocumentsConverterPage.Node(ctx)),   ' 21-C1
-            Section("files-folders", Localization.T("ФАЙЛЫ И ПАПКИ"), FilesPage.Node(ctx), FileTypesPage.Node(ctx), ExplorerMenuPage.Node(ctx), HistoryPage.Node(ctx), FileManagerPage.Node(ctx)),   ' 20-D2, 21-E, FMSWIN-0518, 21-F
-            Section("network-devices", Localization.T("СЕТЬ И УСТРОЙСТВА"), ResourcesPage.Node(ctx), DevicesPage.Node(ctx), ExternalControlPage.Node(ctx)),   ' 21-G1, 20-E1, 20-E2
-            Section("image-text", Localization.T("ТЕКСТ НА ИЗОБРАЖЕНИЯХ"), OcrPage.Node(ctx), TranslationPage.Node(ctx)),   ' 20-F1
-            Section("program", Localization.T("ПРОГРАММА"), HotkeysPage.Node(ctx), GesturesPage.Node(ctx), StoragePage.Node(ctx), CompanionProgramsPage.Node(ctx), AboutPage.Node(ctx))}}   ' 21-D1, 21-D2, 20-F2, FMSWIN-0521
+            Section("viewing", Localization.T("Просмотр"), RecipientsPage.Node(ctx), ImagesPage.Node(ctx), VideoPage.Node(ctx), AudioPage.Node(ctx)),   ' 20-C2, 20-C3, 20-D1
+            Section("sec-documents", Localization.T("Документы"), DocumentsPage.Node(ctx), DocumentsPdfPage.Node(ctx), DocumentsEpubPage.Node(ctx), DocumentsTextPage.Node(ctx), DocumentsHtmlPage.Node(ctx), DocumentsConverterPage.Node(ctx)),   ' 21-C1
+            Section("files-folders", Localization.T("Файлы и папки"), FilesPage.Node(ctx), FileTypesPage.Node(ctx), ExplorerMenuPage.Node(ctx), HistoryPage.Node(ctx), FileManagerPage.Node(ctx)),   ' 20-D2, 21-E, FMSWIN-0518, 21-F
+            Section("network-devices", Localization.T("Сеть и устройства"), ResourcesPage.Node(ctx), DevicesPage.Node(ctx), ExternalControlPage.Node(ctx)),   ' 21-G1, 20-E1, 20-E2
+            Section("image-text", Localization.T("Текст на изображениях"), OcrPage.Node(ctx), TranslationPage.Node(ctx)),   ' 20-F1
+            Section("program", Localization.TC("settings.nav", "Программа"), HotkeysPage.Node(ctx), GesturesPage.Node(ctx), StoragePage.Node(ctx), CompanionProgramsPage.Node(ctx), AboutPage.Node(ctx))}}   ' 21-D1, 21-D2, 20-F2, FMSWIN-0521
     End Function
     ' Places of the nodes (a page slice adds its XxxPage.Node(ctx) argument to the Section call of its line):
     '   main: general (20-C1)

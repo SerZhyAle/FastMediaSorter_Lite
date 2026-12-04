@@ -2,7 +2,7 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Fixtures
 

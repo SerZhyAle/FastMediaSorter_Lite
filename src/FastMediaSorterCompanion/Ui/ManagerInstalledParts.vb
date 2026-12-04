@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Collections.Generic
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 ''' <summary>The installed set of the Share Manager (KIT_API 2.9 part ids). Read on construction and on Reload,
 ''' never inside Has.</summary>

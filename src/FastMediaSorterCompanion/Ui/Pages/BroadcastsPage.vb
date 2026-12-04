@@ -9,8 +9,8 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Трансляции для StreamsPlayer» (FMSWIN-0393 stage 16-B; structure/sm-broadcasts.md section 3).</summary>
 Friend NotInheritable Class BroadcastsPage

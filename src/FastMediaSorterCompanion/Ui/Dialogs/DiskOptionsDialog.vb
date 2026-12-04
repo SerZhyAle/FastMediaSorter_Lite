@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Security
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend Enum DiskOptionsMode
     Add

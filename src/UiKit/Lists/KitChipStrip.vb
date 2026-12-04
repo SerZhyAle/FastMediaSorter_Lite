@@ -2,11 +2,11 @@ Imports System.Linq
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Namespace Controls
 
@@ -66,7 +66,7 @@ Namespace Controls
                         .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
                     }
-                    mark.SetResourceReference(KitGlyph.InkProperty, "Theme." & chip.Tone.ToString())
+                    mark.SetResourceReference(KitGlyph.InkProperty, InkKeyFor(chip.Tone))
                     Probe.ProbeHint.SetAllow(mark, Probe.ProbeAllow.Decorative)
                     content.Children.Add(mark)
                 End If
@@ -130,6 +130,16 @@ Namespace Controls
             _panel.UpdateLayout()
             again.Focus()
         End Sub
+
+        Private Shared Function InkKeyFor(tone As Tone) As String
+            Select Case tone
+                Case Tone.Ok : Return "Theme.Success"
+                Case Tone.Info : Return "Theme.Info"
+                Case Tone.Warning : Return "Theme.Warning"
+                Case Tone.Danger : Return "Theme.Danger"
+                Case Else : Return "Theme.TextMuted"
+            End Select
+        End Function
 
     End Class
 

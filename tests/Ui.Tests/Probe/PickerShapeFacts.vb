@@ -5,9 +5,9 @@ Option Infer On
 
 Imports System.Diagnostics
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 ''' <summary>FMSWIN-0451: the picker shape of the Share Manager's `mounted-disk` dialog - a Candidates list in a narrow

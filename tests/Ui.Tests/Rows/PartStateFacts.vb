@@ -4,9 +4,9 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit

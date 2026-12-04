@@ -4,8 +4,8 @@ Option Compare Binary
 Option Infer On
 
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ''' <summary>Fixture values for the four settings pages of share-main (ticket FMSWIN-0401, slices 12-B..12-E).</summary>
 Friend Module ManagerSettings

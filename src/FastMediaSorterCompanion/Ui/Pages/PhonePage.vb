@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Подключение телефона» (structure/sm-folders.md section 2).</summary>
 Friend NotInheritable Class PhonePage

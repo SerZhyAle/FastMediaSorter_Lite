@@ -1,21 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <OutputType>Library</OutputType>
+    <OutputType>Exe</OutputType>
     <UseWPF>true</UseWPF>
-    <RootNamespace>Fms.UiKit</RootNamespace>
-    <AssemblyName>Fms.UiKit</AssemblyName>
+    <RootNamespace>UiKitTokens</RootNamespace>
+    <AssemblyName>UiKitTokens</AssemblyName>
     <MyType>Empty</MyType>
+    <StartupObject>UiKitTokens.Program</StartupObject>
     <OptionExplicit>On</OptionExplicit>
     <OptionStrict>On</OptionStrict>
     <OptionCompare>Binary</OptionCompare>
     <OptionInfer>On</OptionInfer>
-    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
+    <!-- the same warning-as-error list as the kit and the viewer projects -->
     <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Ui.Tests" />
-    <InternalsVisibleTo Include="Companion.Tests" />
+    <ProjectReference Include="..\UiKit\Sza.UiKit.vbproj" />
   </ItemGroup>
 </Project>

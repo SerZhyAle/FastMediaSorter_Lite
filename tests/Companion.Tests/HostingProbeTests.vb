@@ -102,23 +102,23 @@ Public Class HostingProbeTests
             status:=st)
 
         For Each kind As ServiceCommandKind In [Enum].GetValues(GetType(ServiceCommandKind))
-            Dim dlg As Fms.UiKit.Model.QuestionDialog = ServiceCommands.Question(kind, probe, 2222)
+            Dim dlg As Sza.UiKit.Model.QuestionDialog = ServiceCommands.Question(kind, probe, 2222)
             Assert.NotNull(dlg)
             Assert.Equal(2, dlg.Answers.Length)
             Dim cancelAns = dlg.Answers(0)
             Dim actAns = dlg.Answers(1)
-            Assert.Equal(Fms.UiKit.Model.AnswerRole.Cancel, cancelAns.Role)
+            Assert.Equal(Sza.UiKit.Model.AnswerRole.Cancel, cancelAns.Role)
             Assert.True(cancelAns.IsDefault)
             Assert.True(actAns.Elevated)
             Assert.False(actAns.IsDefault)
             If kind = ServiceCommandKind.Remove Then
-                Assert.Equal(Fms.UiKit.Model.AnswerRole.Destructive, actAns.Role)
+                Assert.Equal(Sza.UiKit.Model.AnswerRole.Destructive, actAns.Role)
             Else
-                Assert.Equal(Fms.UiKit.Model.AnswerRole.Affirmative, actAns.Role)
+                Assert.Equal(Sza.UiKit.Model.AnswerRole.Affirmative, actAns.Role)
             End If
         Next
 
-        Dim grantDlg As Fms.UiKit.Model.QuestionDialog = ServiceCommands.Question(ServiceCommandKind.Grant, probe, 0)
+        Dim grantDlg As Sza.UiKit.Model.QuestionDialog = ServiceCommands.Question(ServiceCommandKind.Grant, probe, 0)
         Assert.NotNull(grantDlg.Details)
         Dim lines = grantDlg.Details.Invoke()
         Assert.Equal(2, lines.Count)
@@ -126,14 +126,14 @@ Public Class HostingProbeTests
         Assert.Equal(Localization.TF("{0} (только чтение)", "D:\b"), lines(1))
     End Sub
 
-    Private Shared Function JobCanRetry(job As Fms.UiKit.Model.JobResult) As Boolean
-        Return CBool(GetType(Fms.UiKit.Model.JobResult).
+    Private Shared Function JobCanRetry(job As Sza.UiKit.Model.JobResult) As Boolean
+        Return CBool(GetType(Sza.UiKit.Model.JobResult).
             GetProperty("CanRetry", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
             GetValue(job))
     End Function
 
-    Private Shared Function JobKindName(job As Fms.UiKit.Model.JobResult) As String
-        Return GetType(Fms.UiKit.Model.JobResult).
+    Private Shared Function JobKindName(job As Sza.UiKit.Model.JobResult) As String
+        Return GetType(Sza.UiKit.Model.JobResult).
             GetProperty("Kind", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).
             GetValue(job).ToString()
     End Function

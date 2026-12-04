@@ -98,7 +98,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\UiKit\Fms.UiKit.vbproj" />
+    <ProjectReference Include="..\UiKit\Sza.UiKit.vbproj" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

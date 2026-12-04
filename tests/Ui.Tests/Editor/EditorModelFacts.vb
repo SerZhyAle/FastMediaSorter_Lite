@@ -9,8 +9,8 @@ Imports System.Drawing.Imaging
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>

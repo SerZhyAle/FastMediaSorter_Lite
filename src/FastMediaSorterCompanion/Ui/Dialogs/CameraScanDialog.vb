@@ -8,8 +8,8 @@ Imports System.Drawing.Imaging
 Imports System.Runtime.InteropServices
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>D6 camera-scan (FMSWIN-0471, coverage gap G-3): live camera preview over PickerKind.LivePreview,
 ''' decoding QR codes through QrCodeDecoder and closing once a code is read.</summary>

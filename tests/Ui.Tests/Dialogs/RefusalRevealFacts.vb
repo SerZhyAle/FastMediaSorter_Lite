@@ -1,9 +1,9 @@
 Option Strict On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Xunit
 
 ''' <summary>FMSWIN-0457: a refusal that names a row the refused act itself made visible shows that row, and so does a

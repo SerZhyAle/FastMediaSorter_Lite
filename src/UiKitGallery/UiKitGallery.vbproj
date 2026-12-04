@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>UiKitGallery</RootNamespace>
+    <AssemblyName>UiKitGallery</AssemblyName>
+    <MyType>Empty</MyType>
+    <StartupObject>UiKitGallery.Program</StartupObject>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <!-- FMSWIN-0576 P3: the reference gallery application of the Sza.UiKit kit. It consumes the
+         kit the way a second project would - through KitApp.Ensure and the public page model -
+         and carries no product name of the repository it lives in. Built and placed beside the
+         package in dist\nuget by tools/Pack-UiKit.ps1. -->
+    <Version>0.1.0</Version>
+    <!-- the same warning-as-error list as the kit and the viewer projects -->
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UiKit\Sza.UiKit.vbproj" />
+  </ItemGroup>
+</Project>

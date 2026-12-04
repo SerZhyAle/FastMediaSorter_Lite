@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Remote administration dialogs of W3: 9.6 D5 server target editor, 9.12 D1 remote confirm with
 ''' "do not ask again", browser admin QR D8, and remote pairing code D8. FMSWIN-0393 stage 15-H / FMSWIN-0474.
@@ -191,7 +191,7 @@ Friend NotInheritable Class RemoteDialogs
         End If
 
         Dim title As String = If(editing, Localization.T("Изменить сервер"), Localization.T("Добавить сервер"))
-        Dim group As New SettingGroup("remote.target.main", title) With {
+        Dim group As New SettingGroup("remote.target.main", String.Empty) With {
             .Collapsible = False,
             .Rows = rows.ToArray()}
 

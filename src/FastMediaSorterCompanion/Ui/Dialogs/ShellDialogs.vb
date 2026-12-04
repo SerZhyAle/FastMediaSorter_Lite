@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The D1 questions of the shell (structure/sm-shell.md 9.1, 9.2, 9.4).</summary>
 Friend NotInheritable Class ShellDialogs

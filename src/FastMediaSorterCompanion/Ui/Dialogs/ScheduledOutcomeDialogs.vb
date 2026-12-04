@@ -3,7 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D3 outcomes of structure/sm-scheduled.md 7.3, 7.4, 7.6 (ticket FMSWIN-0403, slice 14-F).
 ''' One answer «Закрыть» (the frame's default).</summary>

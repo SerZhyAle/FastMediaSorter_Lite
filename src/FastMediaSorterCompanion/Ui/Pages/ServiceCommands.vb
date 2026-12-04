@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The eight service command kinds of the Hosting page (structure/sm-settings.md 5.2, 8.2.3; ticket FMSWIN-0401 slice 12-D1).</summary>
 Friend Enum ServiceCommandKind

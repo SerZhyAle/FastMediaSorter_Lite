@@ -2,8 +2,8 @@ Option Strict On
 
 Imports System.Reflection
 Imports System.Windows
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Theme
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -16,6 +16,8 @@ Public NotInheritable Class RowTokenFacts
     <InlineData("NumberWidth", 72.0)>
     <InlineData("SpinWidth", 16.0)>
     <InlineData("KeyBoxMinWidth", 160.0)>
+    <InlineData("KeyCapHeight", 18.0)>
+    <InlineData("KeyCapMinWidth", 18.0)>
     <InlineData("RowIndent", 22.0)>
     <InlineData("MultiLineMinHeight", 56.0)>
     <InlineData("GroupGutter", 12.0)>

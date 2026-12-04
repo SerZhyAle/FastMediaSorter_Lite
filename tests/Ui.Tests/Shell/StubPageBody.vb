@@ -3,9 +3,9 @@ Option Strict On
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 
 Namespace ShellTests
 

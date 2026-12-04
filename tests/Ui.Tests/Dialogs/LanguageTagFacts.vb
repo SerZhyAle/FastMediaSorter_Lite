@@ -2,8 +2,8 @@ Option Strict On
 
 Imports System.Globalization
 Imports System.Windows
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>The kit windows built outside KitWindow carry the interface language, so WPF picks glyphs, fonts and

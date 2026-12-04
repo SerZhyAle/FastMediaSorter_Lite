@@ -8,11 +8,11 @@ Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Rows
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.ShellTests
 Imports Xunit
@@ -57,10 +57,10 @@ Public NotInheritable Class PageHeaderFacts
 
                 Dim darkNavyBase = HostTypeFacts.DarkBaseColors()
                 darkNavyBase("Accent") = Color.FromRgb(19, 54, 98)
-                Dim darkNavyPal As New Fms.UiKit.Host.KitPalette(True, False, darkNavyBase)
+                Dim darkNavyPal As New Sza.UiKit.Host.KitPalette(True, False, darkNavyBase)
                 host.SetPalette(darkNavyPal)
                 Dim hNavy = CreateHeader(host, pNone, New SettingsPage(), body)
-                Assert.True(Fms.UiKit.Host.KitPalette.Contrast(DirectCast(hNavy.GlyphInk, SolidColorBrush).Color,
+                Assert.True(Sza.UiKit.Host.KitPalette.Contrast(DirectCast(hNavy.GlyphInk, SolidColorBrush).Color,
                                                                darkNavyPal.ColorOf("SurfaceWindow")) >= 3.0)
 
                 host.IsHighContrast = True
@@ -137,6 +137,35 @@ Public NotInheritable Class PageHeaderFacts
                 Assert.Equal(reason, DirectCast(buttons(0).ToolTip, String))
                 Assert.True(buttons(1).IsEnabled)
                 Assert.Null(buttons(1).ToolTip)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Header_Button_Runs_Only_After_Confirmation()
+        Sta.Run(
+            Sub()
+                Dim session As New FixtureSession()
+                Dim question As New QuestionDialog("reset", "Reset", "Restore defaults?") With {
+                    .Answers = {New DialogAnswer("confirm", "Restore", AnswerRole.Destructive),
+                                New DialogAnswer("cancel", "Cancel", AnswerRole.Cancel)}}
+                Dim runs As Integer = 0
+                Dim command As New KitCommand("reset", "Reset",
+                    Function(ctx)
+                        runs += 1
+                        Return Task.CompletedTask
+                    End Function) With {.Confirm = Function(ctx) question}
+                Dim bar As New ShellCommandHost({command}, Function() New CommandContext(Nothing, Nothing, session))
+                Dim button = Assert.Single(bar.Children.OfType(Of Button)())
+
+                session.QueueOutcome("cancel")
+                button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                Assert.Same(question, Assert.Single(session.Dialogs))
+                Assert.Equal(0, runs)
+
+                session.QueueOutcome("confirm")
+                button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                Assert.Equal(2, session.Dialogs.Count)
+                Assert.Equal(1, runs)
             End Sub)
     End Sub
 

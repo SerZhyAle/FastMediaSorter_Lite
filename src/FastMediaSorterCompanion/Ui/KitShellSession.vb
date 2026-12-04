@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>IShellSession (Core, 10-A2) over the kit's IPageSession, so ShellActions holds no kit type. A window, or
 ''' a page of share-main, that the new windows do not declare yet opens in the old window: the kit would ignore the

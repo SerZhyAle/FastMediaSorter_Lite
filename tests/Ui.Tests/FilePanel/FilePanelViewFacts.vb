@@ -6,7 +6,7 @@ Option Infer On
 
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Xunit

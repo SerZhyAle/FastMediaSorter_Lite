@@ -3,8 +3,8 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Friend NotInheritable Class KitWindows
 

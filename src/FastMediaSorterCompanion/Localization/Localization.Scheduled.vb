@@ -104,14 +104,26 @@ Partial Public NotInheritable Class Localization
             "Switch off to stop every schedule. Running by hand stays available.", "Вимкніть, щоб зупинити всі розклади. Запуск уручну залишається доступним.", "Ausschalten, um alle Zeitpläne anzuhalten. Der manuelle Start bleibt möglich.", "Disattiva per fermare tutte le pianificazioni. L'esecuzione manuale resta disponibile.",
             "Desactive para detener todas las programaciones. La ejecución manual sigue disponible.", "Désactivez pour arrêter toutes les planifications. L'exécution manuelle reste disponible.", "Desative para parar todos os agendamentos. A execução manual continua disponível.", "عطّل هذا الخيار لإيقاف جميع الجداول الزمنية. يظل التشغيل اليدوي متاحًا.",
             "सभी शेड्यूल रोकने के लिए बंद करें. मैन्युअल रूप से चलाना उपलब्ध रहेगा.", "সব সময়সূচি থামাতে বন্ধ করুন। হাতে চালানো উপলব্ধ থাকবে।", "تمام شیڈول روکنے کے لیے بند کریں۔ دستی طور پر چلانا دستیاب رہے گا۔", "关闭后将停止所有计划。仍可手动运行。")
-        Add("Выполнено: {0} файл(ов)",
-            "Completed: {0} file(s)", "Виконано: {0} файл(ів)", "Abgeschlossen: {0} Datei(en)", "Completato: {0} file",
-            "Completado: {0} archivo(s)", "Terminé : {0} fichier(s)", "Concluído: {0} arquivo(s)", "اكتمل: {0} من الملفات",
-            "पूरा हुआ: {0} फ़ाइल(ें)", "সম্পন্ন: {0}টি ফাইল", "مکمل: {0} فائل(یں)", "已完成：{0} 个文件")
-        Add("Выполнено: {0} файл(ов), пропущено: {1}",
-            "Completed: {0} file(s), skipped: {1}", "Виконано: {0} файл(ів), пропущено: {1}", "Abgeschlossen: {0} Datei(en), übersprungen: {1}", "Completato: {0} file, saltati: {1}",
-            "Completado: {0} archivo(s), omitidos: {1}", "Terminé : {0} fichier(s), ignoré(s) : {1}", "Concluído: {0} arquivo(s), ignorado(s): {1}", "اكتمل: {0} من الملفات، تم تخطي: {1}",
-            "पूरा हुआ: {0} फ़ाइल(ें), छोड़ी गईं: {1}", "সম্পন্ন: {0}টি ফাইল, বাদ দেওয়া হয়েছে: {1}", "مکمل: {0} فائل(یں)، چھوڑی گئیں: {1}", "已完成：{0} 个文件，已跳过：{1}")
+        Add("{0} файл",
+            "{0} file", "{0} файл", "{0} Datei", "{0} file",
+            "{0} archivo", "{0} fichier", "{0} arquivo", "{0} ملف",
+            "{0} फ़ाइल", "{0}টি ফাইল", "{0} فائل", "{0} 个文件")
+        Add("{0} файла",
+            "{0} files", "{0} файли", "{0} Dateien", "{0} file",
+            "{0} archivos", "{0} fichiers", "{0} arquivos", "{0} ملفات",
+            "{0} फ़ाइलें", "{0}টি ফাইল", "{0} فائلیں", "{0} 个文件")
+        Add("{0} файлов",
+            "{0} files", "{0} файлів", "{0} Dateien", "{0} file",
+            "{0} archivos", "{0} fichiers", "{0} arquivos", "{0} ملف",
+            "{0} फ़ाइलें", "{0}টি ফাইল", "{0} فائلیں", "{0} 个文件")
+        Add("Выполнено: {0}",
+            "Completed: {0}", "Виконано: {0}", "Abgeschlossen: {0}", "Completato: {0}",
+            "Completado: {0}", "Terminé : {0}", "Concluído: {0}", "اكتمل: {0}",
+            "पूरा हुआ: {0}", "সম্পন্ন: {0}", "مکمل: {0}", "已完成：{0}")
+        Add("Выполнено: {0}, пропущено: {1}",
+            "Completed: {0}, skipped: {1}", "Виконано: {0}, пропущено: {1}", "Abgeschlossen: {0}, übersprungen: {1}", "Completato: {0}, saltati: {1}",
+            "Completado: {0}, omitidos: {1}", "Terminé : {0}, ignorés : {1}", "Concluído: {0}, ignorados: {1}", "اكتمل: {0}، تم تخطي: {1}",
+            "पूरा हुआ: {0}, छोड़ी गईं: {1}", "সম্পন্ন: {0}, বাদ দেওয়া হয়েছে: {1}", "مکمل: {0}، چھوڑی گئیں: {1}", "已完成：{0}，已跳过：{1}")
         Add("Выполнить один раз при запуске менеджера",
             "Run once when the manager starts", "Виконати один раз під час запуску менеджера", "Einmal beim Start des Managers ausführen", "Esegui una volta all'avvio del manager",
             "Ejecutar una vez al iniciar el manager", "Exécuter une fois au démarrage du gestionnaire", "Executar uma vez ao iniciar o gerenciador", "التنفيذ مرة واحدة عند بدء تشغيل المدير",
@@ -602,10 +614,10 @@ Partial Public NotInheritable Class Localization
             "Late", "Із запізненням", "Verspätet", "In ritardo",
             "Con retraso", "En retard", "Com atraso", "متأخرة",
             "देरी से", "দেরিতে", "تاخیر سے", "延迟")
-        Add("С ошибками: {0}; выполнено: {1} файл(ов)",
-            "With errors: {0}; completed: {1} file(s)", "З помилками: {0}; виконано: {1} файл(ів)", "Mit Fehlern: {0}; abgeschlossen: {1} Datei(en)", "Con errori: {0}; completati: {1} file",
-            "Con errores: {0}; completado: {1} archivo(s)", "Avec des erreurs : {0} ; terminé : {1} fichier(s)", "Com erros: {0}; concluído: {1} arquivo(s)", "مع أخطاء: {0}؛ اكتمل: {1} من الملفات",
-            "त्रुटियों के साथ: {0}; पूरा हुआ: {1} फ़ाइल(ें)", "ত্রুটিসহ: {0}; সম্পন্ন: {1}টি ফাইল", "غلطیوں کے ساتھ: {0}؛ مکمل: {1} فائل(یں)", "有错误：{0}；已完成：{1} 个文件")
+        Add("С ошибками: {0}; выполнено: {1}",
+            "With errors: {0}; completed: {1}", "З помилками: {0}; виконано: {1}", "Mit Fehlern: {0}; abgeschlossen: {1}", "Con errori: {0}; completati: {1}",
+            "Con errores: {0}; completado: {1}", "Avec des erreurs : {0} ; terminé : {1}", "Com erros: {0}; concluído: {1}", "مع أخطاء: {0}؛ اكتمل: {1}",
+            "त्रुटियों के साथ: {0}; पूरा हुआ: {1}", "ত্রুটিসহ: {0}; সম্পন্ন: {1}", "غلطیوں کے ساتھ: {0}؛ مکمل: {1}", "有错误：{0}；已完成：{1}")
         Add("связь с папкой прервалась: {0}",
             "the connection to the folder was lost: {0}", "зв'язок із папкою перервано: {0}", "die Verbindung zum Ordner wurde unterbrochen: {0}", "la connessione alla cartella è stata interrotta: {0}",
             "se perdió la conexión con la carpeta: {0}", "la connexion au dossier a été perdue : {0}", "a conexão com a pasta foi perdida: {0}", "انقطع الاتصال بالمجلد: {0}",
@@ -1339,6 +1351,14 @@ Partial Public NotInheritable Class Localization
             "All operations", "Усі операції", "Alle Vorgänge", "Tutte le operazioni",
             "Todas las operaciones", "Toutes les opérations", "Todas as operações", "كل العمليات",
             "सभी ऑपरेशन", "সব অপারেশন", "تمام آپریشنز", "所有操作")
+        Add("Все записи",
+            "All entries", "Усі записи", "Alle Einträge", "Tutte le voci",
+            "Todas las entradas", "Toutes les entrées", "Todos os registros", "كل السجلات",
+            "सभी प्रविष्टियाँ", "সব এন্ট্রি", "تمام اندراجات", "所有记录")
+        Add("Только ошибки",
+            "Errors only", "Лише помилки", "Nur Fehler", "Solo errori",
+            "Solo errores", "Erreurs uniquement", "Somente erros", "الأخطاء فقط",
+            "केवल त्रुटियाँ", "শুধু ত্রুটি", "صرف غلطیاں", "仅错误")
         Add("Корзина",
             "Recycle Bin", "Кошик", "Papierkorb", "Cestino",
             "Papelera de reciclaje", "Corbeille", "Lixeira", "سلة المحذوفات",

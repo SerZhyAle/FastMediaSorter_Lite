@@ -4,7 +4,7 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>
 ''' The viewer's floating notice (FMSWIN-0393, slice 23-P): the short message over the media when the status line cannot

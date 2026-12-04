@@ -8,7 +8,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Outcome of the live-open dialog (22-H1).</summary>
 Friend NotInheritable Class LiveOpenAnswer

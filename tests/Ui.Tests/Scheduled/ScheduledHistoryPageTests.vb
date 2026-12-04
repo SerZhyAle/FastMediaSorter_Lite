@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Model facts of the page scheduled-history of W2 (ticket FMSWIN-0403, specification 14-sm-scheduled, slice 14-C).</summary>
@@ -55,7 +55,7 @@ Public Class ScheduledHistoryPageTests
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
             Dim entries = ctx.LoadHistory()
-            Dim facet As ListFacet(Of JournalEntry) = ListOf(ScheduledHistoryPage.Build(ctx)).Facets.Single()
+            Dim facet As ListFacet(Of JournalEntry) = ListOf(ScheduledHistoryPage.Build(ctx)).Facets.Single(Function(f) f.Id = "operation")
             Dim choices As ChoiceItem() = facet.Choices.Invoke()
             Assert.Equal(5, choices.Length)
             Assert.Equal("", choices(0).Id)
@@ -67,6 +67,58 @@ Public Class ScheduledHistoryPageTests
             Assert.NotEmpty(kept)
             Assert.All(kept, Sub(e) Assert.Equal(one, e.OperationId))
             Assert.Equal(entries.Count, Enumerable.Count(entries, Function(e As JournalEntry) facet.Matches.Invoke(e, "")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Outcome_facet_filters_errors_only_and_clear_is_direct_on_bar()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim entries = ctx.LoadHistory()
+            Dim page As ListPage = ScheduledHistoryPage.Build(ctx)
+            Assert.True(page.ToolsInHeader)
+
+            Dim list As ListSpec(Of JournalEntry) = ListOf(page)
+            Dim clear As KitCommand = list.Commands.Single(Function(c) c.Id = "managerSchedClearHistory")
+            Assert.Equal(CommandPlace.Bar, clear.Place)
+
+            Dim outcome As ListFacet(Of JournalEntry) = list.Facets.Single(Function(f) f.Id = "outcome")
+            Dim choices As ChoiceItem() = outcome.Choices.Invoke()
+            Assert.Equal({"", "errors"}, choices.Select(Function(c) c.Id).ToArray())
+            Assert.Equal(entries.Count, Enumerable.Count(entries, Function(e As JournalEntry) outcome.Matches.Invoke(e, "")))
+            Dim onlyErrors = entries.Where(Function(e) outcome.Matches.Invoke(e, "errors")).ToList()
+            Assert.NotEmpty(onlyErrors)
+            Assert.All(onlyErrors, Sub(e) Assert.Equal(ScheduledRowTone.Error, ScheduledHistoryRows.ResultTone(e)))
+            Assert.True(onlyErrors.Count < entries.Count)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Backup_retention_moves_from_result_column_to_details_pane_and_uses_plural_counts()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim list As ListSpec(Of JournalEntry) = ListOf(ScheduledHistoryPage.Build(ctx))
+            Dim resultCol As ListColumn(Of JournalEntry) = list.Columns.Single(Function(c) c.Id = "result")
+
+            Dim entry As New JournalEntry With {
+                .Kind = "run",
+                .Code = "ok",
+                .OperationId = "op-b",
+                .OperationName = "backup-op",
+                .Count = 7870,
+                .Verdict = "backup:mode=dated;keepDays=7;keptCount=6;retiredCount=1;monthlyKept=1"
+            }
+
+            Dim cellText As String = resultCol.Text.Invoke(entry)
+            Assert.DoesNotContain("файл(ов)", cellText, StringComparison.Ordinal)
+            Assert.DoesNotContain("за 7 дн.", cellText, StringComparison.Ordinal)
+            Assert.Contains(ScheduledText.FileCountText(7870), cellText, StringComparison.Ordinal)
+
+            Dim detailRows = list.Details.Invoke(entry).Single().Rows
+            Dim verdictRow As InfoSetting = DirectCast(detailRows.Single(Function(r) r.Id = "entryBin"), InfoSetting)
+            Assert.Equal(Localization.T("Резервная копия"), verdictRow.Caption)
+            Assert.True(verdictRow.VisibleWhen.Invoke())
+            Assert.Contains("за 7 дн.", verdictRow.Value.Invoke(), StringComparison.Ordinal)
         End Using
     End Sub
 

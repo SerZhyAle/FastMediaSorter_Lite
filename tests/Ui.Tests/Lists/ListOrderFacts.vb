@@ -1,8 +1,8 @@
 Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

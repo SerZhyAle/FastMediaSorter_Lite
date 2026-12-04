@@ -6,10 +6,10 @@ Imports System.Windows.Controls
 Imports System.Windows.Data
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 
 Namespace Rows
 
@@ -163,6 +163,18 @@ Namespace Rows
             End Get
         End Property
 
+        Protected Overrides Function MeasureOverride(constraint As Size) As Size
+            Dim maxW As Double = If(Not Double.IsInfinity(constraint.Width) AndAlso constraint.Width > 0.0, constraint.Width, Double.PositiveInfinity)
+            For Each pair As Tuple(Of KitCommand, Button) In _buttons
+                If Double.IsInfinity(maxW) Then
+                    If Not Double.IsInfinity(pair.Item2.MaxWidth) Then pair.Item2.ClearValue(FrameworkElement.MaxWidthProperty)
+                ElseIf Math.Abs(pair.Item2.MaxWidth - maxW) > 0.5 Then
+                    pair.Item2.MaxWidth = maxW
+                End If
+            Next
+            Return MyBase.MeasureOverride(constraint)
+        End Function
+
         Friend Sub RefreshEnabled()
             Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
             For Each pair As Tuple(Of KitCommand, Button) In _buttons
@@ -260,31 +272,46 @@ Namespace Rows
 
         Private Function CreateButton(cmd As KitCommand) As Button
             Dim bare As Boolean = IsBare(cmd)
-            Dim panel As New StackPanel With {
-                .Orientation = Orientation.Horizontal,
+            Dim hasGlyph As Boolean = Not String.IsNullOrEmpty(cmd.Glyph)
+            Dim hasCaption As Boolean = Not bare AndAlso Not String.IsNullOrEmpty(cmd.Caption)
+            Dim panel As New Grid With {
                 .VerticalAlignment = VerticalAlignment.Center
             }
 
-            If Not String.IsNullOrEmpty(cmd.Glyph) Then
+            If hasGlyph AndAlso hasCaption Then
+                panel.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                panel.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                panel.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1.0, GridUnitType.Star)})
+            ElseIf hasGlyph Then
+                panel.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            ElseIf hasCaption Then
+                panel.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1.0, GridUnitType.Star)})
+            End If
+
+            If hasGlyph Then
                 Dim glyph As New KitGlyph With {
                     .GlyphId = cmd.Glyph,
                     .VerticalAlignment = VerticalAlignment.Center
                 }
                 glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
                 Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
+                Grid.SetColumn(glyph, 0)
                 panel.Children.Add(glyph)
-                If Not bare AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+                If hasCaption Then
                     Dim sp As New Border With {.IsHitTestVisible = False}
                     sp.SetResourceReference(WidthProperty, "Metric.Gap")
+                    Grid.SetColumn(sp, 1)
                     panel.Children.Add(sp)
                 End If
             End If
 
-            If Not bare AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+            If hasCaption Then
                 Dim access As New AccessText With {
                     .Text = KitText.ToAccessText(cmd.Caption),
-                    .VerticalAlignment = VerticalAlignment.Center
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .TextWrapping = TextWrapping.Wrap
                 }
+                Grid.SetColumn(access, If(hasGlyph, 2, 0))
                 panel.Children.Add(access)
             End If
 

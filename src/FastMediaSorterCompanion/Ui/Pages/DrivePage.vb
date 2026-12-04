@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page drive (ticket FMSWIN-0469, spec 13 slice 13-J1; structure/sm-account.md section 5).
 ''' Reading the model makes no network request.</summary>

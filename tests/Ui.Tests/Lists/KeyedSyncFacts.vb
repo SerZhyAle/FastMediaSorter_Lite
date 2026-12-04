@@ -1,6 +1,6 @@
 Imports System.Collections.ObjectModel
 Imports System.Collections.Specialized
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Lists
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

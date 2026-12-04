@@ -3,7 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The status line of share-main at rest and while a full check runs (structure/sm-shell.md 1.5).
 ''' A page's Notify replaces it for 6 s; that is the kit's behaviour.</summary>
@@ -20,7 +20,14 @@ Friend NotInheritable Class ShellStatus
                 .Command = New KitCommand("status-cancel", Localization.T("Отмена"),
                                           Function(c) service.CancelFullRunAsync())}
         End If
-        Return New StatusLine With {.Text = service.Current.BackgroundLine}
+        Dim line As String = service.Current.BackgroundLine
+        If String.IsNullOrEmpty(line) Then
+            Dim isService As Boolean = If(ctx IsNot Nothing AndAlso ctx.IsFixture,
+                                          ctx.NetworkServiceHost,
+                                          ServerFeatures.HostMode() = ServerHostMode.SystemService)
+            line = OverviewState.BackgroundHostLine(isService)
+        End If
+        Return New StatusLine With {.Text = line}
     End Function
 
 End Class

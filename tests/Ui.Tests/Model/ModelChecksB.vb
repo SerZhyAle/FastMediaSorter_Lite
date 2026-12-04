@@ -7,11 +7,11 @@ Imports System.Diagnostics
 Imports System.Globalization
 Imports System.Reflection
 Imports System.Threading
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Collection("UiSerial")>

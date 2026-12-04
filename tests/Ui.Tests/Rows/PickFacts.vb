@@ -7,9 +7,10 @@ Imports System.Windows
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports System.Windows.Media
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
@@ -340,6 +341,131 @@ Public NotInheritable Class PickFacts
                 pickRow.CancelEdit()
                 Assert.False(pickRow.IsRefused)
                 Assert.Equal("D:\Other", pickRow.Text)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub ShortcutBox_splits_chord_keeping_literal_plus_keys()
+        Assert.Empty(ShortcutBox.SplitChord(Nothing))
+        Assert.Empty(ShortcutBox.SplitChord(""))
+        Assert.Empty(ShortcutBox.SplitChord("   "))
+        Assert.Equal(New String() {"Right"}, ShortcutBox.SplitChord("Right"))
+        Assert.Equal(New String() {"Shift", "PgUp"}, ShortcutBox.SplitChord("Shift+PgUp"))
+        Assert.Equal(New String() {"Ctrl", "Shift", "Delete"}, ShortcutBox.SplitChord("Ctrl+Shift+Delete"))
+        Assert.Equal(New String() {"+"}, ShortcutBox.SplitChord("+"))
+        Assert.Equal(New String() {"Num +"}, ShortcutBox.SplitChord("Num +"))
+        Assert.Equal(New String() {"Ctrl", "Num +"}, ShortcutBox.SplitChord("Ctrl+Num +"))
+        Assert.Equal(New String() {"Ctrl", "+"}, ShortcutBox.SplitChord("Ctrl++"))
+        Assert.Equal(New String() {"Ctrl", "Shift", "Right"}, ShortcutBox.SplitChord("Ctrl + Shift + Right"))
+        Assert.Equal(New String() {"Shift", "Num -"}, ShortcutBox.SplitChord("Shift+Num -"))
+    End Sub
+
+    <Fact>
+    Public Sub ShortcutBox_draws_key_caps_ltr_in_both_directions_and_keeps_prompt_focus_and_peer()
+        Sta.Run(
+            Sub()
+                For Each isRtl As Boolean In New Boolean() {False, True}
+                    Dim chordVal As String = "Shift+PgUp"
+                    Dim grp As New SettingGroup("g1", "Hotkeys") With {
+                        .InitiallyOpen = True,
+                        .Rows = New SettingBase() {
+                            New ShortcutSetting("sc_caps", "Back 100") With {
+                                .Read = Function() chordVal,
+                                .Write = Sub(v) chordVal = v,
+                                .Format = Function(ch) "Ctrl+K",
+                                .Clear = Sub() chordVal = "",
+                                .Reset = Sub() chordVal = "Shift+PgUp"
+                            }
+                        }
+                    }
+
+                    Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, rtl:=isRtl, cultureName:=If(isRtl, "ar", "en"))
+                    Dim box As ShortcutBox = Assert.IsType(Of ShortcutBox)(bench.Editor("sc_caps"))
+                    Assert.Equal(2, box.KeyCaps.Count)
+                    Assert.Equal("Shift", box.KeyCaps(0).Text)
+                    Assert.False(box.KeyCaps(0).HasJoiner)
+                    Assert.Equal("PgUp", box.KeyCaps(1).Text)
+                    Assert.True(box.KeyCaps(1).HasJoiner)
+
+                    Dim capBorders As Border() = RowBench.Descendants(Of Border)(box).
+                        Where(Function(b) b.Name <> "OuterFrame" AndAlso b.Child IsNot Nothing AndAlso TypeOf b.Child Is TextBlock).
+                        ToArray()
+                    Assert.Equal(2, capBorders.Length)
+                    For Each cb As Border In capBorders
+                        Assert.Equal(18.0, cb.ActualHeight, 1)
+                        Assert.True(cb.ActualWidth >= 18.0)
+                    Next
+
+                    Dim visibleTexts As TextBlock() = RowBench.Descendants(Of TextBlock)(box).
+                        Where(Function(tb) tb.Visibility = Visibility.Visible AndAlso tb.ActualWidth > 0.0 AndAlso Not String.IsNullOrEmpty(tb.Text)).
+                        ToArray()
+                    Assert.Equal(New String() {"Shift", "+", "PgUp"}, visibleTexts.Select(Function(tb) tb.Text).ToArray())
+
+                    ' Visual X order on screen: Shift < + < PgUp in both LTR and RTL.
+                    Dim screenLeft As Func(Of FrameworkElement, Double) =
+                        Function(el)
+                            Dim r As Rect = el.TransformToAncestor(bench.Root).TransformBounds(New Rect(0.0, 0.0, el.ActualWidth, el.ActualHeight))
+                            Return If(isRtl, bench.Root.ActualWidth - r.Right, r.Left)
+                        End Function
+                    Assert.True(screenLeft(visibleTexts(0)) < screenLeft(visibleTexts(1)))
+                    Assert.True(screenLeft(visibleTexts(1)) < screenLeft(visibleTexts(2)))
+
+                    ' Peer stays read-only Edit with chord/prompt value and no leaked cap children.
+                    Dim peer = UIElementAutomationPeer.CreatePeerForElement(box)
+                    Assert.NotNull(peer)
+                    Assert.Equal(AutomationControlType.Edit, peer.GetAutomationControlType())
+                    Assert.Empty(peer.GetChildren())
+                    Dim vp = Assert.IsAssignableFrom(Of IValueProvider)(peer.GetPattern(PatternInterface.Value))
+                    Assert.True(vp.IsReadOnly)
+                    Assert.Equal("Shift+PgUp", vp.Value)
+
+                    ' Capture prompt and AccentRing focus frame remain intact when capturing an empty binding.
+                    Dim model As ShortcutRowModel = DirectCast(bench.Groups(0).Find("sc_caps"), ShortcutRowModel)
+                    model.ClearBinding()
+                    model.BeginCapture()
+                    bench.Relayout()
+                    Dim prompt As TextBlock = TryCast(box.Template.FindName("PART_Prompt", box), TextBlock)
+                    Dim outer As Border = TryCast(box.Template.FindName("OuterFrame", box), Border)
+                    Assert.NotNull(prompt)
+                    Assert.NotNull(outer)
+                    Assert.Equal(Visibility.Visible, prompt.Visibility)
+                    Assert.Empty(box.KeyCaps)
+                    Assert.Equal(bench.Host.Palette().ColorOf("AccentRing"), DirectCast(outer.BorderBrush, SolidColorBrush).Color)
+                    Assert.Equal(box.PromptText, vp.Value)
+                Next
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Shortcut_row_hides_reset_button_while_at_default_and_shows_when_changed()
+        Sta.Run(
+            Sub()
+                Dim current As String = "Ctrl+S"
+                Dim grp As New SettingGroup("g_sc_def", "Keys") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New ShortcutSetting("sc_def", "Save key") With {
+                            .Read = Function() current,
+                            .Write = Sub(v) current = v,
+                            .Format = Function(ch) If(ch.VirtualKey = &H41, "Ctrl+A", ""),
+                            .Clear = Sub() current = "",
+                            .Reset = Sub() current = "Ctrl+S",
+                            .IsDefault = Function() String.Equals(current, "Ctrl+S", StringComparison.Ordinal)
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim model As ShortcutRowModel = DirectCast(bench.Groups(0).Find("sc_def"), ShortcutRowModel)
+                Assert.False(model.CanReset)
+
+                model.BeginCapture()
+                model.TakeChord(New KeyChord With {.VirtualKey = &H41, .Control = True})
+                model.AcceptPending()
+                Assert.True(model.CanReset)
+
+                model.ResetToDefault()
+                Assert.False(model.CanReset)
             End Sub)
     End Sub
 

@@ -6,9 +6,9 @@ Option Infer On
 Imports System.IO
 Imports System.Text
 Imports System.Text.Json
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Collection("UiSerial")>

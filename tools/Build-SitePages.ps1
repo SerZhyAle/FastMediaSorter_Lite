@@ -2276,8 +2276,10 @@ if ($Check) {
         if (-not (Test-Path $f)) { continue }
         $fc = Get-Content $f -Raw -Encoding UTF8
         $rel = $f.Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
+        $pageCode = if ($rel -match '^lang/(ru|uk)/index\.html$') { $Matches[1] } else { '' }
         foreach ($target in 'whats-new.html', 'support.html') {
-            if ($fc -notmatch ('href="(?:' + [regex]::Escape($BaseUrl) + '/|\./|\.\./\.\./)?' + [regex]::Escape($target) + '"')) { $problems += "Mandatory pages: $rel does not link $target" }
+            $expectedPath = if ($target -eq 'support.html' -and $pageCode) { "$LangDir/$pageCode/$target" } else { $target }
+            if ($fc -notmatch ('href="(?:' + [regex]::Escape($BaseUrl) + '/|\./|\.\./\.\./)?' + [regex]::Escape($expectedPath) + '"')) { $problems += "Mandatory pages: $rel does not link $target" }
         }
     }
 

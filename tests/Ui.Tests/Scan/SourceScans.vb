@@ -6,7 +6,7 @@ Option Infer On
 Imports System.IO
 Imports System.Reflection
 Imports System.Text.RegularExpressions
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 Public Class SourceScans
@@ -32,7 +32,7 @@ Public Class SourceScans
         RegexOptions.Compiled)
     Private Shared ReadOnly ControlsNsRx As New Regex("\bSystem\.Windows\.(?:Controls|Forms)\.", RegexOptions.Compiled)
     Private Shared ReadOnly SharedModelRx As New Regex(
-        "^\s*(?:Public|Friend|Private|Protected)?\s*Shared\s+(?:ReadOnly\s+)?(?!Function\b|Sub\b|Property\b|Event\b|Operator\b|Narrowing\b|Widening\b)[A-Za-z_][A-Za-z0-9_]*\s+As\s+(?:New\s+)?(?:Fms\.UiKit\.Model\.)?(?:WindowSpec|NavTree|NavSection|PageNode|JumpNode|SettingsPage|ListPage|CustomPage|SettingGroup|BoolSetting|ChoiceSetting|RadioSetting|TextSetting|NumberSetting|NumberRangeSetting|DecimalSetting|OptionalNumberSetting|TimeSetting|DurationSetting|PathSetting|SecretSetting|PickSetting|ShortcutSetting|SliderSetting|InfoSetting|StateSetting|StepSetting|ActionSetting|LinkSetting|ListSetting|LevelMeterSetting|CustomSetting|KitCommand|DialogSpec|QuestionDialog|EditorDialog|ListSpec)\b",
+        "^\s*(?:Public|Friend|Private|Protected)?\s*Shared\s+(?:ReadOnly\s+)?(?!Function\b|Sub\b|Property\b|Event\b|Operator\b|Narrowing\b|Widening\b)[A-Za-z_][A-Za-z0-9_]*\s+As\s+(?:New\s+)?(?:Sza\.UiKit\.Model\.)?(?:WindowSpec|NavTree|NavSection|PageNode|JumpNode|SettingsPage|ListPage|CustomPage|SettingGroup|BoolSetting|ChoiceSetting|RadioSetting|TextSetting|NumberSetting|NumberRangeSetting|DecimalSetting|OptionalNumberSetting|TimeSetting|DurationSetting|PathSetting|SecretSetting|PickSetting|ShortcutSetting|SliderSetting|InfoSetting|StateSetting|StepSetting|ActionSetting|LinkSetting|ListSetting|LevelMeterSetting|CustomSetting|KitCommand|DialogSpec|QuestionDialog|EditorDialog|ListSpec)\b",
         RegexOptions.Compiled Or RegexOptions.IgnoreCase)
     Private Shared ReadOnly IoCallRx As New Regex(
         "\b(?:File\.|Directory\.|FileStream\b|My\.Computer\.FileSystem\b|Registry\.|RegistryKey\b|Process\.|HttpClient\b|WebRequest\b|TcpClient\b|Socket\b|Dns\.)",
@@ -491,7 +491,7 @@ Public Class SourceScans
         Dim asm As Assembly = GetType(WindowSpec).Assembly
         For Each t As Type In asm.GetTypes()
             Dim ns As String = If(t.Namespace, "")
-            If ns.StartsWith("Fms.UiKit.", StringComparison.Ordinal) Then
+            If ns.StartsWith("Sza.UiKit.", StringComparison.Ordinal) Then
                 For Each p As PropertyInfo In t.GetProperties(BindingFlags.Public Or BindingFlags.NonPublic Or BindingFlags.Instance Or BindingFlags.Static)
                     roots.Add(p.Name)
                 Next

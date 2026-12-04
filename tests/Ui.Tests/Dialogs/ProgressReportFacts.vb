@@ -2,10 +2,10 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

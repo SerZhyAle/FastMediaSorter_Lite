@@ -579,50 +579,50 @@ Namespace Fixtures
             Return Nothing
         End Function
 
-        Public Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ToggleRowAsync
+        Public Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ToggleRowAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function AddAccountAsync(session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AddAccountAsync
+        Public Function AddAccountAsync(session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AddAccountAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function SignInAgainAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignInAgainAsync
+        Public Function SignInAgainAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignInAgainAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function AttachAllAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AttachAllAsync
+        Public Function AttachAllAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.AttachAllAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function DiagnoseAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.DiagnoseAsync
+        Public Function DiagnoseAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.DiagnoseAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function UpdateAddressAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.UpdateAddressAsync
+        Public Function UpdateAddressAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.UpdateAddressAsync
             Return Task.CompletedTask
         End Function
 
-        Public Sub HandOn(entryId As String, session As Fms.UiKit.Model.IPageSession) Implements IDevicesPageBackend.HandOn
+        Public Sub HandOn(entryId As String, session As Sza.UiKit.Model.IPageSession) Implements IDevicesPageBackend.HandOn
         End Sub
 
-        Public Function ChangePasswordAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ChangePasswordAsync
+        Public Function ChangePasswordAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ChangePasswordAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function SaveStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
+        Public Function SaveStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SaveStandardAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function ReadStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ReadStandardAsync
+        Public Function ReadStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.ReadStandardAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function SignOutAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignOutAsync
+        Public Function SignOutAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignOutAsync
             Return Task.CompletedTask
         End Function
 
-        Public Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Fms.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
+        Public Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
             _autoAttach = enabled
             Return If(session Is Nothing, Task.CompletedTask, session.RefreshAsync())
         End Function

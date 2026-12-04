@@ -9,7 +9,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The dialogs of window files (slice 23-M; structure/v-filepanel.md 5.1-5.4). Each is a declaration over
 ''' facts taken before it opens; none opens another dialog and none starts an operation.</summary>
@@ -177,7 +177,8 @@ Friend NotInheritable Class FilePanelDialogs
                 choose.Invoke(New ArchiveChoice(into, leaf, canDelete AndAlso values.Get(Of Boolean)(ArchiveDeleteRow)))
                 Return Task.FromResult(DraftResult.Applied)
             End Function
-        Dim group As New SettingGroup("zip", Localization.T("Создать ZIP")) With {
+        Dim group As New SettingGroup("zip", String.Empty) With {
+            .Collapsible = False,
             .Rows = New SettingBase() {folder, fileName, deleteAfter}}
         Return New EditorDialog(ArchiveId, Localization.T("Создать ZIP"), New SettingGroup() {group}, save) With {
             .HelpSurface = "manager-archive",
@@ -203,7 +204,9 @@ Friend NotInheritable Class FilePanelDialogs
                 choose.Invoke(values.Get(Of String)(LeafRow))
                 Return Task.FromResult(DraftResult.Applied)
             End Function
-        Dim group As New SettingGroup("name", title) With {.Rows = New SettingBase() {leaf}}
+        Dim group As New SettingGroup("name", String.Empty) With {
+            .Collapsible = False,
+            .Rows = New SettingBase() {leaf}}
         Return New EditorDialog(NameId, title, New SettingGroup() {group}, save) With {
             .HelpSurface = FilePanelWindow.HelpSurfaceId,
             .SaveCaption = If(isRename, Localization.T("Переименовать"), Localization.T("Создать")),

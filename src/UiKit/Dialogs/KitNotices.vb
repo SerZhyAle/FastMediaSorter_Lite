@@ -1,7 +1,7 @@
 Imports System.Windows
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Namespace Dialogs
 

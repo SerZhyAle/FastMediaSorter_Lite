@@ -1,7 +1,7 @@
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Interop
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 

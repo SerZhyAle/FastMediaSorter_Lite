@@ -8,8 +8,8 @@ Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Data
 Imports System.Windows.Media
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports fmsl
 
 ''' <summary>Windows the probe's own facts lay out: clean fixture window and 12-fault seeded twin.</summary>

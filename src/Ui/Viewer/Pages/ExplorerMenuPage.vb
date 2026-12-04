@@ -6,7 +6,7 @@ Option Compare Binary
 
 Imports System
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `explorer-menu` of the window `settings` (FMSWIN-0518).</summary>
 Friend NotInheritable Class ExplorerMenuPage

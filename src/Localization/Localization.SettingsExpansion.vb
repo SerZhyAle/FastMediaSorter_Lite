@@ -839,20 +839,6 @@ Partial Public NotInheritable Class Localization
             "勾选后工具栏将始终可见，不会自动隐藏。")
 
         ' --- N42-N49: page `hotkeys` (FMSWIN-0476, 21-D1; spike rows removed in 21-D3) -----------------------------
-        Add("Переназначьте клавиши действий: щёлкните сочетание в строке и нажмите новые клавиши - оно сохраняется сразу, Esc отменяет запись. Системные сочетания, F11 и Esc остаются за программой.",
-            "Reassign action keys: click a shortcut in a row and press the new keys - it is saved at once, Esc cancels recording. System shortcuts, F11 and Esc stay reserved.",
-            "Перепризначте клавіші дій: клацніть сполучення в рядку й натисніть нові клавіші - воно зберігається відразу, Esc скасовує запис. Системні сполучення, F11 та Esc залишаються за програмою.",
-            "Weisen Sie Aktionstasten neu zu: Klicken Sie auf eine Kombination in einer Zeile und drücken Sie die neuen Tasten - sie wird sofort gespeichert, Esc bricht ab. Systemkürzel, F11 und Esc bleiben reserviert.",
-            "Riassegna i tasti delle azioni: fai clic su una scorciatoia nella riga e premi i nuovi tasti - viene salvata subito, Esc annulla la registrazione. Le scorciatoie di sistema, F11 ed Esc restano riservate.",
-            "Reasigne las teclas de acción: haga clic en un atajo de la fila y pulse las nuevas teclas - se guarda al instante, Esc cancela la grabación. Los atajos del sistema, F11 y Esc quedan reservados.",
-            "Réattribuez les touches d'action : cliquez sur un raccourci dans une ligne puis appuyez sur les nouvelles touches - il est enregistré aussitôt, Échap annule. Les raccourcis système, F11 et Échap restent réservés.",
-            "Reatribua as teclas de ação: clique em um atalho na linha e pressione as novas teclas - ele é salvo na hora, Esc cancela a gravação. Atalhos do sistema, F11 e Esc permanecem reservados.",
-            "أعد تعيين مفاتيح الإجراءات: انقر على اختصار في الصف واضغط المفاتيح الجديدة - يُحفظ فوراً، و Esc يلغي التسجيل. تبقى اختصارات النظام و F11 و Esc محجوزة.",
-            "क्रियाओं की कुंजियाँ फिर से तय करें: पंक्ति में शॉर्टकट पर क्लिक करें और नई कुंजियाँ दबाएँ - यह तुरंत सहेजा जाता है, Esc रिकॉर्डिंग रद्द करता है। सिस्टम शॉर्टकट, F11 और Esc सुरक्षित रहते हैं।",
-            "কাজের কী পুনরায় নির্ধারণ করুন: সারিতে শর্টকাটে ক্লিক করে নতুন কী চাপুন - তা সাথে সাথে সংরক্ষিত হয়, Esc বাতিল করে। সিস্টেম শর্টকাট, F11 এবং Esc সংরক্ষিত থাকে।",
-            "اعمال کی کلیدیں دوبارہ مقرر کریں: قطار میں شارٹ کٹ پر کلک کریں اور نئی کلیدیں دبائیں - یہ فوراً محفوظ ہو جاتا ہے، Esc ریکارڈنگ منسوخ کرتا ہے۔ سسٹم شارٹ کٹس، F11 اور Esc محفوظ رہتے ہیں۔",
-            "重新分配操作按键：点击行中的快捷键并按下新按键 - 立即保存，按 Esc 取消录入。系统快捷键、F11 和 Esc 由程序保留。")
-
         Add("Переходы по файлам",
             "File navigation", "Переходи по файлах", "Dateinavigation", "Navigazione tra i file",
             "Navegación de archivos", "Navigation dans les fichiers", "Navegação de arquivos", "التنقل بين الملفات",

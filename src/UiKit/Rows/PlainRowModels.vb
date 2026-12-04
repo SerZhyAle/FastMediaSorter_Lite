@@ -6,8 +6,8 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Data
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Rows
 
@@ -465,7 +465,7 @@ Namespace Rows
 
     End Class
 
-    ''' <summary>An embedded list (KIT_API.md 2.5): its own command bar above a <see cref="Fms.UiKit.Controls.KitList"/> that is as
+    ''' <summary>An embedded list (KIT_API.md 2.5): its own command bar above a <see cref="Sza.UiKit.Controls.KitList"/> that is as
     ''' tall as its rows up to <c>MaxRows</c>. The element is built once, when the row is first drawn; every later read of the row
     ''' reloads the list.</summary>
     Friend NotInheritable Class ListRowModel
@@ -473,8 +473,8 @@ Namespace Rows
 
         Private _created As Boolean
         Private _element As FrameworkElement
-        Private _control As Fms.UiKit.Controls.KitList
-        Private _bar As Fms.UiKit.Controls.KitCommandBar
+        Private _control As Sza.UiKit.Controls.KitList
+        Private _bar As Sza.UiKit.Controls.KitCommandBar
 
         Public Sub New(setting As ListSetting, scope As RowScope)
             MyBase.New(setting, scope)
@@ -493,13 +493,13 @@ Namespace Rows
         Public ReadOnly Property MaxRows As Integer
 
         ''' <summary>The list control; Nothing until <see cref="Element"/> has been read.</summary>
-        Friend ReadOnly Property Control As Fms.UiKit.Controls.KitList
+        Friend ReadOnly Property Control As Sza.UiKit.Controls.KitList
             Get
                 Return _control
             End Get
         End Property
 
-        Friend ReadOnly Property CommandBar As Fms.UiKit.Controls.KitCommandBar
+        Friend ReadOnly Property CommandBar As Sza.UiKit.Controls.KitCommandBar
             Get
                 Return _bar
             End Get
@@ -525,15 +525,15 @@ Namespace Rows
         Private Function Build() As FrameworkElement
             If List Is Nothing Then Throw New InvalidOperationException("ListSetting has no List: " & Id)
 
-            _control = New Fms.UiKit.Controls.KitList(List, Scope.Session, Nothing, Scope.Host) With {.MaxRows = Me.MaxRows}
+            _control = New Sza.UiKit.Controls.KitList(List, Scope.Session, Nothing, Scope.Host) With {.MaxRows = Me.MaxRows}
             System.Windows.Automation.AutomationProperties.SetName(_control, PlainCaption)
 
             Dim panel As New System.Windows.Controls.StackPanel()
             Dim commands = List.Commands
             If commands IsNot Nothing AndAlso commands.Any(Function(c) (c.Place And CommandPlace.Bar) <> 0) Then
-                _bar = New Fms.UiKit.Controls.KitCommandBar(commands, AddressOf _control.Context) With {
+                _bar = New Sza.UiKit.Controls.KitCommandBar(commands, AddressOf _control.Context) With {
                     .Wraps = True,
-                    .Look = Fms.UiKit.Controls.CommandLook.Flat
+                    .Look = Sza.UiKit.Controls.CommandLook.Flat
                 }
                 _bar.Attach(_control.Runner)
                 _control.OnCommandBarRefreshHook = AddressOf RefreshBar

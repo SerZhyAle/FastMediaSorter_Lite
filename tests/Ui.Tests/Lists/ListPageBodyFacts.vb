@@ -1,9 +1,9 @@
 Option Strict On
 
 Imports System.Windows
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -234,7 +234,7 @@ Public NotInheritable Class ListPageBodyFacts
                                  End Function}
                 Dim page As New PageNode("ops-live", "Operations", "nav.list") With {.Content = Function() content}
                 Dim body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
-                Dim live = DirectCast(body, Fms.UiKit.Rows.IPageBody)
+                Dim live = DirectCast(body, Sza.UiKit.Rows.IPageBody)
                 Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
                 Try
                     ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)

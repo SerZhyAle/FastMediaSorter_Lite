@@ -83,10 +83,6 @@ Partial Public NotInheritable Class Localization
             "Checks", "Перевірки", "Prüfungen", "Controlli",
             "Comprobaciones", "Vérifications", "Verificações", "عمليات التحقق",
             "जाँचें", "যাচাইসমূহ", "جانچیں", "检查项")
-        Add("{0} · проверено в {1}",
-            "{0} · checked at {1}", "{0} · перевірено о {1}", "{0} · geprüft um {1}", "{0} · controllato alle {1}",
-            "{0} · comprobado a las {1}", "{0} · vérifié à {1}", "{0} · verificado às {1}", "{0} · تم التحقق في {1}",
-            "{0} · {1} पर जाँचा गया", "{0} · {1}-এ যাচাই করা হয়েছে", "{0} · {1} پر جانچا گیا", "{0} · 检查于 {1}")
         Add("Ещё не проверялось: проверка из интернета запускается кнопкой «Проверить снова».",
             "Not checked yet: the check from the internet runs with «Check again».",
             "Ще не перевірялося: перевірка з інтернету запускається кнопкою «Перевірити знову».",
@@ -100,28 +96,39 @@ Partial Public NotInheritable Class Localization
             "এখনও যাচাই করা হয়নি: ইন্টারনেট থেকে যাচাই «আবার যাচাই করুন» বোতামে শুরু হয়।",
             "ابھی جانچا نہیں گیا: انٹرنیٹ سے جانچ «دوبارہ جانچیں» بٹن سے شروع ہوتی ہے۔",
             "尚未检查：从互联网的检查通过「重新检查」启动。")
-        Add("Проверок: {0} · всё работает",
-            "Checks: {0} · all work", "Перевірок: {0} · усе працює", "Prüfungen: {0} · alles funktioniert",
-            "Controlli: {0} · tutto funziona", "Comprobaciones: {0} · todo funciona", "Vérifications : {0} · tout fonctionne",
-            "Verificações: {0} · tudo funciona", "عمليات التحقق: {0} · كل شيء يعمل",
-            "जाँचें: {0} · सब काम कर रहा है", "যাচাই: {0} · সব কাজ করছে", "جانچیں: {0} · سب کام کر رہا ہے", "检查项：{0} · 全部正常")
-        Add("Проверок: {0} · не работает: {1}",
-            "Checks: {0} · not working: {1}", "Перевірок: {0} · не працює: {1}", "Prüfungen: {0} · funktioniert nicht: {1}",
-            "Controlli: {0} · non funziona: {1}", "Comprobaciones: {0} · no funciona: {1}", "Vérifications : {0} · ne fonctionne pas : {1}",
-            "Verificações: {0} · não funciona: {1}", "عمليات التحقق: {0} · لا يعمل: {1}",
-            "जाँचें: {0} · काम नहीं कर रहा: {1}", "যাচাই: {0} · কাজ করছে না: {1}", "جانچیں: {0} · کام نہیں کر رہا: {1}", "检查项：{0} · 异常：{1}")
-        Add("Проверок: {0} · не проверено: {1}",
-            "Checks: {0} · not checked: {1}", "Перевірок: {0} · не перевірено: {1}", "Prüfungen: {0} · nicht geprüft: {1}",
-            "Controlli: {0} · non controllato: {1}", "Comprobaciones: {0} · sin comprobar: {1}", "Vérifications : {0} · non vérifié : {1}",
-            "Verificações: {0} · não verificado: {1}", "عمليات التحقق: {0} · لم يتم التحقق: {1}",
-            "जाँचें: {0} · नहीं जाँचा गया: {1}", "যাচাই: {0} · যাচাই হয়নি: {1}", "جانچیں: {0} · نہیں جانچا گیا: {1}", "检查项：{0} · 未检查：{1}")
-        Add("Проверок: {0} · не работает: {1} · не проверено: {2}",
-            "Checks: {0} · not working: {1} · not checked: {2}", "Перевірок: {0} · не працює: {1} · не перевірено: {2}",
-            "Prüfungen: {0} · funktioniert nicht: {1} · nicht geprüft: {2}", "Controlli: {0} · non funziona: {1} · non controllato: {2}",
-            "Comprobaciones: {0} · no funciona: {1} · sin comprobar: {2}", "Vérifications : {0} · ne fonctionne pas : {1} · non vérifié : {2}",
-            "Verificações: {0} · não funciona: {1} · não verificado: {2}", "عمليات التحقق: {0} · لا يعمل: {1} · لم يتم التحقق: {2}",
-            "जाँचें: {0} · काम नहीं कर रहा: {1} · नहीं जाँचा गया: {2}", "যাচাই: {0} · কাজ করছে না: {1} · যাচাই হয়নি: {2}",
-            "جانچیں: {0} · کام نہیں کر رہا: {1} · نہیں جانچا گیا: {2}", "检查项：{0} · 异常：{1} · 未检查：{2}")
+        Add("{0} в порядке",
+            "{0} OK", "{0} у порядку", "{0} in Ordnung", "{0} OK",
+            "{0} bien", "{0} OK", "{0} OK", "{0} يعمل",
+            "{0} ठीक", "{0} ঠিক আছে", "{0} ٹھیک", "{0} 项正常")
+        Add("{0} в порядке · {1} требует внимания",
+            "{0} OK · {1} needs attention", "{0} у порядку · {1} потребує уваги", "{0} in Ordnung · {1} erfordert Aufmerksamkeit",
+            "{0} OK · {1} richiede attenzione", "{0} bien · {1} requiere atención", "{0} OK · {1} nécessite une attention",
+            "{0} OK · {1} requer atenção", "{0} يعمل · {1} يحتاج انتباهًا",
+            "{0} ठीक · {1} पर ध्यान चाहिए", "{0} ঠিক আছে · {1}টিতে মনোযোগ প্রয়োজন", "{0} ٹھیک · {1} پر توجہ درکار", "{0} 项正常 · {1} 项需关注")
+        Add("{0} в порядке · {1} требуют внимания",
+            "{0} OK · {1} need attention", "{0} у порядку · {1} потребують уваги", "{0} in Ordnung · {1} erfordern Aufmerksamkeit",
+            "{0} OK · {1} richiedono attenzione", "{0} bien · {1} requieren atención", "{0} OK · {1} nécessitent une attention",
+            "{0} OK · {1} requerem atenção", "{0} يعمل · {1} تحتاج انتباهًا",
+            "{0} ठीक · {1} पर ध्यान चाहिए", "{0} ঠিক আছে · {1}টিতে মনোযোগ প্রয়োজন", "{0} ٹھیک · {1} پر توجہ درکار", "{0} 项正常 · {1} 项需关注")
+        Add("{0} в порядке · не проверено: {1}",
+            "{0} OK · not checked: {1}", "{0} у порядку · не перевірено: {1}", "{0} in Ordnung · nicht geprüft: {1}",
+            "{0} OK · non controllato: {1}", "{0} bien · sin comprobar: {1}", "{0} OK · non vérifié : {1}",
+            "{0} OK · não verificado: {1}", "{0} يعمل · لم يتم التحقق: {1}",
+            "{0} ठीक · नहीं जाँचा गया: {1}", "{0} ঠিক আছে · যাচাই হয়নি: {1}", "{0} ٹھیک · نہیں جانچا گیا: {1}", "{0} 项正常 · 未检查：{1}")
+        Add("{0} в порядке · {1} требует внимания · не проверено: {2}",
+            "{0} OK · {1} needs attention · not checked: {2}", "{0} у порядку · {1} потребує уваги · не перевірено: {2}",
+            "{0} in Ordnung · {1} erfordert Aufmerksamkeit · nicht geprüft: {2}", "{0} OK · {1} richiede attenzione · non controllato: {2}",
+            "{0} bien · {1} requiere atención · sin comprobar: {2}", "{0} OK · {1} nécessite une attention · non vérifié : {2}",
+            "{0} OK · {1} requer atenção · não verificado: {2}", "{0} يعمل · {1} يحتاج انتباهًا · لم يتم التحقق: {2}",
+            "{0} ठीक · {1} पर ध्यान चाहिए · नहीं जाँचा गया: {2}", "{0} ঠিক আছে · {1}টিতে মনোযোগ প্রয়োজন · যাচাই হয়নি: {2}",
+            "{0} ٹھیک · {1} پر توجہ درکار · نہیں جانچا گیا: {2}", "{0} 项正常 · {1} 项需关注 · 未检查：{2}")
+        Add("{0} в порядке · {1} требуют внимания · не проверено: {2}",
+            "{0} OK · {1} need attention · not checked: {2}", "{0} у порядку · {1} потребують уваги · не перевірено: {2}",
+            "{0} in Ordnung · {1} erfordern Aufmerksamkeit · nicht geprüft: {2}", "{0} OK · {1} richiedono attenzione · non controllato: {2}",
+            "{0} bien · {1} requieren atención · sin comprobar: {2}", "{0} OK · {1} nécessitent une attention · non vérifié : {2}",
+            "{0} OK · {1} requerem atenção · não verificado: {2}", "{0} يعمل · {1} تحتاج انتباهًا · لم يتم التحقق: {2}",
+            "{0} ठीक · {1} पर ध्यान चाहिए · नहीं जाँचा गया: {2}", "{0} ঠিক আছে · {1}টিতে মনোযোগ প্রয়োজন · যাচাই হয়নি: {2}",
+            "{0} ٹھیک · {1} پر توجہ درکار · نہیں جانچا گیا: {2}", "{0} 项正常 · {1} 项需关注 · 未检查：{2}")
         Add("Раздача",
             "Sharing", "Роздача", "Freigabe", "Condivisione",
             "Uso compartido", "Partage", "Compartilhamento", "المشاركة",

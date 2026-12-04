@@ -11,10 +11,10 @@ Imports System.Linq
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Lists

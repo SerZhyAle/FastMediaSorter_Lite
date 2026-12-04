@@ -2,8 +2,8 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Interop
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Shell
 
@@ -133,11 +133,11 @@ Namespace Shell
         End Sub
 
         Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
-            Return Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(_window, dialog)
+            Return Global.Sza.UiKit.Dialogs.KitDialogs.ShowAsync(_window, dialog)
         End Function
 
         Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
-            Return Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(_window, job)
+            Return Global.Sza.UiKit.Dialogs.KitDialogs.ShowAsync(_window, job)
         End Function
 
         Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow

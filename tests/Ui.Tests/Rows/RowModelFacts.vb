@@ -1,8 +1,8 @@
 Option Strict On
 
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports System.Threading.Tasks
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows

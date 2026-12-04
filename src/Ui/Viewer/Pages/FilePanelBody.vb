@@ -9,11 +9,11 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Shell
 
 ''' <summary>The body of window <c>files</c> (slices 23-H to 23-Q, KIT 8.5): composes kit controls
 ''' (KitCommandBar, KitSplit, KitTree) and one or two pane views; no colour or size literals.</summary>

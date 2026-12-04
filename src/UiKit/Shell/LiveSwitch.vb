@@ -1,7 +1,7 @@
 Imports System.Windows
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Theme
 
 Namespace Shell
 

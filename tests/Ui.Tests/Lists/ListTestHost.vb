@@ -2,10 +2,10 @@ Option Strict On
 
 Imports System.Windows
 Imports System.Windows.Threading
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 
 Friend NotInheritable Class ListTestHost

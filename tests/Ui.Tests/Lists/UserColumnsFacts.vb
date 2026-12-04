@@ -1,7 +1,7 @@
 Option Strict On
 
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

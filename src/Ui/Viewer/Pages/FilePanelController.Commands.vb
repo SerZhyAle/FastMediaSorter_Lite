@@ -8,7 +8,7 @@ Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Slice 23-J: the rules and the runners of the file commands. A rule returns Nothing when the command may
 ''' run, else the reason the disabled command shows; a runner never ends without a visible effect or a said reason.</summary>

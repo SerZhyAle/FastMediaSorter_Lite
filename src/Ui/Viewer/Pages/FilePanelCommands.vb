@@ -7,7 +7,7 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The command list of window <c>files</c> (slice 23-J). One list per pane: the command bar, the row menu and
 ''' the empty-area menu are built from it. Every command stays visible; a disabled one says why
@@ -255,7 +255,7 @@ Friend NotInheritable Class FilePanelCommands
         }
     End Function
 
-    Private Shared Function SessionOf(panel As FilePanelController, context As CommandContext) As Fms.UiKit.Model.IPageSession
+    Private Shared Function SessionOf(panel As FilePanelController, context As CommandContext) As Sza.UiKit.Model.IPageSession
         Return If(context?.Session, panel.Session)
     End Function
 

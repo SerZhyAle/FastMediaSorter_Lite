@@ -181,15 +181,15 @@ Friend Module WelcomeRules
     ''' </summary>
     Friend Function WherePathKeys(rowId As String) As String()
         Select Case rowId
-            Case "interface_language" : Return New String() {"Общие", "Основные настройки", "Язык интерфейса"}
+            Case "interface_language" : Return New String() {"Общие", "Язык и оформление", "Язык интерфейса"}
             Case "ui_theme" : Return New String() {"Общие", "Язык и оформление", "Тема оформления"}
             Case "background_color" : Return New String() {"Изображения", "Фон изображения", "Цвет фона"}
-            Case "wheel_zooms" : Return New String() {"Изображения", "Основные настройки", "Масштабирование колёсиком"}
-            Case "advance_after_copy" : Return New String() {"Файлы", "Основные настройки", "Переходить к следующему файлу после копирования"}
-            Case "delete_to_recycle_bin" : Return New String() {"Файлы", "Основные настройки", "Удалять в Корзину"}
-            Case "confirm_delete" : Return New String() {"Файлы", "Основные настройки", "Спрашивать перед удалением"}
-            Case "image_associations" : Return New String() {"Файлы", "Клавиши и ассоциации", "Форматы изображений"}
-            Case "video_associations" : Return New String() {"Файлы", "Клавиши и ассоциации", "Форматы видео"}
+            Case "wheel_zooms" : Return New String() {"Изображения", "Показ", "Масштабирование колёсиком"}
+            Case "advance_after_copy" : Return New String() {"Файлы", "Копирование и перемещение", "Переходить к следующему файлу после копирования"}
+            Case "delete_to_recycle_bin" : Return New String() {"Файлы", "Удаление и подтверждения", "Удалять в Корзину"}
+            Case "confirm_delete" : Return New String() {"Файлы", "Удаление и подтверждения", "Спрашивать перед удалением"}
+            Case "image_associations" : Return New String() {"Типы файлов", "Windows открывает в этой программе", "Форматы изображений"}
+            Case "video_associations" : Return New String() {"Типы файлов", "Windows открывает в этой программе", "Форматы видео"}
             Case "welcome_replay" : Return New String() {"Общие", "Запуск", "Показать приветственные шаги снова"}
             Case Else : Return Array.Empty(Of String)()
         End Select

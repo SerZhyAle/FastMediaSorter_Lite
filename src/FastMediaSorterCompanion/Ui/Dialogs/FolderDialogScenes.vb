@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The dialogs of the sharing pages, built over fixture data for the probe, capture and timing runs.</summary>
 Friend NotInheritable Class FolderDialogScenes

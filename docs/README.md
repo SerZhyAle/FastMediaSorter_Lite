@@ -49,9 +49,10 @@ plain text so maintained documentation works in a fresh clone.
 - [guides/NETWORK_ARCHITECTURE_AND_SCHEMES.md](guides/NETWORK_ARCHITECTURE_AND_SCHEMES.md) - the ways to connect devices (home
   network, exchange server, live broadcast): state on the Windows side, the owning contracts, what must not be claimed. The
   reader-facing explanation is the shared portal [Media exchange between your devices](https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/), not this repository.
-- [guides/UI_STANDARD_INVENTORY.md](guides/UI_STANDARD_INVENTORY.md) - the one list of the approaches and controls the new windows were built with (check box, group, row, description, list, command bar, icon, dialog frame, cross-cutting rules), each row naming the accepted form and where it is defined; stage A of FMSWIN-0523, not yet accepted by the owner's eye.
+- [guides/UI_STANDARD_INVENTORY.md](guides/UI_STANDARD_INVENTORY.md) - the one list of the approaches and controls the new windows were built with (check box, group, row, description, list, command bar, icon, dialog frame, cross-cutting rules), each row naming the accepted form and where it is defined; stage A of FMSWIN-0523, every row accepted by the owner's eye on 2026-12-04 (stage B, ticket FMSWIN-0575).
 - [guides/UI_STANDARD_MATRIX.md](guides/UI_STANDARD_MATRIX.md) - every window and dialog of the program set against the inventory rows: conforms, deviates or hand-made, with the numbered findings (written when the three slices of FMSWIN-0527 are merged).
 - [guides/UI_STANDARD_BEHAVIOUR.md](guides/UI_STANDARD_BEHAVIOUR.md) - behaviour table of every control family of the inventory across states, inputs, themes, right-to-left direction and display scales, plus the B-4 open items not checkable on this machine (stage B of FMSWIN-0523).
+- [guides/UI_STANDARD_ACCEPTANCE.md](guides/UI_STANDARD_ACCEPTANCE.md) - family-by-family acceptance checklist (rows UI-01..UI-54), reference gallery pointers, APP-COMMANDS window walk and post-acceptance change control for the owner sitting; owner acceptance recorded 2026-12-04, all nine families and the window walk accepted (stage B of FMSWIN-0523, ticket FMSWIN-0575).
 
 ## Conventions in one line
 

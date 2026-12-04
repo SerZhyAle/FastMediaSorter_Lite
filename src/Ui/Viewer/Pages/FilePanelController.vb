@@ -10,8 +10,8 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 ''' <summary>Window model for window <c>files</c> (slices 23-H and 23-I): owns the active pane, places tree state,
 ''' navigation commands, exchange directory adapter and window status line. Reaches the viewer only through

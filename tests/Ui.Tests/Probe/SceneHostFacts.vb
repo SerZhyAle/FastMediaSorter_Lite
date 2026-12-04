@@ -5,8 +5,8 @@ Option Infer On
 
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Collection("UiSerial")>

@@ -2,7 +2,7 @@ Option Strict On
 
 Imports System.Linq
 Imports fmsl
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Ui.Tests.Fixtures
 Imports Xunit
 

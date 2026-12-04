@@ -6,7 +6,7 @@ Option Infer On
 Imports System.IO
 Imports System.Linq
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Pure model facts for slice 10-E1 (<see cref="ShellDialogs"/>, <see cref="ShellDialogScenes"/>).</summary>

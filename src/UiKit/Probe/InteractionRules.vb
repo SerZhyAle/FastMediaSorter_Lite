@@ -10,7 +10,7 @@ Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Glyphs
+Imports Sza.UiKit.Glyphs
 
 Namespace Probe
 

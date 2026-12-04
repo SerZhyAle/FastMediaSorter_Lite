@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Dialog scenes of the settings pages (specs/12-sm-settings.md 4.0; ticket FMSWIN-0401 slices 12-C, 12-D1, 12-E).</summary>
 Friend NotInheritable Class SettingsDialogScenes

@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The dialogs of the five exchange account pages, registered for the model checks, the layout probe and the
 ''' capture runner (ticket FMSWIN-0402, specification 13-sm-account). Each page slice adds its own; every scene runs over a

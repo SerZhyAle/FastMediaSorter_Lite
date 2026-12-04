@@ -1,7 +1,7 @@
 Option Strict On
 
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class ManagerAskScenes
     Private Sub New()

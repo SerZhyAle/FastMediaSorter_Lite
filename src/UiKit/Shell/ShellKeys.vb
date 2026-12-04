@@ -1,8 +1,8 @@
 Imports System.Windows
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 
 Namespace Shell
 

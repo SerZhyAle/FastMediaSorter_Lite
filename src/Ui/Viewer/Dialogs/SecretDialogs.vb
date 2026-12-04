@@ -5,7 +5,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D4 resource password and PIN dialogs (22-F1, structure/v-dialogs.md 4.1-4.2).</summary>
 Friend NotInheritable Class ResourceCredentialDialogs

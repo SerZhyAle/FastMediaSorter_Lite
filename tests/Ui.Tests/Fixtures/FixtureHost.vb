@@ -7,8 +7,8 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Windows
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Probe
 
 Friend NotInheritable Class FixtureHost
     Implements IKitHost

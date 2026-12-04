@@ -1,5 +1,5 @@
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Lists
     Friend Structure CommandSlot

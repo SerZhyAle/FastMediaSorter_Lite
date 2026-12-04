@@ -1,7 +1,7 @@
 Option Strict On
 
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
+Imports Sza.UiKit.Controls
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

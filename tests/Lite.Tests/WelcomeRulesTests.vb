@@ -135,6 +135,18 @@ Public Class WelcomeRulesTests
         Assert.Equal(New String() {"Общие", "Язык и оформление", "Тема оформления"}, WelcomeRules.WherePathKeys("ui_theme"))
     End Sub
 
+    <Fact>
+    Public Sub Where_path_keys_match_current_kit_settings_pages_and_groups()
+        Assert.Equal(New String() {"Общие", "Язык и оформление", "Язык интерфейса"}, WelcomeRules.WherePathKeys("interface_language"))
+        Assert.Equal(New String() {"Изображения", "Показ", "Масштабирование колёсиком"}, WelcomeRules.WherePathKeys("wheel_zooms"))
+        Assert.Equal(New String() {"Файлы", "Копирование и перемещение", "Переходить к следующему файлу после копирования"}, WelcomeRules.WherePathKeys("advance_after_copy"))
+        Assert.Equal(New String() {"Файлы", "Удаление и подтверждения", "Удалять в Корзину"}, WelcomeRules.WherePathKeys("delete_to_recycle_bin"))
+        Assert.Equal(New String() {"Файлы", "Удаление и подтверждения", "Спрашивать перед удалением"}, WelcomeRules.WherePathKeys("confirm_delete"))
+        Assert.Equal(New String() {"Типы файлов", "Windows открывает в этой программе", "Форматы изображений"}, WelcomeRules.WherePathKeys("image_associations"))
+        Assert.Equal(New String() {"Типы файлов", "Windows открывает в этой программе", "Форматы видео"}, WelcomeRules.WherePathKeys("video_associations"))
+        Assert.Equal(New String() {"Общие", "Запуск", "Показать приветственные шаги снова"}, WelcomeRules.WherePathKeys("welcome_replay"))
+    End Sub
+
     ' --- key 1 (spec 184 step W-3) -----------------------------------------------------------------
 
     <Fact>

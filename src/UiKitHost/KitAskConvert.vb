@@ -3,7 +3,7 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Today's question model as kit frames. Pure: no window, no host.</summary>
 Friend NotInheritable Class KitAskConvert

@@ -9,7 +9,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>Unit and descriptor tests for FMSWIN-0474 (stage 15-H remote-admin pages/dialogs and 15-I default-on switch).</summary>

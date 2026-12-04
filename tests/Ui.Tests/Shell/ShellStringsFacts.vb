@@ -3,7 +3,7 @@ Option Strict On
 Imports System.IO
 Imports System.Reflection
 Imports System.Text.RegularExpressions
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

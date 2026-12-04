@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Runtime.CompilerServices
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `ocr` of the window `settings` (structure/v-settings-a.md section 11, slice 20-F1). Every row AtOnce. Every
 ''' write goes through <see cref="OcrSettingsEditor"/> (shared with the page `translation`, <see cref="OcrEditorFor"/>) and ends

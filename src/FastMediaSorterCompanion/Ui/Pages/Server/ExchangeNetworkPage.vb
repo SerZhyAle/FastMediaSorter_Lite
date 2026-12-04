@@ -8,7 +8,7 @@ Imports System.Diagnostics
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `exchange-network` «Сеть и сертификат» (structure/sm-server.md 3). FMSWIN-0393 stage 15-C.</summary>
 Friend NotInheritable Class ExchangeNetworkPage

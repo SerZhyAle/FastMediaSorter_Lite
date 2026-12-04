@@ -3,7 +3,7 @@ Imports System.Windows.Controls
 Imports System.Windows.Documents
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
+Imports Sza.UiKit.Controls
 
 Namespace Lists
 

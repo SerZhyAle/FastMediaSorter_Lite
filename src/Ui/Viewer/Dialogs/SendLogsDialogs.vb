@@ -4,7 +4,7 @@ Option Strict On
 Imports System.Globalization
 Imports System.IO
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The send-logs consent (q.send-logs, structure/v-dialogs.md 1.6) as a kit D1. The archive's entry list
 ''' is the details list; «Открыть архив» opens it in Explorer and keeps the frame open (K-D1).</summary>

@@ -2,7 +2,7 @@
 Option Strict On
 Imports System.Globalization
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `file-manager` of the window `settings` (structure/v-settings-a.md section 8, slice 20-D2). Every row AtOnce;
 ''' both groups flow into columns on a wide window (structure 8.1, Flow).</summary>

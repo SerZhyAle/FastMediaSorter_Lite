@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class ManagerUiCatalog
 
@@ -196,7 +196,7 @@ Friend NotInheritable Class ManagerUiCatalog
             .Modal = False,
             .DefaultWidth = 1000,
             .DefaultHeight = 640,
-            .MinWidth = 760,
+            .MinWidth = 860,
             .MinHeight = 420,
             .PlacementKey = "Share_ScheduledJournalBounds",
             .ContextKey = "Share_ScheduledJournalContext",

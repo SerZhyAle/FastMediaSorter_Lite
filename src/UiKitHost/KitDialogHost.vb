@@ -7,8 +7,8 @@ Imports System.Threading
 Imports System.Windows.Forms
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>Shows a kit dialog owned by a WinForms window from any thread.</summary>
 Friend NotInheritable Class KitDialogHost

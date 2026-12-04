@@ -1,9 +1,9 @@
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Lists
 
@@ -92,15 +92,13 @@ Namespace Lists
             Return menu
         End Function
 
-        ' The menu item template draws the header only, so the mark is part of it; hidden, it keeps its place and the
-        ' captions stay in one column.
+        ' The mark lives in MenuItem.Icon; SharedSizeGroup aligns its captions with glyph-less siblings (e.g. Reset).
         Private Shared Sub SetMarkedHeader(item As MenuItem, caption As String, host As IKitHost)
             Dim mark As FrameworkElement = KitCommandButton.CommandIcon(
                 New KitCommand("column-mark", caption, Nothing) With {.Glyph = "action.confirm"}, host)
-            Dim header As New DockPanel With {.LastChildFill = True}
-            KitMenus.AddLeading(header, mark)
-            header.Children.Add(New TextBlock With {.Text = caption, .VerticalAlignment = VerticalAlignment.Center})
-            item.Header = header
+            KitMenus.BindMenuGlyphInk(mark)
+            item.Icon = mark
+            item.Header = New TextBlock With {.Text = caption, .VerticalAlignment = VerticalAlignment.Center}
             If mark Is Nothing Then Return
             Dim show As RoutedEventHandler =
                 Sub(sender, args) mark.Visibility = If(item.IsChecked, Visibility.Visible, Visibility.Hidden)

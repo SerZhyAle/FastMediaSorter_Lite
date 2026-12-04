@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>No command of the new windows ends in nothing (ticket FMSWIN-0466): a target that is not written yet opens

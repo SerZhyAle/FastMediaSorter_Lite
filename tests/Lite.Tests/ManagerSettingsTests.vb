@@ -82,12 +82,17 @@ Public Class ManagerSettingsTests
         prefs.SetPlaceSort("private:server/folder", PanelSortColumn.Size, True)
 
         Dim publicExport As String = prefs.ExportJson(includePersonalData:=False)
-        Assert.Contains("""FileManagerViewMode"": ""list""", publicExport)
-        Assert.Contains("""FileManagerContentMode"": ""documents""", publicExport)
-        Assert.Contains("""FileManagerShowHiddenFiles"": true", publicExport)
-        ' Place sorts and private path must be omitted when includePersonalData:=False
+        Using document As JsonDocument = JsonDocument.Parse(publicExport)
+            Dim sharedSettings As JsonElement = document.RootElement.GetProperty("settings")
+            Assert.Equal("grid", sharedSettings.GetProperty("browse.viewMode").GetString())
+            Assert.True(sharedSettings.GetProperty("browse.showHiddenFiles").GetBoolean())
+
+            Dim productSettings As JsonElement = document.RootElement.GetProperty("extensions").GetProperty("fms-lite")
+            Assert.Equal("list", productSettings.GetProperty(NameOf(prefs.FileManagerViewMode)).GetString())
+            Assert.Equal("documents", productSettings.GetProperty(NameOf(prefs.FileManagerContentMode)).GetString())
+        End Using
+        Assert.DoesNotContain(NameOf(prefs.FileManagerPlaceSorts), publicExport)
         Assert.DoesNotContain("private:server/folder", publicExport)
-        Assert.Contains("""FileManagerPlaceSorts"": ""{}""", publicExport)
 
         Dim personalExport As String = prefs.ExportJson(includePersonalData:=True)
         Assert.Contains("private:server/folder", personalExport)

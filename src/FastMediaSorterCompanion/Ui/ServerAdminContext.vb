@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The server state W3 shows, read on a pool thread by Refresh and cached: no lambda of a W3 declaration
 ''' starts a process or a network call (KIT_API 2.9 rule 3). FMSWIN-0393 stage 15-B.</summary>

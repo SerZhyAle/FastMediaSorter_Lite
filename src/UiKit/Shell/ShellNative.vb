@@ -10,10 +10,14 @@ Namespace Shell
         Private Const SwpNomove As UInteger = &H2UI
         Private Const SwpNozorder As UInteger = &H4UI
         Private Const SwpNoactivate As UInteger = &H10UI
+        Private Const SwpFrameChanged As UInteger = &H20UI
         Private Const SwpNoownerzorder As UInteger = &H200UI
         Private Const MonitorDefaultToNearest As UInteger = 2UI
         Private Const MonitorDefaultToPrimary As UInteger = 1UI
+        Private Const GwlStyle As Integer = -16
         Private Const GwlExStyle As Integer = -20
+        Private Const WsMaximizeBox As Long = &H10000L
+        Private Const WsMinimizeBox As Long = &H20000L
         Private Const WsExTopmost As Long = &H8L
 
         Private Sub New()
@@ -27,6 +31,33 @@ Namespace Shell
                                        New IntPtr(GetWindowLong32(hwnd, GwlExStyle)))
             Return (exStyle.ToInt64() And WsExTopmost) <> 0L
         End Function
+
+        ''' <summary>Returns the native Win32 GWL_STYLE bitmask for a window handle.</summary>
+        Friend Shared Function WindowStyle(hwnd As IntPtr) As Long
+            If hwnd = IntPtr.Zero Then Return 0L
+            Dim style As IntPtr = If(IntPtr.Size = 8,
+                                     GetWindowLongPtr64(hwnd, GwlStyle),
+                                     New IntPtr(GetWindowLong32(hwnd, GwlStyle)))
+            Return style.ToInt64()
+        End Function
+
+        ''' <summary>Clears WS_MINIMIZEBOX and WS_MAXIMIZEBOX while keeping WS_THICKFRAME and WS_SYSMENU (UI-37).</summary>
+        Friend Shared Sub HideMinMaxButtons(hwnd As IntPtr)
+            If hwnd = IntPtr.Zero Then Return
+            If IntPtr.Size = 8 Then
+                Dim style As Long = GetWindowLongPtr64(hwnd, GwlStyle).ToInt64()
+                Dim updated As Long = style And Not (WsMinimizeBox Or WsMaximizeBox)
+                If updated = style Then Return
+                SetWindowLongPtr64(hwnd, GwlStyle, New IntPtr(updated))
+            Else
+                Dim style32 As Integer = GetWindowLong32(hwnd, GwlStyle)
+                Dim updated32 As Integer = style32 And Not (&H20000 Or &H10000)
+                If updated32 = style32 Then Return
+                SetWindowLong32(hwnd, GwlStyle, updated32)
+            End If
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                         SwpNomove Or SwpNosize Or SwpNozorder Or SwpNoactivate Or SwpFrameChanged)
+        End Sub
 
         ''' <summary>Two SetWindowPos calls: position alone, then size alone, so a monitor DPI jump settles first.</summary>
         Friend Shared Sub MoveWindow(hwnd As IntPtr, rect As Int32Rect)
@@ -125,6 +156,14 @@ Namespace Shell
 
         <DllImport("user32.dll", EntryPoint:="GetWindowLongPtrW", SetLastError:=True)>
         Private Shared Function GetWindowLongPtr64(hWnd As IntPtr, nIndex As Integer) As IntPtr
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="SetWindowLongW", SetLastError:=True)>
+        Private Shared Function SetWindowLong32(hWnd As IntPtr, nIndex As Integer, dwNewLong As Integer) As Integer
+        End Function
+
+        <DllImport("user32.dll", EntryPoint:="SetWindowLongPtrW", SetLastError:=True)>
+        Private Shared Function SetWindowLongPtr64(hWnd As IntPtr, nIndex As Integer, dwNewLong As IntPtr) As IntPtr
         End Function
 
     End Class

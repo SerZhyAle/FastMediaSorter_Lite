@@ -1,6 +1,6 @@
 Imports System.Runtime.CompilerServices
 Imports System.Windows
-Imports Fms.UiKit.Controls
+Imports Sza.UiKit.Controls
 
 Namespace Lists
 

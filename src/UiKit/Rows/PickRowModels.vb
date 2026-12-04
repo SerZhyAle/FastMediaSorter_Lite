@@ -6,7 +6,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Microsoft.Win32
 
 Namespace Rows
@@ -698,7 +698,9 @@ Namespace Rows
 
         Public ReadOnly Property CanReset As Boolean
             Get
-                Return _shortcut.Reset IsNot Nothing
+                If _shortcut.Reset Is Nothing Then Return False
+                If _shortcut.IsDefault IsNot Nothing AndAlso _shortcut.IsDefault.Invoke() Then Return False
+                Return True
             End Get
         End Property
 
@@ -793,9 +795,19 @@ Namespace Rows
             CommitPipeline.Run(Me, Nothing, Sub() _shortcut.Clear.Invoke(), Sub() ReadValue())
         End Sub
 
+        Public Overrides Sub Reevaluate()
+            MyBase.Reevaluate()
+            If Not _isCapturing Then
+                ReadValue()
+            End If
+            RaiseChanged(NameOf(CanReset))
+            ResetCommand.RaiseCanExecuteChanged()
+        End Sub
+
         Protected Overrides Sub OnValueChanged()
             RaiseChanged(NameOf(Shown))
             RaiseChanged(NameOf(CanClear))
+            RaiseChanged(NameOf(CanReset))
             ResetCommand.RaiseCanExecuteChanged()
         End Sub
 

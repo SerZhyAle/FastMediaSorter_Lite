@@ -4,9 +4,9 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -31,14 +31,19 @@ Public NotInheritable Class ListStatesFacts
                     Dim refreshTask = list.RefreshAsync()
                     ListTestHost.Pump(win.Dispatcher)
                     Assert.Equal("", list.StateMessageText)
+                    Assert.Null(list.LoadingProgressBar)
 
                     ListTestHost.WaitFor(Task.Delay(220), win.Dispatcher)
                     Assert.Equal(host.Strings.Loading, list.StateMessageText)
+                    Assert.NotNull(list.LoadingProgressBar)
+                    Assert.True(list.LoadingProgressBar.IsIndeterminate)
+                    Assert.Equal(Visibility.Visible, list.LoadingProgressBar.Visibility)
 
                     gate.SetResult(ListFixtures.Rows(2))
                     ListTestHost.WaitFor(refreshTask, win.Dispatcher)
                     Assert.Equal(ListLoadState.Ready, list.Core.State)
                     Assert.Equal("", list.StateMessageText)
+                    Assert.Null(list.LoadingProgressBar)
                 Finally
                     win.Close()
                 End Try

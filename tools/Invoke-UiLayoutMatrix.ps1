@@ -40,7 +40,7 @@ $themeList = (Split-UiList $Themes) -join ','
 
 $bin = Join-Path $root 'tests\Ui.Tests\bin\Debug'
 $assemblies = @(Get-ChildItem -LiteralPath $bin -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object Name -in 'Ui.Tests.dll', 'Fms.UiKit.dll', 'FastMediaSorter_LITE.dll', 'FastMediaSorterCompanion.dll')
+        Where-Object Name -in 'Ui.Tests.dll', 'Sza.UiKit.dll', 'FastMediaSorter_LITE.dll', 'FastMediaSorterCompanion.dll')
 if (-not $assemblies) { Exit-Verdict 'Invoke-UiLayoutMatrix' 2 'tests\Ui.Tests is not built' }
 $build = ($assemblies | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc.ToString('yyyyMMdd-HHmmss')
 

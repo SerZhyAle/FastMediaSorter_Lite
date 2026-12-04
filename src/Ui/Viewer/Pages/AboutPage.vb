@@ -5,7 +5,7 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `about` of the window `settings` (structure/v-settings-a.md section 14, slice 20-F2). No stored value and no
 ''' <c>Refresh</c>: building the page opens no address, reads no file and contacts nothing (SETTINGS-NAVIGATION 2.0 section 3
@@ -54,7 +54,7 @@ Friend NotInheritable Class AboutPage
 
     ''' <summary>Structure 14.6: a row that opens an address is an ActionSetting with ONE command of the same id.</summary>
     Private Shared Function LinkRow(id As String, caption As String, description As String) As ActionSetting
-        Dim command As New KitCommand(id, caption,
+        Dim command As New KitCommand(id, Localization.T("Открыть"),
             Function(c)
                 Dim r As CommandResult = OpenLink.Invoke(AboutLinks.Address(id))
                 If r IsNot Nothing Then c.Session.Notify(r.Text, PageRows.ToneOf(r.Tone))
@@ -94,7 +94,7 @@ Friend NotInheritable Class AboutPage
         Dim send As New KitCommand("support_send_logs", Localization.T("Отправить логи автору"),
             Function(c) SendLogs(ctx, c)) With {
             .Glyph = "action.email"}
-        Dim sendRow As New ActionSetting("support_send_logs", Localization.T("Отправить логи автору")) With {
+        Dim sendRow As New ActionSetting("support_send_logs", Localization.T("Отправка журналов")) With {
             .Description = Localization.T("Соберёт журналы работы программы в архив и создаст письмо автору. Ничего не отправляется без вашего подтверждения."),
             .Commands = New KitCommand() {send}}
         Return Group("support", Localization.T("Поддержка"), True,

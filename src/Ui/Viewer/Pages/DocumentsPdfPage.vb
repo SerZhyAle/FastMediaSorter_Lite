@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 Imports System.Globalization
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `documents-pdf` (structure/v-settings-b.md section 2, slice 21-C1).</summary>
 Friend NotInheritable Class DocumentsPdfPage

@@ -1,8 +1,8 @@
 Option Strict On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -192,7 +192,7 @@ Public NotInheritable Class Stage22KitAdditionFacts
         Sta.Run(
             Sub()
                 Dim host = FixtureHost.ForViewer()
-                Dim catalog As New Fms.UiKit.Glyphs.GlyphCatalog(host)
+                Dim catalog As New Sza.UiKit.Glyphs.GlyphCatalog(host)
                 Assert.True(catalog.Exists("exchange-mark"))
 
                 Dim group As New SettingGroup("g", "") With {

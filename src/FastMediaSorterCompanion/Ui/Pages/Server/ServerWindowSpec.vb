@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W3 «Сервер обмена» (structure/sm-server.md 1). FMSWIN-0393 stages 15-B..I / FMSWIN-0474.</summary>
 Friend NotInheritable Class ServerWindowSpec

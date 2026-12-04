@@ -3,11 +3,11 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -215,6 +215,89 @@ Public NotInheritable Class CommandBarFacts
                     Assert.Same(bottomBar.TryFindResource("Theme.SurfaceRaised"), bottomBar.Background)
                     Assert.Same(bottomBar.TryFindResource("Theme.Border"), bottomBar.BorderBrush)
                     Assert.Equal(bottomBar.TryFindResource("Metric.BorderThickness.Top"), bottomBar.BorderThickness)
+                Finally
+                    window.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub KitMenus_Aligns_Mixed_Glyph_And_Glyphless_Items_In_Ltr_And_Rtl(rtl As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost() With {.IsRightToLeft = rtl}
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim runner As New CommandRunner(session, host)
+                Dim context As Func(Of CommandContext) = Function() New CommandContext(Nothing, Nothing, session)
+
+                Dim mixedCommands As KitCommand() = {
+                    New KitCommand("with-glyph", "Export", Function(c) Task.CompletedTask) With {.Glyph = "action.share"},
+                    New KitCommand("no-glyph", "Columns", Function(c) Task.CompletedTask),
+                    New KitCommand("checked-only", "Active", Function(c) Task.CompletedTask) With {.Checked = Function() True},
+                    New KitCommand("sub-no-glyph", "More", Function(c) Task.CompletedTask) With {
+                        .Submenu = Function() {New KitCommand("child", "Child", Function(c) Task.CompletedTask)}
+                    },
+                    New KitCommand("danger-glyph", "Delete", Function(c) Task.CompletedTask) With {
+                        .Rank = CommandRank.Destructive,
+                        .Glyph = "action.delete"
+                    }
+                }
+                Dim plainCommands As KitCommand() = {
+                    New KitCommand("plain-a", "Alpha", Function(c) Task.CompletedTask),
+                    New KitCommand("plain-b", "Beta", Function(c) Task.CompletedTask)
+                }
+
+                Dim anchor As New Border()
+                Dim window = ListTestHost.ShowElement(anchor, 320, 120)
+                Try
+                    Dim mixedMenu = KitMenus.Build(mixedCommands, Nothing, context, runner, host)
+                    mixedMenu.PlacementTarget = anchor
+                    mixedMenu.Placement = Primitives.PlacementMode.Bottom
+                    mixedMenu.IsOpen = True
+                    Dim mixedStarts As Double()
+                    Try
+                        ListTestHost.Pump(window.Dispatcher)
+                        mixedMenu.UpdateLayout()
+                        mixedStarts = mixedMenu.Items.OfType(Of MenuItem)().
+                            Select(Function(mi) Descendants(Of AccessText)(mi).First().TransformToAncestor(mixedMenu).Transform(New Point(0, 0)).X).
+                            ToArray()
+                    Finally
+                        mixedMenu.IsOpen = False
+                    End Try
+
+                    Assert.Equal(5, mixedStarts.Length)
+                    Dim expectedMixed As Double = mixedStarts(0)
+                    Assert.True(expectedMixed > host.Metrics().Glyph, $"expected glyph gutter > {host.Metrics().Glyph}, got {expectedMixed}")
+                    For Each x As Double In mixedStarts
+                        Assert.True(Math.Abs(x - expectedMixed) <= 0.5, $"mixed menu item caption {x} misaligned with {expectedMixed} (rtl={rtl})")
+                    Next
+
+                    Dim plainMenu = KitMenus.Build(plainCommands, Nothing, context, runner, host)
+                    plainMenu.PlacementTarget = anchor
+                    plainMenu.Placement = Primitives.PlacementMode.Bottom
+                    plainMenu.IsOpen = True
+                    Dim plainStarts As Double()
+                    Try
+                        ListTestHost.Pump(window.Dispatcher)
+                        plainMenu.UpdateLayout()
+                        Dim plainItems = plainMenu.Items.OfType(Of MenuItem)().ToArray()
+                        For Each mi In plainItems
+                            Dim slot = Assert.IsAssignableFrom(Of FrameworkElement)(mi.Template.FindName("PART_IconSlot", mi))
+                            Assert.Equal(Visibility.Collapsed, slot.Visibility)
+                        Next
+                        plainStarts = plainItems.
+                            Select(Function(mi) Descendants(Of AccessText)(mi).First().TransformToAncestor(plainMenu).Transform(New Point(0, 0)).X).
+                            ToArray()
+                    Finally
+                        plainMenu.IsOpen = False
+                    End Try
+
+                    Assert.True(plainStarts(0) < expectedMixed - host.Metrics().Glyph * 0.5,
+                                $"glyphless menu should collapse icon gutter: plain={plainStarts(0)} vs mixed={expectedMixed}")
+                    Assert.True(Math.Abs(plainStarts(0) - plainStarts(1)) <= 0.5)
                 Finally
                     window.Close()
                 End Try

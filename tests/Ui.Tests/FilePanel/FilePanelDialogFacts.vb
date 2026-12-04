@@ -8,7 +8,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Xunit
@@ -33,6 +33,21 @@ Namespace FilePanel
                         Dim chosen As DialogAnswer = Assert.Single(dialog.Answers.Where(Function(a) a.IsDefault))
                         Assert.NotEqual(AnswerRole.Destructive, chosen.Role)
                     Next
+                Next
+            End Using
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
+        Public Sub Single_group_editors_omit_repeating_bands()
+            Using SceneLanguage.Apply("ru")
+                Dim scenes As DialogScene() = FilePanelDialogs.Scenes()
+                For Each id As String In {"zip", "name"}
+                    Dim scene As DialogScene = scenes.Single(Function(candidate) candidate.Id = id)
+                    Dim editor As EditorDialog = Assert.IsType(Of EditorDialog)(scene.Build.Invoke("default"))
+                    Dim group As SettingGroup = Assert.Single(editor.Groups)
+                    Assert.False(group.Collapsible)
+                    Assert.True(String.IsNullOrEmpty(group.Caption))
+                    Assert.True(group.HeaderCommands Is Nothing OrElse group.HeaderCommands.Count = 0)
                 Next
             End Using
         End Sub

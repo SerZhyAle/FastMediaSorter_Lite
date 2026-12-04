@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Invitation dialogs of W3: D5 create (9.4), D5 shared invitation password (9.5), and D8 invitation
 ''' created hand-over (9.10). FMSWIN-0393 stage 15-G2.</summary>
@@ -49,7 +49,7 @@ Friend NotInheritable Class InvitationDialogs
         End If
 
         Dim title As String = Localization.T("Создать приглашение")
-        Dim group As New SettingGroup("inv.create.main", title) With {
+        Dim group As New SettingGroup("inv.create.main", String.Empty) With {
             .Collapsible = False,
             .Rows = rows.ToArray()}
 
@@ -115,7 +115,7 @@ Friend NotInheritable Class InvitationDialogs
                         End Function})
 
         Dim title As String = Localization.T("Общий пароль приглашения")
-        Dim group As New SettingGroup("shared.main", title) With {
+        Dim group As New SettingGroup("shared.main", String.Empty) With {
             .Collapsible = False,
             .Rows = rows.ToArray()}
 

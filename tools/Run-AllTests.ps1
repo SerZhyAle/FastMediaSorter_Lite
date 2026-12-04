@@ -21,6 +21,7 @@
     5. Documentation registry       -> tools/Test-DocRegistry.ps1 (coverage, links, style, facts)
     5b. Product naming              -> tools/Test-ProductNaming.ps1 (no old name form without a written reason)
     5c. UI standard source scan     -> tools/Test-UiStandard.ps1 (KIT_API 8.5 W2/W3/W8 over UI declarations and Canvas bodies)
+    5d. UI kit theme keys           -> tools/Test-KitThemeKeys.ps1 (every Theme.* key against KitPalette roles)
     6. Published site quality       -> tools/Test-SiteQuality.ps1 (DOC-EXTERNAL-QUALITY rules 1-7
                                        over every page the sitemap announces)
     6b. Site addresses held outside -> tools/Test-SiteAddresses.ps1 (every address the programs, listings and
@@ -148,7 +149,7 @@ $plan = @('viewer', 'share-manager', $(if ($SkipGo) { 'worker-go (skipped)' } el
           $(if ($SkipExchangeGo) { 'exchange-go (skipped)' } else { 'exchange-go' }),
           $(if ($SkipExchangeGo) { 'exchange-conformance (skipped)' } else { 'exchange-conformance' }),
           'feature-gates-fixture', 'server-share-payload', 'installer-stage-filter',
-          'placement', 'documentation', 'naming', 'ui-standard', 'site', 'site-addresses', 'site-origins', 'site-positioning')
+          'placement', 'documentation', 'naming', 'ui-standard', 'kit-theme-keys', 'site', 'site-addresses', 'site-origins', 'site-positioning')
 if ($Integration) { $plan += 'share-identity', 'share-helper-logic', 'worker-ipc' }
 if ($OcrScenes)   { $plan += 'ocr-scenes' }
 if ($HtmlScenes)  { $plan += 'html-scenes' }
@@ -377,6 +378,7 @@ Invoke-ScriptSuite 'placement' 'Check placement' (Join-Path $root 'tools\Test-Ch
 Invoke-ScriptSuite 'documentation' 'Documentation registry' (Join-Path $root 'tools\Test-DocRegistry.ps1')
 Invoke-ScriptSuite 'naming' 'Product naming' (Join-Path $root 'tools\Test-ProductNaming.ps1')
 Invoke-ScriptSuite 'ui-standard' 'UI standard source scan (W2/W3/W8, FMSWIN-0536)' (Join-Path $root 'tools\Test-UiStandard.ps1')
+Invoke-ScriptSuite 'kit-theme-keys' 'UI kit theme resource keys (FMSWIN-0609)' (Join-Path $root 'tools\Test-KitThemeKeys.ps1')
 
 Invoke-ScriptSuite 'site' 'Published site quality' (Join-Path $root 'tools\Test-SiteQuality.ps1')
 Invoke-ScriptSuite 'site-addresses' 'Site addresses held outside the site' (Join-Path $root 'tools\Test-SiteAddresses.ps1')

@@ -6,8 +6,8 @@ Option Infer On
 Imports System.Globalization
 Imports System.IO
 Imports FastMediaSorterCompanion
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Probe
 
 Friend NotInheritable Class ManagerFixture
 

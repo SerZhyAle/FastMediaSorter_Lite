@@ -4,8 +4,8 @@ Imports System.Threading.Tasks
 Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

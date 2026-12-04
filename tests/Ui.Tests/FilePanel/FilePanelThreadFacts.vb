@@ -9,7 +9,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Windows
 Imports System.Windows.Automation
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Lists
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Lists

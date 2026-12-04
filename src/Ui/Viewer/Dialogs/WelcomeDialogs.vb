@@ -7,7 +7,7 @@ Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Opened values of the welcome wizard so Commit writes only what the user changed (22-J1).</summary>
 Friend Structure WelcomeSnapshot
@@ -273,7 +273,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Collapsible = False,
                     .Rows = New SettingBase() {langChoice}}
                 Return New WizardStep("language", Localization.T("Язык интерфейса"), New SettingGroup() {guide, choiceGroup}) With {
-                    .Skippable = True}
+                    .Skippable = False}
 
             Case WelcomeStep.Appearance
                 Dim guide = InfoParts("appearance",
@@ -313,7 +313,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Collapsible = False,
                     .Rows = New SettingBase() {themeChoice, schemeChoice, wheelBool}}
                 Return New WizardStep("appearance", Localization.T("Внешний вид"), New SettingGroup() {guide, controlsGroup}) With {
-                    .Skippable = True}
+                    .Skippable = False}
 
             Case WelcomeStep.Sorting
                 Dim guide = InfoParts("sorting",
@@ -332,7 +332,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Collapsible = False,
                     .Rows = New SettingBase() {keyOnePath, moreNote}}
                 Return New WizardStep("sorting", Localization.T("Как устроена сортировка"), New SettingGroup() {guide, sortingGroup}) With {
-                    .Skippable = True,
+                    .Skippable = False,
                     .Leave = Function(values As DraftValues, token As CancellationToken)
                                  Dim folder As String = WelcomeApply.DraftString(values, "key-one", opened.KeyOne)
                                  If Not WelcomeRules.KeyOneMayBind(folder, Directory.Exists(folder)) Then
@@ -355,7 +355,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Collapsible = False,
                     .Rows = New SettingBase() {deleteBool}}
                 Return New WizardStep("delete", Localization.T("Безопасное удаление"), New SettingGroup() {guide, deleteGroup}) With {
-                    .Skippable = True}
+                    .Skippable = False}
 
             Case WelcomeStep.Associations
                 Dim guide = InfoParts("associations",
@@ -371,7 +371,7 @@ Friend NotInheritable Class WelcomeDialogs
                     .Collapsible = False,
                     .Rows = New SettingBase() {assocBool}}
                 Return New WizardStep("associations", Localization.T("Открывать картинки здесь"), New SettingGroup() {guide, assocGroup}) With {
-                    .Skippable = True}
+                    .Skippable = False}
 
             Case Else
                 Dim guide = InfoParts("finish",

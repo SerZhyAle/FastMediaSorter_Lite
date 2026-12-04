@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ' The members the window W2 «Операции по расписанию» reads (ticket FMSWIN-0403, specification 14-sm-scheduled, slice 14-B).
 '

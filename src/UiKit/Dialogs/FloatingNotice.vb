@@ -8,11 +8,11 @@ Imports System.Windows.Input
 Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Threading
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 
@@ -442,7 +442,7 @@ Namespace Dialogs
 
         Private Shared Function InkKeyFor(tone As Tone) As String
             Select Case tone
-                Case Tone.Ok : Return "Theme.Ok"
+                Case Tone.Ok : Return "Theme.Success"
                 Case Tone.Info : Return "Theme.Info"
                 Case Tone.Warning : Return "Theme.Warning"
                 Case Tone.Danger : Return "Theme.Danger"
@@ -452,10 +452,10 @@ Namespace Dialogs
 
         Private Shared Function TintKeyFor(tone As Tone) As String
             Select Case tone
-                Case Tone.Ok : Return "Theme.OkBg"
-                Case Tone.Info : Return "Theme.InfoBg"
-                Case Tone.Warning : Return "Theme.WarningBg"
-                Case Tone.Danger : Return "Theme.DangerBg"
+                Case Tone.Ok : Return "Theme.SuccessTint"
+                Case Tone.Info : Return "Theme.InfoTint"
+                Case Tone.Warning : Return "Theme.WarningTint"
+                Case Tone.Danger : Return "Theme.DangerTint"
                 Case Else : Return "Theme.SurfaceRaised"
             End Select
         End Function

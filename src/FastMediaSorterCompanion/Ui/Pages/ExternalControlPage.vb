@@ -8,7 +8,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page external-control (ticket FMSWIN-0402, slice 13-I; structure/sm-account.md section 4). Words: ExternalControlWords, shared with the viewer.</summary>
 Friend NotInheritable Class ExternalControlPage

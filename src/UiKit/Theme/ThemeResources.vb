@@ -10,13 +10,13 @@ Namespace Theme
 
         ''' <summary>One frozen SolidColorBrush per base and derived role under the key "Theme.&lt;role&gt;", and the
         ''' same colour as a Color under "Theme.&lt;role&gt;.Color".</summary>
-        Public Shared Function Build(palette As Global.Fms.UiKit.Host.KitPalette) As ResourceDictionary
+        Public Shared Function Build(palette As Global.Sza.UiKit.Host.KitPalette) As ResourceDictionary
             If palette Is Nothing Then Throw New ArgumentNullException(NameOf(palette))
             Dim dict As New ResourceDictionary()
-            For Each role As String In Global.Fms.UiKit.Host.KitPalette.BaseRoles
+            For Each role As String In Global.Sza.UiKit.Host.KitPalette.BaseRoles
                 AddRole(dict, role, palette.ColorOf(role))
             Next
-            For Each role As String In Global.Fms.UiKit.Host.KitPalette.DerivedRoles
+            For Each role As String In Global.Sza.UiKit.Host.KitPalette.DerivedRoles
                 AddRole(dict, role, palette.ColorOf(role))
             Next
             Return dict

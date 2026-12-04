@@ -7,7 +7,7 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `exchange-accounts` «Учётные записи» with in-place audit group (structure/sm-server.md 4). FMSWIN-0393 stage 15-D.</summary>
 Friend NotInheritable Class ExchangeAccountsPage
@@ -66,9 +66,20 @@ Friend NotInheritable Class ExchangeAccountsPage
 
         Return New ListPage With {
             .List = list,
-            .Above = New SettingGroup() {NotesGroup(s), AuditGroup(s)},
+            .Above = New SettingGroup() {OfflineGroup(s), NotesGroup(s), AuditGroup(s)},
             .RefreshEvery = TimeSpan.FromSeconds(10),
             .Subscribe = Function(onChange) s.Subscribe(onChange)}
+    End Function
+
+    Private Shared Function OfflineGroup(s As ServerAdminContext) As SettingGroup
+        Return New SettingGroup("accounts.offline", "") With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .Availability = Function() If(Not s.IsServerRunning(),
+                                          Availability.Off(ExchangeAdminText.OfflineNote(), Nothing),
+                                          Availability.Ready),
+            .VisibleWhen = Function() Not s.IsServerRunning(),
+            .Rows = Array.Empty(Of SettingBase)()}
     End Function
 
     Private Shared Function NotesGroup(s As ServerAdminContext) As SettingGroup
@@ -77,10 +88,6 @@ Friend NotInheritable Class ExchangeAccountsPage
             .InitiallyOpen = True,
             .Description = Localization.T("Каждый человек входит в свою запись со всех своих устройств; чужих записей и устройств он не видит. Пароль сервер хранит только в виде хеша."),
             .Rows = New SettingBase() {
-                New InfoSetting("exchange.accounts.offline", "") With {
-                    .Value = Function() ExchangeAdminText.OfflineNote(),
-                    .Tone = Function() Tone.Info,
-                    .VisibleWhen = Function() Not s.IsServerRunning()},
                 New InfoSetting("exchange.accounts.result", "") With {
                     .Value = Function() s.LastResult(PageId).Text,
                     .Tone = Function() If(s.LastResult(PageId).Ok, Tone.Ok, Tone.Danger),

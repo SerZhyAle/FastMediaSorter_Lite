@@ -5,7 +5,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `devices` (20-E1, structure/v-settings-a.md section 9): exchange server accounts and other devices'
 ''' folders that can be attached as resources. Absent while ExchangeFeatures.IsEnabled() is False.</summary>

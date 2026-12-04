@@ -139,7 +139,7 @@ Partial Friend NotInheritable Class TrayContext
             Return
         End If
         If _disposed Then Return
-        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
         Dim w1Shown As Boolean = (w IsNot Nothing AndAlso w.IsVisible)
         If w1Shown Then Return
         Dim sentence As String = LiveSessionState.Current.LastRefusal
@@ -414,9 +414,9 @@ Partial Friend NotInheritable Class TrayContext
             Dim wasPaused As Boolean = engine.Paused
             Await ShellActions.Run(If(wasPaused, ShellAction.ResumeSchedule, ShellAction.PauseSchedule), Nothing)
             Dim notice As String = Localization.T(If(wasPaused, "Расписание возобновлено.", "Расписание приостановлено."))
-            Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+            Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
             If w IsNot Nothing AndAlso w.IsVisible Then
-                ManagerPageContext.LiveSession?.Notify(notice, Fms.UiKit.Model.Tone.Neutral)
+                ManagerPageContext.LiveSession?.Notify(notice, Sza.UiKit.Model.Tone.Neutral)
             Else
                 ShowTrayNotice(notice)
             End If
@@ -431,10 +431,10 @@ Partial Friend NotInheritable Class TrayContext
             Dim items As IReadOnlyList(Of String) = ShellDialogs.BusyItems(_clipboard.IsRunning)
             If items.Count > 0 Then
                 KitWindows.EnsureApp()
-                Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+                Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
                 Dim owner As IntPtr = If(w IsNot Nothing AndAlso w.IsVisible,
                                          New System.Windows.Interop.WindowInteropHelper(w).Handle, IntPtr.Zero)
-                Dim outcome As Fms.UiKit.Model.DialogOutcome = Fms.UiKit.Dialogs.KitDialogs.Show(owner, ShellDialogs.ExitBusy(items))
+                Dim outcome As Sza.UiKit.Model.DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(owner, ShellDialogs.ExitBusy(items))
                 If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, "exit", StringComparison.Ordinal) Then Return
             End If
         Catch ex As Exception
@@ -535,9 +535,9 @@ Partial Friend NotInheritable Class TrayContext
                                 If(landing.Answer = LandingAnswer.NotInstalled,
                                    Localization.T("Компонент недоступен. Проверьте установку приложения."),
                                    Localization.T("Эта страница сейчас недоступна.")))
-        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
         If w IsNot Nothing AndAlso w.IsVisible AndAlso landing.Window = LandingWindow.W1 Then
-            ManagerPageContext.LiveSession?.Notify(text, Fms.UiKit.Model.Tone.Warning)
+            ManagerPageContext.LiveSession?.Notify(text, Sza.UiKit.Model.Tone.Warning)
         Else
             Try
                 _notifyIcon.ShowBalloonTip(8000, ProductNames.ShareManager, text, ToolTipIcon.Info)
@@ -610,6 +610,13 @@ Partial Friend NotInheritable Class TrayContext
             ApplyTrayIcon(_lightTaskbar, snap.Tray)
         Catch
         End Try
+        Try
+            Dim shell As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+            If shell IsNot Nothing AndAlso shell.IsVisible Then
+                shell.Dispatcher.BeginInvoke(New Action(Sub() shell.RefreshStatus()))
+            End If
+        Catch
+        End Try
     End Sub
 
     Private Async Sub OnDiskLetterTimerTick(sender As Object, e As EventArgs)
@@ -653,7 +660,7 @@ Partial Friend NotInheritable Class TrayContext
     End Function
 
     ''' <summary>Opens or activates share-main on a page (KIT_API 8.2: one opener per window; INDEX C-3 returns KitWindow).</summary>
-    Friend Function ShowShareMainKit(pageId As String, Optional rowId As String = Nothing) As Fms.UiKit.Shell.KitWindow
+    Friend Function ShowShareMainKit(pageId As String, Optional rowId As String = Nothing) As Sza.UiKit.Shell.KitWindow
         Dim parts As ManagerInstalledParts = KitParts()
         parts.Reload()
         ManagerPageContext.SeedContextOnce(
@@ -661,7 +668,7 @@ Partial Friend NotInheritable Class TrayContext
             SettingsRoutes.SftpContextKey,
             SettingsRoutes.LegacyContextKey)
         ManagerPageContext.UseShell(parts, Nothing)
-        Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Open(
+        Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Open(
             Nothing,
             ManagerUiCatalog.ShareMain(ManagerPageContext.Current),
             pageId,
@@ -677,7 +684,7 @@ Partial Friend NotInheritable Class TrayContext
     End Function
 
     ''' <summary>Opens or activates W3 «Сервер обмена» (default on, FMSWIN-0474).</summary>
-    Friend Function ShowExchangeServerKit(Optional pageId As String = Nothing, Optional rowId As String = Nothing) As Fms.UiKit.Shell.KitWindow
+    Friend Function ShowExchangeServerKit(Optional pageId As String = Nothing, Optional rowId As String = Nothing) As Sza.UiKit.Shell.KitWindow
         Dim parts As ManagerInstalledParts = KitParts()
         parts.Reload()
         ManagerPageContext.SeedContextOnce(
@@ -685,7 +692,7 @@ Partial Friend NotInheritable Class TrayContext
             SettingsRoutes.LegacyContextKey)
         ManagerPageContext.UseShell(parts, ManagerPageContext.LiveSession)
         EnsureServerDelegates()
-        Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Open(
+        Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Open(
             Nothing,
             ManagerUiCatalog.ExchangeServer(ManagerPageContext.Current),
             If(String.IsNullOrEmpty(pageId), Nothing, pageId),
@@ -701,7 +708,7 @@ Partial Friend NotInheritable Class TrayContext
         Dim ctx As ServerAdminContext = ServerAdminContext.Shared
         ctx.ShowDiagnosis = AddressOf AccountWindows.RunDiagnosisAsync
         ctx.AddResource = Async Function() As Task
-                              Dim w As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
+                              Dim w As Sza.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
                               If _disposed OrElse w Is Nothing Then Return
                               Dim pageCtx As ManagerPageContext = ManagerPageContext.Current
                               pageCtx.Session = w.Session
@@ -710,7 +717,7 @@ Partial Friend NotInheritable Class TrayContext
         ctx.ReplayWelcome = Function() As Task
                                 If ExchangeFirstRunModel.GateOpen() AndAlso ExchangeProcess.IsAvailable() Then
                                     ShareSettings.WriteExchangeWelcomeDismissed()
-                                    Dim main As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+                                    Dim main As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
                                     Dim owner As IntPtr = If(main IsNot Nothing AndAlso main.IsVisible, main.Session.OwnerHandle, IntPtr.Zero)
                                     Dim r As ExchangeWizardResult = ServerSetupDialogs.Current.ShowSetup(owner, Nothing, Nothing, False, True)
                                     If r IsNot Nothing Then r.Wipe()
@@ -877,9 +884,9 @@ Partial Friend NotInheritable Class TrayContext
     ''' notification - the shortcut run has no window to put a sentence in.</summary>
     Private Sub OnClipboardFinished(sender As Object, e As ClipboardFinishedEventArgs)
         If _disposed OrElse e.Text.Length = 0 Then Return
-        Dim w As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+        Dim w As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
         If w IsNot Nothing AndAlso w.IsVisible Then
-            ManagerPageContext.LiveSession?.Notify(e.Text, If(e.Succeeded, Fms.UiKit.Model.Tone.Neutral, Fms.UiKit.Model.Tone.Warning))
+            ManagerPageContext.LiveSession?.Notify(e.Text, If(e.Succeeded, Sza.UiKit.Model.Tone.Neutral, Sza.UiKit.Model.Tone.Warning))
             Return
         End If
         Try
@@ -892,7 +899,7 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary>The add-resource and camera landings in the new main window (ticket FMSWIN-0466).</summary>
     Private Async Sub BeginKitAddResource(camera As Boolean)
         Try
-            Dim window As Fms.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
+            Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
             If _disposed OrElse window Is Nothing Then Return
             Dim context As ManagerPageContext = ManagerPageContext.Current
             context.Session = window.Session
@@ -920,10 +927,10 @@ Partial Friend NotInheritable Class TrayContext
                                         BroadcastPage.Offered.ToString() & "; the worker reports support: " &
                                         BroadcastController.IsSupported(status).ToString() & ")")
                 Dim reason As String = BroadcastMessages.Text(BroadcastMessages.EntryReason(status, BroadcastPage.Offered))
-                ShowShareMainKit("overview")?.Session?.Notify(reason, Fms.UiKit.Model.Tone.Warning)
+                ShowShareMainKit("overview")?.Session?.Notify(reason, Sza.UiKit.Model.Tone.Warning)
                 Return
             End If
-            Dim window As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("broadcasts")
+            Dim window As Sza.UiKit.Shell.KitWindow = ShowShareMainKit("broadcasts")
             If window IsNot Nothing AndAlso Not String.IsNullOrEmpty(targetPath) Then
                 Await BroadcastsPage.CreateOnPathAsync(window.Session, ManagerPageContext.Current, targetPath)
             End If
@@ -988,7 +995,7 @@ Partial Friend NotInheritable Class TrayContext
 
     ''' <summary>A yes: the window adds the folder (its row first, then the serve step) and shows it.</summary>
     Private Async Function ShareAcceptedProposalAsync(folder As String) As Task
-        Dim w As Fms.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
+        Dim w As Sza.UiKit.Shell.KitWindow = ShowShareMainKit("folders")
         If _disposed Then Return
         Dim ctx As ManagerPageContext = ManagerPageContext.Current
         If w IsNot Nothing AndAlso w.Session IsNot Nothing Then ctx.Session = w.Session
@@ -1026,7 +1033,7 @@ Partial Friend NotInheritable Class TrayContext
     Private Sub ShowScheduledOperations(folder As String, Optional pageId As String = "scheduled", Optional initialBackup As Boolean = False)
         Dim targetPage As String = If(String.IsNullOrEmpty(pageId), "scheduled", pageId)
         Dim initialAction As ScheduledAction = If(initialBackup, ScheduledAction.Backup, ScheduledAction.Copy)
-        Dim window As Fms.UiKit.Shell.KitWindow = ScheduledWindow.Open(Nothing, targetPage, folder, initialAction)
+        Dim window As Sza.UiKit.Shell.KitWindow = ScheduledWindow.Open(Nothing, targetPage, folder, initialAction)
         If window IsNot Nothing Then ForceToForeground(window)
     End Sub
 

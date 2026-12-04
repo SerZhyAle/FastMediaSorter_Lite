@@ -6,10 +6,11 @@ Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports System.Windows.Interop
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Shell
 
 Namespace Dialogs
 
@@ -182,9 +183,12 @@ Namespace Dialogs
         Protected Overrides Sub OnSourceInitialized(e As EventArgs)
             MyBase.OnSourceInitialized(e)
             Dim hwnd = New WindowInteropHelper(Me).Handle
-            If hwnd <> IntPtr.Zero AndAlso _host IsNot Nothing Then
-                _host.ApplyTitleBar(hwnd)
-                _host.PrepareDialog(hwnd, _ownerHandle)
+            If hwnd <> IntPtr.Zero Then
+                ShellNative.HideMinMaxButtons(hwnd)
+                If _host IsNot Nothing Then
+                    _host.ApplyTitleBar(hwnd)
+                    _host.PrepareDialog(hwnd, _ownerHandle)
+                End If
             End If
         End Sub
 
@@ -195,6 +199,10 @@ Namespace Dialogs
             AutomationProperties.SetAutomationId(Me, spec.Id)
             AutomationProperties.SetName(Me, spec.Title)
             ResizeMode = If(view.Resizable, ResizeMode.CanResize, ResizeMode.NoResize)
+            Dim hwnd = New WindowInteropHelper(Me).Handle
+            If hwnd <> IntPtr.Zero Then
+                ShellNative.HideMinMaxButtons(hwnd)
+            End If
 
             Dim m = CurrentMetrics()
             Dim baseW As Double = TargetWidth(spec.Width, m)

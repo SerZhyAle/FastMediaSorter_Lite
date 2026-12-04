@@ -7,7 +7,7 @@ Option Compare Binary
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D9 remote-consent notice (22-K, structure/v-dialogs.md 9.1), shared by the viewer and the Share Manager.
 ''' Non-activating, decline-safe (no self-timeout: the command host cancels the request and RemoteConsentPrompt

@@ -8,7 +8,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The resource side, Google Drive side and preview groups of D5 «Операция по расписанию»
 ''' (structure/sm-scheduled.md 6.1-6.3; ticket FMSWIN-0403, slice 14-E).</summary>

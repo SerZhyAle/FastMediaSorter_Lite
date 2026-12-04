@@ -9,7 +9,7 @@ Imports System.Drawing
 Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>
 ''' View-model state and interaction coordinator for the kit image editor window (slice 23-O).

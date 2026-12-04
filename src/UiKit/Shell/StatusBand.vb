@@ -1,8 +1,8 @@
 Imports System.Windows
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Shell
 

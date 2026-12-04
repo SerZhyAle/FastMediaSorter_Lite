@@ -4,7 +4,7 @@ Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Rows
 
@@ -22,6 +22,24 @@ Namespace Rows
         Public ReadOnly Property Modifiers As ModifierKeys
     End Class
 
+    ''' <summary>One key cap rendered inside a <see cref="ShortcutBox"/> well.</summary>
+    Friend NotInheritable Class ShortcutKeyCap
+
+        Public Sub New(text As String, hasJoiner As Boolean)
+            Me.Text = If(text, "")
+            Me.HasJoiner = hasJoiner
+        End Sub
+
+        Public ReadOnly Property Text As String
+        Public ReadOnly Property HasJoiner As Boolean
+
+        Public ReadOnly Property Joiner As String
+            Get
+                Return "+"
+            End Get
+        End Property
+    End Class
+
     Friend Class ShortcutBox
         Inherits Control
 
@@ -32,7 +50,13 @@ Namespace Rows
 
         Public Shared ReadOnly TextProperty As DependencyProperty =
             DependencyProperty.Register(NameOf(Text), GetType(String), GetType(ShortcutBox),
-                                        New FrameworkPropertyMetadata(""))
+                                        New FrameworkPropertyMetadata("", AddressOf OnTextChanged))
+
+        Private Shared ReadOnly KeyCapsPropertyKey As DependencyPropertyKey =
+            DependencyProperty.RegisterReadOnly(NameOf(KeyCaps), GetType(IReadOnlyList(Of ShortcutKeyCap)), GetType(ShortcutBox),
+                                                New FrameworkPropertyMetadata(Array.Empty(Of ShortcutKeyCap)()))
+
+        Public Shared ReadOnly KeyCapsProperty As DependencyProperty = KeyCapsPropertyKey.DependencyProperty
 
         Public Shared ReadOnly IsCapturingProperty As DependencyProperty =
             DependencyProperty.Register(NameOf(IsCapturing), GetType(Boolean), GetType(ShortcutBox),
@@ -50,6 +74,34 @@ Namespace Rows
                 SetValue(TextProperty, value)
             End Set
         End Property
+
+        Public ReadOnly Property KeyCaps As IReadOnlyList(Of ShortcutKeyCap)
+            Get
+                Return DirectCast(GetValue(KeyCapsProperty), IReadOnlyList(Of ShortcutKeyCap))
+            End Get
+        End Property
+
+        ''' <summary>Splits a displayed chord into individual key-cap labels, keeping a literal "+" key
+        ''' ("+", "Num +", "Ctrl+Num +", "Ctrl++") intact.</summary>
+        Friend Shared Function SplitChord(text As String) As IReadOnlyList(Of String)
+            If String.IsNullOrWhiteSpace(text) Then Return Array.Empty(Of String)()
+            Dim s As String = text.Trim()
+            Dim caps As New List(Of String)()
+            Dim segStart As Integer = 0
+            For i As Integer = 0 To s.Length - 1
+                If s(i) = "+"c Then
+                    Dim before As String = s.Substring(segStart, i - segStart).Trim()
+                    Dim after As String = s.Substring(i + 1).Trim()
+                    If before.Length > 0 AndAlso after.Length > 0 Then
+                        caps.Add(before)
+                        segStart = i + 1
+                    End If
+                End If
+            Next
+            Dim tail As String = s.Substring(segStart).Trim()
+            If tail.Length > 0 Then caps.Add(tail)
+            Return caps
+        End Function
 
         Public Property IsCapturing As Boolean
             Get
@@ -129,6 +181,25 @@ Namespace Rows
             End If
         End Sub
 
+        Private Shared Sub OnTextChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim box As ShortcutBox = TryCast(d, ShortcutBox)
+            If box Is Nothing Then Return
+            box.UpdateKeyCaps()
+        End Sub
+
+        Private Sub UpdateKeyCaps()
+            Dim labels As IReadOnlyList(Of String) = SplitChord(Text)
+            If labels.Count = 0 Then
+                SetValue(KeyCapsPropertyKey, Array.Empty(Of ShortcutKeyCap)())
+                Return
+            End If
+            Dim parts(labels.Count - 1) As ShortcutKeyCap
+            For i As Integer = 0 To labels.Count - 1
+                parts(i) = New ShortcutKeyCap(labels(i), i > 0)
+            Next
+            SetValue(KeyCapsPropertyKey, DirectCast(parts, IReadOnlyList(Of ShortcutKeyCap)))
+        End Sub
+
         Private Shared Sub OnIsCapturingChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
             Dim box As ShortcutBox = TryCast(d, ShortcutBox)
             If box Is Nothing Then Return
@@ -168,6 +239,10 @@ Namespace Rows
 
         Protected Overrides Function GetClassNameCore() As String
             Return NameOf(ShortcutBox)
+        End Function
+
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            Return New List(Of AutomationPeer)()
         End Function
 
         Public Overrides Function GetPattern(patternInterface As PatternInterface) As Object

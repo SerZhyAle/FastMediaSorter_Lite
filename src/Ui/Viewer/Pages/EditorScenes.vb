@@ -5,7 +5,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Windows
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>
 ''' Named layout-probe scenes for window <c>editor</c> (slice 23-O).

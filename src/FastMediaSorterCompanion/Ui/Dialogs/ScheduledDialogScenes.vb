@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>The dialogs of the window W2 «Операции по расписанию», registered for the model checks, the layout probe
 ''' and the capture runner (ticket FMSWIN-0403, slices 14-B..14-F).</summary>

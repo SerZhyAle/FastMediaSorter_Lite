@@ -5,8 +5,8 @@ Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

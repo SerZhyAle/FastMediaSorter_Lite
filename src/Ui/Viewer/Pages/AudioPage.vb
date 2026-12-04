@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 Imports System.Globalization
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `audio` of the window `settings` (structure/v-settings-a.md section 6, slice 20-D1). Every row AtOnce. The two
 ''' sound rows (<c>video_volume</c>, <c>video_mute</c>) read and write through the host's four sound members and never a

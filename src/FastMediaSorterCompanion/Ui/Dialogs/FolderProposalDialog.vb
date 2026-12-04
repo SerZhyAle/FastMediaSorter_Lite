@@ -4,8 +4,8 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>D1 `folder-proposal`: another program asks this one to share a folder (structure/sm-folders.md 5.5).
 ''' Ownerless and topmost; the title is the action and Cancel is the default answer.</summary>

@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Globalization
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `general` of the window `settings` (structure/v-settings-a.md section 2). Every row AtOnce.</summary>
 Friend NotInheritable Class GeneralPage
@@ -24,7 +24,18 @@ Friend NotInheritable Class GeneralPage
     Private Shared Function Build(ctx As ViewerPageContext) As SettingsPage
         _exportPersonal = False
         Return New SettingsPage With {
-            .Groups = New SettingGroup() {BasicGroup(ctx), InterfaceGroup(ctx), StartupGroup(ctx), AdvancedGroup(ctx)}}
+            .Groups = New SettingGroup() {SecondaryInstanceGroup(), BasicGroup(ctx), InterfaceGroup(ctx), StartupGroup(ctx), AdvancedGroup(ctx)}}
+    End Function
+
+    Private Shared Function SecondaryInstanceGroup() As SettingGroup
+        Return New SettingGroup("secondary_instance_warning", "") With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .Availability = Function() If(MultiWindowPolicy.IsSecondaryInstance(),
+                                          Availability.Off(Localization.T("Это дополнительное окно. Изменения настроек действуют до его закрытия и не сохраняются - настройки хранит первое окно."), Nothing),
+                                          Availability.Ready),
+            .VisibleWhen = Function() MultiWindowPolicy.IsSecondaryInstance(),
+            .Rows = Array.Empty(Of SettingBase)()}
     End Function
 
     ' ---- 2.2 basic «Язык и оформление» ---------------------------------------------------------------------------
@@ -94,17 +105,18 @@ Friend NotInheritable Class GeneralPage
             0, 16, 6, "px",
             Function(p) p.ChromeCornerRadius, Sub(p, v) p.ChromeCornerRadius = v)
 
-        Dim resetPlaces As New KitCommand("chrome_reset_places", Localization.T("Вернуть панели на места"),
+        Dim resetPlacesCommand As New KitCommand("chrome_reset_places", Localization.T("Сбросить"),
             Function(c)
                 ctx.Host.ResetChromePanelPlaces()            ' the viewer's own status line says what changed
                 Return Task.CompletedTask
             End Function) With {.Glyph = "action.reset"}
+        Dim resetPlaces As New ActionSetting("chrome_reset_places", Localization.T("Вернуть панели на места")) With {
+            .Description = Localization.T("Возвращает перемещённые панели на места по умолчанию, в том числе потерянную. Кнопки и закрепление не меняются."),
+            .Commands = New KitCommand() {resetPlacesCommand}}
 
         Return New SettingGroup("interface", Localization.T("Плавающие панели")) With {
             .InitiallyOpen = True,
-            .Description = Localization.T("Возвращает перемещённые панели на места по умолчанию, в том числе потерянную. Кнопки и закрепление не меняются."),
-            .Rows = New SettingBase() {pinned, size, panelScale, opacity, corners},
-            .Commands = New KitCommand() {resetPlaces}}
+            .Rows = New SettingBase() {pinned, size, panelScale, opacity, corners, resetPlaces}}
     End Function
 
     ' ---- 2.4 startup «Запуск» -----------------------------------------------------------------------------------
@@ -137,7 +149,7 @@ Friend NotInheritable Class GeneralPage
             .Write = Sub(v) AppCommands.AppCommandsSetting.SetAllowed(v),
             .DefaultValue = Function() False}
 
-        Dim welcomeCommand As New KitCommand("welcome_replay", Localization.T("Показать приветственные шаги снова"),
+        Dim welcomeCommand As New KitCommand("welcome_replay", Localization.T("Открыть"),
             Function(c)
                 ctx.Host.ShowWelcome()                       ' D7 over the viewer; a second press while it is open is a no-op
                 Return Task.CompletedTask
@@ -146,14 +158,9 @@ Friend NotInheritable Class GeneralPage
             .Description = Localization.T("Открывает пошаговую настройку: язык, фон, сортировка, удаление и связи файлов."),
             .Commands = New KitCommand() {welcomeCommand}}
 
-        Dim secondary As New InfoSetting("secondary_instance_warning", "") With {
-            .Value = Function() Localization.T("Это дополнительное окно. Изменения настроек действуют до его закрытия и не сохраняются - настройки хранит первое окно."),
-            .Tone = Function() Tone.Warning,
-            .VisibleWhen = Function() MultiWindowPolicy.IsSecondaryInstance()}
-
         Return New SettingGroup("startup", Localization.T("Запуск")) With {
             .InitiallyOpen = True,
-            .Rows = New SettingBase() {startOpen, resumeRow, newWindows, appCommandsRow, welcome, secondary}}
+            .Rows = New SettingBase() {startOpen, resumeRow, newWindows, appCommandsRow, welcome}}
     End Function
 
     ' ---- 2.5 advanced «Перенос и сброс настроек» -----------------------------------------------------------------

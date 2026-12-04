@@ -2,8 +2,11 @@ Option Strict On
 
 Imports System.Windows
 Imports System.Windows.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports System.Windows.Media
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -146,6 +149,152 @@ Public NotInheritable Class QuestionDialogFacts
                     dlg.UpdateLayout()
                     Assert.True(dlg.Bar.ActualHeight >= host.Metrics().AnswerRowHeight - 1.0)
                     Assert.True(Math.Abs(dlg.Width - host.Metrics().DialogNarrow) <= 1.0)
+                Finally
+                    dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub KitDialog_hides_minimize_and_maximize_buttons_while_keeping_resize_frame()
+        Const WsMaximizeBox As Long = &H10000L
+        Const WsMinimizeBox As Long = &H20000L
+        Const WsThickFrame As Long = &H40000L
+        Const WsSysMenu As Long = &H80000L
+
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=False, factor:=1.0)
+                Dim resizableSpec = DialogFixtures.DeleteFiles({"a.jpg", "b.jpg"})
+                Dim resizableDlg = KitDialogs.Build(resizableSpec, host)
+                resizableDlg.Left = -20000
+                resizableDlg.Top = -20000
+                resizableDlg.ShowActivated = False
+                resizableDlg.Show()
+                Try
+                    ListTestHost.Pump(resizableDlg.Dispatcher)
+                    Dim hwnd = New System.Windows.Interop.WindowInteropHelper(resizableDlg).Handle
+                    Assert.NotEqual(IntPtr.Zero, hwnd)
+                    Dim style = Sza.UiKit.Shell.ShellNative.WindowStyle(hwnd)
+                    Assert.Equal(ResizeMode.CanResize, resizableDlg.ResizeMode)
+                    Assert.NotEqual(0L, style And WsThickFrame)
+                    Assert.NotEqual(0L, style And WsSysMenu)
+                    Assert.Equal(0L, style And WsMinimizeBox)
+                    Assert.Equal(0L, style And WsMaximizeBox)
+                Finally
+                    resizableDlg.Close()
+                End Try
+
+                Dim fixedDlg = KitDialogs.Build(DialogFixtures.Notice(), host)
+                fixedDlg.Left = -20000
+                fixedDlg.Top = -20000
+                fixedDlg.ShowActivated = False
+                fixedDlg.Show()
+                Try
+                    ListTestHost.Pump(fixedDlg.Dispatcher)
+                    Dim hwnd = New System.Windows.Interop.WindowInteropHelper(fixedDlg).Handle
+                    Assert.NotEqual(IntPtr.Zero, hwnd)
+                    Dim fixedStyle = Sza.UiKit.Shell.ShellNative.WindowStyle(hwnd)
+                    Assert.Equal(ResizeMode.NoResize, fixedDlg.ResizeMode)
+                    Assert.Equal(0L, fixedStyle And WsThickFrame)
+                    Assert.NotEqual(0L, fixedStyle And WsSysMenu)
+                    Assert.Equal(0L, fixedStyle And WsMinimizeBox)
+                    Assert.Equal(0L, fixedStyle And WsMaximizeBox)
+
+                    ' Swapping a shown fixed dialog to a resizable view must not bring back min/max buttons.
+                    fixedDlg.SwapView(resizableSpec, New QuestionView(resizableSpec, host))
+                    ListTestHost.Pump(fixedDlg.Dispatcher)
+                    Dim swappedStyle = Sza.UiKit.Shell.ShellNative.WindowStyle(hwnd)
+                    Assert.Equal(ResizeMode.CanResize, fixedDlg.ResizeMode)
+                    Assert.NotEqual(0L, swappedStyle And WsThickFrame)
+                    Assert.NotEqual(0L, swappedStyle And WsSysMenu)
+                    Assert.Equal(0L, swappedStyle And WsMinimizeBox)
+                    Assert.Equal(0L, swappedStyle And WsMaximizeBox)
+                Finally
+                    fixedDlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Disabled_answer_buttons_clear_accent_and_danger_border_across_themes()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=False, factor:=1.0)
+                Dim spec As New QuestionDialog("disabled-answers", "Confirmation", "Proceed?") With {
+                    .Answers = {
+                        New DialogAnswer("cancel", "Cancel", AnswerRole.Cancel),
+                        New DialogAnswer("ok", "Add", AnswerRole.Affirmative) With {.IsDefault = True},
+                        New DialogAnswer("delete", "Delete", AnswerRole.Destructive)
+                    }
+                }
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+
+                    Dim ordinaryBtn = dlg.Bar.ButtonFor("cancel")
+                    Dim defaultBtn = dlg.Bar.ButtonFor("ok")
+                    Dim destructiveBtn = dlg.Bar.ButtonFor("delete")
+                    Assert.NotNull(ordinaryBtn)
+                    Assert.NotNull(defaultBtn)
+                    Assert.NotNull(destructiveBtn)
+                    Assert.Same(defaultBtn, dlg.Bar.DefaultButton)
+
+                    Dim ordinaryFace = Assert.IsType(Of Border)(ordinaryBtn.Template.FindName("Face", ordinaryBtn))
+                    Dim defaultFace = Assert.IsType(Of Border)(defaultBtn.Template.FindName("Face", defaultBtn))
+                    Dim destructiveFace = Assert.IsType(Of Border)(destructiveBtn.Template.FindName("Face", destructiveBtn))
+
+                    Dim singleThickness = Assert.IsType(Of Thickness)(ordinaryBtn.TryFindResource("Metric.BorderThickness"))
+                    Dim defaultThickness = New Thickness(host.Metrics().Hair2)
+
+                    Dim palettes As KitPalette() = {
+                        ScenePalettes.For("light"),
+                        ScenePalettes.For("dark"),
+                        ScenePalettes.For("contrast")
+                    }
+
+                    For Each pal As KitPalette In palettes
+                        host.SetPalette(pal)
+                        host.RaiseThemeChanged()
+                        ListTestHost.Pump(dlg.Dispatcher)
+                        dlg.UpdateLayout()
+
+                        Assert.Equal(pal.ColorOf("SurfaceRaised"), Assert.IsType(Of SolidColorBrush)(ordinaryFace.Background).Color)
+                        Assert.Equal(pal.ColorOf("Hairline"), Assert.IsType(Of SolidColorBrush)(ordinaryFace.BorderBrush).Color)
+                        Assert.Equal(pal.ColorOf("TextPrimary"), Assert.IsType(Of SolidColorBrush)(ordinaryBtn.Foreground).Color)
+                        Assert.Equal(pal.ColorOf("AccentRing"), Assert.IsType(Of SolidColorBrush)(defaultFace.BorderBrush).Color)
+                        Assert.Equal(defaultThickness, defaultFace.BorderThickness)
+                        Assert.Equal(pal.ColorOf("Danger"), Assert.IsType(Of SolidColorBrush)(destructiveFace.BorderBrush).Color)
+                        Assert.Equal(pal.ColorOf("Danger"), Assert.IsType(Of SolidColorBrush)(destructiveBtn.Foreground).Color)
+
+                        dlg.Bar.SetBusy(True)
+                        ListTestHost.Pump(dlg.Dispatcher)
+                        dlg.UpdateLayout()
+
+                        For Each btn As Button In {ordinaryBtn, defaultBtn, destructiveBtn}
+                            Dim face = Assert.IsType(Of Border)(btn.Template.FindName("Face", btn))
+                            Assert.False(btn.IsEnabled)
+                            Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(face.Background).Color)
+                            Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(face.BorderBrush).Color)
+                            Assert.Equal(singleThickness, face.BorderThickness)
+                            Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(btn.Foreground).Color)
+                        Next
+
+                        dlg.Bar.SetBusy(False)
+                        ListTestHost.Pump(dlg.Dispatcher)
+                        dlg.UpdateLayout()
+
+                        Assert.True(defaultBtn.IsEnabled)
+                        Assert.Equal(pal.ColorOf("AccentRing"), Assert.IsType(Of SolidColorBrush)(defaultFace.BorderBrush).Color)
+                        Assert.Equal(defaultThickness, defaultFace.BorderThickness)
+                        Assert.Equal(pal.ColorOf("Danger"), Assert.IsType(Of SolidColorBrush)(destructiveFace.BorderBrush).Color)
+                        Assert.Equal(pal.ColorOf("Danger"), Assert.IsType(Of SolidColorBrush)(destructiveBtn.Foreground).Color)
+                    Next
                 Finally
                     dlg.Close()
                 End Try

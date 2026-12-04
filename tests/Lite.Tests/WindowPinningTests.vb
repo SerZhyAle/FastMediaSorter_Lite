@@ -40,6 +40,7 @@ Public Class WindowPinningTests
         Private Const WsExToolWindow As Integer = &H80
         Private Const WmActivate As Integer = &H6
 
+        <System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)>
         Public Property ActivateCount As Integer
 
         Public Sub New()

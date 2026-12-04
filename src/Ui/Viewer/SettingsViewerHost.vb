@@ -194,17 +194,17 @@ Friend Interface IDevicesPageBackend
     Function OffersSettings(entryId As String) As Boolean
     Function SoleEntryId() As String
     Function Subscribe(onChanged As Action) As IDisposable
-    Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Fms.UiKit.Model.IPageSession) As Task
-    Function AddAccountAsync(session As Fms.UiKit.Model.IPageSession) As Task
-    Function SignInAgainAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function AttachAllAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function DiagnoseAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function UpdateAddressAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Sub HandOn(entryId As String, session As Fms.UiKit.Model.IPageSession)
-    Function ChangePasswordAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function SaveStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function ReadStandardAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function SignOutAsync(entryId As String, session As Fms.UiKit.Model.IPageSession) As Task
-    Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Fms.UiKit.Model.IPageSession) As Task
+    Function ToggleRowAsync(row As DeviceListRow, wanted As Boolean, session As Sza.UiKit.Model.IPageSession) As Task
+    Function AddAccountAsync(session As Sza.UiKit.Model.IPageSession) As Task
+    Function SignInAgainAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function AttachAllAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function DiagnoseAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function UpdateAddressAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Sub HandOn(entryId As String, session As Sza.UiKit.Model.IPageSession)
+    Function ChangePasswordAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function SaveStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function ReadStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function SignOutAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task
 End Interface
 #End If

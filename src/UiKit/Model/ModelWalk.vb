@@ -1,5 +1,5 @@
 Imports System.Collections.ObjectModel
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Model
 

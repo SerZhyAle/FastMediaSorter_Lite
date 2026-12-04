@@ -1,6 +1,6 @@
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Lists
     Friend NotInheritable Class CommandRunner

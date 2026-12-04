@@ -6,8 +6,9 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Media
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Rows
 Imports Xunit
 
@@ -284,6 +285,99 @@ Public NotInheritable Class PlainRowFacts
         Dim r As Rect = box.GetRectFromCharacterIndex(charIndex, False)
         Dim pt As Point = box.TransformToAncestor(rtlRoot).Transform(New Point(r.X, r.Y))
         Return rtlRoot.ActualWidth - pt.X
+    End Function
+
+    <Theory>
+    <InlineData(1200.0, False, "ru")>
+    <InlineData(1920.0, False, "ru")>
+    <InlineData(1200.0, True, "ar")>
+    <InlineData(1920.0, True, "ar")>
+    Public Sub Wide_rows_align_to_reading_edge_and_empty_caption_state_row_uses_single_gap(width As Double, rtl As Boolean, cultureName As String)
+        Sta.Run(
+            Sub()
+                Dim fixCmd As New KitCommand("fix_cmd", "Fix", Function(c) Task.CompletedTask)
+                Dim stepCmd As New KitCommand("step_cmd", "Run", Function(c) Task.CompletedTask)
+                Dim qrBox As New Border With {.Width = 200, .Height = 200}
+
+                Dim grp As New SettingGroup("g_wide", "Wide alignment") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("inf_ref", "Reference") With {.Value = Function() "Neighbor"},
+                        New StateSetting("st_cap", "Worker") With {
+                            .Description = "Status description",
+                            .State = Function() Availability.Ready,
+                            .Text = Function() "Running",
+                            .Command = fixCmd
+                        },
+                        New StateSetting("st_nocap", "") With {
+                            .State = Function() Availability.Ready,
+                            .Text = Function() "Only words"
+                        },
+                        New StepSetting("stp_row", "First step") With {
+                            .Done = Function() True,
+                            .Command = stepCmd
+                        },
+                        New CustomValueSetting(Of String)("cst_row", "QR") With {
+                            .Read = Function() "qr",
+                            .Create = Function(slot) qrBox
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, width, rtl:=rtl, cultureName:=cultureName)
+                Dim screenAxes As New Grid With {.FlowDirection = FlowDirection.LeftToRight}
+                screenAxes.Children.Add(bench.Root)
+                RowBench.LayoutElement(screenAxes, width, 2000.0)
+
+                Dim panel As FlowRowsPanel = RowBench.Descendants(Of FlowRowsPanel)(bench.Root).First()
+                Dim refRow As SettingRow = bench.FindSettingRow("inf_ref")
+                Dim refStart As Double = ReadingStartX(refRow, screenAxes, rtl)
+                Dim panelStart As Double = ReadingStartX(panel, screenAxes, rtl)
+                Assert.True(Math.Abs(refStart - panelStart) <= 0.5, $"Reference start {refStart} != panel start {panelStart}")
+
+                For Each id As String In {"st_cap", "st_nocap", "stp_row", "cst_row"}
+                    Dim row As SettingRow = bench.FindSettingRow(id)
+                    Dim rowStart As Double = ReadingStartX(row, screenAxes, rtl)
+                    Assert.True(Math.Abs(rowStart - refStart) <= 0.5, $"{id} start {rowStart} != ref start {refStart}")
+                    Assert.True(Math.Abs(row.ActualWidth - panel.ActualWidth) <= 0.5, $"{id} width {row.ActualWidth} != panel width {panel.ActualWidth}")
+                Next
+
+                Dim stCapRow As SettingRow = bench.FindSettingRow("st_cap")
+                Dim stCapDesc = TryCast(stCapRow.Template.FindName("PART_Description", stCapRow), TextBlock)
+                Assert.NotNull(stCapDesc)
+                Assert.True(Math.Abs(ReadingStartX(stCapDesc, screenAxes, rtl) - refStart) <= 0.5)
+
+                Dim stNoCapRow As SettingRow = bench.FindSettingRow("st_nocap")
+                Dim noCapEditor As DependencyObject = TryCast(stNoCapRow.Template.FindName("PART_Editor", stNoCapRow), DependencyObject)
+                Assert.NotNull(noCapEditor)
+                Dim noCapMark As KitGlyph = RowBench.Descendants(Of KitGlyph)(noCapEditor).First()
+                Dim noCapWords As TextBlock = RowBench.Descendants(Of TextBlock)(noCapEditor).
+                    Single(Function(tb) tb.Visibility = Visibility.Visible AndAlso tb.Text = "Only words")
+
+                Dim markStart As Double = ReadingStartX(noCapMark, screenAxes, rtl)
+                Assert.True(Math.Abs(markStart - refStart) <= 0.5, $"st_nocap mark start {markStart} != ref {refStart}")
+                Dim markEnd As Double = ReadingEndX(noCapMark, screenAxes, rtl)
+                Dim wordsStart As Double = ReadingStartX(noCapWords, screenAxes, rtl)
+                Dim expectedGap As Double = bench.Host.Metrics().Gap
+                Assert.True(Math.Abs((wordsStart - markEnd) - expectedGap) <= 0.5,
+                            $"Expected single gap {expectedGap}, got {wordsStart - markEnd}")
+
+                Dim cstRow As SettingRow = bench.FindSettingRow("cst_row")
+                Dim cstCaption = TryCast(cstRow.Template.FindName("PART_Caption", cstRow), TextBlock)
+                Assert.NotNull(cstCaption)
+                Assert.True(Math.Abs(ReadingStartX(cstCaption, screenAxes, rtl) - refStart) <= 0.5)
+                Assert.True(Math.Abs(ReadingStartX(qrBox, screenAxes, rtl) - refStart) <= 0.5)
+            End Sub)
+    End Sub
+
+    Private Shared Function ReadingStartX(el As FrameworkElement, screenAxes As FrameworkElement, rtl As Boolean) As Double
+        Dim p As Point = el.TranslatePoint(New Point(0.0, 0.0), screenAxes)
+        Return If(rtl, screenAxes.ActualWidth - p.X, p.X)
+    End Function
+
+    Private Shared Function ReadingEndX(el As FrameworkElement, screenAxes As FrameworkElement, rtl As Boolean) As Double
+        Dim p As Point = el.TranslatePoint(New Point(el.ActualWidth, 0.0), screenAxes)
+        Return If(rtl, screenAxes.ActualWidth - p.X, p.X)
     End Function
 
 End Class

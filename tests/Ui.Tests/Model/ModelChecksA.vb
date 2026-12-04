@@ -5,9 +5,9 @@ Option Infer On
 
 Imports System.IO
 Imports System.Text.RegularExpressions
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Collection("UiSerial")>

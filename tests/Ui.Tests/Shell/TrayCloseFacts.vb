@@ -2,8 +2,8 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.ShellTests
 Imports Xunit

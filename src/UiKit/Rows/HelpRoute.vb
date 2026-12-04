@@ -1,7 +1,7 @@
 Imports System.Text.RegularExpressions
 Imports System.Windows
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Rows
 

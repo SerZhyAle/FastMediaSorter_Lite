@@ -3,8 +3,8 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Windows.Forms
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ''' <summary>The state of the window `settings` (structure 1.4, KIT 8.2). OpenSettings itself, which reaches the viewer
 ''' window, lives beside Main_Form in src/Main_Form.SettingsHost.vb, so this declaration file names no form type

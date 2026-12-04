@@ -2,7 +2,7 @@
 Option Strict On
 Imports System.Globalization
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `files` of the window `settings` (structure/v-settings-a.md section 7, slice 20-D2). Every row AtOnce.
 ''' Rows of the preferences object go through <see cref="PageRows"/>; the opt-out <c>no_confirmation</c> is a flag of

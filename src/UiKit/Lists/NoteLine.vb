@@ -2,10 +2,10 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Lists
     Friend NotInheritable Class NoteLine

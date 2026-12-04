@@ -6,7 +6,7 @@ Option Infer On
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 dlg-signin (ticket FMSWIN-0402, part 13-E1; structure/sm-account.md 7.1): sign in with a password, register
 ''' with the invitation a connection string carries, or pair with the code of another device. AccountSignInFlow holds every

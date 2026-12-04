@@ -8,8 +8,8 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Живая трансляция», groups «Источник» and «Передать зрителям» (FMSWIN-0393 stage 16-D2;
 ''' structure/sm-broadcasts.md 2.3-2.4). No lambda here enumerates a device: the lists are filled only by an act.</summary>

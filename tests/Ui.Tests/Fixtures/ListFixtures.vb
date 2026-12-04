@@ -1,5 +1,5 @@
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class FixtureOperation
     Friend Id As String

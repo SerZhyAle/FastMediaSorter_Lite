@@ -7,7 +7,7 @@ Imports System.Diagnostics
 Imports System.Globalization
 Imports System.Threading
 Imports System.Windows.Threading
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 ''' <summary>FMSWIN-0451: the layout walk's watchdog. A body that never returns ends the call with a named exception that

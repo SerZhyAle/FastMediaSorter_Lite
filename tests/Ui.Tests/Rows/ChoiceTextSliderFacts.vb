@@ -1,14 +1,19 @@
 Option Strict On
 
+Imports System.Globalization
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
@@ -370,6 +375,215 @@ Public NotInheritable Class ChoiceTextSliderFacts
                     Finally
                         win.Close()
                     End Try
+                Next
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Slider_uses_theme_roles_in_light_dark_and_high_contrast_and_mirrors_thumb_in_rtl()
+        Sta.Run(
+            Sub()
+                Dim palettes As KitPalette() = {
+                    New KitPalette(False, False, HostTypeFacts.LightBaseColors()),
+                    New KitPalette(True, False, HostTypeFacts.DarkBaseColors()),
+                    New KitPalette(True, True, HostTypeFacts.DarkBaseColors())
+                }
+
+                Dim host As New ShellFixtureHost(dark:=False, factor:=1.0)
+                Dim sliderVal As Integer = 40
+                Dim grp As New SettingGroup("g_theme_sld", "Themed") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New SliderSetting("s_themed", "Gain") With {
+                            .Minimum = 0,
+                            .Maximum = 100,
+                            .Read = Function() sliderVal,
+                            .Write = Sub(v) sliderVal = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, host:=host)
+                Dim win = ListTestHost.ShowElement(bench.Root, 760.0, 400.0)
+                Try
+                    Dim row As SettingRow = bench.FindSettingRow("s_themed")
+                    Dim sld As Slider = RowBench.Descendants(Of Slider)(row).First()
+                    Assert.Null(sld.FocusVisualStyle)
+
+                    Dim trackBg = TryCast(sld.Template.FindName("PART_TrackBackground", sld), Border)
+                    Dim track = TryCast(sld.Template.FindName("PART_Track", sld), Track)
+                    Dim decBtn = TryCast(sld.Template.FindName("PART_DecreaseButton", sld), RepeatButton)
+                    Dim incBtn = TryCast(sld.Template.FindName("PART_IncreaseButton", sld), RepeatButton)
+                    Dim thumb = TryCast(sld.Template.FindName("PART_Thumb", sld), Thumb)
+                    Dim focusFrame = TryCast(sld.Template.FindName("PART_FocusFrame", sld), Border)
+
+                    Assert.NotNull(trackBg)
+                    Assert.NotNull(track)
+                    Assert.NotNull(decBtn)
+                    Assert.NotNull(incBtn)
+                    Assert.NotNull(thumb)
+                    Assert.NotNull(focusFrame)
+
+                    For Each pal As KitPalette In palettes
+                        host.SetPalette(pal)
+                        host.IsHighContrast = pal.IsHighContrast
+                        host.RaiseThemeChanged()
+                        ListTestHost.Pump(win.Dispatcher)
+
+                        sld.IsEnabled = True
+                        ListTestHost.Pump(win.Dispatcher)
+                        Assert.Same(sld.TryFindResource("Theme.SurfaceSunken"), trackBg.Background)
+                        Assert.Same(sld.TryFindResource("Theme.Border"), trackBg.BorderBrush)
+                        Assert.Same(sld.TryFindResource("Theme.AccentRing"), decBtn.Background)
+                        Assert.Same(sld.TryFindResource("Theme.SurfaceRaised"), thumb.Background)
+                        Assert.Same(sld.TryFindResource("Theme.TextMuted"), thumb.BorderBrush)
+                        Assert.Same(sld.TryFindResource("Theme.AccentRing"), focusFrame.BorderBrush)
+                        Assert.Equal(Visibility.Collapsed, focusFrame.Visibility)
+
+                        sld.IsEnabled = False
+                        ListTestHost.Pump(win.Dispatcher)
+                        Assert.Same(sld.TryFindResource("Theme.SurfaceWindow"), trackBg.Background)
+                        Assert.Same(sld.TryFindResource("Theme.TextDisabled"), trackBg.BorderBrush)
+                        Assert.Same(sld.TryFindResource("Theme.TextDisabled"), decBtn.Background)
+                        Assert.Same(sld.TryFindResource("Theme.SurfaceWindow"), thumb.Background)
+                        Assert.Same(sld.TryFindResource("Theme.TextDisabled"), thumb.BorderBrush)
+                    Next
+
+                    ' Verify thumb position mirrors in RTL while keeping LTR direction intact
+                    sld.IsEnabled = True
+                    bench.Root.FlowDirection = FlowDirection.LeftToRight
+                    sld.Value = 25
+                    ListTestHost.Pump(win.Dispatcher)
+                    Dim ltr25 As Double = thumb.TranslatePoint(New Point(0, 0), win).X
+                    sld.Value = 75
+                    ListTestHost.Pump(win.Dispatcher)
+                    Dim ltr75 As Double = thumb.TranslatePoint(New Point(0, 0), win).X
+                    Assert.True(ltr75 > ltr25, $"Expected LTR thumb X to increase (25->{ltr25}, 75->{ltr75}).")
+
+                    bench.Root.FlowDirection = FlowDirection.RightToLeft
+                    sld.Value = 25
+                    ListTestHost.Pump(win.Dispatcher)
+                    Dim rtl25 As Double = thumb.TranslatePoint(New Point(0, 0), win).X
+                    sld.Value = 75
+                    ListTestHost.Pump(win.Dispatcher)
+                    Dim rtl75 As Double = thumb.TranslatePoint(New Point(0, 0), win).X
+                    Assert.True(rtl75 < rtl25, $"Expected RTL thumb X to decrease (25->{rtl25}, 75->{rtl75}).")
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Single_line_text_and_secret_editors_share_width_and_edges_in_ltr_and_rtl_across_scales()
+        Sta.Run(
+            Sub()
+                For Each scale As Double In New Double() {1.0, 1.75}
+                    For Each isRtl As Boolean In New Boolean() {False, True}
+                        Dim lang As String = If(isRtl, "ar", "en")
+                        Dim host As ShellFixtureHost = ListTestHost.EnsureHost(dark:=False, factor:=scale)
+                        host.IsRightToLeft = isRtl
+                        host.LanguageCode = lang
+                        host.UiCulture = New CultureInfo(lang)
+
+                        Dim makeGroup = Function() As SettingGroup
+                                            Dim nameVal As String = ""
+                                            Dim hostVal As String = ""
+                                            Dim notesVal As String = "one"
+                                            Return New SettingGroup("g_editors", String.Empty) With {
+                                                .Collapsible = False,
+                                                .Flow = GroupFlow.OneColumn,
+                                                .Rows = New SettingBase() {
+                                                    New TextSetting("txt_name", "Name") With {
+                                                        .Read = Function() nameVal,
+                                                        .Write = Sub(v) nameVal = v
+                                                    },
+                                                    New TextSetting("txt_host", "Server") With {
+                                                        .LtrValue = True,
+                                                        .Read = Function() hostVal,
+                                                        .Write = Sub(v) hostVal = v
+                                                    },
+                                                    New SecretSetting("sec_pass", "Password") With {
+                                                        .HasValue = Function() False,
+                                                        .Write = Sub(v)
+                                                                 End Sub
+                                                    },
+                                                    New TextSetting("txt_multi", "Notes") With {
+                                                        .Lines = 3,
+                                                        .Read = Function() notesVal,
+                                                        .Write = Sub(v) notesVal = v
+                                                    }
+                                                }
+                                            }
+                                        End Function
+
+                        Dim expectedWidth As Double = host.Metrics().EditorMaxWidth
+
+                        ' 1. Form rows
+                        Dim benchWidth As Double = 744.0 * scale
+                        Dim bench As RowBench = RowBench.Show(New SettingGroup() {makeGroup()}, benchWidth, host:=host, rtl:=isRtl, cultureName:=lang)
+                        Dim screenAxes As New Grid With {.FlowDirection = FlowDirection.LeftToRight}
+                        screenAxes.Children.Add(bench.Root)
+                        RowBench.LayoutElement(screenAxes, benchWidth, 2000.0 * scale)
+
+                        Dim nameBox As TextBox = Assert.IsType(Of TextBox)(bench.Editor("txt_name"))
+                        Dim hostBox As TextBox = Assert.IsType(Of TextBox)(bench.Editor("txt_host"))
+                        Dim passBox As PasswordBox = Assert.IsType(Of PasswordBox)(bench.Editor("sec_pass"))
+                        Dim multiBox As TextBox = Assert.IsType(Of TextBox)(bench.Editor("txt_multi"))
+
+                        Assert.Equal(expectedWidth, nameBox.ActualWidth, 1)
+                        Assert.Equal(expectedWidth, hostBox.ActualWidth, 1)
+                        Assert.Equal(expectedWidth, passBox.ActualWidth, 1)
+                        Assert.True(multiBox.ActualWidth > expectedWidth + 1.0,
+                            $"Expected multiline TextBox ({multiBox.ActualWidth}) to stretch past single-line width ({expectedWidth}).")
+
+                        Dim benchBounds = Function(el As FrameworkElement) As Rect
+                                              Return el.TransformToAncestor(screenAxes).TransformBounds(New Rect(0.0, 0.0, el.ActualWidth, el.ActualHeight))
+                                          End Function
+                        Dim bName As Rect = benchBounds(nameBox)
+                        Dim bHost As Rect = benchBounds(hostBox)
+                        Dim bPass As Rect = benchBounds(passBox)
+                        Assert.True(Math.Abs(bName.Left - bPass.Left) <= 1.0 AndAlso Math.Abs(bName.Right - bPass.Right) <= 1.0,
+                            $"Form row edge mismatch at scale {scale} rtl={isRtl}: name={bName}, pass={bPass}")
+                        Assert.True(Math.Abs(bHost.Left - bPass.Left) <= 1.0 AndAlso Math.Abs(bHost.Right - bPass.Right) <= 1.0,
+                            $"Form row LTR-value edge mismatch at scale {scale} rtl={isRtl}: host={bHost}, pass={bPass}")
+
+                        ' 2. EditorDialog (DialogWidth.Medium)
+                        Dim dlgSpec As New EditorDialog("ed_align", "Resource", New SettingGroup() {makeGroup()},
+                            Function(vals, ct) Task.FromResult(DraftResult.Applied)) With {.Width = DialogWidth.Medium}
+                        Dim dlg = KitDialogs.Build(dlgSpec, host)
+                        dlg.Left = -20000
+                        dlg.Top = -20000
+                        dlg.ShowActivated = False
+                        dlg.Show()
+                        Try
+                            ListTestHost.Pump(dlg.Dispatcher)
+                            Dim view = Assert.IsType(Of EditorView)(dlg.View)
+                            Dim dNameBox As TextBox = view.FindRowTextBox("txt_name")
+                            Dim dHostBox As TextBox = view.FindRowTextBox("txt_host")
+                            Dim dPassBox As PasswordBox = KitListBox.FindVisualChild(Of PasswordBox)(view.Content)
+                            Assert.NotNull(dNameBox)
+                            Assert.NotNull(dHostBox)
+                            Assert.NotNull(dPassBox)
+
+                            Assert.Equal(expectedWidth, dNameBox.ActualWidth, 1)
+                            Assert.Equal(expectedWidth, dHostBox.ActualWidth, 1)
+                            Assert.Equal(expectedWidth, dPassBox.ActualWidth, 1)
+
+                            Dim dlgBounds = Function(el As FrameworkElement) As Rect
+                                                Return el.TransformToAncestor(view.Content).TransformBounds(New Rect(0.0, 0.0, el.ActualWidth, el.ActualHeight))
+                                            End Function
+                            Dim dn As Rect = dlgBounds(dNameBox)
+                            Dim dh As Rect = dlgBounds(dHostBox)
+                            Dim dp As Rect = dlgBounds(dPassBox)
+                            Assert.True(Math.Abs(dn.Left - dp.Left) <= 1.0 AndAlso Math.Abs(dn.Right - dp.Right) <= 1.0,
+                                $"Dialog edge mismatch at scale {scale} rtl={isRtl}: name={dn}, pass={dp}")
+                            Assert.True(Math.Abs(dh.Left - dp.Left) <= 1.0 AndAlso Math.Abs(dh.Right - dp.Right) <= 1.0,
+                                $"Dialog LTR-value edge mismatch at scale {scale} rtl={isRtl}: host={dh}, pass={dp}")
+                        Finally
+                            If dlg.IsLoaded Then dlg.Close()
+                        End Try
+                    Next
                 Next
             End Sub)
     End Sub

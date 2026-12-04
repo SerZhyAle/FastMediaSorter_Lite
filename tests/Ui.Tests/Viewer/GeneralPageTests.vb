@@ -4,7 +4,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports fmsl
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Ui.Tests.Fixtures
 Imports Xunit
 
@@ -43,14 +43,14 @@ Public NotInheritable Class GeneralPageTests
     <Fact>
     Public Sub Page_Has_Four_Groups_With_The_Rows_Of_Structure_2()
         Dim page As SettingsPage = Build(New ViewerFixture())
-        Assert.Equal(New String() {"basic", "interface", "startup", "advanced"}, page.Groups.Select(Function(g) g.Id).ToArray())
-        Assert.Equal(New Boolean() {True, True, True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
+        Assert.Equal(New String() {"secondary_instance_warning", "basic", "interface", "startup", "advanced"}, page.Groups.Select(Function(g) g.Id).ToArray())
+        Assert.Equal(New Boolean() {True, True, True, True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
         Assert.Equal(New String() {"interface_language", "ui_theme", "interface_scale", "reduce_motion"},
                      GroupOf(page, "basic").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_scale", "chrome_opacity", "chrome_corners"},
                      GroupOf(page, "interface").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"startup_open", "resume_last_playback", "allow_new_windows", "app_commands",
-                                   "welcome_replay", "secondary_instance_warning"},
+                                   "welcome_replay"},
                      GroupOf(page, "startup").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"settings_export_personal", "settings_transfer", "profile_reset_all"},
                      GroupOf(page, "advanced").Rows.Select(Function(r) r.Id).ToArray())
@@ -73,13 +73,14 @@ Public NotInheritable Class GeneralPageTests
 
     <Fact>
     Public Sub SecondaryInstanceWarning_Is_Hidden_In_The_First_Window_And_Shown_In_A_Second()
-        Dim row As InfoSetting = DirectCast(RowOf(Build(New ViewerFixture()), "secondary_instance_warning"), InfoSetting)
+        Dim group As SettingGroup = GroupOf(Build(New ViewerFixture()), "secondary_instance_warning")
         Try
             MultiWindowPolicy.MarkInstanceRole(createdNew:=True)
-            Assert.False(row.VisibleWhen.Invoke())
+            Assert.False(group.VisibleWhen.Invoke())
+            Assert.Equal(PartState.Ready, group.Availability.Invoke().State)
             MultiWindowPolicy.MarkInstanceRole(createdNew:=False)
-            Assert.True(row.VisibleWhen.Invoke())
-            Assert.Equal(Tone.Warning, row.Tone.Invoke())
+            Assert.True(group.VisibleWhen.Invoke())
+            Assert.Equal(PartState.Off, group.Availability.Invoke().State)
         Finally
             MultiWindowPolicy.MarkInstanceRole(createdNew:=True)
         End Try

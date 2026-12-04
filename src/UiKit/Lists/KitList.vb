@@ -10,10 +10,10 @@ Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Namespace Controls
 
@@ -44,6 +44,7 @@ Namespace Controls
         Private _emptyControl As KitEmptyState
         Private _failedStrip As KitStateStrip
         Private _stateMessageText As TextBlock
+        Private _loadingProgressBar As ProgressBar
 
         Private _failedHost As ContentControl
         Private _toolHost As ContentControl
@@ -291,6 +292,7 @@ Namespace Controls
         ''' <summary>Stops the loading timer and the lazy cell requests; used when the owner page closes.</summary>
         Friend Sub StopLoading()
             _loadingTimer.Stop()
+            ClearLoadingProgressBar()
             _lazyValues.Clear()
         End Sub
 
@@ -422,10 +424,17 @@ Namespace Controls
             End Get
         End Property
 
+        Friend ReadOnly Property LoadingProgressBar As ProgressBar
+            Get
+                If _stateOverlay Is Nothing OrElse _stateOverlay.Visibility <> Visibility.Visible Then Return Nothing
+                Return _loadingProgressBar
+            End Get
+        End Property
+
         Friend ReadOnly Property StateMessageText As String
             Get
                 If _stateOverlay Is Nothing OrElse _stateOverlay.Visibility <> Visibility.Visible Then Return ""
-                If _stateMessageText IsNot Nothing AndAlso Object.ReferenceEquals(_stateOverlay.Content, _stateMessageText) Then
+                If _stateMessageText IsNot Nothing Then
                     Return If(_stateMessageText.Text, "")
                 End If
                 Return ""
@@ -796,9 +805,16 @@ Namespace Controls
             End If
             If _maxRows > 0 AndAlso _core.State <> ListLoadState.Empty Then
                 Dim m = CurrentMetrics()
-                Dim borderV As Double = If(_frameless, 0.0, 2.0 * m.Border)
-                Dim headerH As Double = If(_headerHost IsNot Nothing AndAlso _headerHost.Visibility = Visibility.Visible,
-                                           m.ListHeaderHeight, 0.0)
+                Dim dpiY As Double = VisualTreeHelper.GetDpi(Me).DpiScaleY
+                If dpiY <= 0.0 Then dpiY = 1.0
+                Dim roundedBorder As Double = Math.Round(m.Border * dpiY, MidpointRounding.AwayFromZero) / dpiY
+                Dim borderV As Double = If(_frameless, 0.0, 2.0 * roundedBorder)
+                Dim headerH As Double = 0.0
+                If _headerHost IsNot Nothing AndAlso _headerHost.Visibility = Visibility.Visible Then
+                    _headerHost.Measure(New Size(constraint.Width, Double.PositiveInfinity))
+                    Dim roundedHeader As Double = Math.Round(m.ListHeaderHeight * dpiY, MidpointRounding.AwayFromZero) / dpiY
+                    headerH = Math.Max(_headerHost.DesiredSize.Height, roundedHeader)
+                End If
                 Dim toolH As Double = 0.0
                 If _toolHost IsNot Nothing AndAlso _toolHost.Visibility = Visibility.Visible Then
                     _toolHost.Measure(New Size(constraint.Width, Double.PositiveInfinity))
@@ -810,7 +826,8 @@ Namespace Controls
                     failedH = _failedHost.DesiredSize.Height
                 End If
                 Dim visibleCount As Integer = Math.Min(_core.Rows.Count, _maxRows)
-                Dim targetH As Double = failedH + toolH + headerH + (visibleCount * EffectiveRowHeight()) + borderV
+                Dim rowH As Double = Math.Round(EffectiveRowHeight() * dpiY, MidpointRounding.AwayFromZero) / dpiY
+                Dim targetH As Double = Math.Ceiling((failedH + toolH + headerH + (visibleCount * rowH) + borderV) * dpiY) / dpiY
                 Dim boundedH As Double = If(Double.IsInfinity(constraint.Height), targetH, Math.Min(constraint.Height, targetH))
                 Dim measured = MyBase.MeasureOverride(New Size(constraint.Width, boundedH))
                 Return New Size(measured.Width, Math.Min(measured.Height, boundedH))
@@ -831,6 +848,7 @@ Namespace Controls
         Private Sub OnKitListLoaded(sender As Object, e As RoutedEventArgs)
             EnsureScrollViewer()
             RedistributeColumns()
+            If _maxRows > 0 Then InvalidateMeasure()
             If Not String.IsNullOrEmpty(_pendingScrollKey) Then
                 Dim k = _pendingScrollKey
                 _pendingScrollKey = Nothing
@@ -1053,9 +1071,14 @@ Namespace Controls
                     SetFailedElement(Nothing)
                     _failedStrip = Nothing
                     SetHeaderVisibility(True)
+                    ClearLoadingProgressBar()
                     If _loadingTextShown Then
-                        _stateMessageText = BuildMutedPlaceholder(If(strings?.Loading, "Loading.."), m)
-                        SetStateOverlayElement(_stateMessageText, hideList:=False)
+                        Dim bar As ProgressBar = Nothing
+                        Dim tb As TextBlock = Nothing
+                        Dim loadingEl = BuildLoadingPlaceholder(If(strings?.Loading, "Loading.."), m, bar, tb)
+                        _loadingProgressBar = bar
+                        _stateMessageText = tb
+                        SetStateOverlayElement(loadingEl, hideList:=False)
                     Else
                         _stateMessageText = Nothing
                         SetStateOverlayElement(Nothing, hideList:=False)
@@ -1064,6 +1087,7 @@ Namespace Controls
                 Case ListLoadState.Ready
                     SetFailedElement(Nothing)
                     _failedStrip = Nothing
+                    ClearLoadingProgressBar()
                     _stateMessageText = Nothing
                     SetHeaderVisibility(True)
                     SetStateOverlayElement(Nothing, hideList:=False)
@@ -1071,6 +1095,7 @@ Namespace Controls
                 Case ListLoadState.Empty
                     SetFailedElement(Nothing)
                     _failedStrip = Nothing
+                    ClearLoadingProgressBar()
                     _stateMessageText = Nothing
                     If _spec.Empty IsNot Nothing Then
                         SetHeaderVisibility(False)
@@ -1091,12 +1116,14 @@ Namespace Controls
                 Case ListLoadState.NoMatch
                     SetFailedElement(Nothing)
                     _failedStrip = Nothing
+                    ClearLoadingProgressBar()
                     SetHeaderVisibility(True)
                     _stateMessageText = BuildMutedPlaceholder(If(strings?.NothingFound, "Nothing found"), m)
                     SetStateOverlayElement(_stateMessageText, hideList:=True)
 
                 Case ListLoadState.Failed
                     SetHeaderVisibility(True)
+                    ClearLoadingProgressBar()
                     _stateMessageText = Nothing
                     SetStateOverlayElement(Nothing, hideList:=False)
                     Dim retry As New KitCommand("list-retry", If(strings?.Retry, "Retry"),
@@ -1109,6 +1136,55 @@ Namespace Controls
                     SetFailedElement(_failedStrip)
             End Select
         End Sub
+
+        Private Sub ClearLoadingProgressBar()
+            If _loadingProgressBar IsNot Nothing Then
+                _loadingProgressBar.IsIndeterminate = False
+                _loadingProgressBar = Nothing
+            End If
+        End Sub
+
+        Private Shared Function BuildLoadingPlaceholder(text As String, m As KitMetrics,
+                                                        ByRef outBar As ProgressBar,
+                                                        ByRef outText As TextBlock) As Grid
+            Dim bar As New ProgressBar With {
+                .Width = m.ProgressWidth,
+                .Height = m.ProgressHeight,
+                .IsIndeterminate = True,
+                .Focusable = False,
+                .IsTabStop = False,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(0, 0, m.Gap, 0)
+            }
+            bar.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ProgressTrack")
+            bar.SetResourceReference(FrameworkElement.WidthProperty, "Metric.ProgressWidth")
+            bar.SetResourceReference(FrameworkElement.HeightProperty, "Metric.ProgressHeight")
+            AutomationProperties.SetName(bar, text)
+
+            Dim tb As New TextBlock With {
+                .Text = text,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .TextWrapping = TextWrapping.Wrap
+            }
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+            AutomationProperties.SetName(tb, text)
+
+            Dim grid As New Grid With {
+                .MinHeight = m.PlaceholderHeight,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Margin = New Thickness(m.Gutter, m.GroupGap, m.Gutter, m.GroupGap)
+            }
+            grid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            grid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1.0, GridUnitType.Star)})
+            Grid.SetColumn(bar, 0)
+            Grid.SetColumn(tb, 1)
+            grid.Children.Add(bar)
+            grid.Children.Add(tb)
+
+            outBar = bar
+            outText = tb
+            Return grid
+        End Function
 
         Private Shared Function BuildMutedPlaceholder(text As String, m As KitMetrics) As TextBlock
             Dim tb As New TextBlock With {

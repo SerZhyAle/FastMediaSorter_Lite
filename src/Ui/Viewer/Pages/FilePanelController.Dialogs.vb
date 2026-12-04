@@ -8,7 +8,7 @@ Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Slice 23-M: the commands that ask first. Each takes its facts, shows one dialog and, only on an
 ''' accepting answer, hands one request to the queue.</summary>

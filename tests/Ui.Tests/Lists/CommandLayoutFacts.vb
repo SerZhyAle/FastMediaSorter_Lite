@@ -1,7 +1,7 @@
 Imports System.Threading.Tasks
 Imports System.Windows.Input
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

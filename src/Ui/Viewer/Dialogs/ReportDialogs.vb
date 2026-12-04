@@ -8,7 +8,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>batch-report (structure/v-dialogs.md 3.1, 22-E): sortable, filterable D3 table with Copy and Show in Explorer.</summary>
 Friend NotInheritable Class BatchReportDialogs

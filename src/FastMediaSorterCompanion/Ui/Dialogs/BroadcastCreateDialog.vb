@@ -6,7 +6,7 @@ Option Compare Binary
 Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 «Создать трансляцию» (FMSWIN-0393 stage 16-C; structure/sm-broadcasts.md section 4).</summary>
 Friend NotInheritable Class BroadcastCreateDialog

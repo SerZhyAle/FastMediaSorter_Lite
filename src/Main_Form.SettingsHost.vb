@@ -4,8 +4,8 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ' The viewer's side of the Settings window (FMSWIN-0441, source scan S3): the adapter behind ISettingsViewerHost
 ' (src/Ui/Viewer/SettingsViewerHost.vb), the preferences source of ViewerPageContext.Current and OpenSettings. They live
@@ -38,7 +38,7 @@ Friend Module SettingsWindowViewerOpener
             Main_Form.SyncKitTopMost = AddressOf KitWindows.SyncTopMost
         End If
         Dim wasOpen As Boolean = SettingsWindowOpener.IsOpen
-        Dim opened As Fms.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, targetPage, targetRow)
+        Dim opened As Sza.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, targetPage, targetRow)
         If opened Is Nothing Then Return
         ' "Поверх всех окон" is off while Settings is open: what Settings starts would open behind the pinned viewer.
         viewer.HoldAlwaysOnTop()

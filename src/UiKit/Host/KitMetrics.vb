@@ -41,6 +41,8 @@ Namespace Host
         Public Property NumberWidth As Double
         Public Property SpinWidth As Double
         Public Property KeyBoxMinWidth As Double
+        Public Property KeyCapHeight As Double
+        Public Property KeyCapMinWidth As Double
         Public Property RowIndent As Double
         Public Property MultiLineMinHeight As Double
         Public Property GroupGutter As Double
@@ -116,6 +118,8 @@ Namespace Host
                 .NumberWidth = 72.0 * f,
                 .SpinWidth = 16.0 * f,
                 .KeyBoxMinWidth = 160.0 * f,
+                .KeyCapHeight = If(profile = KitProfile.Ordinary, 24.0, 18.0) * f,
+                .KeyCapMinWidth = If(profile = KitProfile.Ordinary, 24.0, 18.0) * f,
                 .RowIndent = 22.0 * f,
                 .MultiLineMinHeight = 56.0 * f,
                 .GroupGutter = 12.0 * f,

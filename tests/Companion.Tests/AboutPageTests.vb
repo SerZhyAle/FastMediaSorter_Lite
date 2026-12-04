@@ -42,15 +42,15 @@ Public Class AboutPageTests
                                         Return True
                                     End Function
             Dim ctx As New ManagerPageContext()
-            Dim node As Fms.UiKit.Model.PageNode = FastMediaSorterCompanion.HelpPage.Node(ctx)
-            Dim sp As Fms.UiKit.Model.SettingsPage = DirectCast(node.Content.Invoke(), Fms.UiKit.Model.SettingsPage)
+            Dim node As Sza.UiKit.Model.PageNode = FastMediaSorterCompanion.HelpPage.Node(ctx)
+            Dim sp As Sza.UiKit.Model.SettingsPage = DirectCast(node.Content.Invoke(), Sza.UiKit.Model.SettingsPage)
             Assert.Empty(started)
 
             Dim ids As New HashSet(Of String)(StringComparer.Ordinal)
-            Dim rowsById As New Dictionary(Of String, Fms.UiKit.Model.SettingBase)(StringComparer.Ordinal)
-            For Each g As Fms.UiKit.Model.SettingGroup In sp.Groups
+            Dim rowsById As New Dictionary(Of String, Sza.UiKit.Model.SettingBase)(StringComparer.Ordinal)
+            For Each g As Sza.UiKit.Model.SettingGroup In sp.Groups
                 ids.Add(g.Id)
-                For Each r As Fms.UiKit.Model.SettingBase In g.Rows
+                For Each r As Sza.UiKit.Model.SettingBase In g.Rows
                     ids.Add(r.Id)
                     rowsById(r.Id) = r
                 Next
@@ -64,10 +64,10 @@ Public Class AboutPageTests
             Assert.Equal("about", sp.Groups(0).Id)
             Assert.Equal(AboutAuthor.Line, Localization.PlainValue(rowsById("managerAuthor").Description))
 
-            Dim license As Fms.UiKit.Model.InfoSetting = Assert.IsType(Of Fms.UiKit.Model.InfoSetting)(rowsById("managerLicenseText"))
+            Dim license As Sza.UiKit.Model.InfoSetting = Assert.IsType(Of Sza.UiKit.Model.InfoSetting)(rowsById("managerLicenseText"))
             Assert.True(license.LtrValue)
 
-            Dim bundle As Fms.UiKit.Model.ActionSetting = Assert.IsType(Of Fms.UiKit.Model.ActionSetting)(rowsById("managerSupportBundle"))
+            Dim bundle As Sza.UiKit.Model.ActionSetting = Assert.IsType(Of Sza.UiKit.Model.ActionSetting)(rowsById("managerSupportBundle"))
             Assert.Single(bundle.Commands)
             Assert.Equal(Localization.T("Экспорт журналов для анализа"), bundle.Commands(0).Caption)
         Finally

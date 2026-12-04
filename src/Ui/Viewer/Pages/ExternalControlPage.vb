@@ -6,7 +6,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `external-control` (20-E2, structure/v-settings-a.md section 10): union of the old remote-control
 ''' group, ExternalControlForm and ExternalControlLogForm. Words come from ExternalControlWords.</summary>

@@ -6,9 +6,9 @@ Imports System.Windows.Input
 Imports System.Windows.Interop
 Imports System.Windows.Media
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
 
 Namespace Shell
 
@@ -332,7 +332,7 @@ Namespace Shell
             End If
         End Sub
 
-        Friend Sub RefreshStatus()
+        Public Sub RefreshStatus()
             If Not _hasShell OrElse _statusBand Is Nothing Then Return
             _statusBand.Refresh()
         End Sub
@@ -636,7 +636,7 @@ Namespace Shell
                 If WindowState = WindowState.Minimized Then SystemCommands.RestoreWindow(Me)
 
                 Dim ask As Func(Of QuestionDialog, Task(Of DialogOutcome)) = DraftAsker
-                If ask Is Nothing Then ask = Function(q) Global.Fms.UiKit.Dialogs.KitDialogs.ShowAsync(Me, q)
+                If ask Is Nothing Then ask = Function(q) Global.Sza.UiKit.Dialogs.KitDialogs.ShowAsync(Me, q)
                 Dim outcome As DialogOutcome = Await ask.Invoke(question)
                 If _closed Then Return
 
@@ -915,6 +915,7 @@ Namespace Shell
             If _header IsNot Nothing Then
                 _header.RefreshState()
             End If
+            RefreshStatus()
             If _memory IsNot Nothing Then
                 _memory.Touch()
             End If

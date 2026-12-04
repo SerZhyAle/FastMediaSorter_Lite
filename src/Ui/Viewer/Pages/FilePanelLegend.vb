@@ -11,7 +11,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Media
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>What the legend knows about one slot key: 1..9, and 10 for the key 0.</summary>
 Friend NotInheritable Class PanelSlot

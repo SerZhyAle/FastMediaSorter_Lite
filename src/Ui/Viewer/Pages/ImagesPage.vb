@@ -3,7 +3,7 @@ Option Strict On
 Imports System.Globalization
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `images` of the window `settings` (structure/v-settings-a.md section 4, slice 20-C3). Every row AtOnce.
 ''' Rows of the preferences object go through <see cref="PageRows"/>; the rows that are flags of Common_Module (or public

@@ -7,7 +7,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Security
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D5 dlg-link-create (structure/sm-account.md 7.6), D8 dlg-link-password (7.6), D8 dlg-link (7.7)
 ''' (ticket FMSWIN-0402, slice 13-F). A generated password is handed over once in a masked D8 and never written into a

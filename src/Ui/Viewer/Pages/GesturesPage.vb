@@ -2,7 +2,7 @@
 Option Strict On
 
 Imports System.Linq
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports fmsl.Gestures
 
 ''' <summary>Page `gestures` (structure/v-settings-b.md section 8, slice 21-D2).</summary>

@@ -3,8 +3,8 @@ Option Strict On
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Media
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

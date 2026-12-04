@@ -2,7 +2,7 @@
 Option Strict On
 Imports System.Globalization
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `translation` of the window `settings` (structure/v-settings-a.md section 12, slice 20-F1). Every row AtOnce.
 ''' Every write goes through the <see cref="OcrSettingsEditor"/> the page shares with `ocr` (<see cref="OcrPage.OcrEditorFor"/>)

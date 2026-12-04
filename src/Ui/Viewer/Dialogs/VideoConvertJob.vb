@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class VideoConvertJob
     Private ReadOnly encode As Func(Of IProgress(Of Integer), CancellationToken, Task(Of AnimationToVideo.EncoderRun))

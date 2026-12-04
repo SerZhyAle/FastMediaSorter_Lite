@@ -3,10 +3,10 @@ Option Strict On
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Media
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
+Imports Sza.UiKit.Theme
 Imports Ui.Tests.Fixtures
 Imports Xunit
 

@@ -5,7 +5,7 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Windows
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Named layout-probe scenes for window <c>files</c> (slices 23-H to 23-Q).</summary>
 Friend NotInheritable Class FilePanelScenes

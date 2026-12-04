@@ -5,8 +5,8 @@ Option Infer On
 
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Shell
 
 ''' <summary>The one door to W2 «Операции по расписанию» (KIT_API 8.2; ticket FMSWIN-0467, slice 14-H switch-on).</summary>
 Partial Friend NotInheritable Class ScheduledWindow

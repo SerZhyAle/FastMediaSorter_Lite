@@ -9,8 +9,8 @@ Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Windows.Media
 Imports System.Windows.Media.Imaging
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>D8 qr-zoom (structure/sm-shell.md 9.5, slice 10-E2). The picture is the caller's (K-4); the payload text
 ''' is never drawn (K-5); save and copy ride QrHandOver (K-6).</summary>

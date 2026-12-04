@@ -1,7 +1,7 @@
 Option Strict On
 
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
 Imports Ui.Tests.Fixtures
 Imports Xunit
 

@@ -5,10 +5,10 @@ Imports System.IO
 Imports System.Reflection
 Imports System.Windows
 Imports System.Windows.Media
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Theme
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

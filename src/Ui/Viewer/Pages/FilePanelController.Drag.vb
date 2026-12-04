@@ -9,7 +9,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports System.Windows
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>What an accepted drop does: the caption drawn at the pointer and the transfer it runs.</summary>
 Friend NotInheritable Class PanelDropPlan

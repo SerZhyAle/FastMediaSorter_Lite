@@ -76,7 +76,7 @@ Friend NotInheritable Class ScheduledHistoryRows
             If lines.Count >= count Then Exit For
             Dim parts As New List(Of String) From {ScheduledText.WhenText(entry.Timestamp, today)}
             If entry.Kind = "run" Then parts.Add(ScheduledText.TriggerText(entry.Trigger))
-            parts.Add(ScheduledText.HistoryResultText(entry))
+            parts.Add(ScheduledText.HistoryResultText(entry, includeBackupRetention:=False))
             lines.Add(String.Join(" - ", parts))
         Next
         Return If(lines.Count = 0, "-", String.Join(Environment.NewLine, lines))

@@ -324,6 +324,42 @@ Friend Module ScheduledText
         Return ""
     End Function
 
+    ''' <summary>Integer formatted with the current culture's group separators (e.g. "7 870" or "7,870").</summary>
+    Friend Function FormatCount(count As Long) As String
+        Return count.ToString("N0", CultureInfo.CurrentCulture)
+    End Function
+
+    ''' <summary>File count with locale thousands separators and proper plural form across all 13 UI languages.</summary>
+    Friend Function FileCountText(count As Long) As String
+        Dim formatted As String = FormatCount(count)
+        Dim absCount As Long = Math.Abs(count)
+        Dim code As String = Localization.CurrentCode
+        If String.Equals(code, "ru", StringComparison.Ordinal) OrElse String.Equals(code, "uk", StringComparison.Ordinal) Then
+            Dim m10 As Long = absCount Mod 10L
+            Dim m100 As Long = absCount Mod 100L
+            If m10 = 1L AndAlso m100 <> 11L Then Return Localization.TF("{0} файл", formatted)
+            If m10 >= 2L AndAlso m10 <= 4L AndAlso (m100 < 12L OrElse m100 > 14L) Then Return Localization.TF("{0} файла", formatted)
+            Return Localization.TF("{0} файлов", formatted)
+        End If
+        If String.Equals(code, "ar", StringComparison.Ordinal) Then
+            If absCount = 1L Then Return Localization.TF("{0} файл", formatted)
+            If absCount >= 2L AndAlso absCount <= 10L Then Return Localization.TF("{0} файла", formatted)
+            Return Localization.TF("{0} файлов", formatted)
+        End If
+        If absCount = 1L Then Return Localization.TF("{0} файл", formatted)
+        Return Localization.TF("{0} файлов", formatted)
+    End Function
+
+    ''' <summary>The details-pane row caption matching the kind of recorded verdict (backup, fill, or Recycle Bin).</summary>
+    Friend Function VerdictCaption(verdict As String) As String
+        If Not String.IsNullOrEmpty(verdict) Then
+            If verdict.StartsWith("backup:", StringComparison.Ordinal) Then Return Localization.T("Резервная копия")
+            Dim freeAtStart, written As Long
+            If FillCommandLine.TryReadVerdict(verdict, freeAtStart, written) Then Return Localization.T("Заполнение места")
+        End If
+        Return Localization.T("Корзина")
+    End Function
+
     ''' <summary>A size as a person reads it: gigabytes with one decimal from 1 GB up, whole megabytes below (binary units).</summary>
     Friend Function SizeText(bytes As Long) As String
         Const Megabyte As Double = 1024.0 * 1024.0
@@ -350,7 +386,7 @@ Friend Module ScheduledText
     ''' <summary>"source -> target", or just the source for a delete.</summary>
     Friend Function WhereText(op As ScheduledOperation) As String
         If Not op.NeedsDestination Then Return ShortLocation(op.Source)
-        Return ShortLocation(op.Source) & "  ->  " & ShortLocation(op.Destination)
+        Return ShortLocation(op.Source) & " -> " & ShortLocation(op.Destination)
     End Function
 
     ''' <summary>The "last result" column. A failed run says to open the history (7.1).</summary>
@@ -370,7 +406,7 @@ Friend Module ScheduledText
         ' The exclamation mark of a skipped run is on the name cell (RowTitleText), once; the result column only words the last run.
         Select Case record.LastOutcome
             Case ScheduledRunOutcome.None : Return Localization.T("Ещё не запускалась")
-            Case ScheduledRunOutcome.Ok : Return Localization.TF("Выполнено: {0} файл(ов)", record.LastFileCount)
+            Case ScheduledRunOutcome.Ok : Return Localization.TF("Выполнено: {0}", FileCountText(record.LastFileCount))
             Case ScheduledRunOutcome.Skipped : Return Localization.T("Пропущена: устройство не в сети")
             Case ScheduledRunOutcome.Cancelled : Return Localization.T("Прервана")
             Case ScheduledRunOutcome.Refused : Return Localization.T("Не запущена: определение не прошло проверку")
@@ -390,7 +426,7 @@ Friend Module ScheduledText
     End Function
 
     ''' <summary>One history row's result column, from the persisted entry.</summary>
-    Friend Function HistoryResultText(entry As JournalEntry) As String
+    Friend Function HistoryResultText(entry As JournalEntry, Optional includeBackupRetention As Boolean = True) As String
         If entry.Kind = "note" Then
             Select Case entry.Code
                 Case "missed" : Return Localization.TF("Пропущено: время запуска ({0}) прошло, пока менеджер был закрыт", WhenOf(entry.Detail))
@@ -403,13 +439,17 @@ Friend Module ScheduledText
         Select Case entry.Code
             Case "ok"
                 Dim text As String = If(entry.Skipped > 0,
-                    Localization.TF("Выполнено: {0} файл(ов), пропущено: {1}", entry.Count, entry.Skipped),
-                    Localization.TF("Выполнено: {0} файл(ов)", entry.Count))
-                Dim verdict As String = RecordedVerdictText(entry.Verdict)
-                If verdict.Length > 0 Then text &= " (" & verdict & ")"
+                    Localization.TF("Выполнено: {0}, пропущено: {1}", FileCountText(entry.Count), FormatCount(entry.Skipped)),
+                    Localization.TF("Выполнено: {0}", FileCountText(entry.Count)))
+                Dim isBackupVerdict As Boolean = Not String.IsNullOrEmpty(entry.Verdict) AndAlso
+                    entry.Verdict.StartsWith("backup:", StringComparison.Ordinal)
+                If includeBackupRetention OrElse Not isBackupVerdict Then
+                    Dim verdict As String = RecordedVerdictText(entry.Verdict)
+                    If verdict.Length > 0 Then text &= " (" & verdict & ")"
+                End If
                 Return text
             Case "failed"
-                Dim text As String = Localization.TF("С ошибками: {0}; выполнено: {1} файл(ов)", entry.Failed, entry.Count)
+                Dim text As String = Localization.TF("С ошибками: {0}; выполнено: {1}", FormatCount(entry.Failed), FileCountText(entry.Count))
                 Dim first As String = DescribeDetail(entry.Detail)
                 If first.Length > 0 Then text &= ". " & first
                 Return text

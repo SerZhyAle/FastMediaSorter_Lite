@@ -5,7 +5,7 @@ Option Compare Binary
 
 Imports System.Threading
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Dialog scenes for stages 16-B, 16-C, 16-D1 and 16-D2 (FMSWIN-0393, spec 16-sm-broadcasts).
 ''' Every scene runs over fixture data without contacting any worker, device or server.</summary>

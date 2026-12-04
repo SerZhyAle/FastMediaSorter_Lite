@@ -3,9 +3,9 @@ Option Strict On
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Input
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 Imports Ui.Tests.Fixtures
 Imports Xunit
 

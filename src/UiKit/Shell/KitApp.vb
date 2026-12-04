@@ -1,8 +1,8 @@
 Imports System.Collections.ObjectModel
 Imports System.Threading
 Imports System.Windows
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Shell
 
@@ -77,7 +77,7 @@ Namespace Shell
             ' The theme dictionary does not publish its keys to application-level lookup, so the named styles
             ' that templates and code ask for resolve only when it is merged here. It merges Rows, Lists and
             ' Dialogs itself.
-            merged.Add(New ResourceDictionary With {.Source = New Uri("/Fms.UiKit;component/Themes/Generic.xaml", UriKind.Relative)})
+            merged.Add(New ResourceDictionary With {.Source = New Uri("/Sza.UiKit;component/Themes/Generic.xaml", UriKind.Relative)})
         End Sub
 
         Friend Shared Sub EnsureForTest(host As IKitHost, catalog As KitCatalog)

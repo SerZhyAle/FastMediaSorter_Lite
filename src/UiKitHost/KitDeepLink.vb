@@ -3,8 +3,8 @@ Option Strict On
 Option Explicit On
 
 Imports System.Collections.Generic
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 ''' <summary>What a node id given on a command line resolves to (FMSWIN-0393 stage 30, slices 30-A and 30-B).</summary>
 Friend Enum DeepLinkOutcome

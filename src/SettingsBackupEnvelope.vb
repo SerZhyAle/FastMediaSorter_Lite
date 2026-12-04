@@ -155,8 +155,9 @@ Friend Module SettingsBackupEnvelope
 
     Friend ReadOnly SharedMappedPropertyNames As HashSet(Of String) = New HashSet(Of String)(StringComparer.Ordinal) From {
         NameOf(ModernViewerPreferences.ReduceMotion),
+        ' The shared view mode comes from the thumbnail panel. The separate file manager
+        ' mode is retained in the product extension for a same-product round trip.
         NameOf(ModernViewerPreferences.PanelViewMode),
-        NameOf(ModernViewerPreferences.FileManagerViewMode),
         NameOf(ModernViewerPreferences.IncludeVideoInNavigation),
         NameOf(ModernViewerPreferences.IncludeAudioInNavigation),
         NameOf(ModernViewerPreferences.IncludeDocumentInNavigation),

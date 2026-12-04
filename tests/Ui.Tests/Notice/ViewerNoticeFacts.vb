@@ -8,8 +8,8 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Interop
 Imports fmsl
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 Imports Xunit
 Imports Drawing = System.Drawing
 Imports Forms = System.Windows.Forms
@@ -70,9 +70,9 @@ Public NotInheritable Class ViewerNoticeFacts
 
     <Fact>
     Public Sub The_cards_text_and_stripes_read_on_its_fill()
-        Assert.True(Fms.UiKit.Host.KitPalette.Contrast(NoticeCard.Ink, NoticeCard.Fill) >= 7.0)
+        Assert.True(Sza.UiKit.Host.KitPalette.Contrast(NoticeCard.Ink, NoticeCard.Fill) >= 7.0)
         For Each tone As Tone In {Tone.Warning, Tone.Danger}
-            Assert.True(Fms.UiKit.Host.KitPalette.Contrast(NoticeCard.StripeFor(tone), NoticeCard.Fill) >= 4.5)
+            Assert.True(Sza.UiKit.Host.KitPalette.Contrast(NoticeCard.StripeFor(tone), NoticeCard.Fill) >= 4.5)
         Next
     End Sub
 

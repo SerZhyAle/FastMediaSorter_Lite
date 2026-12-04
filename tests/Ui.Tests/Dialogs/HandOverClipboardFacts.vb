@@ -6,8 +6,8 @@ Option Infer On
 Imports System.IO
 Imports System.Windows
 Imports System.Windows.Input
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>FMSWIN-0463: a secret leaves a hand-over dialog only with the clipboard privacy formats. The writer

@@ -1,6 +1,6 @@
 Option Strict On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class FixtureCatalog
     Friend Const ProgramId As String = "fixture"

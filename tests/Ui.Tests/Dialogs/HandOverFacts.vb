@@ -2,7 +2,7 @@ Option Strict On
 
 Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
-Imports Fms.UiKit.Dialogs
+Imports Sza.UiKit.Dialogs
 Imports Xunit
 
 <Trait("Kind", "UiKit")>

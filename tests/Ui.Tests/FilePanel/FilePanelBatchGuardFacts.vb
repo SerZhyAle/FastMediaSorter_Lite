@@ -5,8 +5,8 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Windows
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Model
 Imports fmsl
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Lists

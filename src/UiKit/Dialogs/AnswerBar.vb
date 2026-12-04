@@ -1,10 +1,10 @@
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
 
 Namespace Dialogs
 
@@ -194,9 +194,6 @@ Namespace Dialogs
                     .VerticalAlignment = VerticalAlignment.Center,
                     .Margin = New Thickness(0, 0, m.ToolbarGap, 0)
                 }
-                If ans.Role = AnswerRole.Destructive Then
-                    g.SetResourceReference(KitGlyph.InkProperty, "Theme.Danger")
-                End If
                 Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
                 content.Children.Add(g)
             End If

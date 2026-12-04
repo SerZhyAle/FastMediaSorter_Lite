@@ -7,7 +7,7 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Slice 23-Q: the second pane and the transfer into the other pane. Pane B exists always and is laid out
 ''' only while two panes are on; commands read the active pane's selection only.</summary>

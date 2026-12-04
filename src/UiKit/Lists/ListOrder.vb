@@ -1,5 +1,5 @@
 Imports System.Globalization
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Namespace Lists
     Friend NotInheritable Class ListQuery

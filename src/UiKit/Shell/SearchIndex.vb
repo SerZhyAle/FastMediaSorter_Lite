@@ -1,8 +1,8 @@
 Imports System.Collections.ObjectModel
 Imports System.Globalization
 Imports System.Windows.Threading
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
 
 Namespace Shell
 

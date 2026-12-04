@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Доступ из интернета» (structure/sm-folders.md section 3).</summary>
 Friend NotInheritable Class InternetPage

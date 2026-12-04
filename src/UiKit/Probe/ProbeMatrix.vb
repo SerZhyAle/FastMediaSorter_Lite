@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.IO
 Imports System.Text.Json
-Imports Fms.UiKit.Host
+Imports Sza.UiKit.Host
 
 Namespace Probe
 

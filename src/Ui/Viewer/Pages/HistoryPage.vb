@@ -4,7 +4,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>Page `history` (structure/v-settings-b.md section 10, slice 21-F).</summary>
 Friend NotInheritable Class HistoryPage

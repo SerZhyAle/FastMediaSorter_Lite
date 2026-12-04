@@ -5,7 +5,7 @@ Option Infer On
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>D6 `mounted-disk`: pick an already-mounted drive root to hand to D5 resource add (structure/sm-folders.md 5.3).</summary>
 Friend NotInheritable Class MountedDiskDialog

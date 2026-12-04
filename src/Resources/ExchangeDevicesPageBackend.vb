@@ -11,8 +11,8 @@ Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
 
 ''' <summary>Live backend for the `devices` Settings page (20-E1, structure/v-settings-a.md section 9).
 ''' Holds per-account feeds and session leases only while subscribed (page on screen); routes all dialogs through

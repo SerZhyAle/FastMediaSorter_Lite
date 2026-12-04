@@ -7,7 +7,7 @@ Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>resource-export and phone-code (structure/v-dialogs.md 8.1-8.2, 22-J2): kit D8 hand-over dialogs.</summary>
 Friend NotInheritable Class ResourceHandOverDialogs

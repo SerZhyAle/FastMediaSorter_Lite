@@ -5,7 +5,7 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Threading.Tasks
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 ''' <summary>W1 «Живая трансляция» (FMSWIN-0393 stages 16-D1, 16-D2, 16-E; structure/sm-broadcasts.md section 2).
 ''' One body for idle and on air: rows are enabled, read-only or hidden by the predicates of LiveBroadcastPageModel.</summary>
@@ -125,6 +125,12 @@ Friend NotInheritable Class LivePage
         Return New SettingGroup("options", Localization.T("Зрители и доступ")) With {
             .InitiallyOpen = False,
             .Summary = Function() m.OptionsSummary(),
+            .Commands = New KitCommand() {
+                New KitCommand("options_portal_open", Localization.T("Живая трансляция (портал)"),
+                    Function(c)
+                        If Not ctx.IsFixture Then NetworkInfo.OpenInBrowser(ShareLinks.ExchangePortalUrl("live-broadcast"))
+                        Return Task.CompletedTask
+                    End Function) With {.Glyph = "nav.open-external", .HelpAnchor = "options"}},
             .Rows = New SettingBase() {
                 New NumberSetting("options_port", Localization.T("Порт")) With {
                     .Description = Localization.T("Порт этого ПК в вашей сети, на котором трансляция принимает зрителей. Если он занят, трансляция не начнётся: другой порт не подбирается."),
@@ -181,15 +187,7 @@ Friend NotInheritable Class LivePage
                                      s.SaveStored()
                                      LiveChip.Sync()
                                  End If
-                             End Sub},
-                New ActionSetting("options_portal", "") With {
-                    .HelpAnchor = "options",
-                    .Commands = New KitCommand() {
-                        New KitCommand("options_portal_open", Localization.T("Живая трансляция (портал)"),
-                            Function(c)
-                                If Not ctx.IsFixture Then NetworkInfo.OpenInBrowser(ShareLinks.ExchangePortalUrl("live-broadcast"))
-                                Return Task.CompletedTask
-                            End Function) With {.HelpAnchor = "options"}}}}}
+                             End Sub}}}
     End Function
 
     Private Shared Sub WriteMaxListeners(ctx As ManagerPageContext, m As LiveBroadcastPageModel, s As LiveSessionState, value As Integer)

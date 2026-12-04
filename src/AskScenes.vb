@@ -1,7 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 
 Friend NotInheritable Class AskScenes
     Private Sub New()

@@ -11,10 +11,10 @@ Imports System.Windows.Controls.Primitives
 Imports System.Windows.Documents
 Imports System.Windows.Input
 Imports System.Windows.Media
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Probe
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 
 Namespace Lists
 
@@ -647,10 +647,80 @@ Namespace Lists
 
         Friend Shared Function TrimMiddleText(text As String, maxChars As Integer) As String
             If String.IsNullOrEmpty(text) OrElse maxChars < 5 OrElse text.Length <= maxChars Then Return text
+            Dim arrowIdx As Integer = text.IndexOf(" -> ", StringComparison.Ordinal)
+            If arrowIdx > 0 Then
+                Dim leftPart As String = text.Substring(0, arrowIdx).TrimEnd()
+                Dim rightPart As String = text.Substring(arrowIdx + 4).TrimStart()
+                If leftPart.Length > 0 AndAlso rightPart.Length > 0 Then
+                    Const sep As String = " -> "
+                    Dim avail As Integer = maxChars - sep.Length
+                    If avail >= 10 Then
+                        Dim leftBudget As Integer
+                        Dim rightBudget As Integer
+                        If rightPart.Length <= avail \ 2 Then
+                            rightBudget = rightPart.Length
+                            leftBudget = avail - rightBudget
+                        ElseIf leftPart.Length <= avail \ 2 Then
+                            leftBudget = leftPart.Length
+                            rightBudget = avail - leftBudget
+                        Else
+                            leftBudget = avail \ 2
+                            rightBudget = avail - leftBudget
+                        End If
+                        Return TrimMiddleSingle(leftPart, leftBudget) & sep & TrimMiddleSingle(rightPart, rightBudget)
+                    End If
+                End If
+            End If
+            Return TrimMiddleSingle(text, maxChars)
+        End Function
+
+        Private Shared Function TrimMiddleSingle(text As String, maxChars As Integer) As String
+            If String.IsNullOrEmpty(text) OrElse maxChars < 5 OrElse text.Length <= maxChars Then Return text
+            Dim pathTrimmed As String = TryTrimMiddlePath(text, maxChars)
+            If pathTrimmed IsNot Nothing Then Return pathTrimmed
             Dim keep As Integer = maxChars - 2
             Dim head As Integer = keep \ 2
             Dim tail As Integer = keep - head
             Return text.Substring(0, head) & ".." & text.Substring(text.Length - tail, tail)
+        End Function
+
+        Private Shared Function TryTrimMiddlePath(text As String, maxChars As Integer) As String
+            Dim sepIdx As Integer = Math.Max(text.LastIndexOf("\"c), text.LastIndexOf("/"c))
+            If sepIdx <= 0 OrElse sepIdx >= text.Length - 1 Then Return Nothing
+            Dim sepChar As Char = text(sepIdx)
+
+            Dim rootLen As Integer = 0
+            If text.Length >= 3 AndAlso Char.IsLetter(text(0)) AndAlso text(1) = ":"c AndAlso (text(2) = "\"c OrElse text(2) = "/"c) Then
+                rootLen = 3
+            ElseIf text.StartsWith("\\", StringComparison.Ordinal) Then
+                Dim s1 As Integer = text.IndexOf("\"c, 2)
+                If s1 > 2 Then
+                    Dim s2 As Integer = text.IndexOf("\"c, s1 + 1)
+                    If s2 > s1 Then rootLen = s2 + 1 Else rootLen = s1 + 1
+                End If
+            ElseIf text(0) = "/"c Then
+                rootLen = 1
+            Else
+                Dim firstSep As Integer = text.IndexOf(sepChar)
+                If firstSep > 0 AndAlso firstSep < sepIdx Then rootLen = firstSep + 1
+            End If
+
+            If rootLen <= 0 OrElse rootLen > sepIdx Then Return Nothing
+
+            Dim prefix As String = text.Substring(0, rootLen)
+            Dim leafWithSep As String = text.Substring(sepIdx)
+            Dim compact As String = prefix & ".." & leafWithSep
+            If compact.Length <= maxChars Then Return compact
+
+            Dim leaf As String = text.Substring(sepIdx + 1)
+            Dim leafRoom As Integer = maxChars - prefix.Length - 3
+            If leafRoom >= 5 Then
+                Dim keepLeaf As Integer = leafRoom - 2
+                Dim lHead As Integer = keepLeaf \ 2
+                Dim lTail As Integer = keepLeaf - lHead
+                Return prefix & ".." & sepChar & leaf.Substring(0, lHead) & ".." & leaf.Substring(leaf.Length - lTail, lTail)
+            End If
+            Return Nothing
         End Function
 
         Protected Overrides Function MeasureOverride(availableSize As Size) As Size

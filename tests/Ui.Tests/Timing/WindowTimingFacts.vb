@@ -4,7 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Globalization
-Imports Fms.UiKit.Model
+Imports Sza.UiKit.Model
 Imports Xunit
 
 <Collection("UiSerial")>

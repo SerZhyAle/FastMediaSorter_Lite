@@ -13,14 +13,14 @@ Imports System.Windows.Documents
 Imports System.Windows.Markup
 Imports System.Windows.Media
 Imports System.Windows.Threading
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Dialogs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Lists
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Rows
-Imports Fms.UiKit.Shell
-Imports Fms.UiKit.Theme
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Lists
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Rows
+Imports Sza.UiKit.Shell
+Imports Sza.UiKit.Theme
 
 Namespace Probe
 

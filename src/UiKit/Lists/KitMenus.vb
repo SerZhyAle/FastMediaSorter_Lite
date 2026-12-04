@@ -2,11 +2,11 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Data
-Imports Fms.UiKit.Controls
-Imports Fms.UiKit.Glyphs
-Imports Fms.UiKit.Host
-Imports Fms.UiKit.Model
-Imports Fms.UiKit.Shell
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Glyphs
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 
 Namespace Lists
     Friend NotInheritable Class KitMenus
@@ -70,18 +70,17 @@ Namespace Lists
             shortcut.SetResourceReference(FrameworkElement.StyleProperty, "Kit.MenuMutedText")
             DockPanel.SetDock(shortcut, Dock.Right)
             header.Children.Add(shortcut)
-            ' A checkable row keeps the place of its mark, so the captions of its neighbours stay in one column.
+            ' A checkable row keeps the place of its mark in MenuItem.Icon; SharedSizeGroup aligns glyph and glyph-less rows.
             Dim mark As FrameworkElement = Nothing
             If command.Checked IsNot Nothing Then
                 item.IsCheckable = True
                 mark = KitCommandButton.CommandIcon(
                     New KitCommand(command.Id, command.Caption, Nothing) With {.Glyph = "action.confirm"}, host)
                 BindMenuGlyphInk(mark)
-                AddLeading(header, mark)
             End If
             Dim icon As FrameworkElement = KitCommandButton.CommandIcon(command, host)
             BindMenuGlyphInk(icon)
-            AddLeading(header, icon)
+            item.Icon = CombineLeadingIcons(mark, icon)
             Dim label As New AccessText With {.VerticalAlignment = VerticalAlignment.Center}
             If String.IsNullOrEmpty(command.Description) Then
                 header.Children.Add(label)
@@ -138,7 +137,7 @@ Namespace Lists
             Return item
         End Function
 
-        Private Shared Sub BindMenuGlyphInk(element As FrameworkElement)
+        Friend Shared Sub BindMenuGlyphInk(element As FrameworkElement)
             Dim glyph As KitGlyph = TryCast(element, KitGlyph)
             If glyph Is Nothing Then Return
             glyph.SetBinding(KitGlyph.InkProperty, New Binding("Foreground") With {
@@ -146,14 +145,19 @@ Namespace Lists
             })
         End Sub
 
-        Friend Shared Sub AddLeading(header As DockPanel, element As FrameworkElement)
-            If element Is Nothing Then Return
-            DockPanel.SetDock(element, Dock.Left)
-            header.Children.Add(element)
-            Dim spacer As New Border()
+        Private Shared Function CombineLeadingIcons(mark As FrameworkElement, icon As FrameworkElement) As FrameworkElement
+            If mark Is Nothing Then Return icon
+            If icon Is Nothing Then Return mark
+            Dim panel As New StackPanel With {
+                .Orientation = Orientation.Horizontal,
+                .VerticalAlignment = VerticalAlignment.Center
+            }
+            panel.Children.Add(mark)
+            Dim spacer As New Border With {.IsHitTestVisible = False}
             spacer.SetResourceReference(FrameworkElement.WidthProperty, "Metric.Sp2")
-            DockPanel.SetDock(spacer, Dock.Left)
-            header.Children.Add(spacer)
-        End Sub
+            panel.Children.Add(spacer)
+            panel.Children.Add(icon)
+            Return panel
+        End Function
     End Class
 End Namespace

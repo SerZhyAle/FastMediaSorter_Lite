@@ -125,6 +125,13 @@ Friend NotInheritable Class HotkeyBindings
         Assign(actionId, Nothing)
     End Sub
 
+    ''' <summary>True when the action currently uses its factory binding.</summary>
+    Friend Function IsDefault(actionId As String) As Boolean
+        Dim action As HotkeyAction = CustomHotkeys.Find(actionId)
+        If action Is Nothing Then Return True
+        Return String.Equals(ComboOf(actionId), CustomHotkeys.Canonical(action.DefaultCombo), StringComparison.OrdinalIgnoreCase)
+    End Function
+
     ''' <summary>Every action of the catalogue returns to its factory binding; an id the catalogue does not know
     ''' (a newer producer's, INPUT-CHORD rule 3) is kept, so the next save writes it back.</summary>
     Friend Sub ResetAll()
