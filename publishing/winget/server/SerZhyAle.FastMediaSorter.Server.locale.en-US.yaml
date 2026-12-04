@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
 
 PackageIdentifier: SerZhyAle.FastMediaSorter.Server
-PackageVersion: "26.11.19.1500"
+PackageVersion: "26.12.4.1332"
 PackageLocale: en-US
 Publisher: SerZhyAle
 PublisherUrl: https://github.com/SerZhyAle
@@ -49,8 +49,9 @@ Description: |-
   optional extra and is ticked by default on that page. This package installs the folder-sharing
   service only: the Media Exchange Server is not in this package.
 
-  In the signed-in Share Manager, Commands from my other devices lets you choose which devices in
-  your exchange account may control the program. Listening stays off until you enable it.
+  In the signed-in Share Manager, External control lets you set, for each device of your exchange
+  account, whether its commands are refused, asked about each time or always allowed. Listening
+  stays off until you enable it.
 
   Setup requires administrator rights and Windows 10 version 1607 or newer, Windows 11, or
   Windows Server 2016 or newer. The management console is available in 13 languages.
@@ -68,7 +69,7 @@ Tags:
 - sftp
 - share
 - windows-service
-ReleaseNotesUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.11.19.1500
+ReleaseNotesUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332
 # INSTALL-TRUST 1.1 rule 7 (item H): the builds are unsigned, so winget tells the user
 # where the SmartScreen page lives. Ships with the next manifest version bump.
 InstallationNotes: "This package is unsigned - Windows may show a SmartScreen warning on first run. What to expect and click: https://serzhyale.github.io/FastMediaSorter_Lite/trust.html"

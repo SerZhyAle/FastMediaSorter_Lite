@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
 
 PackageIdentifier: SerZhyAle.FastMediaSorter
-PackageVersion: "26.11.19.1500"
+PackageVersion: "26.12.4.1332"
 PackageLocale: en-US
 Publisher: SZA
 PublisherUrl: https://github.com/SerZhyAle
@@ -56,8 +56,9 @@ Description: |-
   more), and static and animated WEBP images open on their own, without the Windows "WebP Image
   Extensions" codec that some editions of Windows lack.
 
-  In the 64-bit viewer and Share Manager, Commands from my other devices lets you choose which
-  devices in your exchange account may control the program. Listening stays off until you enable it.
+  In the 64-bit viewer and Share Manager, External control lets you set, for each device of your
+  exchange account, whether its commands are refused, asked about each time or always allowed.
+  Listening stays off until you enable it.
 
   A 32-bit fallback ships alongside the 64-bit build for Windows 7/8.1 and 32-bit machines.
   The installer picks the right one for your PC automatically and points the shortcut and file
@@ -94,7 +95,7 @@ Tags:
 - photos
 - videos
 - sharing
-ReleaseNotesUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.11.19.1500
+ReleaseNotesUrl: https://github.com/SerZhyAle/FastMediaSorter_Lite/releases/tag/v26.12.4.1332
 Documentations:
 - DocumentLabel: Windows warning (SmartScreen)
   DocumentUrl: https://serzhyale.github.io/FastMediaSorter_Lite/trust.html
