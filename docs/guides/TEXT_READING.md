@@ -21,7 +21,9 @@ A file larger than the editing limit is read in parts of the size set by "Part s
 It cannot be edited here, and the document panel offers the two ways on: save the selection as a new
 file (Ctrl+Shift+S), which writes `<name> (excerpt).<ext>` beside it in the source encoding, or open
 the file in an external program. Search on such a file runs in the background over the whole file, and
-its count names what it covered.
+its count names what it covered. Whole-word and regular-expression searches use the complete line
+across part boundaries. If a line is too long to check, the viewer stops the search and offers plain
+text search.
 
 ## Encodings
 

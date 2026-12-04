@@ -93,7 +93,7 @@ Friend NotInheritable Class SettingsNumericStepper
             Using brush As New SolidBrush(fill)
                 graphics.FillRectangle(brush, bounds)
             End Using
-            Using pen As New Pen(If(hovered, state.Accent, state.Border), Math.Max(1.0F, state.Scale))
+            Using pen As New Pen(If(hovered, AccentColors.ForLine(state.Accent, state.Back), state.Border), Math.Max(1.0F, state.Scale))
                 graphics.DrawRectangle(pen, bounds.X, bounds.Y, Math.Max(0, bounds.Width - 1), Math.Max(0, bounds.Height - 1))
             End Using
             Dim width As Single = Math.Min(10.0F * state.Scale, bounds.Width * 0.45F)

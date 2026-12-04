@@ -173,6 +173,11 @@ Namespace Rows
             RaiseEvent PropertyChanged(Me, New System.ComponentModel.PropertyChangedEventArgs(NameOf(IsSelected)))
         End Sub
 
+        Public Overrides Function ToString() As String
+            Dim plain As String = Host.KitBidi.Plain(_item.Text)
+            Return If(Not String.IsNullOrWhiteSpace(plain), plain, If(_item.Id, ""))
+        End Function
+
         Public Event PropertyChanged As System.ComponentModel.PropertyChangedEventHandler _
             Implements System.ComponentModel.INotifyPropertyChanged.PropertyChanged
     End Class
@@ -309,6 +314,14 @@ Namespace Rows
         End Sub
 
         Public ReadOnly Property Source As SliderSetting
+
+        Public ReadOnly Property LargeChange As Double
+            Get
+                If Source.TickEvery > 0 Then Return Source.TickEvery
+                Dim span As Integer = Math.Max(1, Source.Maximum - Source.Minimum)
+                Return Math.Max(1, span \ 10)
+            End Get
+        End Property
 
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get

@@ -147,7 +147,7 @@ Public Class EscapeLadderTests
         Assert.True(escapeAt > 0, "the Esc gate is missing")
         Assert.True(stopAt > escapeAt, "the Esc gate must precede the unconditional SlideShowStop")
         Assert.True(escapeAt > slotAt, "the Esc gate belongs after the archive/slot gates, with the other keys")
-        Assert.Contains("RunEscapeStep()", body.Substring(escapeAt, 300))
+        Assert.Contains("RunEscapeStep()", body.Substring(escapeAt, stopAt - escapeAt))
     End Sub
 
     Private Shared Function KeyboardSource() As String

@@ -17,10 +17,10 @@ Friend NotInheritable Class ChromeAutoHide
     ''' at the moment the pointer leaves (the caller refreshes <paramref name="lastActivityMs"/> for
     ''' as long as the surface is held up, so on the leave tick the countdown is zero) and runs for
     ''' <see cref="ChromeMetrics.PanelHideDelayMilliseconds"/>; re-entry, a hold or a reveal from the
-    ''' hot zone cancels it. The parameter order follows the tick's own precedence:
-    ''' over / pinned / hot zone win outright, deactivation drops an unpinned surface at once, and a
-    ''' hold (open popup, path editing, keyboard mode) keeps it up only while the window is in use.
-    ''' Returns the new wanted; <paramref name="lastActivityMs"/> is refreshed in place.</summary>
+    ''' hot zone cancels it. Precedence: pinned stays up regardless of activation; while the window
+    ''' is inactive a hidden unpinned surface is never revealed (only an already-wanted surface with
+    ''' the pointer actually on it survives); while active, over / hot zone / hold refresh and keep
+    ''' it up. Returns the new wanted; <paramref name="lastActivityMs"/> is refreshed in place.</summary>
     Public Shared Function NextWanted(nowMs As Long,
                                       wanted As Boolean,
                                       ByRef lastActivityMs As Long,
@@ -29,18 +29,85 @@ Friend NotInheritable Class ChromeAutoHide
                                       hold As Boolean,
                                       hotZoneReveal As Boolean,
                                       windowActive As Boolean) As Boolean
-        If over OrElse pinned OrElse hotZoneReveal Then
+        If pinned Then
             lastActivityMs = nowMs
             Return True
         End If
-        ' Unpinned and the window not in use: let it go, whatever held it up a moment ago.
-        If Not windowActive Then Return False
-        If hold Then
+        ' Unpinned and the window not in use: never reveal a hidden surface, and drop an open one
+        ' unless the pointer is already resting on it (caller gates over on the window under cursor).
+        If Not windowActive Then
+            If wanted AndAlso over Then
+                lastActivityMs = nowMs
+                Return True
+            End If
+            Return False
+        End If
+        If over OrElse hotZoneReveal OrElse hold Then
             lastActivityMs = nowMs
             Return True
         End If
         If wanted AndAlso (nowMs - lastActivityMs) >= ChromeMetrics.PanelHideDelayMilliseconds Then Return False
         Return wanted
+    End Function
+
+    ''' <summary>Whether the top-level window under the pointer belongs to the viewer or one of its
+    ''' floating chrome surfaces. A foreign application, Settings or any other dialog covering the
+    ''' viewer has a root handle outside <paramref name="viewerSurfaceRoots"/>, so the tick neither
+    ''' treats the pointer as over a panel nor fires its hot zone.</summary>
+    Public Shared Function PointerTargetsViewerSurface(rootWindowUnderPointer As IntPtr,
+                                                       viewerSurfaceRoots As IEnumerable(Of IntPtr)) As Boolean
+        If rootWindowUnderPointer = IntPtr.Zero OrElse viewerSurfaceRoots Is Nothing Then Return False
+        For Each handle As IntPtr In viewerSurfaceRoots
+            If handle <> IntPtr.Zero AndAlso handle = rootWindowUnderPointer Then Return True
+        Next
+        Return False
+    End Function
+
+    ''' <summary>Snapshot of a top-level window seen while walking above the viewer in z-order.</summary>
+    Public Structure ChromeWindowBandEntry
+        Public Handle As IntPtr
+        Public Visible As Boolean
+        Public TopMost As Boolean
+    End Structure
+
+    ''' <summary>Whether a live scale preview from Settings still holds unpinned floating panels visible
+    ''' while another window (Settings) holds foreground focus.</summary>
+    Public Shared Function ScalePreviewHeld(nowMs As Long, previewUntilMs As Long) As Boolean
+        Return previewUntilMs >= 0L AndAlso nowMs < previewUntilMs
+    End Function
+
+    ''' <summary>Finds the lowest visible non-chrome window above the viewer in the viewer's own z-order band
+    ''' (such as Settings or an open dialog). Inserting a floating chrome surface after this handle keeps it
+    ''' above the viewer without rising above covering windows. Returns <see cref="IntPtr.Zero"/> (HWND_TOP)
+    ''' when no covering window stands above the viewer in the same band.</summary>
+    Public Shared Function SelectChromeCeiling(ownerTopMost As Boolean,
+                                               windowsAboveOwner As IEnumerable(Of ChromeWindowBandEntry),
+                                               chromeSurfaceHandles As IEnumerable(Of IntPtr)) As IntPtr
+        If windowsAboveOwner Is Nothing Then Return IntPtr.Zero
+        For Each entry As ChromeWindowBandEntry In windowsAboveOwner
+            If entry.Handle = IntPtr.Zero OrElse entry.TopMost <> ownerTopMost Then Return IntPtr.Zero
+            If Not entry.Visible Then Continue For
+            If PointerTargetsViewerSurface(entry.Handle, chromeSurfaceHandles) Then Continue For
+            Return entry.Handle
+        Next
+        Return IntPtr.Zero
+    End Function
+
+    ''' <summary>Computes the <c>hWndInsertAfter</c> handle to place a translucent ink window directly above
+    ''' its host panel without crossing z-order bands. Sets <paramref name="needsRestack"/> to False when the
+    ''' ink window is already immediately above <paramref name="prevAboveHost"/>.</summary>
+    Public Shared Function InkInsertAfter(inkHandle As IntPtr,
+                                          prevAboveHost As IntPtr,
+                                          prevTopMost As Boolean,
+                                          hostTopMost As Boolean,
+                                          ByRef needsRestack As Boolean) As IntPtr
+        If inkHandle <> IntPtr.Zero AndAlso prevAboveHost = inkHandle Then
+            needsRestack = False
+            Return IntPtr.Zero
+        End If
+        needsRestack = True
+        If prevAboveHost <> IntPtr.Zero AndAlso prevTopMost <> hostTopMost Then Return IntPtr.Zero
+        Return prevAboveHost
     End Function
 
     ''' <summary>The popup menu's dismissal rule for one poll of the foreground window (see

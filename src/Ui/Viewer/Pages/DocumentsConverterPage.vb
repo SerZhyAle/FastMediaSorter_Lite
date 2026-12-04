@@ -21,6 +21,7 @@ Friend NotInheritable Class DocumentsConverterPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents-converter", "doc-html-translate", "action.convert") With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Обработка PDF, EPUB и текстов программой doc-html-translate: что делать с документом, распознавание и перевод, готовые страницы."),
             .HelpId = "settings.documents-converter",
             .Content = Function() Build(ctx)}

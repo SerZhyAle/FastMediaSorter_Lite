@@ -1,0 +1,1307 @@
+{
+  "schemaVersion": 1,
+  "ticket": "FMSWIN-0572",
+  "matrix": {
+    "set": "live",
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "languages": [
+      "ru",
+      "ar"
+    ],
+    "scales": [
+      100,
+      175
+    ],
+    "profile": "compact"
+  },
+  "requiredStates": [
+    "normal",
+    "hover",
+    "focus",
+    "selected",
+    "disabled",
+    "absent",
+    "off",
+    "broken",
+    "restricted",
+    "empty",
+    "loading",
+    "error"
+  ],
+  "families": [
+    {
+      "id": "window-navigation",
+      "title": "1. Окно и навигация"
+    },
+    {
+      "id": "groups-rows",
+      "title": "2. Группы и строки"
+    },
+    {
+      "id": "editors",
+      "title": "3. Редакторы"
+    },
+    {
+      "id": "buttons-commands",
+      "title": "4. Кнопки и команды"
+    },
+    {
+      "id": "lists-details",
+      "title": "5. Списки и детали"
+    },
+    {
+      "id": "feedback-status",
+      "title": "6. Обратная связь и состояние"
+    },
+    {
+      "id": "dialogs",
+      "title": "7. Диалоги"
+    },
+    {
+      "id": "icons",
+      "title": "8. Иконки"
+    },
+    {
+      "id": "cross-cutting",
+      "title": "9. Сквозные подходы"
+    }
+  ],
+  "inventoryRows": [
+    {
+      "id": "UI-01",
+      "family": "window-navigation",
+      "name": "Window shell",
+      "summary": "Native caption bar, tree pane at reading start, page header and body, status line; Shell, SinglePage and Canvas kinds",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-02",
+      "family": "window-navigation",
+      "name": "Left menu tree",
+      "summary": "Raised-surface pane with search band, glyph rows, one child level, static headings, jump rows and open selection mark",
+      "stateCoverage": [
+        "normal",
+        "selected"
+      ]
+    },
+    {
+      "id": "UI-03",
+      "family": "window-navigation",
+      "name": "Menu groups (FMSWIN-0522)",
+      "summary": "Collapsible named groups with rotating triangle, indented children and per-window remembered open state",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-04",
+      "family": "window-navigation",
+      "name": "Jump row",
+      "summary": "Button row under its own heading opening or raising another window with the nav.open-external mark",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-05",
+      "family": "window-navigation",
+      "name": "Data tree (places)",
+      "summary": "Tree row with 20x20 expander slot, lazy children, per-node state and non-selecting node menu",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-06",
+      "family": "window-navigation",
+      "name": "Page header",
+      "summary": "Non-scrolling 32-unit band with identity-ink glyph, title, one-sentence purpose and fixed page command order",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-07",
+      "family": "window-navigation",
+      "name": "Search boxes",
+      "summary": "Tree search box above the navigation rail and page search in the page header",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-08",
+      "family": "window-navigation",
+      "name": "Status line",
+      "summary": "24-unit bottom band with top hairline and divided cells; persistent page status beneath transient notices",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-09",
+      "family": "window-navigation",
+      "name": "Sparse-page flow",
+      "summary": "Folded groups and flowing columns aligned to top and reading start without stretching or centring",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-10",
+      "family": "groups-rows",
+      "name": "Collapsible group",
+      "summary": "24-unit header with state triangle, title, count, collapsed summary and glyph commands; 12-unit body gutter",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-11",
+      "family": "groups-rows",
+      "name": "Setting row, description and hint",
+      "summary": "Caption column, editor beside it, always-visible muted description and state line for locked or refused values",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-12",
+      "family": "groups-rows",
+      "name": "Apply modes and validation",
+      "summary": "Immediate commit or pending draft with Apply; refused value frame, error mark and line; single leave prompt",
+      "stateCoverage": [
+        "normal",
+        "error"
+      ]
+    },
+    {
+      "id": "UI-13",
+      "family": "editors",
+      "name": "Check box and other on/off options",
+      "summary": "14-unit square box, mixed state, caption and description beside it; round radio boxes; indented dependent rows",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-14",
+      "family": "editors",
+      "name": "Choice editor",
+      "summary": "24-high drop-down with value at 6 units and caret in a 20-unit end slot",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-15",
+      "family": "editors",
+      "name": "Text editor, read-only text, path",
+      "summary": "24-unit edit box with muted placeholder, selectable read-only text and LTR path box with choose button",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-16",
+      "family": "editors",
+      "name": "Number editor",
+      "summary": "72x24 tabular-figure box with two-half spin column and muted outer unit, plus slider and two-box range variants",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-17",
+      "family": "editors",
+      "name": "Shortcut editor",
+      "summary": "Key-cap chord well joined by plus with change and reset buttons; always reads left to right",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-18",
+      "family": "editors",
+      "name": "Secret editor (PIN, password)",
+      "summary": "Masked dots only; stored secret marked with status.ok in tables; resource PIN never shown in clear",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-19",
+      "family": "editors",
+      "name": "Editor states",
+      "summary": "Accent-ring focus frame, danger frame with error mark and line, distinct disabled fill/frame/ink",
+      "stateCoverage": [
+        "normal",
+        "focus",
+        "error",
+        "disabled"
+      ]
+    },
+    {
+      "id": "UI-20",
+      "family": "buttons-commands",
+      "name": "Buttons",
+      "summary": "24-high button with optional leading glyph or swatch; accent ring on default; danger ink/frame on neutral face for destructive",
+      "stateCoverage": [
+        "normal",
+        "hover",
+        "focus"
+      ]
+    },
+    {
+      "id": "UI-21",
+      "family": "buttons-commands",
+      "name": "Glyph-only controls and their names",
+      "summary": "Every icon-only button carries a localized tooltip and accessible name, including page help and group commands",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-22",
+      "family": "buttons-commands",
+      "name": "Command bar",
+      "summary": "28-high list bar with ringed primary command, flat buttons, More overflow, selection count and refresh at reading end",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-23",
+      "family": "buttons-commands",
+      "name": "Menus and context menus",
+      "summary": "24-high square-cornered rows (min width 176) with solid selection fill and danger ink at rest; system-menu tray variant",
+      "stateCoverage": [
+        "normal",
+        "hover",
+        "selected"
+      ]
+    },
+    {
+      "id": "UI-24",
+      "family": "buttons-commands",
+      "name": "Link, shortcut text, rule",
+      "summary": "Hyperlink role, key-cap shortcut text and hairline divider (F1 card LinkLabel media-view exception)",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-25",
+      "family": "lists-details",
+      "name": "List with columns",
+      "summary": "Framed raised surface, 24-unit header with sort triangle, 20-unit zebra rows without grid lines, tabular end-aligned numbers",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-26",
+      "family": "lists-details",
+      "name": "Selection",
+      "summary": "Shared selection table for open tree page, selected list row, menu row and hover; open page marked beyond colour",
+      "stateCoverage": [
+        "selected",
+        "hover"
+      ]
+    },
+    {
+      "id": "UI-27",
+      "family": "lists-details",
+      "name": "Details pane",
+      "summary": "Directly beneath list with weight-600 title, muted key and selectable value pairs, or muted prompt when unselected",
+      "stateCoverage": [
+        "normal",
+        "empty"
+      ]
+    },
+    {
+      "id": "UI-28",
+      "family": "lists-details",
+      "name": "Placeholder, empty, loading, error",
+      "summary": "Muted reason line with single filling command, indeterminate loading bar with words, and single-action error bar",
+      "stateCoverage": [
+        "empty",
+        "loading",
+        "error"
+      ]
+    },
+    {
+      "id": "UI-29",
+      "family": "lists-details",
+      "name": "Controls of a hand-written body",
+      "summary": "Hand-written bodies compose solely from public kit controls (KitBarSurface, KitAnswerRow, KitTextBox, KitTree, etc.)",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-30",
+      "family": "feedback-status",
+      "name": "Information, success, warning, error and lock bars",
+      "summary": "2-unit reading-start accent bar, tinted surface, status glyph, message, and at most one button and one link",
+      "stateCoverage": [
+        "normal",
+        "error"
+      ]
+    },
+    {
+      "id": "UI-31",
+      "family": "feedback-status",
+      "name": "The four part states",
+      "summary": "Absent, off, broken and restricted states rendered consistently with shape plus text, never colour alone",
+      "stateCoverage": [
+        "absent",
+        "off",
+        "broken",
+        "restricted"
+      ]
+    },
+    {
+      "id": "UI-32",
+      "family": "feedback-status",
+      "name": "Progress",
+      "summary": "120x8 track always paired with count in words, or indeterminate mode when total is unknown",
+      "stateCoverage": [
+        "normal",
+        "loading"
+      ]
+    },
+    {
+      "id": "UI-33",
+      "family": "feedback-status",
+      "name": "Tooltips",
+      "summary": "Raised surface, 1-unit border, 6x2 padding, 480 max width and bidi wrapping shared by kit and ChromeToolTip",
+      "stateCoverage": [
+        "hover"
+      ]
+    },
+    {
+      "id": "UI-34",
+      "family": "feedback-status",
+      "name": "Tabs",
+      "summary": "24-high tabs on a hairline with weight-600 active label and 2-unit accent line (currently unused across all seven windows)",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-35",
+      "family": "feedback-status",
+      "name": "Scroll bars",
+      "summary": "Classic 16-unit system scroll bar shown where content overflows",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-36",
+      "family": "feedback-status",
+      "name": "Floating notice and on-air chip",
+      "summary": "Always-on-top chip with glyph, words, elapsed time and single button (native tray balloon exception recorded)",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-37",
+      "family": "dialogs",
+      "name": "Dialog frame",
+      "summary": "Close-only caption bar, 12 padding, 40-high answer row with hairline and reading-end Cancel/Apply/OK text-only buttons",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-38",
+      "family": "dialogs",
+      "name": "The nine dialog frames",
+      "summary": "Fixed frames D1-D9 covering questions, progress, report, secret, editor, picker, wizard, hand-over and floating notice",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-39",
+      "family": "dialogs",
+      "name": "Message inside a dialog",
+      "summary": "Status glyph, weight-600 question heading and consequences/per-answer explanations in Detail",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-40",
+      "family": "dialogs",
+      "name": "Opening a window",
+      "summary": "Single opener per window, modeless reuse, owner-bound modal z-order and pure kit or pure legacy composition",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-41",
+      "family": "icons",
+      "name": "Glyph set",
+      "summary": "Single-colour vendored SVG silhouette set with recorded vocabulary and mirroring flags",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-42",
+      "family": "icons",
+      "name": "Glyphs in the tree",
+      "summary": "16-unit monochrome glyph per tree node in row text ink; static headings have none",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-43",
+      "family": "icons",
+      "name": "Glyph in a page header",
+      "summary": "20-unit page glyph rendered in the page's identity ink",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-44",
+      "family": "icons",
+      "name": "Status glyphs and tones",
+      "summary": "status.ok, status.warning, status.error, status.locked, app.info and status.unknown always paired with text",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-45",
+      "family": "icons",
+      "name": "Glyph direction",
+      "summary": "Seven directional kit glyphs plus media.to-start/end mirror in RTL; floating chrome reads IconMap.MirrorsInRtl",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-46",
+      "family": "cross-cutting",
+      "name": "Colour roles and themes",
+      "summary": "Palette roles across light, dark and high contrast; live switch without recreating windows",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-47",
+      "family": "cross-cutting",
+      "name": "Sizes, type and spacing",
+      "summary": "Logical unit geometry (24 control, 20 row, 28 editor row, 32 page header), type ramp and spacing scale",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-48",
+      "family": "cross-cutting",
+      "name": "Scale",
+      "summary": "100%-300% per-monitor DPI scaling with layout rounding and work-area clamping",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-49",
+      "family": "cross-cutting",
+      "name": "Right-to-left",
+      "summary": "Logical-edge mirroring for RTL languages while paths, addresses, versions and key chords stay LTR",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-50",
+      "family": "cross-cutting",
+      "name": "Keyboard and focus",
+      "summary": "Unified shell keyboard map and 1-unit dotted focus rectangle or accent focus frame",
+      "stateCoverage": [
+        "focus"
+      ]
+    },
+    {
+      "id": "UI-51",
+      "family": "cross-cutting",
+      "name": "Screen-reader names",
+      "summary": "Accessible names on every interactive element and expand/collapse state on collapsible menu groups",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-52",
+      "family": "cross-cutting",
+      "name": "Strings and languages",
+      "summary": "Russian source keys, format-based interpolation and full 13-language resolution without translating product names",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-53",
+      "family": "cross-cutting",
+      "name": "Window placement",
+      "summary": "Per-window size/position memory moved onto the nearest display or requesting monitor",
+      "stateCoverage": [
+        "normal"
+      ]
+    },
+    {
+      "id": "UI-54",
+      "family": "cross-cutting",
+      "name": "Help route",
+      "summary": "F1 and page help mark open page context help (F1 overlay card in Main_Form media view)",
+      "stateCoverage": [
+        "normal"
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "window": "settings",
+      "entry": "general",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-01",
+        "UI-02",
+        "UI-03",
+        "UI-06",
+        "UI-07",
+        "UI-08",
+        "UI-09",
+        "UI-10",
+        "UI-11",
+        "UI-12",
+        "UI-13",
+        "UI-14",
+        "UI-20",
+        "UI-21",
+        "UI-35",
+        "UI-40",
+        "UI-41",
+        "UI-42",
+        "UI-43",
+        "UI-46",
+        "UI-47",
+        "UI-48",
+        "UI-49",
+        "UI-50",
+        "UI-51",
+        "UI-52",
+        "UI-53",
+        "UI-54"
+      ],
+      "note": "Viewer Settings shell, tree groups, header, search, check boxes, choices and status line"
+    },
+    {
+      "window": "settings",
+      "entry": "documents-converter",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-15",
+        "UI-16",
+        "UI-24",
+        "UI-47"
+      ],
+      "note": "Path editor, number editor, external link and compact spacing"
+    },
+    {
+      "window": "settings",
+      "entry": "hotkeys",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-17",
+        "UI-20",
+        "UI-25"
+      ],
+      "note": "Shortcut editor key caps and command buttons"
+    },
+    {
+      "window": "settings",
+      "entry": "resources",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-18",
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28",
+        "UI-30",
+        "UI-31"
+      ],
+      "note": "List with columns, command bar, details pane, secret status and state bar"
+    },
+    {
+      "window": "settings",
+      "entry": "about",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-24",
+        "UI-30"
+      ],
+      "note": "Links, read-only diagnostics and support bar"
+    },
+    {
+      "window": "settings",
+      "entry": "res_Edit",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-15",
+        "UI-18",
+        "UI-37",
+        "UI-38",
+        "UI-40"
+      ],
+      "note": "D5 item editor with text and masked secret fields"
+    },
+    {
+      "window": "settings",
+      "entry": "q.settings-defaults",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-20",
+        "UI-37",
+        "UI-38",
+        "UI-39",
+        "UI-44"
+      ],
+      "note": "D1 destructive question with status glyph and danger action ink"
+    },
+    {
+      "window": "settings",
+      "entry": "q.send-logs",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "note": "D1 consent question with Detail block"
+    },
+    {
+      "window": "ask",
+      "entry": "welcome",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D7 wizard dialog in built viewer"
+    },
+    {
+      "window": "ask",
+      "entry": "phone-code",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-18",
+        "UI-23",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D8 hand-over dialog reached through @more menu"
+    },
+    {
+      "window": "share-main",
+      "entry": "overview",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-01",
+        "UI-02",
+        "UI-03",
+        "UI-04",
+        "UI-06",
+        "UI-07",
+        "UI-08",
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28",
+        "UI-30",
+        "UI-31",
+        "UI-42",
+        "UI-43",
+        "UI-44"
+      ],
+      "note": "Share Manager main shell, jump rows, status bars, list and details"
+    },
+    {
+      "window": "share-main",
+      "entry": "live",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-10",
+        "UI-11",
+        "UI-13",
+        "UI-14",
+        "UI-32"
+      ],
+      "note": "Live broadcast settings and level meter progress track"
+    },
+    {
+      "window": "share-main",
+      "entry": "network",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-10",
+        "UI-11",
+        "UI-12",
+        "UI-16"
+      ],
+      "note": "Network settings, port range and apply draft bar"
+    },
+    {
+      "window": "share-main",
+      "entry": "hosting",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-20",
+        "UI-22",
+        "UI-30",
+        "UI-31"
+      ],
+      "note": "Service hosting status and action buttons"
+    },
+    {
+      "window": "share-main",
+      "entry": "dlg-password-change",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-18",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D5 secret editor in Share Manager (stands in for dlg-signin, which the signed-in capture machine cannot show)"
+    },
+    {
+      "window": "share-main",
+      "entry": "dlg-ec-log",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-25",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D3 report dialog in Share Manager"
+    },
+    {
+      "window": "share-main",
+      "entry": "dlg-disconnect",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-20",
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "note": "D1 destructive question in Share Manager (stands in for withdraw-server, absent while the service hosts sharing)"
+    },
+    {
+      "window": "scheduled-manager",
+      "entry": "scheduled",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-01",
+        "UI-06",
+        "UI-08",
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28"
+      ],
+      "note": "SinglePage scheduled operations window"
+    },
+    {
+      "window": "scheduled-manager",
+      "entry": "scheduled-operation",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-13",
+        "UI-14",
+        "UI-15",
+        "UI-16",
+        "UI-25",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D5 editor hosting a ListSetting preview list"
+    },
+    {
+      "window": "scheduled-history",
+      "entry": "scheduled-history",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-01",
+        "UI-06",
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28"
+      ],
+      "note": "SinglePage scheduled operations journal"
+    },
+    {
+      "window": "scheduled-history",
+      "entry": "sched-clear-history",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-20",
+        "UI-23",
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "note": "D1 destructive question via @more menu"
+    },
+    {
+      "window": "exchange-server",
+      "entry": "exchange",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-01",
+        "UI-02",
+        "UI-03",
+        "UI-04",
+        "UI-06",
+        "UI-07",
+        "UI-10",
+        "UI-11",
+        "UI-30",
+        "UI-31",
+        "UI-42",
+        "UI-43",
+        "UI-44"
+      ],
+      "note": "Exchange server shell, tree, jump row and part states"
+    },
+    {
+      "window": "exchange-server",
+      "entry": "exchange-accounts",
+      "kind": "page",
+      "state": "default",
+      "rows": [
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28"
+      ],
+      "note": "Server accounts list, command bar and details pane"
+    },
+    {
+      "window": "exchange-server",
+      "entry": "exchange.account.add",
+      "kind": "dialog",
+      "state": "default",
+      "rows": [
+        "UI-14",
+        "UI-15",
+        "UI-18",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D5 account editor with login, password-mode choice and secret field (stands in for exchange.admin.password)"
+    },
+    {
+      "window": "exchange-server",
+      "entry": "exchange.account.add",
+      "kind": "dialog",
+      "state": "error",
+      "states": [
+        "focus",
+        "error",
+        "disabled"
+      ],
+      "rows": [
+        "UI-12",
+        "UI-14",
+        "UI-15",
+        "UI-18",
+        "UI-19",
+        "UI-37",
+        "UI-38",
+        "UI-44",
+        "UI-50"
+      ],
+      "note": "D5 account editor after invoking Save with empty login: focus ring, refused error frame/line and disabled password editor"
+    },
+    {
+      "window": "files",
+      "entry": "files-body",
+      "kind": "page",
+      "state": "default",
+      "states": [
+        "normal"
+      ],
+      "rows": [
+        "UI-01",
+        "UI-05",
+        "UI-08",
+        "UI-15",
+        "UI-19",
+        "UI-20",
+        "UI-21",
+        "UI-22",
+        "UI-23",
+        "UI-25",
+        "UI-26",
+        "UI-27",
+        "UI-28",
+        "UI-29",
+        "UI-40",
+        "UI-41",
+        "UI-44",
+        "UI-45",
+        "UI-46",
+        "UI-47",
+        "UI-48",
+        "UI-49",
+        "UI-50",
+        "UI-51",
+        "UI-52",
+        "UI-53",
+        "UI-54"
+      ],
+      "note": "Standalone files window opened from viewer floating chrome: places data tree (UI-05), panes and chip legend (UI-29)"
+    },
+    {
+      "window": "editor",
+      "entry": "editor-body",
+      "kind": "page",
+      "state": "default",
+      "states": [
+        "normal"
+      ],
+      "rows": [
+        "UI-01",
+        "UI-08",
+        "UI-11",
+        "UI-12",
+        "UI-16",
+        "UI-19",
+        "UI-20",
+        "UI-21",
+        "UI-22",
+        "UI-26",
+        "UI-29",
+        "UI-40",
+        "UI-41",
+        "UI-44",
+        "UI-45",
+        "UI-46",
+        "UI-47",
+        "UI-48",
+        "UI-49",
+        "UI-50",
+        "UI-51",
+        "UI-52",
+        "UI-53",
+        "UI-54"
+      ],
+      "note": "Canvas image editor opened from viewer floating chrome on sample image"
+    },
+    {
+      "window": "settings",
+      "entry": "recipients",
+      "kind": "page",
+      "state": "default",
+      "states": [
+        "normal",
+        "disabled"
+      ],
+      "rows": [
+        "UI-13",
+        "UI-14",
+        "UI-16",
+        "UI-19",
+        "UI-20",
+        "UI-22",
+        "UI-25",
+        "UI-26",
+        "UI-27"
+      ],
+      "note": "Recipients page with disabled dependent overlay editors while overlay is off"
+    },
+    {
+      "window": "settings",
+      "entry": "resources",
+      "kind": "page",
+      "state": "menu-open",
+      "states": [
+        "normal",
+        "selected"
+      ],
+      "rows": [
+        "UI-23",
+        "UI-26",
+        "UI-41"
+      ],
+      "note": "Open kit popup menu from command bar overflow (@more) composited over Resources page"
+    },
+    {
+      "window": "settings",
+      "entry": "general",
+      "kind": "page",
+      "state": "tooltip",
+      "states": [
+        "hover"
+      ],
+      "rows": [
+        "UI-21",
+        "UI-33"
+      ],
+      "note": "Live kit tooltip shown by hovering glyph-only page header command (@collapse-all)"
+    },
+    {
+      "window": "share-main",
+      "entry": "bc_pick_file",
+      "kind": "dialog",
+      "state": "default",
+      "states": [
+        "normal"
+      ],
+      "rows": [
+        "UI-15",
+        "UI-20",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D6 path picker opened via bc_create on broadcasts page"
+    },
+    {
+      "window": "share-main",
+      "entry": "mounted-disk",
+      "kind": "dialog",
+      "state": "default",
+      "states": [
+        "normal",
+        "empty"
+      ],
+      "rows": [
+        "UI-25",
+        "UI-28",
+        "UI-37",
+        "UI-38"
+      ],
+      "note": "D6 candidates picker opened via disks.mounted on FileDO disks page"
+    },
+    {
+      "window": "viewer",
+      "entry": "floating-chrome",
+      "kind": "surface",
+      "state": "default",
+      "states": [
+        "normal"
+      ],
+      "rows": [
+        "UI-08",
+        "UI-15",
+        "UI-20",
+        "UI-21",
+        "UI-22",
+        "UI-41",
+        "UI-45",
+        "UI-46",
+        "UI-47",
+        "UI-48",
+        "UI-49",
+        "UI-50"
+      ],
+      "note": "Main viewer frame composited with pinned floating chrome panels (chrome_Row1, chrome_Row2, chrome_Status, chrome_WindowControls)"
+    }
+  ],
+  "notCaptured": [
+    {
+      "id": "dialog-share-main-dlg-signin",
+      "kind": "dialog",
+      "subject": "share-main/dlg-signin (exchange account sign-in)",
+      "rows": [
+        "UI-18",
+        "UI-37",
+        "UI-38"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The acc-signin command exists only while the exchange account is signed out (ExchangeAccountGroupModel.Build); the capture machine's account is on line, and signing out would forget this device. share-main/dlg-password-change shows the same secret editor."
+    },
+    {
+      "id": "dialog-share-main-withdraw-server",
+      "kind": "dialog",
+      "subject": "share-main/withdraw-server (switch the server features off)",
+      "rows": [
+        "UI-20",
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The network.withdraw row is drawn only while sharing is hosted in the user session (ServerFeatures.CanWithdraw); on the capture machine the Windows service FastMediaSorterCompanionSFTP hosts it, and the hosting page of this user-edition install offers no service command either. share-main/dlg-disconnect shows the same D1 destructive question."
+    },
+    {
+      "id": "dialog-exchange-server-setup",
+      "kind": "dialog",
+      "subject": "exchange-server/exchange.setup (D7 server setup wizard)",
+      "rows": [
+        "UI-37",
+        "UI-38"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The exchange.server.setup row is visible only while the local exchange server has no account (ExchangeServerPageState.Row); the capture machine's server already has one, and removing it to capture the wizard would change the owner's server."
+    },
+    {
+      "id": "dialog-exchange-server-connstring",
+      "kind": "dialog",
+      "subject": "exchange-server/exchange.connstring (D8 connection string hand-over)",
+      "rows": [
+        "UI-18",
+        "UI-37",
+        "UI-38"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The exchange.server.connstring row is hidden until the local server reports its certificate fingerprint (ExchangeServerPageState.Row); the capture machine's server is stopped, and the capture routes never start a listening server."
+    },
+    {
+      "id": "dialog-exchange-server-admin-password",
+      "kind": "dialog",
+      "subject": "exchange-server/exchange.admin.password (D4 remote administration password)",
+      "rows": [
+        "UI-18",
+        "UI-37",
+        "UI-38"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The remote-exchange page exists only with the remote administration gate open (ShareLanding.IsDrawn, facts.RemoteGate); the gate is shut in this build, so show --page remote-exchange lands on the Share Manager overview. exchange-server/exchange.account.add shows a D5 editor with a secret field."
+    },
+    {
+      "id": "dialogs-d2-d9",
+      "kind": "dialog",
+      "subject": "Dialog frames D2 (progress) and D9 (floating notice / on-air chip)",
+      "rows": [
+        "UI-32",
+        "UI-36",
+        "UI-38"
+      ],
+      "states": [
+        "normal",
+        "loading"
+      ],
+      "reason": "No non-mutating, non-auto-closing ProductRoute exists for D2 or D9: D2 progress dialogs either mutate/elevate/download (service-run, server-enable-run, firewall-repair-run, download-progress, video-convert) or close on completion (diagnosis-run), while D9 floating notices and the on-air chip (UI-36) require an active broadcast listener or transient error/device-toggle triggers."
+    },
+    {
+      "id": "row-ui-34-tabs",
+      "kind": "row",
+      "subject": "UI-34 Tabs",
+      "rows": [
+        "UI-34"
+      ],
+      "states": [
+        "normal",
+        "selected"
+      ],
+      "reason": "UI_STANDARD_MATRIX.md section 3 confirms zero windows use tabs across all seven kit windows."
+    },
+    {
+      "id": "chrome-menus-and-secondary-bars",
+      "kind": "surface",
+      "subject": "Secondary WinForms chrome (ChromeMenu, ChromeToolTip, video transport, document panel, folder path suggestions, tray menus)",
+      "rows": [
+        "UI-23",
+        "UI-33",
+        "UI-45"
+      ],
+      "states": [
+        "hover",
+        "selected"
+      ],
+      "reason": "Kit popup menu (settings/resources menu-open), kit tooltip (settings/general tooltip) and viewer floating chrome (viewer/floating-chrome) are captured live; secondary WinForms popups (ChromeMenu, ChromeToolTip), video transport, document panel and system tray menus cannot be held open cleanly without dedicated media/tray state or synthetic hooks."
+    },
+    {
+      "id": "interactive-and-synthetic-states",
+      "kind": "state",
+      "subject": "Remaining interactive hover and synthetic part states",
+      "rows": [
+        "UI-11",
+        "UI-20",
+        "UI-27",
+        "UI-28",
+        "UI-30",
+        "UI-31",
+        "UI-32"
+      ],
+      "states": [
+        "hover",
+        "absent",
+        "off",
+        "broken",
+        "restricted",
+        "loading"
+      ],
+      "reason": "Focus, error and disabled editor states are captured live via exchange.account.add (error) and settings/recipients; remaining pointer hover on non-tooltip buttons and synthetic fixture part states (absent, off, broken, restricted, loading) are not injected into the built executables."
+    },
+    {
+      "id": "theme-high-contrast",
+      "kind": "theme",
+      "subject": "Windows High Contrast (contrast)",
+      "rows": [
+        "UI-46"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "ShownCapture.CaptureProduct refuses theme='contrast' while Windows SystemParameters.HighContrast is False on the capture desktop (recorded open item per FMSWIN-0523 Q523-7 / B-4)."
+    }
+  ]
+}

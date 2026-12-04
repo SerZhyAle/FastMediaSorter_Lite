@@ -3,9 +3,15 @@ Option Strict On
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
+Imports System.Windows.Input
 Imports System.Windows.Media
+Imports Fms.UiKit.Glyphs
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Probe
+Imports Fms.UiKit.Rows
 Imports Fms.UiKit.Shell
 Imports Ui.Tests.Fixtures
 Imports Ui.Tests.ShellTests
@@ -43,11 +49,19 @@ Public NotInheritable Class PageHeaderFacts
 
                 Dim pNone As New PageNode("p2", "Title", "content.folder")
                 Dim h2 = CreateHeader(host, pNone, New SettingsPage(), body)
-                Assert.Equal(host.Palette().ColorOf("Accent"), DirectCast(h2.GlyphInk, SolidColorBrush).Color)
+                Assert.Equal(host.Palette().ColorOf("AccentRing"), DirectCast(h2.GlyphInk, SolidColorBrush).Color)
 
                 Dim pUnknown As New PageNode("p3", "Title", "content.folder") With {.IdentityInk = "unknown-ink"}
                 Dim h3 = CreateHeader(host, pUnknown, New SettingsPage(), body)
-                Assert.Equal(host.Palette().ColorOf("Accent"), DirectCast(h3.GlyphInk, SolidColorBrush).Color)
+                Assert.Equal(host.Palette().ColorOf("AccentRing"), DirectCast(h3.GlyphInk, SolidColorBrush).Color)
+
+                Dim darkNavyBase = HostTypeFacts.DarkBaseColors()
+                darkNavyBase("Accent") = Color.FromRgb(19, 54, 98)
+                Dim darkNavyPal As New Fms.UiKit.Host.KitPalette(True, False, darkNavyBase)
+                host.SetPalette(darkNavyPal)
+                Dim hNavy = CreateHeader(host, pNone, New SettingsPage(), body)
+                Assert.True(Fms.UiKit.Host.KitPalette.Contrast(DirectCast(hNavy.GlyphInk, SolidColorBrush).Color,
+                                                               darkNavyPal.ColorOf("SurfaceWindow")) >= 3.0)
 
                 host.IsHighContrast = True
                 Dim h4 = CreateHeader(host, pNamed, New SettingsPage(), body)
@@ -81,6 +95,19 @@ Public NotInheritable Class PageHeaderFacts
                 Assert.Equal({"@expand-all", "@collapse-all"}, pairHost.Commands.Select(Function(c) c.Id).ToArray())
                 Assert.False(pairHost.Commands(0).CanRun.Invoke(New CommandContext(Nothing, Nothing, Nothing)))
                 Assert.True(pairHost.Commands(1).CanRun.Invoke(New CommandContext(Nothing, Nothing, Nothing)))
+
+                ' Glyph-only buttons: no visible caption, the caption names the button in tooltip and UIA.
+                Dim pairButtons As Button() = pairHost.Children.OfType(Of Button)().ToArray()
+                Assert.Equal(2, pairButtons.Length)
+                For Each btn As Button In pairButtons
+                    Dim content As Panel = DirectCast(btn.Content, Panel)
+                    Assert.Single(content.Children)
+                    Assert.IsType(Of KitGlyph)(content.Children(0))
+                Next
+                Assert.Equal({"ExpandAll", "CollapseAll"},
+                             pairButtons.Select(Function(b) DirectCast(b.ToolTip, String)).ToArray())
+                Assert.Equal({"ExpandAll", "CollapseAll"},
+                             pairButtons.Select(Function(b) AutomationProperties.GetName(b)).ToArray())
 
                 win.HeaderControl.CollapseAll()
                 Assert.Equal(1, body.SetAllGroupsCalls)
@@ -165,6 +192,79 @@ Public NotInheritable Class PageHeaderFacts
                 KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
                 Dim w As New KitWindow(spec, host)
                 Assert.Null(w.View.Header)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Shell_structural_containers_are_not_focus_or_tab_stops()
+        Sta.Run(
+            Sub()
+                KitApp.CloseAll()
+                Dim standaloneHeader As New PageHeader()
+                Dim standaloneView As New ShellView()
+                Dim standaloneSearch As New SearchBox()
+                Dim standaloneStatus As New StatusBand()
+                For Each ctl As Control In New Control() {standaloneHeader, standaloneView, standaloneSearch, standaloneStatus}
+                    Assert.False(ctl.Focusable)
+                    Assert.False(ctl.IsTabStop)
+                Next
+
+                Dim host As New ShellFixtureHost()
+                Dim opt As Boolean = False
+                PageHost.RegisterBody(GetType(SettingsPage),
+                                      Function(p, c, s, h) SettingsPageBody.Create(p, DirectCast(c, SettingsPage), s, h))
+                Dim page As New PageNode("general", "General", "app.info") With {
+                    .Purpose = "General settings",
+                    .Content = Function() New SettingsPage With {
+                        .Groups = New SettingGroup() {
+                            New SettingGroup("g1", "Behaviour") With {
+                                .InitiallyOpen = True,
+                                .Rows = New SettingBase() {
+                                    New BoolSetting("opt1", "Autoplay") With {
+                                        .Read = Function() opt,
+                                        .Write = Sub(v) opt = v
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Dim spec As New WindowSpec("hdr-focus-win", Function() "Win", Function() NavTree.Single(page)) With {
+                    .HelpSurface = "settings",
+                    .Searchable = True,
+                    .StatusLine = Function() New StatusLine With {.Text = "Ready", .Tone = Tone.Ok}
+                }
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                Dim w As KitWindow = KitApp.OpenWindow(spec, IntPtr.Zero)
+                w.Left = -32000
+                Try
+                    w.Navigate("general")
+                    w.View.UpdateLayout()
+
+                    Assert.False(w.View.Focusable)
+                    Assert.False(w.View.IsTabStop)
+                    Assert.False(w.HeaderControl.Focusable)
+                    Assert.False(w.HeaderControl.IsTabStop)
+                    Assert.False(w.SearchBoxControl.Focusable)
+                    Assert.False(w.SearchBoxControl.IsTabStop)
+                    Assert.False(w.StatusBandControl.Focusable)
+                    Assert.False(w.StatusBandControl.IsTabStop)
+
+                    Dim stops As List(Of FrameworkElement) = InteractionRules.TabSequence(w.View)
+                    Assert.DoesNotContain(DirectCast(w.View, FrameworkElement), stops)
+                    Assert.DoesNotContain(DirectCast(w.HeaderControl, FrameworkElement), stops)
+                    Assert.DoesNotContain(DirectCast(w.SearchBoxControl, FrameworkElement), stops)
+                    Assert.DoesNotContain(DirectCast(w.StatusBandControl, FrameworkElement), stops)
+                    Assert.NotEmpty(stops)
+
+                    For Each fe As FrameworkElement In stops
+                        Dim peer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(fe)
+                        Assert.NotNull(peer)
+                        Assert.False(String.IsNullOrWhiteSpace(peer.GetName()))
+                    Next
+                Finally
+                    KitApp.CloseAll()
+                End Try
             End Sub)
     End Sub
 

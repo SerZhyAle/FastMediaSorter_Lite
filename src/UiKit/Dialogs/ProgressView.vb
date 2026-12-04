@@ -281,6 +281,7 @@ Namespace Dialogs
                         .VerticalAlignment = VerticalAlignment.Center
                     }
                     g.SetResourceReference(KitGlyph.InkProperty, "Theme.Success")
+                    Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
                     row.Children.Add(g)
                 Else
                     row.Children.Add(New Border With {.Width = m.Glyph + m.Gap})

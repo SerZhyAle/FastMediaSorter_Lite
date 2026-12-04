@@ -14,6 +14,9 @@ Option Infer On
 ''' </summary>
 Friend NotInheritable Class ProductRoute
 
+    ''' <summary>Placeholder replaced at capture launch with a generated deterministic sample PNG path.</summary>
+    Friend Const SampleImageToken As String = "<sample-image>"
+
     ''' <summary>What the capture does to a control on the way.</summary>
     Friend Enum StepKind
         ''' <summary>Press a button (the UI Automation invoke pattern).</summary>
@@ -22,6 +25,33 @@ Friend NotInheritable Class ProductRoute
         InvokeMenu
         ''' <summary>Tick a check box that is off (the toggle pattern); a box that is already on stays on.</summary>
         TurnOn
+        ''' <summary>Select a page in the window's navigation list (the selection-item pattern on its ListItem): for a page
+        ''' the program draws only some seconds after its landing, so a cold-start landing on it falls back elsewhere
+        ''' (external-control is drawn once the exchange account is on line, ShareLanding.IsDrawn).</summary>
+        SelectPage
+        ''' <summary>Move the pointer onto a control to raise its tooltip.</summary>
+        Hover
+    End Enum
+
+    ''' <summary>How the route reaches and frames its capture target.</summary>
+    Friend Enum RouteTargetKind
+        ''' <summary>Standard modal dialog opened from a host window and captured directly.</summary>
+        Dialog
+        ''' <summary>Dialog opened via landing steps, then driven into a target state via <see cref="PostSteps"/>.</summary>
+        DialogState
+        ''' <summary>Shown page whose open popup menu or tooltip is triggered via <see cref="PostSteps"/> and composited.</summary>
+        PageOverlay
+        ''' <summary>Modal kit window (<c>files</c>, <c>editor</c>) opened via viewer chrome button after <c>open</c>.</summary>
+        Window
+        ''' <summary>Non-kit viewer surface (<c>viewer/floating-chrome</c>) captured as a multi-HWND composite.</summary>
+        ViewerSurface
+    End Enum
+
+    ''' <summary>Popup overlay kind expected after running <see cref="PostSteps"/> on a <see cref="RouteTargetKind.PageOverlay"/> route.</summary>
+    Friend Enum OverlayPopupKind
+        None
+        Menu
+        ToolTip
     End Enum
 
     Friend NotInheritable Class RouteStep
@@ -34,18 +64,32 @@ Friend NotInheritable Class ProductRoute
         Friend ReadOnly Property Kind As StepKind
     End Class
 
-    Private Sub New(window As String, dialogId As String, hostWindow As String, arguments As String(), steps As RouteStep())
+    Private Sub New(window As String, dialogId As String, hostWindow As String, arguments As String(), steps As RouteStep(),
+                    Optional state As String = "default",
+                    Optional targetKind As RouteTargetKind = RouteTargetKind.Dialog,
+                    Optional postSteps As RouteStep() = Nothing,
+                    Optional overlayKind As OverlayPopupKind = OverlayPopupKind.None,
+                    Optional chromePanel As String = "",
+                    Optional chromeButtonKey As String = "",
+                    Optional needsViewerChrome As Boolean = False)
         Me.Window = window
         Me.DialogId = dialogId
         Me.HostWindow = hostWindow
         Me.Arguments = arguments
-        Me.Steps = steps
+        Me.Steps = If(steps, Array.Empty(Of RouteStep)())
+        Me.State = If(String.IsNullOrEmpty(state), "default", state)
+        Me.TargetKind = targetKind
+        Me.PostSteps = If(postSteps, Array.Empty(Of RouteStep)())
+        Me.OverlayKind = overlayKind
+        Me.ChromePanel = If(chromePanel, "")
+        Me.ChromeButtonKey = If(chromeButtonKey, "")
+        Me.NeedsViewerChrome = needsViewerChrome
     End Sub
 
-    ''' <summary>The window id the dialog scene is declared under (a catalog window id such as settings or ask).</summary>
+    ''' <summary>The window id the dialog or surface is declared under (a catalog window id or <c>viewer</c>).</summary>
     Friend ReadOnly Property Window As String
 
-    ''' <summary>The dialog or question id; the automation ID of the window the program shows.</summary>
+    ''' <summary>The dialog, page, or surface entry id; for dialogs, the automation ID of the window the program shows.</summary>
     Friend ReadOnly Property DialogId As String
 
     ''' <summary>The automation ID of the program window that holds the controls of <see cref="Steps"/>.</summary>
@@ -56,6 +100,27 @@ Friend NotInheritable Class ProductRoute
 
     ''' <summary>The controls pressed from the landing, in order; the dialog is shown by the last one.</summary>
     Friend ReadOnly Property Steps As IReadOnlyList(Of RouteStep)
+
+    ''' <summary>The target scene state this route produces (e.g. <c>default</c>, <c>error</c>, <c>menu-open</c>, <c>tooltip</c>).</summary>
+    Friend ReadOnly Property State As String
+
+    ''' <summary>How the capture host opens and composites this target.</summary>
+    Friend ReadOnly Property TargetKind As RouteTargetKind
+
+    ''' <summary>Steps executed after scaling the opened dialog or page (for <see cref="RouteTargetKind.DialogState"/> and <see cref="RouteTargetKind.PageOverlay"/>).</summary>
+    Friend ReadOnly Property PostSteps As IReadOnlyList(Of RouteStep)
+
+    ''' <summary>The popup kind expected for <see cref="RouteTargetKind.PageOverlay"/> routes.</summary>
+    Friend ReadOnly Property OverlayKind As OverlayPopupKind
+
+    ''' <summary>Automation ID of the floating <c>ChromeHost</c> panel holding the button for <see cref="RouteTargetKind.Window"/>.</summary>
+    Friend ReadOnly Property ChromePanel As String
+
+    ''' <summary>Russian localization key for the button name inside <see cref="ChromePanel"/>.</summary>
+    Friend ReadOnly Property ChromeButtonKey As String
+
+    ''' <summary>True when the route requires viewer <c>ChromePinned=1</c> and recent/folder state snapshot and restore.</summary>
+    Friend ReadOnly Property NeedsViewerChrome As Boolean
 
     Private Shared Function Step_(id As String, kind As StepKind) As RouteStep
         Return New RouteStep(id, kind)
@@ -97,18 +162,40 @@ Friend NotInheritable Class ProductRoute
                          {Step_("html-clear-history", StepKind.Invoke)}),
         New ProductRoute("ask", "ask-clear-converter-pages", "settings", {"settings", "open", "documents-converter", "--row", "doc_converter_clear"},
                          {Step_("doc-converter-clear", StepKind.Invoke)}),
+        New ProductRoute("ask", "ask-clear-recent-list", "settings", {"settings", "open", "history"},
+                         {Step_("history-clear", StepKind.Invoke)}),
         New ProductRoute("ask", "exchange-connect", "settings", {"settings", "open", "devices"},
                          {Step_("devices_add", StepKind.Invoke)}),
         New ProductRoute("ask", "phone-code", "settings", {"settings", "open", "resources"},
                          {Step_("@more", StepKind.Invoke), Step_("res_ShowPhoneCode", StepKind.InvokeMenu)}),
+        New ProductRoute("share-main", "server-enable", "share-main", {"show", "--page", "folders"},
+                         {Step_("folders.gate.enable", StepKind.Invoke)}),
+        New ProductRoute("share-main", "qr-zoom", "share-main", {"show", "--page", "phone"},
+                         {Step_("phone.code.qr.zoom", StepKind.Invoke)}),
+        New ProductRoute("share-main", "firewall-repair", "share-main", {"show", "--page", "internet"},
+                         {Step_("internet.state.firewall.repair", StepKind.Invoke)}),
+        New ProductRoute("share-main", "disk-options", "share-main", {"show", "--page", "disks"},
+                         {Step_("disks.add", StepKind.Invoke)}),
+        New ProductRoute("share-main", "mounted-disk", "share-main", {"show", "--page", "disks"},
+                         {Step_("disks.mounted", StepKind.Invoke)}),
+        New ProductRoute("share-main", "bc_pick_file", "share-main", {"show", "--page", "broadcasts"},
+                         {Step_("bc_create", StepKind.Invoke)}),
+        New ProductRoute("share-main", "bc_pick_folder", "share-main", {"show", "--page", "broadcasts"},
+                         {Step_("@more", StepKind.Invoke), Step_("bc_create_folder", StepKind.InvokeMenu)}),
         New ProductRoute("share-main", "dlg-signin", "share-main", {"show", "--page", "exchange-account"},
                          {Step_("acc-signin", StepKind.Invoke)}),
+        New ProductRoute("share-main", "dlg-password-change", "share-main", {"show", "--page", "exchange-account"},
+                         {Step_("acc-change-password", StepKind.Invoke)}),
+        New ProductRoute("share-main", "dlg-disconnect", "share-main", {"show", "--page", "exchange-account"},
+                         {Step_("acc-disconnect", StepKind.Invoke)}),
+        New ProductRoute("share-main", "dlg-account-delete", "share-main", {"show", "--page", "exchange-account"},
+                         {Step_("@more", StepKind.Invoke), Step_("acc-delete", StepKind.InvokeMenu)}),
         New ProductRoute("exchange-server", "exchange.connstring", "exchange-server", {"show", "--page", "exchange"},
                          {Step_("exchange.server.connstring.run", StepKind.Invoke)}),
         New ProductRoute("share-main", "send-logs-consent", "share-main", {"show", "--page", "help"},
                          {Step_("managerSupportBundle", StepKind.Invoke)}),
-        New ProductRoute("share-main", "dlg-ec-log", "share-main", {"show", "--page", "external-control"},
-                         {Step_("ec-open-log", StepKind.Invoke)}),
+        New ProductRoute("share-main", "dlg-ec-log", "share-main", {"show", "--page", "exchange-account"},
+                         {Step_("external-control", StepKind.SelectPage), Step_("ec-open-log", StepKind.Invoke)}),
         New ProductRoute("share-main", "withdraw-server", "share-main", {"show", "--page", "network"},
                          {Step_("network.withdraw", StepKind.Invoke)}),
         New ProductRoute("share-main", "service-switch", "share-main", {"show", "--page", "hosting"},
@@ -158,20 +245,60 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("exchange-server", "exchange.remote.target", "exchange-server", {"show", "--page", "remote-exchange"},
                          {Step_("remote.conn.add", StepKind.Invoke)}),
         New ProductRoute("exchange-server", "exchange.admin.password", "exchange-server", {"show", "--page", "remote-exchange"},
-                         {Step_("remote.signin", StepKind.Invoke)})}
+                         {Step_("remote.signin", StepKind.Invoke)}),
+        New ProductRoute("exchange-server", "exchange.radmin.qr.dialog", "exchange-server", {"show", "--page", "exchange-remote-admin"},
+                         {Step_("exchange.radmin.qr.run", StepKind.Invoke)}),
+        New ProductRoute("exchange-server", "exchange.account.add", "exchange-server", {"show", "--page", "exchange-accounts"},
+                         {Step_("exchange.accounts.add", StepKind.Invoke)},
+                         state:="error", targetKind:=RouteTargetKind.DialogState,
+                         postSteps:={Step_("save", StepKind.Invoke)}),
+        New ProductRoute("settings", "resources", "settings", {"settings", "open", "resources"},
+                         Array.Empty(Of RouteStep)(),
+                         state:="menu-open", targetKind:=RouteTargetKind.PageOverlay,
+                         postSteps:={Step_("@more", StepKind.Invoke)}, overlayKind:=OverlayPopupKind.Menu),
+        New ProductRoute("settings", "general", "settings", {"settings", "open", "general"},
+                         Array.Empty(Of RouteStep)(),
+                         state:="tooltip", targetKind:=RouteTargetKind.PageOverlay,
+                         postSteps:={Step_("@collapse-all", StepKind.Hover)}, overlayKind:=OverlayPopupKind.ToolTip),
+        New ProductRoute("files", "files-body", "Main_Form", {"open", SampleImageToken},
+                         Array.Empty(Of RouteStep)(),
+                         state:="default", targetKind:=RouteTargetKind.Window,
+                         chromePanel:="chrome_Row1", chromeButtonKey:="Панель изображений", needsViewerChrome:=True),
+        New ProductRoute("editor", "editor-body", "Main_Form", {"open", SampleImageToken},
+                         Array.Empty(Of RouteStep)(),
+                         state:="default", targetKind:=RouteTargetKind.Window,
+                         chromePanel:="chrome_Row2", chromeButtonKey:="Редактировать", needsViewerChrome:=True),
+        New ProductRoute("viewer", "floating-chrome", "Main_Form", {"open", SampleImageToken},
+                         Array.Empty(Of RouteStep)(),
+                         state:="default", targetKind:=RouteTargetKind.ViewerSurface, needsViewerChrome:=True)}
 
     ''' <summary>Every declared route.</summary>
     Friend Shared Function All() As IReadOnlyList(Of ProductRoute)
         Return Routes
     End Function
 
-    ''' <summary>The route to a dialog of a window, or Nothing when the built program has no declared way to it.</summary>
+    ''' <summary>The default-state dialog route to a dialog of a window, or Nothing when none is declared.</summary>
     Friend Shared Function Find(windowId As String, dialogId As String) As ProductRoute
+        Return Find(windowId, dialogId, "default", isDialog:=True)
+    End Function
+
+    ''' <summary>The route matching window, entry, state, and dialog vs page/window/surface kind, or Nothing.</summary>
+    Friend Shared Function Find(windowId As String, entryId As String, state As String, isDialog As Boolean) As ProductRoute
+        Dim targetState As String = If(String.IsNullOrEmpty(state), "default", state)
         For Each route As ProductRoute In Routes
-            If String.Equals(route.Window, windowId, StringComparison.Ordinal) AndAlso
-               String.Equals(route.DialogId, dialogId, StringComparison.Ordinal) Then Return route
+            Dim routeIsDialog As Boolean = (route.TargetKind = RouteTargetKind.Dialog OrElse route.TargetKind = RouteTargetKind.DialogState)
+            If routeIsDialog = isDialog AndAlso
+               String.Equals(route.Window, windowId, StringComparison.Ordinal) AndAlso
+               String.Equals(route.DialogId, entryId, StringComparison.Ordinal) AndAlso
+               String.Equals(route.State, targetState, StringComparison.Ordinal) Then Return route
         Next
         Return Nothing
+    End Function
+
+    ''' <summary>Non-kit surface entries declared for <paramref name="windowId"/> (e.g. <c>viewer/floating-chrome</c>).</summary>
+    Friend Shared Function SurfaceEntries(windowId As String) As IReadOnlyList(Of ProductRoute)
+        Return Routes.Where(Function(r) r.TargetKind = RouteTargetKind.ViewerSurface AndAlso
+                                        String.Equals(r.Window, windowId, StringComparison.Ordinal)).ToArray()
     End Function
 
 End Class

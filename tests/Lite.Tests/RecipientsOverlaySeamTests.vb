@@ -147,7 +147,77 @@ Public Class RecipientsOverlaySeamTests
         Assert.DoesNotContain("PersistRecipientsOverlayRepairedPosition", overlay)
         Assert.Contains("If recipients_Drag_Active Then Return New Rectangle(recipients_Overlay.Location, recipients_Overlay.Size)",
                         MemberBody(overlay, "Private Function RecipientsOverlayPlacedRect()"))
-        Assert.Contains("recipients_Drag_Active OrElse RecipientsOverlayPlacedRect().Contains(pointer)", Source("Main_Form.Chrome.vb"))
+        Dim tick As String = MemberBody(Source("Main_Form.Chrome.vb"), "Private Function ChromeTickRecipientsOverlay(")
+        Assert.Contains("recipients_Drag_Active OrElse", tick)
+        Assert.Contains("(pointerOnViewer AndAlso RecipientsOverlayPlacedRect().Contains(pointer))", tick)
+    End Sub
+
+    <Fact>
+    Public Sub Floating_chrome_and_recipients_ticks_gate_hover_and_hot_zone_on_pointer_window()
+        Dim chrome As String = Source("Main_Form.Chrome.vb")
+        Dim helper As String = MemberBody(chrome, "Private Function ChromePointerTargetsViewer(")
+        Assert.Contains("ChromeWindowFromPoint(", helper)
+        Assert.Contains("GetAncestor(under, GaRoot)", helper)
+        Assert.Contains("ChromeAutoHide.PointerTargetsViewerSurface(root, surfaces)", helper)
+
+        Dim panelTick As String = MemberBody(chrome, "Private Sub Chrome_Timer_Tick(")
+        Assert.Contains("Dim pointerOnViewer As Boolean = usable AndAlso ChromePointerTargetsViewer(pointer)", panelTick)
+        Assert.Contains("Dim over As Boolean = pointerOnViewer AndAlso rect.Contains(pointer)", panelTick)
+        Assert.Contains("Dim hotZoneReveal As Boolean = active AndAlso moved AndAlso pointerOnViewer AndAlso", panelTick)
+
+        Dim overlayTick As String = MemberBody(chrome, "Private Function ChromeTickRecipientsOverlay(")
+        Assert.Contains("Dim hotZone As Boolean = windowActive AndAlso pointerMoved AndAlso pointerOnViewer AndAlso", overlayTick)
+
+        Dim videoHide As String = MemberBody(Source("Main_Form.VideoControls.vb"), "Private Sub Video_Controls_Hide_Timer_Tick(")
+        Assert.Contains("ChromePointerTargetsViewer(Cursor.Position)", videoHide)
+    End Sub
+
+    <Fact>
+    Public Sub Scale_preview_and_chrome_pinning_never_activate_or_rise_above_covering_windows()
+        Dim pinning As String = Source("Main_Form.WindowPinning.vb")
+        Dim pinBody As String = MemberBody(pinning, "Friend Sub PinToViewerBand(")
+        Assert.Contains("PinSetWindowPos(", pinBody)
+        Assert.Contains("Pin_Swp_Band", pinBody)
+        Assert.Contains("IsWindowNativeTopMost(child.Handle) = targetTopMost", pinBody)
+
+        Dim hostSource As String = Source("Chrome\ChromeHost.vb")
+        Dim keepAbove As String = MemberBody(hostSource, "Friend Sub KeepAboveHost(")
+        Assert.Contains("ChromeAutoHide.InkInsertAfter(", keepAbove)
+        Dim present As String = MemberBody(hostSource, "Public Sub Present(host As Form,")
+        Assert.Contains("IsNativeTopMost(Handle) <> hostTopMost", present)
+        Assert.Contains("SetWindowPos(Handle, If(hostTopMost, Hwnd_TopMost, Hwnd_NoTopMost), 0, 0, 0, 0, Swp_Restack)", present)
+
+        Dim chrome As String = Source("Main_Form.Chrome.vb")
+        Dim raiseBody As String = MemberBody(chrome, "Private Sub ChromeRaiseWindow(")
+        Assert.Contains("ChromeCeilingHandle()", raiseBody)
+        Assert.Contains("KeepInkAboveHost()", raiseBody)
+
+        Dim revealBody As String = MemberBody(chrome, "Private Sub ChromeRevealForScalePreview()")
+        Assert.Contains("chrome_Scale_Preview_Until =", revealBody)
+        Assert.Contains("ChromeRaiseProtectedSurfaces()", revealBody)
+
+        Dim panelShow As String = MemberBody(chrome, "Private Sub ApplyChromeVisibility(")
+        Assert.True(panelShow.IndexOf("ChromeRaiseWindow(p.Host)", StringComparison.Ordinal) >
+                    panelShow.IndexOf("p.Host.Visible = True", StringComparison.Ordinal))
+        Assert.True(panelShow.IndexOf("ChromeMenu.RaiseOpenChain()", StringComparison.Ordinal) >
+                    panelShow.IndexOf("ChromeRaiseWindow(p.Host)", StringComparison.Ordinal))
+
+        Dim overlayShow As String = MemberBody(chrome, "Private Sub ApplyRecipientsOverlayVisibility()")
+        Assert.True(overlayShow.IndexOf("ChromeRaiseWindow(recipients_Overlay)", StringComparison.Ordinal) >
+                    overlayShow.IndexOf("recipients_Overlay.Visible = True", StringComparison.Ordinal))
+        Assert.True(overlayShow.IndexOf("ChromeMenu.RaiseOpenChain()", StringComparison.Ordinal) >
+                    overlayShow.IndexOf("ChromeRaiseWindow(recipients_Overlay)", StringComparison.Ordinal))
+
+        Dim panelTick As String = MemberBody(chrome, "Private Sub Chrome_Timer_Tick(")
+        Assert.Contains("ChromeAutoHide.ScalePreviewHeld(now, chrome_Scale_Preview_Until)", panelTick)
+        Dim overlayTick As String = MemberBody(chrome, "Private Function ChromeTickRecipientsOverlay(")
+        Assert.Contains("ChromeAutoHide.ScalePreviewHeld(nowMs, chrome_Scale_Preview_Until)", overlayTick)
+
+        Dim transportShow As String = MemberBody(Source("Main_Form.VideoControls.vb"), "Friend Sub ShowVideoControls()")
+        Assert.True(transportShow.IndexOf("ChromeRaiseWindow(video_Chrome_Host)", StringComparison.Ordinal) >
+                    transportShow.IndexOf("video_Chrome_Host.Show()", StringComparison.Ordinal))
+        Assert.True(transportShow.IndexOf("ChromeMenu.RaiseOpenChain()", StringComparison.Ordinal) >
+                    transportShow.IndexOf("ChromeRaiseWindow(video_Chrome_Host)", StringComparison.Ordinal))
     End Sub
 
     <Fact>

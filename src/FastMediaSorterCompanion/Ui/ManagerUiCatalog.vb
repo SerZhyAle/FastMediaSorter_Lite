@@ -65,7 +65,7 @@ Friend NotInheritable Class ManagerUiCatalog
     Friend Shared Function ShareMainTree(ctx As ManagerPageContext) As NavTree
         Return New NavTree With {.Sections = New NavSection() {
             New NavSection("sec-overview", "") With {.Entries = OverviewEntries(ctx)},
-            New NavSection("sec-windows", Localization.T("Окна")) With {.Entries = WindowEntries(ctx)},
+            New NavSection("sec-windows", Localization.T("Переход")) With {.Entries = WindowEntries(ctx)},
             New NavSection("sec-sharing", Localization.T("Папки для телефона")) With {.Entries = SharingEntries(ctx)},
             New NavSection("sec-account", Localization.T("Учётная запись обмена")) With {.Entries = AccountEntries(ctx)},
             New NavSection("sec-broadcasts", Localization.T("Трансляции")) With {.Entries = BroadcastEntries(ctx)},
@@ -103,8 +103,8 @@ Friend NotInheritable Class ManagerUiCatalog
 
     ' ---- slots: each owner adds its nodes here, in the order of structure/sm-shell.md 2.2 ----------------------
     ''' <summary>The unnamed top section: the overview alone. The doors to the other windows are a block of their own
-    ''' under the heading «Окна» (owner decision, 2026-12-02): a jump row is drawn as a button there, and a jump row
-    ''' with no header of its own read as a tab of the section above it.</summary>
+    ''' of their own (owner decision, 2026-12-02): a jump row is drawn as a button there, and a jump row with no header
+    ''' of its own read as a tab of the section above it. The heading is «Переход» (owner decision, 2026-12-04).</summary>
     Private Shared Function OverviewEntries(ctx As ManagerPageContext) As NavEntry()
         Return New NavEntry() {OverviewPage.Node(ctx)}
     End Function

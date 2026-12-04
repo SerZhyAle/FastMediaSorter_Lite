@@ -16,6 +16,7 @@ Friend NotInheritable Class FileTypesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("file-types", Localization.T("Типы файлов"), PageGlyph) With {
+            .IdentityInk = "settingsNavFiles",
             .Purpose = Localization.T("Какие файлы показывает папка и какие файлы Windows открывает в этой программе. Отметьте форматы в списке: если отмечено всё, показываются все поддерживаемые."),
             .HelpId = "settings.file-types",
             .Content = Function() Build(ctx)}

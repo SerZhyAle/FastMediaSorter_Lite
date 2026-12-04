@@ -203,6 +203,98 @@ Public NotInheritable Class CaptureAttestationFacts
         Assert.Null(snapshot)
     End Sub
 
+    <Fact>
+    Public Sub Read_exe_build_number_returns_empty_for_missing_path()
+        Assert.Equal("", ShownCapture.ReadExeBuildNumber(Nothing))
+        Assert.Equal("", ShownCapture.ReadExeBuildNumber(""))
+        Dim missingPath As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nonexistent-" & Guid.NewGuid().ToString("N") & ".exe")
+        Assert.Equal("", ShownCapture.ReadExeBuildNumber(missingPath))
+    End Sub
+
+    <Fact>
+    Public Sub Read_exe_build_number_reads_version_from_an_existing_assembly()
+        Dim buildNumber As String = ShownCapture.ReadExeBuildNumber(GetType(ShownCapture).Assembly.Location)
+        Assert.False(String.IsNullOrWhiteSpace(buildNumber))
+        Assert.Contains(".", buildNumber)
+    End Sub
+
+    <Fact>
+    Public Sub Theme_luminance_samples_only_the_top_chrome_strip_for_editor()
+        Const width As Integer = 16
+        Const height As Integer = 40
+        Const stripRows As Integer = 6 ' 15% of 40 = 6
+        Dim lightChromePixels(width * height * 4 - 1) As Byte
+        Dim darkChromePixels(width * height * 4 - 1) As Byte
+        For y As Integer = 0 To height - 1
+            Dim inStrip As Boolean = (y < stripRows)
+            Dim lightLevel As Byte = If(inStrip, CByte(240), CByte(32))
+            Dim darkLevel As Byte = If(inStrip, CByte(32), CByte(240))
+            For x As Integer = 0 To width - 1
+                Dim idx As Integer = (y * width + x) * 4
+                lightChromePixels(idx) = lightLevel
+                lightChromePixels(idx + 1) = lightLevel
+                lightChromePixels(idx + 2) = lightLevel
+                lightChromePixels(idx + 3) = 255
+                darkChromePixels(idx) = darkLevel
+                darkChromePixels(idx + 1) = darkLevel
+                darkChromePixels(idx + 2) = darkLevel
+                darkChromePixels(idx + 3) = 255
+            Next
+        Next
+        Dim lightEditor = System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, Nothing, lightChromePixels, width * 4)
+        Dim darkEditor = System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, Nothing, darkChromePixels, width * 4)
+        lightEditor.Freeze()
+        darkEditor.Freeze()
+
+        Assert.Null(ShownCapture.ThemeRenderRefusal("light", ShownCapture.ThemeLuminance(lightEditor, "editor")))
+        Assert.NotNull(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(lightEditor, "editor")))
+        Assert.Null(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(darkEditor, "editor")))
+        Assert.NotNull(ShownCapture.ThemeRenderRefusal("light", ShownCapture.ThemeLuminance(darkEditor, "editor")))
+    End Sub
+
+    <Fact>
+    Public Sub Snapshot_with_viewer_chrome_pins_restores_or_deletes_viewer_keys()
+        Dim app As String = "FmsCaptureChromeFacts_" & Guid.NewGuid().ToString("N")
+        Const section As String = "FastMediaSorter"
+        Try
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ChromePinned", "0")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ImageFolder", "D:\OwnerPhotos")
+            Dim snapshot As Dictionary(Of String, String) = ShownCapture.SnapshotValues(app, section, pinViewerChrome:=True)
+
+            Assert.Null(ShownCapture.WriteSceneValues(app, section, "ar", "dark", pinViewerChrome:=True))
+            Assert.Equal("1", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromePinned", "<none>"))
+            Assert.Equal("Normal", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppWindowState", "<none>"))
+            Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppSuperFullScreen", "<none>"))
+
+            ShownCapture.RestoreValues(app, section, snapshot)
+
+            Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromePinned", "<none>"))
+            Assert.Equal("D:\OwnerPhotos", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ImageFolder", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppWindowState", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppSuperFullScreen", "<none>"))
+        Finally
+            Try
+                Microsoft.VisualBasic.Interaction.DeleteSetting(app)
+            Catch ex As ArgumentException
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Ensure_sample_image_writes_two_deterministic_png_files()
+        Dim folder As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fms-capture-sample-facts-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim primary As String = ShownCapture.EnsureSampleImage(folder)
+            Dim secondary As String = System.IO.Path.Combine(folder, "sample-2.png")
+            Assert.True(System.IO.File.Exists(primary))
+            Assert.True(System.IO.File.Exists(secondary))
+            Assert.True(New System.IO.FileInfo(primary).Length > 100)
+            Assert.True(New System.IO.FileInfo(secondary).Length > 100)
+        Finally
+            If System.IO.Directory.Exists(folder) Then System.IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
     Private Shared Function Solid(level As Byte) As BitmapSource
         Const side As Integer = 16
         Dim pixels(side * side * 4 - 1) As Byte

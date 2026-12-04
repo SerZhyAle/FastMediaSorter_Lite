@@ -13,6 +13,7 @@ Friend NotInheritable Class AudioPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("audio", Localization.T("Аудио"), "content.audio") With {
+            .IdentityInk = "settingsNavAudio",
             .Purpose = Localization.T("Переход между звуковыми файлами, громкость по умолчанию, панель плеера и таймер сна."),
             .HelpId = "settings.audio",
             .Content = Function() Build(ctx)}

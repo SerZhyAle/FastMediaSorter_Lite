@@ -1,8 +1,12 @@
 Option Strict On
 
+Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
+Imports System.Windows.Input
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
 Imports Ui.Tests.Fixtures
@@ -196,6 +200,177 @@ Public NotInheritable Class ChoiceTextSliderFacts
                 Assert.False(liveSm.IsEditing)
                 liveSm.CommitEdit()
                 Assert.Equal(2, sliderWrites)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Choice_items_and_row_containers_expose_visible_UIA_names_not_type_names()
+        Sta.Run(
+            Sub()
+                Assert.Equal("Alpha", New ChoiceItem("a", "Alpha").ToString())
+                Assert.Equal("127.0.0.1", New ChoiceItem("b", ChrW(&H202A) & "127.0.0.1" & ChrW(&H202C)).ToString())
+                Assert.Equal("", New ChoiceItem("c", Nothing).ToString())
+
+                Dim boolVal As Boolean = True
+                Dim themeVal As String = "system"
+                Dim sliderVal As Integer = 50
+                Dim countVal As Integer = 5
+                Dim radioVal As String = "r1"
+
+                Dim grp As New SettingGroup("g_gen", "General") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b1", "Autoplay") With {.Read = Function() boolVal, .Write = Sub(v) boolVal = v},
+                        New ChoiceSetting("theme", "Theme") With {
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("system", "As in system"),
+                                New ChoiceItem("light", "Light"),
+                                New ChoiceItem("dark", "Dark")
+                            },
+                            .Read = Function() themeVal,
+                            .Write = Sub(v) themeVal = v
+                        },
+                        New ActionSetting("act", "Tools") With {
+                            .Commands = New KitCommand() {New KitCommand("run", "Run", Function(c) Task.CompletedTask)}
+                        },
+                        New SliderSetting("s1", "Opacity") With {
+                            .Minimum = 0, .Maximum = 100,
+                            .Read = Function() sliderVal, .Write = Sub(v) sliderVal = v
+                        },
+                        New InfoSetting("info", "Status") With {.Value = Function() "Ready"},
+                        New NumberSetting("num", "Count") With {
+                            .Minimum = 1, .Maximum = 10,
+                            .Read = Function() countVal, .Write = Sub(v) countVal = v
+                        },
+                        New ChoiceSetting("rad", "Radio") With {
+                            .Style = ChoiceStyle.Radio,
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("r1", "One"),
+                                New ChoiceItem("r2", "Two")
+                            },
+                            .Read = Function() radioVal,
+                            .Write = Sub(v) radioVal = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Assert.Equal("General", bench.Groups(0).ToString())
+
+                Dim win = ListTestHost.ShowElement(bench.Root, 760.0, 600.0)
+                Try
+                    Dim combo = TryCast(bench.Editor("theme"), ComboBox)
+                    Assert.NotNull(combo)
+                    combo.IsDropDownOpen = True
+                    ListTestHost.Pump(win.Dispatcher)
+                    Try
+                        Dim expectedChoices As String() = {"As in system", "Light", "Dark"}
+                        For i As Integer = 0 To expectedChoices.Length - 1
+                            Dim item = TryCast(combo.ItemContainerGenerator.ContainerFromIndex(i), ComboBoxItem)
+                            Assert.NotNull(item)
+                            Assert.Equal(expectedChoices(i), AutomationProperties.GetName(item))
+                            Dim itemPeer = UIElementAutomationPeer.CreatePeerForElement(item)
+                            Assert.NotNull(itemPeer)
+                            Assert.Equal(expectedChoices(i), itemPeer.GetName())
+                        Next
+                        Dim comboPeer = UIElementAutomationPeer.CreatePeerForElement(combo)
+                        Assert.NotNull(comboPeer)
+                        Dim childNames = comboPeer.GetChildren().
+                            Where(Function(p) TypeOf p Is ListBoxItemAutomationPeer).
+                            Select(Function(p) p.GetName()).
+                            ToArray()
+                        Assert.Equal(expectedChoices, childNames)
+                    Finally
+                        combo.IsDropDownOpen = False
+                        ListTestHost.Pump(win.Dispatcher)
+                    End Try
+
+                    Dim block = RowBench.Descendants(Of GroupBlock)(bench.Root).First()
+                    Dim rowsList = TryCast(block.Template.FindName("PART_Rows", block), ItemsControl)
+                    Assert.NotNull(rowsList)
+                    Dim expectedRows As String() = {"Autoplay", "Theme", "Tools", "Opacity", "Status", "Count", "Radio"}
+                    For i As Integer = 0 To expectedRows.Length - 1
+                        Assert.Equal(expectedRows(i), bench.Groups(0).Rows(i).ToString())
+                        Dim container = TryCast(rowsList.ItemContainerGenerator.ContainerFromIndex(i), FrameworkElement)
+                        Assert.NotNull(container)
+                        Assert.Equal(expectedRows(i), AutomationProperties.GetName(container))
+                    Next
+
+                    Dim rowsPeer = UIElementAutomationPeer.CreatePeerForElement(rowsList)
+                    Assert.NotNull(rowsPeer)
+                    Dim rowPeerNames = rowsPeer.GetChildren().Select(Function(p) p.GetName()).ToArray()
+                    Assert.Equal(expectedRows, rowPeerNames)
+
+                    Dim radioModel = DirectCast(bench.Groups(0).Find("rad"), RadioRowModel)
+                    Assert.Equal("One", radioModel.RadioOptions(0).ToString())
+                    Assert.Equal("Two", radioModel.RadioOptions(1).ToString())
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Slider_exposes_integer_small_and_large_change_and_steps_via_commands_in_ltr_and_rtl()
+        Sta.Run(
+            Sub()
+                For Each dir As FlowDirection In New FlowDirection() {FlowDirection.LeftToRight, FlowDirection.RightToLeft}
+                    Dim liveVal As Integer = 121
+                    Dim defaultTickVal As Integer = 100
+
+                    Dim grp As New SettingGroup("g_sld", "Sliders") With {
+                        .InitiallyOpen = True,
+                        .Rows = New SettingBase() {
+                            New SliderSetting("s_live", "Scale") With {
+                                .Minimum = 30,
+                                .Maximum = 300,
+                                .TickEvery = 10,
+                                .Live = True,
+                                .Read = Function() liveVal,
+                                .Write = Sub(v) liveVal = v
+                            },
+                            New SliderSetting("s_notick", "Contrast") With {
+                                .Minimum = 0,
+                                .Maximum = 200,
+                                .Read = Function() defaultTickVal,
+                                .Write = Sub(v) defaultTickVal = v
+                            }
+                        }
+                    }
+
+                    Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                    bench.Root.FlowDirection = dir
+                    Dim win = ListTestHost.ShowElement(bench.Root, 760.0, 400.0)
+                    Try
+                        Dim liveRow As SettingRow = bench.FindSettingRow("s_live")
+                        Dim liveSlider As Slider = RowBench.Descendants(Of Slider)(liveRow).First()
+                        Assert.Equal(1.0, liveSlider.SmallChange)
+                        Assert.Equal(10.0, liveSlider.LargeChange)
+
+                        Dim peer = UIElementAutomationPeer.CreatePeerForElement(liveSlider)
+                        Assert.NotNull(peer)
+                        Dim range = TryCast(peer.GetPattern(PatternInterface.RangeValue), IRangeValueProvider)
+                        Assert.NotNull(range)
+                        Assert.Equal(1.0, range.SmallChange)
+                        Assert.Equal(10.0, range.LargeChange)
+
+                        Slider.IncreaseSmall.Execute(Nothing, liveSlider)
+                        Assert.Equal(122, liveVal)
+                        Slider.DecreaseSmall.Execute(Nothing, liveSlider)
+                        Assert.Equal(121, liveVal)
+                        Slider.IncreaseLarge.Execute(Nothing, liveSlider)
+                        Assert.Equal(131, liveVal)
+                        Slider.DecreaseLarge.Execute(Nothing, liveSlider)
+                        Assert.Equal(121, liveVal)
+
+                        Dim noTickRow As SettingRow = bench.FindSettingRow("s_notick")
+                        Dim noTickSlider As Slider = RowBench.Descendants(Of Slider)(noTickRow).First()
+                        Assert.Equal(1.0, noTickSlider.SmallChange)
+                        Assert.Equal(20.0, noTickSlider.LargeChange)
+                    Finally
+                        win.Close()
+                    End Try
+                Next
             End Sub)
     End Sub
 

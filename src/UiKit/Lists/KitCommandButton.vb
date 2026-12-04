@@ -129,7 +129,7 @@ Namespace Controls
             IsChecked = isHeld
             If isHeld Then
                 SetResourceReference(BackgroundProperty, "Theme.SurfaceSelected")
-                SetResourceReference(BorderBrushProperty, "Theme.Accent")
+                SetResourceReference(BorderBrushProperty, "Theme.AccentRing")
                 _appliedChecked = True
             ElseIf _appliedChecked Then
                 ClearValue(BackgroundProperty)
@@ -183,11 +183,14 @@ Namespace Controls
             If command.Elevated Then
                 Dim source = ElevationMark.Image(CInt(Math.Round(side)))
                 If source Is Nothing Then Return Nothing
-                Return New Image With {.Source = source, .Width = side, .Height = side}
+                Dim shield As New Image With {.Source = source, .Width = side, .Height = side}
+                Probe.ProbeHint.SetAllow(shield, Probe.ProbeAllow.Decorative)
+                Return shield
             End If
             If String.IsNullOrEmpty(command.Glyph) Then Return Nothing
             Dim glyph As New KitGlyph With {.GlyphId = command.Glyph, .Side = side}
             glyph.SetResourceReference(KitGlyph.InkProperty, InkKey(command.Rank, True))
+            Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
             Return glyph
         End Function
 

@@ -17,6 +17,8 @@ Namespace Shell
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(StatusBand),
                                                      New FrameworkPropertyMetadata(GetType(StatusBand)))
+            FocusableProperty.OverrideMetadata(GetType(StatusBand), New FrameworkPropertyMetadata(False))
+            IsTabStopProperty.OverrideMetadata(GetType(StatusBand), New FrameworkPropertyMetadata(False))
         End Sub
 
         Private Shared ReadOnly HasContentPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(

@@ -98,6 +98,8 @@ Public Class ExchangeDeviceAgentSealedTests
 
         Public ReadOnly KeysAtConnect As New List(Of Dictionary(Of String, String))
         Public ThrowOnConnect As Exception
+        ''' <summary>When set, the call is cancelled at the moment of connecting - after the device key was made.</summary>
+        Public CancelOnConnect As CancellationTokenSource
 
         Public Sub New(inner As IExchangeTransport, keys As SpyKeyStore)
             _inner = inner
@@ -110,6 +112,10 @@ Public Class ExchangeDeviceAgentSealedTests
                 KeysAtConnect.Add(held)
             End SyncLock
             If ThrowOnConnect IsNot Nothing Then Return Task.FromException(Of ExchangeTlsConnection)(ThrowOnConnect)
+            If CancelOnConnect IsNot Nothing Then
+                CancelOnConnect.Cancel()
+                Return Task.FromCanceled(Of ExchangeTlsConnection)(CancelOnConnect.Token)
+            End If
             Return _inner.ConnectAsync(host, port, pin, ct)
         End Function
     End Class
@@ -343,16 +349,21 @@ Public Class ExchangeDeviceAgentSealedTests
                     Assert.Equal(2, keys.Created.Count)
                     Assert.Equal(keys.Created.ToArray(), keys.Deleted.ToArray())
 
-                    ' a call that is cancelled before it starts: either the outcome or the cancellation itself, and no key either way
+                    ' a call that is cancelled before it starts never gets as far as making a key
                     spy.ThrowOnConnect = Nothing
                     Using cts As New CancellationTokenSource()
                         cts.Cancel()
-                        Try
-                            Dim cancelled As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), cts.Token)
-                            Assert.Equal(ExchangeEnrollOutcome.Cancelled, cancelled.Outcome)
-                        Catch ex As OperationCanceledException
-                            ' surfaced as the cancellation itself
-                        End Try
+                        Dim early As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), cts.Token)
+                        Assert.Equal(ExchangeEnrollOutcome.Cancelled, early.Outcome)
+                    End Using
+                    Assert.Equal(2, keys.Created.Count)
+
+                    ' a call that is cancelled while connecting has made its key, and takes it back
+                    Using cts As New CancellationTokenSource()
+                        spy.CancelOnConnect = cts
+                        Dim cancelled As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), cts.Token)
+                        Assert.Equal(ExchangeEnrollOutcome.Cancelled, cancelled.Outcome)
+                        spy.CancelOnConnect = Nothing
                     End Using
                     Assert.Equal(3, keys.Created.Count)
                     Assert.Equal(keys.Created.ToArray(), keys.Deleted.ToArray())

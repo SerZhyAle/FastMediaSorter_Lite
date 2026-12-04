@@ -9,7 +9,6 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
-Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports Fms.UiKit.Controls
@@ -378,7 +377,7 @@ Friend NotInheritable Class EditorBody
             If _model.Adjusting Then
                 ' A focused button or list keeps its own Enter.
                 Dim focused As IInputElement = Keyboard.FocusedElement
-                If TypeOf focused Is ButtonBase OrElse TypeOf focused Is ComboBox OrElse TypeOf focused Is ComboBoxItem Then Return
+                If TypeOf focused Is Button OrElse TypeOf focused Is ComboBox OrElse TypeOf focused Is ComboBoxItem Then Return
                 e.Handled = True
                 _model.ApplyAdjustments()
                 Return

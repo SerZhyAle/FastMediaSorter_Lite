@@ -67,5 +67,56 @@ Public Class AccentColorsTests
         Assert.Equal(expected, theme.Accent)
     End Sub
 
+    <Theory>
+    <InlineData(19, 54, 98)>
+    <InlineData(0, 0, 0)>
+    <InlineData(0, 103, 192)>
+    <InlineData(255, 255, 0)>
+    <InlineData(255, 255, 255)>
+    Public Sub For_line_holds_three_to_one_on_dark_and_light_surfaces(r As Integer, g As Integer, b As Integer)
+        Dim accent As Color = Color.FromArgb(r, g, b)
+        Dim darkSurfaces As Color() = {
+            Color.FromArgb(32, 32, 32),
+            Color.FromArgb(43, 43, 43),
+            Color.FromArgb(55, 55, 55)
+        }
+        Dim darkRing As Color = AccentColors.ForLine(accent, darkSurfaces)
+        For Each surface As Color In darkSurfaces
+            Assert.True(AccentColors.Contrast(darkRing, surface) >= 3.0R, $"dark {accent} -> {darkRing} on {surface}")
+        Next
+
+        Dim lightSurfaces As Color() = {
+            Color.FromArgb(240, 240, 240),
+            Color.FromArgb(255, 255, 255)
+        }
+        Dim lightRing As Color = AccentColors.ForLine(accent, lightSurfaces)
+        For Each surface As Color In lightSurfaces
+            Assert.True(AccentColors.Contrast(lightRing, surface) >= 3.0R, $"light {accent} -> {lightRing} on {surface}")
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub For_line_leaves_an_accent_that_already_reads_unchanged()
+        Dim bright As Color = Color.FromArgb(120, 190, 255)
+        Dim surface As Color = Color.FromArgb(32, 32, 32)
+        Assert.Equal(bright, AccentColors.ForLine(bright, surface))
+    End Sub
+
+    <Fact>
+    Public Sub Dark_palette_accent_ring_holds_three_to_one_while_accent_ink_keeps_four_point_five()
+        Dim p As ThemePalette = ThemePalette.Dark
+        For Each surface As Color In {p.SurfaceWindow, p.SurfaceRaised, p.ControlFace}
+            Assert.True(AccentColors.Contrast(p.AccentRing, surface) >= 3.0R, $"AccentRing on {surface}")
+        Next
+        Assert.True(AccentColors.Contrast(p.AccentInk, p.Accent) >= 4.5R)
+    End Sub
+
+    <Fact>
+    Public Sub Chrome_focus_ring_reads_on_panel_and_hover_surfaces()
+        Dim theme As ChromeTheme = ChromeTheme.FromScheme(Color.FromArgb(32, 32, 32), Color.FromArgb(240, 240, 240), highContrast:=False)
+        Assert.True(ChromeTheme.ContrastRatio(theme.FocusRing, theme.PanelFill) >= 3.0R)
+        Assert.True(ChromeTheme.ContrastRatio(theme.FocusRing, theme.ItemHover) >= 3.0R)
+    End Sub
+
 End Class
 #End If

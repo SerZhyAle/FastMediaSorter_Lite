@@ -383,7 +383,7 @@ Public NotInheritable Class Stage22DeclarationFacts
         Assert.Null(fakeHost.AppliedUiTheme)
 
         Dim changedDraft As New DraftValues()
-        changedDraft.Set("ui-theme", "dark")
+        changedDraft.SetValue("ui-theme", "dark")
         WelcomeApply.Commit(fakeHost, changedDraft, opened)
         Assert.Equal(ThemeMode.Dark, fakeHost.AppliedUiTheme)
     End Sub

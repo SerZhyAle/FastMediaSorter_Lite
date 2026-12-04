@@ -583,6 +583,22 @@ Namespace Controls
             End If
         End Sub
 
+        Private _toolRowDetached As Boolean
+
+        ''' <summary>Hands the tool row to the page header: the list no longer draws it. Nothing for a list that
+        ''' needs no tool row.</summary>
+        Friend Function DetachToolRow() As ListToolRow
+            If _toolRow Is Nothing OrElse _toolRowDetached Then Return _toolRow
+            _toolRowDetached = True
+            If _toolHost IsNot Nothing Then
+                _toolHost.Content = Nothing
+                _toolHost.Visibility = Visibility.Collapsed
+                _toolHost.UpdateLayout()
+            End If
+            _toolRow.UseInlineLook()
+            Return _toolRow
+        End Function
+
         Friend Sub SetFailedElement(el As UIElement)
             If _failedHost IsNot Nothing Then
                 _failedHost.Content = el
@@ -749,7 +765,7 @@ Namespace Controls
                 _headerHost.Visibility = Visibility.Visible
             End If
             If _toolHost IsNot Nothing Then
-                If _toolRow IsNot Nothing Then
+                If _toolRow IsNot Nothing AndAlso Not _toolRowDetached Then
                     _toolHost.Content = _toolRow
                     _toolHost.Visibility = Visibility.Visible
                 Else
@@ -903,14 +919,22 @@ Namespace Controls
 
             Dim distributed = ColumnDistributor.Distribute(requests, available, userSizing)
             ' Column edges go on whole device pixels, counted from the first: layout rounding would otherwise take
-            ' half a pixel up in one column after another, and the sum past the viewport.
+            ' half a pixel up in one column after another. Computed lists round the final edge up so a fractional
+            ' viewport does not leave a trailing band; the viewport clips the subpixel overrun.
             Dim pixelsPerUnit As Double = VisualTreeHelper.GetDpi(Me).DpiScaleX
             Dim edge As Double = 0.0
             Dim edgePixel As Double = 0.0
+            Dim finalVisibleIndex As Integer = -1
+            For i As Integer = 0 To distributed.Length - 1
+                If Not distributed(i).Left Then finalVisibleIndex = i
+            Next
             For i As Integer = 0 To distributed.Length - 1
                 If distributed(i).Left Then Continue For
                 edge += distributed(i).Width
-                Dim nextPixel As Double = Math.Floor(edge * pixelsPerUnit + 0.001)
+                Dim edgeInPixels As Double = edge * pixelsPerUnit
+                Dim nextPixel As Double = If(Not userSizing AndAlso i = finalVisibleIndex,
+                                              Math.Ceiling(edgeInPixels - 0.001),
+                                              Math.Floor(edgeInPixels + 0.001))
                 distributed(i).Width = (nextPixel - edgePixel) / pixelsPerUnit
                 edgePixel = nextPixel
             Next

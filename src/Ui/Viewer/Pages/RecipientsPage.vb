@@ -15,6 +15,7 @@ Friend NotInheritable Class RecipientsPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("recipients", Localization.T("Получатели"), "action.send-to") With {
+            .IdentityInk = "settingsNavRecipients",
             .Purpose = Localization.T("Папки, куда уходит файл по клавишам 0-9 и Delete, и таблица этих папок поверх изображения."),
             .HelpId = "settings.destinations",
             .Content = Function() Build(ctx)}

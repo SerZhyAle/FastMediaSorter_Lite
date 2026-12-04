@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports System.Drawing
+Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 
 ' The "keep on top" z-order band, in one place.
@@ -19,22 +20,54 @@ Imports System.Windows.Forms
 '   * toggling the checkbox re-applies the band to whatever is already open
 '     (SyncPinnedWindowsWithViewer),
 '   * and the whole set is dropped together while an external window - installer,
-'     mail editor, browser - has to be visible (SuspendAlwaysOnTop / Resume).
+'     mail editor, browser - has to be visible (SuspendAlwaysOnTop / Resume),
+'   * or for as long as the settings window is open, because what it launches may
+'     live in another process and no band of ours can reach it (HoldAlwaysOnTop /
+'     Release).
 '
 ' Native dialogs (MessageBox, the file/folder pickers) cannot carry the flag; they
 ' get an explicit owner instead, which is what puts them above their owner.
 Partial Public Class Main_Form
 
-    ''' <summary>Puts a window the viewer opens into the viewer's z-order band.
+    Private Const Pin_Gwl_ExStyle As Integer = -20
+    Private Const Pin_Ws_Ex_TopMost As Integer = &H8
+    Private Const Pin_Swp_Band As UInteger = &H13UI
+    Private Shared ReadOnly Pin_Hwnd_TopMost As New IntPtr(-1)
+    Private Shared ReadOnly Pin_Hwnd_NoTopMost As New IntPtr(-2)
+
+    <DllImport("user32.dll", EntryPoint:="SetWindowPos", SetLastError:=True)>
+    Private Shared Function PinSetWindowPos(hWnd As IntPtr, hWndInsertAfter As IntPtr,
+                                            x As Integer, y As Integer, cx As Integer, cy As Integer,
+                                            uFlags As UInteger) As Boolean
+    End Function
+
+    <DllImport("user32.dll", EntryPoint:="GetWindowLong")>
+    Private Shared Function PinGetWindowLong(hWnd As IntPtr, nIndex As Integer) As Integer
+    End Function
+
+    ''' <summary>Whether the native Win32 window currently carries WS_EX_TOPMOST.</summary>
+    Friend Shared Function IsWindowNativeTopMost(handle As IntPtr) As Boolean
+        If handle = IntPtr.Zero Then Return False
+        Return (PinGetWindowLong(handle, Pin_Gwl_ExStyle) And Pin_Ws_Ex_TopMost) <> 0
+    End Function
+
+    ''' <summary>Puts a window the viewer opens into the viewer's z-order band without activating it.
     ''' Call it right before Show/ShowDialog - a window shown first and pinned later
     ''' still flashes behind the viewer for a frame.</summary>
     Friend Sub PinToViewerBand(child As Form)
         If child Is Nothing OrElse child.IsDisposed Then Return
         Try
-            ' Form.TopMost is cached. Windows can change the native band when an
-            ' owned sibling is demoted without updating that cache. Reapply even
-            ' when the flags match, especially when reopening the settings window.
-            child.TopMost = Me.TopMost
+            Dim targetTopMost As Boolean = Me.TopMost
+            If Not child.IsHandleCreated Then
+                child.TopMost = targetTopMost
+                Return
+            End If
+            ' Form.TopMost setter calls SetWindowPos without SWP_NOACTIVATE, which steals foreground
+            ' focus from Settings when applied to a handle-created no-activate panel. Inspect and
+            ' update WS_EX_TOPMOST natively with SWP_NOACTIVATE instead.
+            If IsWindowNativeTopMost(child.Handle) = targetTopMost Then Return
+            PinSetWindowPos(child.Handle, If(targetTopMost, Pin_Hwnd_TopMost, Pin_Hwnd_NoTopMost),
+                            0, 0, 0, 0, Pin_Swp_Band)
         Catch ex As Exception
             AppFileLogger.LogException("Main_Form pin child window", ex)
         End Try
@@ -103,8 +136,35 @@ Partial Public Class Main_Form
     ''' off while the external window was up, and that choice outranks ours.</summary>
     Friend Sub ResumeAlwaysOnTop(wasPinned As Boolean)
         If Not wasPinned Then Return
-        Me.TopMost = chkbox_Top_Most.Checked
+        ApplyAlwaysOnTop()
+    End Sub
+
+    Private is_Always_On_Top_Held As Boolean
+
+    ''' <summary>Puts the viewer and everything it opened into the band due now: the
+    ''' checkbox, unless <see cref="HoldAlwaysOnTop"/> is in force.</summary>
+    Friend Sub ApplyAlwaysOnTop()
+        Me.TopMost = chkbox_Top_Most.Checked AndAlso Not is_Always_On_Top_Held
         SyncPinnedWindowsWithViewer()
+    End Sub
+
+    ''' <summary>Switches "поверх всех окон" off until <see cref="ReleaseAlwaysOnTop"/>:
+    ''' neither the checkbox nor a nested suspension pins the viewer in between. For the
+    ''' settings window, which starts other programs (the Share Manager, the exchange
+    ''' server window, a browser) - they would open behind a pinned viewer, unnoticed.
+    ''' The checkbox itself is left alone. A second hold changes nothing.</summary>
+    Friend Sub HoldAlwaysOnTop()
+        If is_Always_On_Top_Held Then Return
+        SuspendAlwaysOnTop()
+        is_Always_On_Top_Held = True
+    End Sub
+
+    ''' <summary>Ends <see cref="HoldAlwaysOnTop"/>: the viewer returns to what the
+    ''' checkbox says now.</summary>
+    Friend Sub ReleaseAlwaysOnTop()
+        If Not is_Always_On_Top_Held Then Return
+        is_Always_On_Top_Held = False
+        If Not Me.IsDisposed AndAlso chkbox_Top_Most.Checked Then ApplyAlwaysOnTop()
     End Sub
 
 End Class

@@ -15,8 +15,20 @@ Namespace My
             ' connect to each other's pipe in either direction - Run() then throws
             ' CantStartSingleInstanceException before Startup, a crash with the file
             ' unopened (053 F-03). The mutex path in Startup covers that process instead.
-            Me.IsSingleInstance = Not MultiWindowPolicy.AllowNewWindows() AndAlso
-                                  Not SingleInstanceProtocol.IsProcessElevated()
+            ' Not for a CLI invocation (APP-COMMANDS / stream-catalog): VB's pipe would
+            ' forward the args to StartupNextInstance and exit 0 silently before Startup
+            ' reaches ViewerCommandClient.TryRun or StreamCatalogCli.
+            Dim rawCmdArgs As String() = SingleInstanceProtocol.ExtractCommandLineArgs(System.Environment.GetCommandLineArgs())
+            Dim isCliInvocation As Boolean = Streams.StreamCatalogCli.IsCatalogCommandLine(rawCmdArgs)
+#If Not NETFRAMEWORK Then
+            If Not isCliInvocation Then
+                isCliInvocation = AppCommands.ViewerCommandTable.IsCommandLine(rawCmdArgs)
+            End If
+#End If
+            Me.IsSingleInstance = SingleInstanceProtocol.ShouldUseVbSingleInstance(
+                MultiWindowPolicy.AllowNewWindows(),
+                SingleInstanceProtocol.IsProcessElevated(),
+                isCliInvocation)
             Me.EnableVisualStyles = False
             Me.SaveMySettingsOnExit = True
             Me.ShutDownStyle = Global.Microsoft.VisualBasic.ApplicationServices.ShutdownMode.AfterMainFormCloses

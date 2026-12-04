@@ -15,6 +15,8 @@ Namespace Shell
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(SearchBox),
                                                      New FrameworkPropertyMetadata(GetType(SearchBox)))
+            FocusableProperty.OverrideMetadata(GetType(SearchBox), New FrameworkPropertyMetadata(False))
+            IsTabStopProperty.OverrideMetadata(GetType(SearchBox), New FrameworkPropertyMetadata(False))
         End Sub
 
         Public Shared ReadOnly TextProperty As DependencyProperty = DependencyProperty.Register(

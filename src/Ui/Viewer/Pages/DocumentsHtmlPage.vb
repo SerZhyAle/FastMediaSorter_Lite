@@ -31,6 +31,7 @@ Friend NotInheritable Class DocumentsHtmlPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents-html", Localization.T("HTML-страницы"), PageGlyph) With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Просмотр HTML-файлов как страниц в защищённом окне: вид, ссылки и поиск, данные просмотра."),
             .HelpId = "settings.documents-html",
             .Content = Function() Build(ctx)}

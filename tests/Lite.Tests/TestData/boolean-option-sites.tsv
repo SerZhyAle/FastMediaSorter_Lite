@@ -26,3 +26,7 @@ src/Table_Form.Ocr.vb	chkOcrAuto	settings-row
 src/Table_Form.Ocr.vb	chkOcrDisk	settings-row
 src/Table_Form.Ocr.vb	chkOcrEnabled	settings-row
 src/Table_Form.Ocr.vb	chkOcrOverlayVisible	settings-row
+src/UiKit/Dialogs/QuestionView.vb	_optionCheck	option-row
+src/UiKit/Dialogs/SecretView.vb	_rememberCheck	option-row
+src/UiKit/Lists/KitListBox.vb	cb	option-row
+src/UiKit/Lists/KitListBox.vb	cb	option-row

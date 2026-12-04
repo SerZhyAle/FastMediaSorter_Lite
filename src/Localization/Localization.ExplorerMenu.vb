@@ -693,7 +693,7 @@ Partial Public NotInheritable Class Localization
             "在 Share Manager 中为所选媒体文件或文件夹打开广播设置。")
 
         Add("Для запуска трансляции установите компонент Share Manager для общего доступа.",
-            "Install the Share Manager sharing component to start broadcasts.",
+            "Install the Share Manager sharing component to start live broadcasts.",
             "Для запуску трансляції встановіть компонент Share Manager для спільного доступу.",
             "Installieren Sie die Freigabekomponente des Share Managers, um Übertragungen zu starten.",
             "Installa il componente di condivisione di Share Manager per avviare trasmissioni.",

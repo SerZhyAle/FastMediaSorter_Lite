@@ -735,10 +735,10 @@ Public Class Main_Form
 
     Private Sub ChkTopMost_CheckedChanged(sender As Object, e As EventArgs) Handles chkbox_Top_Most.CheckedChanged
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2010: chkTopMost_CheckedChanged")
-        Me.TopMost = chkbox_Top_Most.Checked
-        ' An open settings / thumbnail window has to move to the same band, otherwise
-        ' switching this on hides it behind the viewer without touching it.
-        SyncPinnedWindowsWithViewer()
+        ' Moves the open settings / thumbnail window into the same band too, otherwise
+        ' switching this on hides it behind the viewer. While the settings window holds
+        ' the viewer down the change waits for it to close (Main_Form.WindowPinning.vb).
+        ApplyAlwaysOnTop()
     End Sub
 
 

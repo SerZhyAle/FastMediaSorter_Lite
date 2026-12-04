@@ -480,7 +480,7 @@ Public Class RemoteCommandBindingTests
             Dim text As String = File.ReadAllText(sourcePath, Encoding.UTF8)
             Dim fileName As String = Path.GetFileName(sourcePath)
             Dim ownWindow As Boolean = fileName.StartsWith("Share_", StringComparison.Ordinal) OrElse fileName.StartsWith("Remote", StringComparison.Ordinal) OrElse
-                                       fileName.Contains("Settings", StringComparison.Ordinal)
+                                       fileName.Contains("Settings", StringComparison.Ordinal) OrElse fileName = "ExternalControlPage.vb"
             Assert.False(text.Contains(".SetByPerson(", StringComparison.Ordinal) AndAlso Not ownWindow,
                          fileName & " writes the command switch outside the person's own window")
         Next

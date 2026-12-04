@@ -164,6 +164,8 @@
 
     <!-- 04-E begin: NoteLine -->
     <Style x:Key="Kit.NoteLine" TargetType="{x:Type Control}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Control}">
@@ -404,6 +406,23 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- The tool row inside the page header (ListPage.ToolsInHeader). -->
+    <Style x:Key="Kit.ListToolRowInlineStyle" TargetType="{x:Type lists:ListToolRow}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type lists:ListToolRow}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="PART_ToolStart" Orientation="Horizontal" VerticalAlignment="Center" />
+                        <ContentControl x:Name="PART_PresentationHost" Focusable="False"
+                                        VerticalAlignment="Center" Visibility="Collapsed" />
+                        <ContentControl x:Name="PART_FilterHost" Focusable="False"
+                                        VerticalAlignment="Center" Visibility="Collapsed" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!-- 04-H end: ToolRow -->
 
     <!-- 04-H begin: GroupRow -->
@@ -479,6 +498,11 @@
                      ScrollViewer.CanContentScroll="True"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="{x:Type ListBoxItem}">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Caption}" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
                         <VirtualizingStackPanel IsVirtualizing="True" VirtualizationMode="Recycling" />

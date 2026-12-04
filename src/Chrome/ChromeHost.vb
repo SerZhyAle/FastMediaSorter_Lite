@@ -274,6 +274,16 @@ Friend Class ChromeHost
         If inkWindow IsNot Nothing AndAlso Not inkWindow.IsDisposed Then inkWindow.KeepAboveHost(Me)
     End Sub
 
+    ''' <summary>Native handle of this host's translucent ink layer when created, or <see cref="IntPtr.Zero"/>.</summary>
+    Friend ReadOnly Property InkWindowHandle As IntPtr
+        Get
+            If inkWindow IsNot Nothing AndAlso Not inkWindow.IsDisposed AndAlso inkWindow.IsHandleCreated Then
+                Return inkWindow.Handle
+            End If
+            Return IntPtr.Zero
+        End Get
+    End Property
+
 End Class
 
 ''' <summary>
@@ -303,6 +313,10 @@ Friend NotInheritable Class ChromeInkWindow
     Private Const Swp_Restack As UInteger = &H13UI
     Private Const GW_HWNDNEXT As UInteger = 2UI
     Private Const GW_HWNDPREV As UInteger = 3UI
+    Private Const GWL_EXSTYLE As Integer = -20
+    Private Const WS_EX_TOPMOST As Integer = &H8
+    Private Shared ReadOnly Hwnd_TopMost As New IntPtr(-1)
+    Private Shared ReadOnly Hwnd_NoTopMost As New IntPtr(-2)
 
     ''' <summary>Set while this window restacks itself, so the message that restack raises does not start another.</summary>
     Private keepingOrder As Boolean
@@ -340,6 +354,15 @@ Friend NotInheritable Class ChromeInkWindow
     <DllImport("user32.dll", SetLastError:=True)>
     Private Shared Function SetWindowPos(hwnd As IntPtr, hwndInsertAfter As IntPtr, x As Integer, y As Integer,
                                          cx As Integer, cy As Integer, flags As UInteger) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function GetWindowLong(hwnd As IntPtr, nIndex As Integer) As Integer
+    End Function
+
+    Private Shared Function IsNativeTopMost(hwnd As IntPtr) As Boolean
+        If hwnd = IntPtr.Zero Then Return False
+        Return (GetWindowLong(hwnd, GWL_EXSTYLE) And WS_EX_TOPMOST) <> 0
     End Function
 
     <DllImport("user32.dll")>
@@ -430,24 +453,19 @@ Friend NotInheritable Class ChromeInkWindow
     End Function
 
     ''' <summary>The ink layer's one invariant: it stands directly above its panel. When Windows has put it
-    ''' below (or into another z-order band), it is inserted right under whatever is above the panel, so it
-    ''' never rises over anything that stood over the panel, an open list included.</summary>
+    ''' below, shifted it above another window, or put it into another z-order band, it is inserted right under
+    ''' whatever is above the panel, so it never rises over Settings or anything else that stood over the panel.</summary>
     Friend Sub KeepAboveHost(host As Form)
         If keepingOrder OrElse host Is Nothing OrElse host.IsDisposed OrElse Not host.IsHandleCreated OrElse
            Not host.Visible OrElse IsDisposed OrElse Not IsHandleCreated OrElse Not Visible Then Return
         Dim hostHandle As IntPtr = host.Handle
-        ' Walking down from this window finds the panel below it when the order is right.
-        Dim below As IntPtr = GetWindow(Handle, GW_HWNDNEXT)
-        Dim steps As Integer = 0
-        While below <> IntPtr.Zero AndAlso below <> hostHandle AndAlso steps < 1024
-            below = GetWindow(below, GW_HWNDNEXT)
-            steps += 1
-        End While
-        If below = hostHandle Then Return
+        Dim prev As IntPtr = GetWindow(hostHandle, GW_HWNDPREV)
+        Dim needsRestack As Boolean = False
+        Dim insertAfter As IntPtr = ChromeAutoHide.InkInsertAfter(Handle, prev, IsNativeTopMost(prev), IsNativeTopMost(hostHandle), needsRestack)
+        If Not needsRestack Then Return
         keepingOrder = True
         Try
-            ' Nothing above the panel (zero) is the top of its band; a topmost neighbour makes this window topmost too.
-            SetWindowPos(Handle, GetWindow(hostHandle, GW_HWNDPREV), 0, 0, 0, 0, Swp_Restack)
+            SetWindowPos(Handle, insertAfter, 0, 0, 0, 0, Swp_Restack)
         Finally
             keepingOrder = False
         End Try
@@ -458,8 +476,14 @@ Friend NotInheritable Class ChromeInkWindow
     Public Sub Present(host As Form, source As Bitmap, screenLocation As Point, alpha As Byte)
         Dim reordered As Boolean = False
         If Owner IsNot host Then Owner = host
-        If TopMost <> host.TopMost Then
-            TopMost = host.TopMost
+        Dim hostTopMost As Boolean = If(host.IsHandleCreated, IsNativeTopMost(host.Handle), host.TopMost)
+        If Not IsHandleCreated Then
+            If TopMost <> hostTopMost Then
+                TopMost = hostTopMost
+                reordered = True
+            End If
+        ElseIf IsNativeTopMost(Handle) <> hostTopMost Then
+            SetWindowPos(Handle, If(hostTopMost, Hwnd_TopMost, Hwnd_NoTopMost), 0, 0, 0, 0, Swp_Restack)
             reordered = True
         End If
         If Not Visible Then

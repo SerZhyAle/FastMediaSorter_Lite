@@ -34,15 +34,18 @@ Public NotInheritable Class TextFilePager
     Private ReadOnly _fileSize As Long
     Private ReadOnly _windowSize As Integer
     Private ReadOnly _totalWindows As Integer
+    Private ReadOnly _keepCutHistory As Boolean
     Private ReadOnly _cuts As New Dictionary(Of Integer, Long)()
     Private _currentWindowIndex As Integer
 
     ' encoding: the detected or chosen encoding; bomLength: bytes of its byte-order mark at the
     ' start of the file, skipped. windowBytes is clamped up to MinWindowBytes.
-    Public Sub New(filePath As String, encoding As Encoding, bomLength As Integer, windowBytes As Integer)
+    Public Sub New(filePath As String, encoding As Encoding, bomLength As Integer, windowBytes As Integer,
+                   Optional keepCutHistory As Boolean = True)
         If String.IsNullOrEmpty(filePath) Then Throw New ArgumentNullException("filePath")
         If encoding Is Nothing Then Throw New ArgumentNullException("encoding")
         _filePath = filePath
+        _keepCutHistory = keepCutHistory
         _encoding = If(TextEncodingDetector.CreateEncoding(encoding.CodePage, False), encoding)
         Select Case encoding.CodePage
             Case 1200
@@ -132,6 +135,7 @@ Public NotInheritable Class TextFilePager
         Dim cut As Long
         If _cuts.TryGetValue(index, cut) Then Return cut
         cut = SnapCut(_dataStart + CLng(index) * _windowSize)
+        If Not _keepCutHistory AndAlso _cuts.Count = 2 Then _cuts.Clear()
         _cuts(index) = cut
         Return cut
     End Function

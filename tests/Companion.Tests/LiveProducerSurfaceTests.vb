@@ -43,8 +43,8 @@ Public Class LiveProducerSurfaceTests
     Public Sub Offered_is_the_gate_and_nothing_else()
         ' Not the exchange's gate, not the share's, not the worker's: 199 section 6 rule 6 (Q199-5).
         Dim source As String = Read(Path.Combine("src", "FastMediaSorterCompanion", "Core", "LiveBroadcastHost.vb"))
-        Assert.Contains("Return LiveBroadcastFeatures.IsEnabled()", source)
-        Assert.Equal(LiveBroadcastFeatures.Offered, LiveBroadcastHost.Offered())
+        Assert.Contains("Return InstallComponentSelection.Current.Sharing AndAlso LiveBroadcastFeatures.IsEnabled()", source)
+        Assert.Equal(InstallComponentSelection.Current.Sharing AndAlso LiveBroadcastFeatures.Offered, LiveBroadcastHost.Offered())
     End Sub
 
     <Fact>

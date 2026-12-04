@@ -2,12 +2,12 @@
 # fixture fails them. Regenerate: tests\Integration\ExchangeBaseline.ps1 -Mode Capture (the JSON captures),
 # the Companion test DualModeBaselineGenerator with FMS_WRITE_DUAL_MODE_BASELINE=<this folder> (the
 # reference-share files), then tests\Integration\ExchangeBaseline.ps1 -Mode Provenance (this file).
-# written: 2026-10-08 10:46 UTC
+# written: 2026-12-03 11:45 UTC
 # FILE<TAB>SHA-256
-reference-share-full-qr.png	3facbae235a4ff55d9835b6f77c3c2ce00a2a54de9628d8c568df18ab586f245
-reference-share-full.fmscfg	68f76382f42f1b3dfd14d99178727a0b2951c6b89e687ded2f3842edb0322cd8
-reference-share-lan-qr.png	d709744ae72c9ee0f00947b4030a61a09312d19216cf45bc53a7ab610bfad80c
-reference-share-lan.fmscfg	a20cd95de31ec5a3c14085355d1c84e71f65d6b31995fa3fe07b34df8b6c7603
+reference-share-full-qr.png	04ddc038c5d3a0e5ad4902bf0febc777081f291e3c17bf266400a77004c9d911
+reference-share-full.fmscfg	3e4ed23335fa11fb0957b0481feff76fee2c99dd26c1de99f412223b69f69a37
+reference-share-lan-qr.png	1f4a367586f121a705452e7e0d27ba638e5f645be8cef2ae0379a5c80eef9ccb
+reference-share-lan.fmscfg	7e501609f1587b61ac91770e5dfc7e9c9d2f4231ca4afdbc1f1a89cef9e335e0
 sharemanager-baseline.json	24d3e470d38243ae615f683bbce841524c7fd4ae72083a04ea2462d6fcbc7506
 viewer-baseline.json	7bf8ef8a0d185bad29984eafb5b591145069801697c0587d600e7bc76bb015e9
 viewer-x86-baseline.json	72231c9eb6ace7987500499a08c887a0638778f1981e5ea832c86e5c0d450451

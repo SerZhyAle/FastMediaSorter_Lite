@@ -15,6 +15,7 @@ Friend NotInheritable Class ClipboardPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("exchange-clipboard", Localization.T("Буфер обмена"), "content.server-clipboard") With {
+            .IdentityInk = "settingsNavRecipients",
             .Purpose = Localization.T("Отправка буфера обмена на сервер и получение его на другом устройстве; папки для полученных файлов и тикетов."),
             .Part = "exchange-account",
             .HelpId = "share-settings.exchange-clipboard",

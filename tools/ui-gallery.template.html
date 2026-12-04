@@ -221,6 +221,71 @@ table.grid th.row-hdr {
   white-space: pre-wrap;
   word-break: break-all;
 }
+.mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp4);
+  padding: var(--sp4) var(--sp5);
+  background: var(--surface-window);
+  border-bottom: 1px solid var(--border);
+}
+.mode-btn {
+  height: var(--h-ctl);
+  padding: 0 var(--sp4);
+  background: var(--control);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  font: inherit;
+  cursor: pointer;
+}
+.mode-btn:hover {
+  background: var(--control-hover);
+}
+.mode-btn.active {
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+.mode-link {
+  color: var(--accent);
+  text-decoration: underline;
+  margin-inline-start: auto;
+}
+.row-block {
+  margin-bottom: 14px;
+  padding: var(--sp4);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+.row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp4);
+  margin-bottom: var(--sp2);
+}
+.row-id {
+  font-weight: 600;
+  color: var(--accent);
+}
+.row-name {
+  font-weight: 600;
+}
+.row-summary {
+  color: var(--text-muted);
+}
+.notcap-sec {
+  margin-top: 20px;
+}
+.notcap-note {
+  margin: var(--sp2) 0;
+  padding: var(--sp2) var(--sp4);
+  border-inline-start: 2px solid var(--warning);
+  background: var(--surface-sunken);
+}
+.hidden {
+  display: none !important;
+}
 </style>
 </head>
 <body>
@@ -229,10 +294,18 @@ table.grid th.row-hdr {
   <div class="meta">
     <span id="cnt-shown"></span>
     <span id="cnt-missing"></span>
+    <span id="cnt-builds"></span>
     <span>{{GENERATED}}</span>
   </div>
 </header>
+<section class="mode-bar hidden" id="mode-bar">
+  <button type="button" class="mode-btn active" id="m-family">По семействам контролов</button>
+  <button type="button" class="mode-btn" id="m-window">По окнам</button>
+  <a class="mode-link" href="#not-captured">Не снято (с причинами)</a>
+</section>
 <section class="filters" id="filters">
+  <div class="flt hidden" id="wrap-family"><label for="f-family">Семейство</label><select id="f-family"></select></div>
+  <div class="flt hidden" id="wrap-row"><label for="f-row">Строка инвентаря</label><select id="f-row"></select></div>
   <div class="flt"><label for="f-window">Окно</label><select id="f-window"></select></div>
   <div class="flt"><label for="f-entry">Страница</label><select id="f-entry"></select></div>
   <div class="flt"><label for="f-set">Набор</label><select id="f-set"></select></div>
@@ -246,6 +319,7 @@ table.grid th.row-hdr {
 <script>
 (function () {
   var RECORDS = {{DATA}};
+  var REFERENCE = {{REFERENCE}};
   var THEME_LABELS = { light: "светлая", dark: "тёмная", contrast: "контрастная" };
   var SELECT_FIELDS = [
     { id: "f-window", key: "window" },
@@ -255,6 +329,7 @@ table.grid th.row-hdr {
     { id: "f-state", key: "state" },
     { id: "f-profile", key: "profile" }
   ];
+  var viewMode = "family";
 
   function uniq(arr) {
     var out = [], seen = Object.create(null);
@@ -304,6 +379,53 @@ table.grid th.row-hdr {
   }
 
   var initial = parseHash();
+  if (REFERENCE && REFERENCE.enabled) {
+    document.getElementById("mode-bar").classList.remove("hidden");
+    document.getElementById("wrap-family").classList.remove("hidden");
+    document.getElementById("wrap-row").classList.remove("hidden");
+    if (initial.mode === "window" || initial.mode === "family") {
+      viewMode = initial.mode;
+    }
+    var famSel = document.getElementById("f-family");
+    var famAll = document.createElement("option");
+    famAll.value = "";
+    famAll.textContent = "все";
+    famSel.appendChild(famAll);
+    (REFERENCE.families || []).forEach(function (f) {
+      var opt = document.createElement("option");
+      opt.value = f.id;
+      opt.textContent = f.title;
+      famSel.appendChild(opt);
+    });
+    if (initial.family) famSel.value = initial.family;
+    famSel.addEventListener("change", render);
+
+    var rowSel = document.getElementById("f-row");
+    var rowAll = document.createElement("option");
+    rowAll.value = "";
+    rowAll.textContent = "все";
+    rowSel.appendChild(rowAll);
+    (REFERENCE.inventoryRows || []).forEach(function (ir) {
+      var opt = document.createElement("option");
+      opt.value = ir.id;
+      opt.textContent = ir.id + " - " + ir.name;
+      rowSel.appendChild(opt);
+    });
+    if (initial.row) rowSel.value = initial.row;
+    rowSel.addEventListener("change", render);
+
+    document.getElementById("m-family").addEventListener("click", function () {
+      viewMode = "family";
+      render();
+    });
+    document.getElementById("m-window").addEventListener("click", function () {
+      viewMode = "window";
+      render();
+    });
+    if (REFERENCE.builds && REFERENCE.builds.length) {
+      document.getElementById("cnt-builds").textContent = "Сборка: " + REFERENCE.builds.join(", ");
+    }
+  }
 
   SELECT_FIELDS.forEach(function (sf) {
     var sel = document.getElementById(sf.id);
@@ -369,11 +491,134 @@ table.grid th.row-hdr {
     return out;
   }
 
+  function renderEntryGrid(en, eRecs, themeOrder) {
+    var html = [];
+    var cols = [];
+    var colSet = Object.create(null);
+    var rowKeys = [];
+    var rowSet = Object.create(null);
+    var cellMap = Object.create(null);
+
+    eRecs.forEach(function (r) {
+      var ck = r.theme + "|" + r.scale;
+      if (!colSet[ck]) { colSet[ck] = true; cols.push({ key: ck, theme: r.theme, scale: r.scale }); }
+      var rk = r.set + "|" + r.language + "|" + r.state + "|" + r.profile;
+      if (!rowSet[rk]) {
+        rowSet[rk] = true;
+        rowKeys.push({ key: rk, set: r.set, language: r.language, state: r.state, profile: r.profile });
+      }
+      cellMap[rk + "||" + ck] = r;
+    });
+
+    cols.sort(function (a, b) {
+      var ta = themeOrder.indexOf(a.theme), tb = themeOrder.indexOf(b.theme);
+      if (ta !== tb) return ta - tb;
+      return Number(a.scale) - Number(b.scale);
+    });
+
+    html.push('<div class="page-block"><h3>Страница / диалог: ' + esc(en) + '</h3><table class="grid"><thead><tr><th class="row-hdr">Набор / Язык</th>');
+    cols.forEach(function (c) {
+      html.push('<th>' + esc((THEME_LABELS[c.theme] || c.theme) + ', ' + c.scale + ' %') + '</th>');
+    });
+    html.push('</tr></thead><tbody>');
+
+    rowKeys.forEach(function (rk) {
+      html.push('<tr><th class="row-hdr">' + esc(rk.set) + '<br>' + esc(rk.language) +
+        (rk.state !== "default" ? '<br>' + esc(rk.state) : '') +
+        (rk.profile !== "compact" ? '<br>' + esc(rk.profile) : '') + '</th>');
+      cols.forEach(function (c) {
+        var r = cellMap[rk.key + "||" + c.key];
+        if (!r) {
+          html.push('<td></td>');
+          return;
+        }
+        if (r.missing) {
+          html.push('<td><div class="missing-box"><div class="missing-title">нет снимка</div>' +
+            '<div class="missing-cmd-label">Команда:</div><code>' + esc(r.command || "") + '</code></div></td>');
+        } else {
+          var isShown = r.kind && r.kind !== "review";
+          var badgeText = r.kind === "product-exe" ? "собранная программа" : (isShown ? "показанное окно" : "проверочный снимок");
+          var badge = '<span class="badge' + (isShown ? ' shown' : '') + '">' + esc(badgeText) + '</span>';
+          var rowLabel = (r.rows && r.rows.length) ? r.rows.join(", ") : "-";
+          var buildLabel = r.build ? "сборка " + r.build : "сборка -";
+          var parts = [
+            "строки: " + rowLabel,
+            "окно: " + r.window,
+            "экран: " + r.entry,
+            "состояние: " + r.state,
+            "тема: " + (THEME_LABELS[r.theme] || r.theme),
+            "язык: " + r.language,
+            "масштаб: " + r.scale + "%",
+            buildLabel
+          ];
+          var fields = parts.join(" · ");
+          var dims = (r.width && r.height) ? " · " + r.width + "×" + r.height : "";
+          html.push('<td><a href="' + esc(r.file) + '" target="_blank"><img class="cell-img" loading="lazy" src="' +
+            esc(r.file) + '" alt="' + esc(fields) + '"></a><div class="cell-meta">' +
+            badge + esc(fields + dims) + '</div></td>');
+        }
+      });
+      html.push('</tr>');
+    });
+
+    html.push('</tbody></table></div>');
+    return html.join("");
+  }
+
+  function renderWindowSections(list, themeOrder) {
+    var byWin = Object.create(null);
+    var winOrder = [];
+    list.forEach(function (r) {
+      if (!byWin[r.window]) { byWin[r.window] = []; winOrder.push(r.window); }
+      byWin[r.window].push(r);
+    });
+    var html = [];
+    winOrder.forEach(function (w) {
+      html.push('<section class="win-sec"><h2>Окно: ' + esc(w) + '</h2>');
+      var byEntry = Object.create(null);
+      var entryOrder = [];
+      byWin[w].forEach(function (r) {
+        if (!byEntry[r.entry]) { byEntry[r.entry] = []; entryOrder.push(r.entry); }
+        byEntry[r.entry].push(r);
+      });
+      entryOrder.forEach(function (en) {
+        html.push(renderEntryGrid(en, byEntry[en], themeOrder));
+      });
+      html.push('</section>');
+    });
+    return html.join("");
+  }
+
+  function renderNotCapturedTable() {
+    if (!REFERENCE || !REFERENCE.enabled) return "";
+    var items = REFERENCE.notCaptured || [];
+    var html = ['<section class="win-sec notcap-sec" id="not-captured"><h2>Не снято из программы (с причинами)</h2>'];
+    html.push('<table class="grid"><thead><tr><th class="row-hdr">Категория</th><th>Объект</th><th>Строки инвентаря</th><th>Состояния</th><th>Причина</th></tr></thead><tbody>');
+    items.forEach(function (nc) {
+      html.push('<tr><th class="row-hdr">' + esc(nc.kind) + '</th><td>' + esc(nc.subject) + '</td><td>' +
+        esc((nc.rows || []).join(", ")) + '</td><td>' + esc((nc.states || []).join(", ")) +
+        '</td><td>' + esc(nc.reason) + '</td></tr>');
+    });
+    html.push('</tbody></table></section>');
+    return html.join("");
+  }
+
   function render() {
     var state = {};
     SELECT_FIELDS.forEach(function (sf) {
       state[sf.key] = document.getElementById(sf.id).value;
     });
+    var activeFamily = "";
+    var activeRow = "";
+    if (REFERENCE && REFERENCE.enabled) {
+      activeFamily = document.getElementById("f-family").value;
+      activeRow = document.getElementById("f-row").value;
+      if (activeFamily) state.family = activeFamily;
+      if (activeRow) state.row = activeRow;
+      state.mode = viewMode;
+      document.getElementById("m-family").classList.toggle("active", viewMode === "family");
+      document.getElementById("m-window").classList.toggle("active", viewMode === "window");
+    }
     var activeThemes = checkedValues("f-themes");
     var activeScales = checkedValues("f-scales");
     if (activeThemes.length < allThemes.length) state.themes = activeThemes.join(",");
@@ -385,6 +630,8 @@ table.grid th.row-hdr {
         var k = SELECT_FIELDS[i].key;
         if (state[k] && String(r[k]) !== state[k]) return false;
       }
+      if (activeFamily && (!r.families || r.families.indexOf(activeFamily) < 0)) return false;
+      if (activeRow && (!r.rows || r.rows.indexOf(activeRow) < 0)) return false;
       if (activeThemes.indexOf(String(r.theme)) < 0) return false;
       if (activeScales.indexOf(String(r.scale)) < 0) return false;
       return true;
@@ -396,87 +643,51 @@ table.grid th.row-hdr {
     document.getElementById("cnt-shown").textContent = fmt("Показано {0} из {1}", shownPresent, presentTotal);
     document.getElementById("cnt-missing").textContent = fmt("Не хватает: {0}", shownMissing);
 
-    var byWin = Object.create(null);
-    var winOrder = [];
-    filtered.forEach(function (r) {
-      if (!byWin[r.window]) { byWin[r.window] = []; winOrder.push(r.window); }
-      byWin[r.window].push(r);
-    });
+    if (!REFERENCE || !REFERENCE.enabled) {
+      document.getElementById("gallery").innerHTML = renderWindowSections(filtered, themeOrder);
+      return;
+    }
 
-    var html = [];
-    winOrder.forEach(function (w) {
-      html.push('<section class="win-sec"><h2>Окно: ' + esc(w) + '</h2>');
-      var wRecs = byWin[w];
-      var byEntry = Object.create(null);
-      var entryOrder = [];
-      wRecs.forEach(function (r) {
-        if (!byEntry[r.entry]) { byEntry[r.entry] = []; entryOrder.push(r.entry); }
-        byEntry[r.entry].push(r);
+    if (viewMode === "window") {
+      var winHtml = [renderWindowSections(filtered, themeOrder)];
+      var ncWins = (REFERENCE.notCaptured || []).filter(function (nc) { return nc.kind === "window" || nc.kind === "surface"; });
+      ncWins.forEach(function (nc) {
+        winHtml.push('<section class="win-sec"><h2>Не снятое окно / поверхность: ' + esc(nc.subject) + '</h2>' +
+          '<div class="notcap-note"><strong>Строки:</strong> ' + esc((nc.rows || []).join(", ")) +
+          ' · <strong>Причина:</strong> ' + esc(nc.reason) + '</div></section>');
       });
+      winHtml.push(renderNotCapturedTable());
+      document.getElementById("gallery").innerHTML = winHtml.join("");
+      return;
+    }
 
-      entryOrder.forEach(function (en) {
-        var eRecs = byEntry[en];
-        var cols = [];
-        var colSet = Object.create(null);
-        var rowKeys = [];
-        var rowSet = Object.create(null);
-        var cellMap = Object.create(null);
-
-        eRecs.forEach(function (r) {
-          var ck = r.theme + "|" + r.scale;
-          if (!colSet[ck]) { colSet[ck] = true; cols.push({ key: ck, theme: r.theme, scale: r.scale }); }
-          var rk = r.set + "|" + r.language + "|" + r.state + "|" + r.profile;
-          if (!rowSet[rk]) {
-            rowSet[rk] = true;
-            rowKeys.push({ key: rk, set: r.set, language: r.language, state: r.state, profile: r.profile });
-          }
-          cellMap[rk + "||" + ck] = r;
-        });
-
-        cols.sort(function (a, b) {
-          var ta = themeOrder.indexOf(a.theme), tb = themeOrder.indexOf(b.theme);
-          if (ta !== tb) return ta - tb;
-          return Number(a.scale) - Number(b.scale);
-        });
-
-        html.push('<div class="page-block"><h3>Страница: ' + esc(en) + '</h3><table class="grid"><thead><tr><th class="row-hdr">Набор / Язык</th>');
-        cols.forEach(function (c) {
-          html.push('<th>' + esc((THEME_LABELS[c.theme] || c.theme) + ', ' + c.scale + ' %') + '</th>');
-        });
-        html.push('</tr></thead><tbody>');
-
-        rowKeys.forEach(function (rk) {
-          html.push('<tr><th class="row-hdr">' + esc(rk.set) + '<br>' + esc(rk.language) +
-            (rk.state !== "default" ? '<br>' + esc(rk.state) : '') +
-            (rk.profile !== "compact" ? '<br>' + esc(rk.profile) : '') + '</th>');
-          cols.forEach(function (c) {
-            var r = cellMap[rk.key + "||" + c.key];
-            if (!r) {
-              html.push('<td></td>');
-              return;
-            }
-            if (r.missing) {
-              html.push('<td><div class="missing-box"><div class="missing-title">нет снимка</div>' +
-                '<div class="missing-cmd-label">Команда:</div><code>' + esc(r.command || "") + '</code></div></td>');
-            } else {
-              var isShown = r.kind && r.kind !== "review";
-              var badge = isShown ? '<span class="badge shown">показанное окно</span>' : '<span class="badge">проверочный снимок</span>';
-              var fields = [r.window, r.entry, r.state, r.set, r.language, r.theme, r.scale + "%", r.profile].join(" · ");
-              var dims = (r.width && r.height) ? " · " + r.width + "×" + r.height : "";
-              html.push('<td><a href="' + esc(r.file) + '" target="_blank"><img class="cell-img" loading="lazy" src="' +
-                esc(r.file) + '" alt="' + esc(fields) + '"></a><div class="cell-meta">' +
-                badge + esc(fields + dims) + '</div></td>');
-            }
-          });
-          html.push('</tr>');
-        });
-
-        html.push('</tbody></table></div>');
+    var famHtml = [];
+    (REFERENCE.families || []).forEach(function (fam) {
+      if (activeFamily && fam.id !== activeFamily) return;
+      famHtml.push('<section class="win-sec"><h2>Семейство: ' + esc(fam.title) + '</h2>');
+      var rowsInFamily = (REFERENCE.inventoryRows || []).filter(function (ir) {
+        if (ir.family !== fam.id) return false;
+        if (activeRow && ir.id !== activeRow) return false;
+        return true;
       });
-      html.push('</section>');
+      rowsInFamily.forEach(function (ir) {
+        var rowRecs = filtered.filter(function (r) { return r.rows && r.rows.indexOf(ir.id) >= 0; });
+        var rowNotCap = (REFERENCE.notCaptured || []).filter(function (nc) { return nc.rows && nc.rows.indexOf(ir.id) >= 0; });
+        famHtml.push('<div class="row-block"><div class="row-head"><span class="row-id">' + esc(ir.id) +
+          '</span><span class="row-name">' + esc(ir.name) + '</span><span class="row-summary">' +
+          esc(ir.summary) + '</span></div>');
+        if (rowRecs.length) {
+          famHtml.push(renderWindowSections(rowRecs, themeOrder));
+        }
+        rowNotCap.forEach(function (nc) {
+          famHtml.push('<div class="notcap-note"><strong>Не снято (' + esc(nc.subject) + '):</strong> ' + esc(nc.reason) + '</div>');
+        });
+        famHtml.push('</div>');
+      });
+      famHtml.push('</section>');
     });
-
-    document.getElementById("gallery").innerHTML = html.join("");
+    famHtml.push(renderNotCapturedTable());
+    document.getElementById("gallery").innerHTML = famHtml.join("");
   }
 
   render();

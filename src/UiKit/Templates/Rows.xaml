@@ -12,6 +12,7 @@
     <rows:RowNullToVisibilityConverter x:Key="Rows.NullToVis" />
     <rows:RowChoiceImageConverter x:Key="Rows.ChoiceImage" />
     <rows:RowCommandPresenterConverter x:Key="Rows.CmdPresenter" />
+    <rows:ItemAccessibleNameConverter x:Key="Rows.ItemName" />
 
     <!-- 03-E begin: Bool -->
     <DataTemplate DataType="{x:Type rows:BoolRowModel}">
@@ -84,6 +85,11 @@
                       KeyboardNavigation.TabNavigation="Once"
                       AutomationProperties.AutomationId="{Binding Id}"
                       AutomationProperties.Name="{Binding PlainCaption}">
+            <ItemsControl.ItemContainerStyle>
+                <Style TargetType="{x:Type ContentPresenter}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Text, Converter={StaticResource Rows.ItemName}}" />
+                </Style>
+            </ItemsControl.ItemContainerStyle>
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type rows:RadioOptionModel}">
                     <StackPanel Orientation="Vertical">
@@ -151,6 +157,8 @@
             <Slider Style="{DynamicResource Kit.Slider}"
                     Minimum="{Binding Source.Minimum}"
                     Maximum="{Binding Source.Maximum}"
+                    SmallChange="1"
+                    LargeChange="{Binding LargeChange}"
                     TickFrequency="{Binding Source.TickEvery}"
                     IsSnapToTickEnabled="False"
                     Value="{Binding Position, Mode=TwoWay}"
@@ -303,7 +311,8 @@
 
     <!-- 03-G begin: Time -->
     <DataTemplate DataType="{x:Type rows:TimeRowModel}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- A clock value reads hour, separator, minute left to right in every language (FMSWIN-0594). -->
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight">
             <rows:NumberBox Value="{Binding Hours, Mode=TwoWay}"
                             Minimum="0"
                             Maximum="23"
@@ -408,7 +417,7 @@
                     AutomationProperties.Name="{Binding BrowseCaption}">
                 <Button.Content>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <glyphs:KitGlyph GlyphId="{Binding BrowseGlyph}" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" />
+                        <glyphs:KitGlyph GlyphId="{Binding BrowseGlyph}" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" probe:ProbeHint.Allow="Decorative" />
                         <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
                         <TextBlock VerticalAlignment="Center">
                             <TextBlock.Text>
@@ -471,7 +480,7 @@
                         AutomationProperties.Name="{Binding ClearLabel}">
                     <Button.Content>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <glyphs:KitGlyph GlyphId="action.clear-input" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" />
+                            <glyphs:KitGlyph GlyphId="action.clear-input" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" probe:ProbeHint.Allow="Decorative" />
                             <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
                             <TextBlock VerticalAlignment="Center">
                                 <TextBlock.Text>
@@ -488,24 +497,30 @@
 
     <!-- 03-H begin: Pick -->
     <DataTemplate DataType="{x:Type rows:PickRowModel}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBox Style="{DynamicResource Kit.TextBox}"
-                     IsReadOnly="{Binding IsReadOnly}"
-                     MinWidth="{DynamicResource Metric.KeyBoxMinWidth}"
-                     MaxWidth="{DynamicResource Metric.EditorMaxWidth}"
-                     rows:EditorHooks.CommitOn="EnterAndFocusLoss"
-                     rows:EditorHooks.LtrValue="{Binding LtrValue}"
-                     rows:EditorHooks.Placeholder="{Binding Placeholder}"
-                     AutomationProperties.AutomationId="{Binding Id}"
-                     AutomationProperties.Name="{Binding PlainCaption}"
-                     AutomationProperties.HelpText="{Binding EffectiveHelpText}">
-                <TextBox.Text>
-                    <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
-                </TextBox.Text>
-            </TextBox>
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <rows:CappedWidth Limit="{DynamicResource Metric.EditorMaxWidth}" VerticalAlignment="Center">
+                <TextBox Style="{DynamicResource Kit.TextBox}"
+                         IsReadOnly="{Binding IsReadOnly}"
+                         rows:EditorHooks.CommitOn="EnterAndFocusLoss"
+                         rows:EditorHooks.LtrValue="{Binding LtrValue}"
+                         rows:EditorHooks.Placeholder="{Binding Placeholder}"
+                         AutomationProperties.AutomationId="{Binding Id}"
+                         AutomationProperties.Name="{Binding PlainCaption}"
+                         AutomationProperties.HelpText="{Binding EffectiveHelpText}">
+                    <TextBox.Text>
+                        <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
+                    </TextBox.Text>
+                </TextBox>
+            </rows:CappedWidth>
             <!-- A container: focus goes to the buttons in it, never to the list itself. -->
-            <ItemsControl x:Name="PART_DirectPickers" ItemsSource="{Binding DirectPickers}"
+            <ItemsControl x:Name="PART_DirectPickers"
+                          ItemsSource="{Binding DirectPickers}"
                           Focusable="False" IsTabStop="False">
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="{x:Type ContentPresenter}">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource Rows.ItemName}}" />
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <StackPanel Orientation="Horizontal" />
@@ -527,6 +542,7 @@
                                         <glyphs:KitGlyph GlyphId="{Binding Glyph}"
                                                          Side="{DynamicResource Metric.Glyph}"
                                                          VerticalAlignment="Center"
+                                                         probe:ProbeHint.Allow="Decorative"
                                                          Visibility="{Binding Glyph, Converter={StaticResource Rows.StrToVis}}" />
                                         <Border Width="{DynamicResource Metric.GroupGap}"
                                                 Visibility="{Binding Glyph, Converter={StaticResource Rows.StrToVis}}"
@@ -543,38 +559,39 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Border Width="{DynamicResource Metric.Gap}"
-                    Visibility="{Binding HasOverflowPickers, Converter={StaticResource Rows.BoolToVis}}"
-                    IsHitTestVisible="False" />
-            <Button x:Name="PART_MorePickers"
-                    Style="{DynamicResource Kit.RowButton}"
-                    Visibility="{Binding HasOverflowPickers, Converter={StaticResource Rows.BoolToVis}}"
-                    AutomationProperties.Name="{Binding MoreCaption}">
-                <Button.ContextMenu>
-                    <ContextMenu ItemsSource="{Binding OverflowPickers}">
-                        <ContextMenu.ItemContainerStyle>
-                            <Style TargetType="MenuItem">
-                                <Setter Property="Header" Value="{Binding Caption}" />
-                                <Setter Property="Command" Value="{Binding Command}" />
-                                <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
-                                <Setter Property="ToolTip" Value="{Binding DisabledReason}" />
-                            </Style>
-                        </ContextMenu.ItemContainerStyle>
-                    </ContextMenu>
-                </Button.ContextMenu>
-                <Button.Content>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock VerticalAlignment="Center">
-                            <TextBlock.Text>
-                                <Binding Path="MoreCaption" />
-                            </TextBlock.Text>
-                        </TextBlock>
-                        <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
-                        <glyphs:KitGlyph GlyphId="nav.dropdown" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button.Content>
-            </Button>
-        </StackPanel>
+            <StackPanel Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding HasOverflowPickers, Converter={StaticResource Rows.BoolToVis}}">
+                <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
+                <Button x:Name="PART_MorePickers"
+                        Style="{DynamicResource Kit.RowButton}"
+                        AutomationProperties.Name="{Binding MoreCaption}">
+                    <Button.ContextMenu>
+                        <ContextMenu ItemsSource="{Binding OverflowPickers}">
+                            <ContextMenu.ItemContainerStyle>
+                                <Style TargetType="MenuItem">
+                                    <Setter Property="Header" Value="{Binding Caption}" />
+                                    <Setter Property="Command" Value="{Binding Command}" />
+                                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                                    <Setter Property="ToolTip" Value="{Binding DisabledReason}" />
+                                </Style>
+                            </ContextMenu.ItemContainerStyle>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <Button.Content>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock VerticalAlignment="Center">
+                                <TextBlock.Text>
+                                    <Binding Path="MoreCaption" />
+                                </TextBlock.Text>
+                            </TextBlock>
+                            <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                            <glyphs:KitGlyph GlyphId="nav.dropdown" Side="{DynamicResource Metric.Glyph}" VerticalAlignment="Center" probe:ProbeHint.Allow="Decorative" />
+                        </StackPanel>
+                    </Button.Content>
+                </Button>
+            </StackPanel>
+        </WrapPanel>
     </DataTemplate>
     <!-- 03-H end: Pick -->
 
@@ -772,6 +789,7 @@
                                  Ink="{DynamicResource Theme.Success}"
                                  Side="{DynamicResource Metric.Glyph}"
                                  VerticalAlignment="Center"
+                                 probe:ProbeHint.Allow="Decorative"
                                  Visibility="{Binding IsDone, Converter={StaticResource Rows.BoolToVis}}" />
                 <Ellipse Width="{DynamicResource Metric.Glyph}"
                          Height="{DynamicResource Metric.Glyph}"

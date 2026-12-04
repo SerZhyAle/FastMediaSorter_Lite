@@ -71,6 +71,35 @@ Namespace Rows
             element.SetValue(PlaceholderProperty, value)
         End Sub
 
+        ''' <summary>Discards cached WPF TextBoxView line metrics for <paramref name="tb"/> without altering
+        ''' its effective TextFormattingMode value source. WPF TextBox does not override OnDpiChanged, so
+        ''' Display-mode wrapping can retain stale line metrics across a DPI change and fail an internal
+        ''' invariant in TextBoxView.ArrangeVisuals.</summary>
+        Friend Shared Sub ResetTextBoxMetrics(tb As TextBox)
+            If tb Is Nothing Then Return
+            Dim current As TextFormattingMode = TextOptions.GetTextFormattingMode(tb)
+            Dim alternate As TextFormattingMode = If(current = TextFormattingMode.Display,
+                                                     TextFormattingMode.Ideal,
+                                                     TextFormattingMode.Display)
+            tb.SetCurrentValue(TextOptions.TextFormattingModeProperty, alternate)
+            tb.SetCurrentValue(TextOptions.TextFormattingModeProperty, current)
+            tb.InvalidateProperty(TextOptions.TextFormattingModeProperty)
+        End Sub
+
+        ''' <summary>Discards cached WPF TextBoxView line metrics for every TextBox in the visual tree rooted
+        ''' at <paramref name="root"/>.</summary>
+        Friend Shared Sub ResetTextBoxLineMetrics(root As DependencyObject)
+            If root Is Nothing OrElse Not TypeOf root Is Visual Then Return
+            Dim tb As TextBox = TryCast(root, TextBox)
+            If tb IsNot Nothing Then
+                ResetTextBoxMetrics(tb)
+            End If
+            Dim count As Integer = VisualTreeHelper.GetChildrenCount(root)
+            For i As Integer = 0 To count - 1
+                ResetTextBoxLineMetrics(VisualTreeHelper.GetChild(root, i))
+            Next
+        End Sub
+
         Private Shared Sub OnLtrValueChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
             Dim fe As FrameworkElement = TryCast(d, FrameworkElement)
             If fe Is Nothing Then Return

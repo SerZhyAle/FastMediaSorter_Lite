@@ -23,6 +23,10 @@ Namespace Model
         Public ReadOnly Property Text As String
         Public Property Description As String
         Public Property Image As String                   ' logical asset name (a flag beside an endonym, G53)
+
+        Public Overrides Function ToString() As String
+            Return Host.KitBidi.Plain(Text)
+        End Function
     End Class
 
     Public NotInheritable Class ChoiceSetting

@@ -26,7 +26,8 @@ Public Class ChromeBehaviorTests
     Public Sub Overflow_preserves_actions_order_and_the_row_automation_name()
         OnSta(Sub()
                   Using surface As New ChromeSurface()
-                      surface.Size = New Size(128, 44)
+                      ' Room for two 24 px buttons and "more" inside the panel padding, not for a third.
+                      surface.Size = New Size(100, 44)
                       surface.OverflowId = "btn_Overflow_2"
                       Dim invoked As Integer = 0
                       Dim items As New List(Of ChromeItem)()

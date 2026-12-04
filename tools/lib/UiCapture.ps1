@@ -8,7 +8,7 @@ function Split-UiList {
 
 function Get-UiWindowPrograms {
     [ordered]@{
-        viewer  = @('settings', 'files', 'editor', 'ask', 'hotkeys', 'spike-text')
+        viewer  = @('settings', 'files', 'editor', 'ask', 'hotkeys')
         manager = @('share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server')
         fixture = @('kit-fixture')
     }
@@ -16,6 +16,7 @@ function Get-UiWindowPrograms {
 
 function Get-UiWindowProgram {
     param([Parameter(Mandatory)][string]$WindowId)
+    if ($WindowId -eq 'viewer') { return 'viewer' }
     $programs = Get-UiWindowPrograms
     foreach ($prog in $programs.Keys) {
         if ($WindowId -in $programs[$prog]) { return $prog }
@@ -104,7 +105,8 @@ function Invoke-UiTestHost {
         [Parameter(Mandatory)][string]$Variable,
         [Parameter(Mandatory)][string]$RequestPath,
         [Parameter(Mandatory)][string]$LogPath,
-        [switch]$NoBuild
+        [switch]$NoBuild,
+        [ref]$ExitCode
     )
     $dotnetArgs = @('test', $ProjectPath, '-v', 'minimal', '--nologo', '--filter', $Filter)
     if ($NoBuild) { $dotnetArgs += '--no-build' }
@@ -113,6 +115,7 @@ function Invoke-UiTestHost {
     $ErrorActionPreference = 'Continue'
     try {
         & dotnet @dotnetArgs *> $LogPath
+        if ($null -ne $ExitCode) { $ExitCode.Value = $LASTEXITCODE }
     }
     finally {
         $ErrorActionPreference = $prevEap

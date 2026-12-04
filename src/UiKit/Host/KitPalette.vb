@@ -184,13 +184,7 @@ Namespace Host
             _colors("SelectionFill") = ComputeSelectionFill(accent, surfaceRaised, accentInk)
             _colors("SelectionInk") = accentInk
 
-            If _isDark AndAlso SameRgb(accent, FallbackDarkAccent) Then
-                _colors("AccentRing") = Color.FromRgb(&H33, &H85, &HCD)
-            ElseIf (Not _isDark) AndAlso SameRgb(accent, FallbackLightAccent) Then
-                _colors("AccentRing") = Color.FromRgb(&H0, &H78, &HD7)
-            Else
-                _colors("AccentRing") = accent
-            End If
+            _colors("AccentRing") = ComputeAccentRing(accent, _colors("Control"), surfaceWindow, surfaceRaised)
 
             _colors("BandMuted") = Blend(textMuted, textPrimary, 0.7)
             _colors("BorderDim") = Blend(border, surfaceWindow, 0.55)
@@ -239,6 +233,45 @@ Namespace Host
                 Dim share As Double = 1.0 - (stepIndex / 255.0)
                 Dim candidate As Color = Blend(start, target, share)
                 If Contrast(candidate, surfaceRaised) >= 3.0 AndAlso Contrast(accentInk, candidate) >= 4.5 Then
+                    Return candidate
+                End If
+            Next
+            Return Nothing
+        End Function
+
+        Private Function ComputeAccentRing(accent As Color, controlFace As Color, surfaceWindow As Color, surfaceRaised As Color) As Color
+            If _isDark AndAlso SameRgb(accent, FallbackDarkAccent) Then
+                Return Color.FromRgb(&H33, &H85, &HCD)
+            End If
+            If (Not _isDark) AndAlso SameRgb(accent, FallbackLightAccent) Then
+                Return Color.FromRgb(&H0, &H78, &HD7)
+            End If
+            If HoldsRingContrast(accent, controlFace, surfaceWindow, surfaceRaised) Then
+                Return accent
+            End If
+
+            Dim primary As Color = If(_isDark, Color.FromRgb(255, 255, 255), Color.FromRgb(0, 0, 0))
+            Dim secondary As Color = If(_isDark, Color.FromRgb(0, 0, 0), Color.FromRgb(255, 255, 255))
+            Dim found As Color? = SearchRingTarget(accent, primary, controlFace, surfaceWindow, surfaceRaised)
+            If found.HasValue Then Return found.Value
+            found = SearchRingTarget(accent, secondary, controlFace, surfaceWindow, surfaceRaised)
+            If found.HasValue Then Return found.Value
+
+            Return If(_isDark, Color.FromRgb(&H33, &H85, &HCD), Color.FromRgb(&H0, &H78, &HD7))
+        End Function
+
+        Private Shared Function HoldsRingContrast(candidate As Color, controlFace As Color, surfaceWindow As Color, surfaceRaised As Color) As Boolean
+            Return Contrast(candidate, controlFace) >= 3.0 AndAlso
+                   Contrast(candidate, surfaceWindow) >= 3.0 AndAlso
+                   Contrast(candidate, surfaceRaised) >= 3.0
+        End Function
+
+        Private Shared Function SearchRingTarget(start As Color, target As Color, controlFace As Color,
+                                                 surfaceWindow As Color, surfaceRaised As Color) As Color?
+            For stepIndex As Integer = 1 To 255
+                Dim share As Double = 1.0 - (stepIndex / 255.0)
+                Dim candidate As Color = Blend(start, target, share)
+                If HoldsRingContrast(candidate, controlFace, surfaceWindow, surfaceRaised) Then
                     Return candidate
                 End If
             Next

@@ -46,7 +46,7 @@ Friend NotInheritable Class ServerWindowSpec
         If ctx IsNot Nothing AndAlso ctx.Server IsNot Nothing AndAlso Not ctx.Server.LocalInstalled Then
             Return NavTree.[Single](RemoteExchangePage.Node(ctx))
         End If
-        Dim jumps As New NavSection("jumps", Localization.T("Окна")) With {
+        Dim jumps As New NavSection("jumps", Localization.T("Переход")) With {
             .Entries = New NavEntry() {
                 New JumpNode("jump-main", Localization.T("Открыть менеджер общего доступа"), "action.share",
                              Sub(s As IPageSession)

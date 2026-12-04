@@ -165,9 +165,16 @@ Public NotInheritable Class CollapsibleSection
                 Me.PerformLayout()
                 RaiseEvent ExpandedChanged(Me, EventArgs.Empty)
             Finally
+                ' The opening body, then this section, take their final size while still held: each then lays
+                ' out once, and no parent resizes it into a second pass after it has been resumed.
+                If value AndAlso children.Count > 0 Then
+                    Dim width As Integer = ClientSize.Width - Padding.Horizontal
+                    _body.Size = New Size(width, _body.GetPreferredSize(New Size(width, 0)).Height)
+                End If
                 For i = children.Count - 1 To 0 Step -1
                     children(i).ResumeLayout(value AndAlso i = 0)
                 Next
+                If held.Count > 0 Then Height = GetPreferredSize(Size.Empty).Height
                 For i = 0 To held.Count - 1
                     held(i).ResumeLayout(True)
                 Next

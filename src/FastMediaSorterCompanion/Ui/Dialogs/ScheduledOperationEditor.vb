@@ -392,7 +392,7 @@ Friend NotInheritable Class ScheduledOperationEditor
         Dim op As ScheduledOperation = draft.ToOperation(basis)
         op.IntervalMinutes = ScheduleMath.NormalizeInterval(op.IntervalMinutes)
         Dim slot As DateTime = ScheduleMath.NextSlot(op.StartDate, op.AnchorMinutes, op.IntervalMinutes, ctx.ScheduledNow())
-        Return Localization.TF("{0} ({1})", slot.ToString("g", CultureInfo.CurrentCulture), ScheduledText.ScheduleText(op))
+        Return Localization.TF("{0} ({1})", Localization.LtrValue(slot.ToString("g", CultureInfo.CurrentCulture)), ScheduledText.ScheduleText(op))
     End Function
 
     Private Shared Function ActionOf(d As DraftValues, start As ScheduledOperationDraft) As ScheduledAction

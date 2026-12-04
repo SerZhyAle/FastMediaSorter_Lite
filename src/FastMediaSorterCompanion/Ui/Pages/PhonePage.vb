@@ -16,6 +16,7 @@ Friend NotInheritable Class PhonePage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("phone", Localization.T("Подключение телефона"), "device.phone") With {
+            .IdentityInk = "settingsNavFileManager",
             .Purpose = Localization.T("Всё, что нужно телефону, чтобы подключиться: адрес, логин, пароль, код и QR-код. Здесь же принимается код, показанный телефоном."),
             .Part = "sharing",
             .HelpId = "share-main.phone",

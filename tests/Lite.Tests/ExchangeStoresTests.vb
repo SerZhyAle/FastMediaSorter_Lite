@@ -405,9 +405,9 @@ Public Class ExchangeStoresTests
 
     <Theory>
     <InlineData("203.0.113.5:22022", False, False)>
-    <InlineData("FMSEXCH1:x=203.0.113.5:22022&fp=0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", False, False)>
+    <InlineData("FMSEXCH1:x=203.0.113.5:22022&fp=SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", False, False)>
     <InlineData("FMSEXCH1:x=203.0.113.5:22022", False, False)>
-    <InlineData("FMSEXCH1:x=203.0.113.5:22022&i=one-time-code&fp=0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", True, False)>
+    <InlineData("FMSEXCH1:x=203.0.113.5:22022&i=AAECAwQFBgcICQoLDA0ODw&fp=SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk", True, False)>
     <InlineData("203.0.113.5:22022", True, True)>
     Public Async Function A_full_entry_store_refuses_every_connect_flow_route_before_probing_or_writing(inputText As String, register As Boolean, useSharedPassword As Boolean) As Task
         Dim settings As New MemorySettings()
@@ -458,7 +458,7 @@ Public Class ExchangeStoresTests
         Assert.Equal(held.Length, store.Count())
         Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
 
-        Dim registered As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync("FMSEXCH1:x=" & server & "&i=invite", "brandnew2", "password", "", "viewer", ports, Nothing, CancellationToken.None)
+        Dim registered As ExchangeConnectResult = Await ExchangeConnectFlow.RegisterAsync("FMSEXCH1:x=" & server & "&i=AAECAwQFBgcICQoLDA0ODw", "brandnew2", "password", "", "viewer", ports, Nothing, CancellationToken.None)
         Assert.Equal(ExchangeConsumerEnrollOutcome.TooMany, registered.Enroll)
         Assert.Equal(held.Length, store.Count())
         Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))

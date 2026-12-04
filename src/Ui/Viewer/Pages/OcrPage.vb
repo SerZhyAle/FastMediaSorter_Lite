@@ -64,6 +64,7 @@ Friend NotInheritable Class OcrPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("ocr", Localization.T("OCR"), "action.extract-text") With {
+            .IdentityInk = "settingsNavOcr",
             .Purpose = Localization.T("Распознавание текста на изображениях: язык, качество и языковые данные."),
             .HelpId = "settings.ocr",
             .Content = Function() Build(ctx)}

@@ -372,6 +372,10 @@ Namespace Rows
             End Get
         End Property
 
+        Public Overrides Function ToString() As String
+            Return If(Not String.IsNullOrWhiteSpace(_pendingText), _pendingText, If(SetId, ""))
+        End Function
+
         Public ReadOnly Property Message As String
             Get
                 Return _message

@@ -84,4 +84,22 @@ Friend Module SingleInstanceProtocol
         Return isElevated
     End Function
 
+    ''' <summary>Extracts the arguments after the executable path from a process command-line array
+    ''' (such as <see cref="Environment.GetCommandLineArgs"/>).</summary>
+    Friend Function ExtractCommandLineArgs(rawArgs As String()) As String()
+        If rawArgs Is Nothing OrElse rawArgs.Length <= 1 Then Return New String() {}
+        Dim result(rawArgs.Length - 2) As String
+        Array.Copy(rawArgs, 1, result, 0, result.Length)
+        Return result
+    End Function
+
+    ''' <summary>Whether VB's built-in single-instance pipe may intercept this launch before
+    ''' <c>Startup</c> runs. Disabled for multi-window mode, elevated processes (pipe DACL fails
+    ''' across integrity levels), and CLI invocations (APP-COMMANDS verbs and stream-catalog
+    ''' switches, which must reach <c>MyApplication_Startup</c> in the calling process so they can
+    ''' emit output and exit codes instead of being silently forwarded to <c>StartupNextInstance</c>).</summary>
+    Friend Function ShouldUseVbSingleInstance(allowNewWindows As Boolean, isElevated As Boolean, isCliInvocation As Boolean) As Boolean
+        Return Not allowNewWindows AndAlso Not isElevated AndAlso Not isCliInvocation
+    End Function
+
 End Module

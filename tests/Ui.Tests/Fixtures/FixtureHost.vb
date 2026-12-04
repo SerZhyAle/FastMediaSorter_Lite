@@ -9,7 +9,6 @@ Imports System.Windows
 Imports System.Windows.Media
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Probe
-Imports Fms.UiKit.Spike
 
 Friend NotInheritable Class FixtureHost
     Implements IKitHost
@@ -46,7 +45,6 @@ Friend NotInheritable Class FixtureHost
         _theme = theme
         _factor = factor
         Me.Language = language
-        SpikeOptions.Parse(Environment.GetEnvironmentVariable("FMS_UI_SPIKE"))
     End Sub
 
     Private Sub New(isManager As Boolean)

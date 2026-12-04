@@ -54,6 +54,11 @@ Namespace Probe
                 If Not needsName Then Continue For
 
                 Dim peer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(fe)
+                If peer Is Nothing AndAlso fe.Focusable Then
+                    ' A focusable element without a peer is invisible to UIA however it is named.
+                    sink.Add(FaultCode.F9, e, "focusable element has no automation peer")
+                    Continue For
+                End If
                 Dim name As String = If(peer IsNot Nothing, peer.GetName(), Nothing)
                 If String.IsNullOrWhiteSpace(name) Then
                     name = System.Windows.Automation.AutomationProperties.GetName(fe)
@@ -136,6 +141,15 @@ Namespace Probe
                 If visibleRect.IsEmpty OrElse visibleRect.Width <= 0.0 OrElse visibleRect.Height <= 0.0 Then
                     sink.Add(FaultCode.F12, pe, "tab stop is clipped to empty outside a scroll viewer")
                 End If
+            Next
+
+            ' (d) A kit wrapper is never a tab stop; the tab-sequence walk skips it, so check it here
+            For Each e As ProbeElement In walk.Elements
+                Dim fe = e.Element
+                If Not IsKitWrapper(fe) Then Continue For
+                If Not fe.IsEnabled OrElse Not fe.Focusable OrElse fe.Visibility <> Visibility.Visible Then Continue For
+                If Not KeyboardNavigation.GetIsTabStop(fe) Then Continue For
+                sink.Add(FaultCode.F12, e, "structural wrapper is a tab stop")
             Next
         End Sub
 
@@ -298,6 +312,13 @@ Namespace Probe
             Return False
         End Function
 
+        Friend Shared Function IsKitWrapper(fe As FrameworkElement) As Boolean
+            Return TypeOf fe Is Shell.ShellView OrElse TypeOf fe Is Shell.PageHeader OrElse
+                   TypeOf fe Is Shell.StatusBand OrElse TypeOf fe Is Rows.GroupBlock OrElse
+                   TypeOf fe Is Rows.SettingRow OrElse TypeOf fe Is Rows.NumberBox OrElse
+                   TypeOf fe Is Lists.NoteLine
+        End Function
+
         Private Shared Function IsExpectedTabControl(fe As FrameworkElement) As Boolean
             Return TypeOf fe Is TextBoxBase OrElse TypeOf fe Is PasswordBox OrElse TypeOf fe Is ToggleButton OrElse
                    TypeOf fe Is ComboBox OrElse TypeOf fe Is Slider OrElse TypeOf fe Is ButtonBase
@@ -349,7 +370,7 @@ Namespace Probe
         Private Shared Function IsInsideFocusableAncestor(e As ProbeElement) As Boolean
             Dim cur As ProbeElement = e.Parent
             While cur IsNot Nothing
-                If cur.Element.Focusable AndAlso cur.Element.IsEnabled AndAlso Not (TypeOf cur.Element Is ScrollViewer) Then
+                If cur.Element.Focusable AndAlso Not (TypeOf cur.Element Is ScrollViewer) Then
                     Return True
                 End If
                 cur = cur.Parent

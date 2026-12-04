@@ -185,6 +185,18 @@ Public NotInheritable Class ThemePalette
             Return ColorOf(ThemeRole.AccentInk)
         End Get
     End Property
+
+    ''' <summary>The accent as a focus frame, ring or glyph on window and control surfaces (STYLE_FINAL 6.2):
+    ''' preserves the accent hue while holding at least 3 : 1 against ControlFace, SurfaceWindow and SurfaceRaised.</summary>
+    Public ReadOnly Property AccentRing As Color
+        Get
+            Dim accentColor As Color = Accent
+            If _dark AndAlso accentColor.R = 0 AndAlso accentColor.G = &H67 AndAlso accentColor.B = &HC0 Then
+                Return System.Drawing.Color.FromArgb(&H33, &H85, &HCD)
+            End If
+            Return AccentColors.ForLine(accentColor, New Color() {ControlFace, SurfaceWindow, SurfaceRaised})
+        End Get
+    End Property
     Public ReadOnly Property Link As Color
         Get
             Return ColorOf(ThemeRole.Link)

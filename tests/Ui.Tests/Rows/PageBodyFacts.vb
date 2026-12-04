@@ -3,7 +3,9 @@ Option Strict On
 Imports System.Diagnostics
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
@@ -192,6 +194,129 @@ Public NotInheritable Class PageBodyFacts
                 Assert.True(frameDraft.Get(Of Boolean)("fb"))
             End Sub)
     End Sub
+
+    ' The Share Manager overview: a check builds a new row descriptor on every pass and the descriptor captures the
+    ' values of that pass, so the drawn row has to follow the new descriptor, and the page has to be told to re-read.
+    <Fact>
+    Public Sub SettingsPageBody_follows_a_live_page_and_a_kept_row_takes_the_new_descriptor()
+        Sta.Run(
+            Sub()
+                Dim words As String = "not responding"
+                Dim aim As String = "first"
+                Dim ran As New List(Of String)()
+                Dim changed As Action = Nothing
+                Dim unsubscribed As Boolean = False
+                Dim liveReads As Integer = 0
+
+                Dim checks As Func(Of SettingBase()) =
+                    Function()
+                        Dim seenWords As String = words
+                        Dim seenAim As String = aim
+                        Return New SettingBase() {
+                            New StateSetting("check", "Check") With {
+                                .Text = Function() seenWords,
+                                .Command = New KitCommand("check-act", "Fix",
+                                                          Function(ctx)
+                                                              ran.Add(seenAim)
+                                                              Return Task.CompletedTask
+                                                          End Function)
+                            }
+                        }
+                    End Function
+
+                Dim sp As New SettingsPage With {
+                    .Groups = New SettingGroup() {
+                        New SettingGroup("checks", "Checks") With {.InitiallyOpen = True, .DynamicRows = checks}
+                    },
+                    .Refresh = Function(token)
+                                   liveReads += 1
+                                   If liveReads = 1 Then
+                                       words = "all works"
+                                       aim = "second"
+                                   End If
+                                   Return Task.CompletedTask
+                               End Function,
+                    .Subscribe = Function(callback)
+                                     changed = callback
+                                     Return New ReleaseProbe(Sub() unsubscribed = True)
+                                 End Function
+                }
+                Dim page As New PageNode("overview", "Overview", "media.video") With {
+                    .Purpose = "Overview",
+                    .Content = Function() sp
+                }
+                Dim win As New WindowSpec("manager", Function() "Manager", Function() NavTree.Single(page))
+
+                Dim bench As RowBench = RowBench.ShowPage(win, "overview", 744.0, 600.0, New ShellFixtureHost(), New FakeSession())
+                Dim body As IPageBody = bench.Body
+                Dim row = DirectCast(bench.Groups(0).Find("check"), StateRowModel)
+                Dim button = RowBench.Descendants(Of Button)(body.Root).Single(Function(b) AutomationProperties.GetAutomationId(b) = "check-act")
+                Assert.NotNull(changed)
+                Assert.Equal("not responding", row.Words)
+
+                ' "Check again": the live read runs, the same row shows the new words, the same button runs the new command
+                body.RefreshInPlace().GetAwaiter().GetResult()
+                bench.Relayout(744.0, 600.0)
+                Assert.Equal(1, liveReads)
+                Assert.Same(row, bench.Groups(0).Find("check"))
+                Assert.Equal("all works", row.Words)
+                Assert.Same(button, RowBench.Descendants(Of Button)(body.Root).Single(Function(b) AutomationProperties.GetAutomationId(b) = "check-act"))
+                button.RaiseEvent(New RoutedEventArgs(ButtonBase.ClickEvent))
+                Sta.PumpDispatcher()
+                Assert.Equal(New String() {"second"}, ran.ToArray())
+
+                ' a change reported by the engine re-reads the rows and does not start a live read
+                words = "stopped"
+                changed.Invoke()
+                changed.Invoke()
+                Sta.PumpDispatcher()
+                Assert.Equal("stopped", row.Words)
+                Assert.Equal(1, liveReads)
+
+                ' the same holds for the button after the group was closed and opened again
+                body.SetAllGroups(False)
+                bench.Relayout(744.0, 600.0)
+                body.SetAllGroups(True)
+                bench.Relayout(744.0, 600.0)
+                aim = "third"
+                changed.Invoke()
+                Sta.PumpDispatcher()
+                button = RowBench.Descendants(Of Button)(body.Root).Single(Function(b) AutomationProperties.GetAutomationId(b) = "check-act")
+                button.RaiseEvent(New RoutedEventArgs(ButtonBase.ClickEvent))
+                Sta.PumpDispatcher()
+                Assert.Equal(New String() {"second", "third"}, ran.ToArray())
+
+                ' a page that is not the open one only remembers that it is stale
+                body.SetActive(False)
+                words = "later"
+                changed.Invoke()
+                Sta.PumpDispatcher()
+                Assert.Equal("stopped", row.Words)
+                body.SetActive(True)
+                Assert.Equal("later", row.Words)
+                Assert.Equal(2, liveReads)
+
+                body.Close()
+                Assert.True(unsubscribed)
+                changed.Invoke()
+                Sta.PumpDispatcher()
+                Assert.Equal(2, liveReads)
+            End Sub)
+    End Sub
+
+    Private NotInheritable Class ReleaseProbe
+        Implements IDisposable
+
+        Private ReadOnly _released As Action
+
+        Public Sub New(released As Action)
+            _released = released
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            _released.Invoke()
+        End Sub
+    End Class
 
 End Class
 

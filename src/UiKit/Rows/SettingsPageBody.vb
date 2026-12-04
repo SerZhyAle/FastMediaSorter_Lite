@@ -1,3 +1,5 @@
+Imports System.Diagnostics
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
@@ -28,6 +30,11 @@ Namespace Rows
         Private _stale As Boolean
         Private _closed As Boolean
         Private _suppressStateEvent As Boolean
+        Private _subscription As IDisposable
+        Private _timer As DispatcherTimer
+        Private _liveRead As Task
+        Private _liveReadAgain As Boolean
+        Private _changeQueued As Integer
 
         Private Sub New(page As PageNode, content As SettingsPage)
             _page = page
@@ -59,6 +66,7 @@ Namespace Rows
             body.Build()
             body._stack.Refresh()
             body._strip.State = scope.Container.Invoke()
+            body.Watch()
             Return body
         End Function
 
@@ -154,12 +162,41 @@ Namespace Rows
             Return True
         End Function
 
+        ''' <summary>The cached values are re-read at once; a page with a Refresh then reads live state and the rows
+        ''' re-read again (KIT_API 6.2). One live read runs at a time: a call that meets it asks for one more pass.</summary>
         Public Function RefreshInPlace() As Task Implements IPageBody.RefreshInPlace
             If _closed Then Return Task.CompletedTask
             If Not _active Then
                 _stale = True
                 Return Task.CompletedTask
             End If
+            ReadRows()
+            If _closed OrElse _content.Refresh Is Nothing Then Return Task.CompletedTask
+            If _liveRead IsNot Nothing AndAlso Not _liveRead.IsCompleted Then
+                _liveReadAgain = True
+                Return _liveRead
+            End If
+            _liveRead = ReadLiveStateAsync()
+            Return _liveRead
+        End Function
+
+        Private Async Function ReadLiveStateAsync() As Task
+            Do
+                _liveReadAgain = False
+                Dim token As CancellationToken = If(_scope.Session Is Nothing, CancellationToken.None, _scope.Session.Cancel)
+                Dim pending As Task = _content.Refresh.Invoke(token)
+                If pending IsNot Nothing Then Await pending
+                If _closed Then Return
+                If Not _active Then
+                    _stale = True
+                    Return
+                End If
+                ReadRows()
+            Loop While _liveReadAgain AndAlso Not _closed
+        End Function
+
+        ''' <summary>Re-reads what is drawn, in place: the page strip, the group order, every row, then the header.</summary>
+        Private Sub ReadRows()
             _stale = False
             If _strip IsNot Nothing AndAlso _scope.Container IsNot Nothing Then
                 _strip.State = _scope.Container.Invoke()
@@ -169,8 +206,51 @@ Namespace Rows
                 SyncGroupBlocks()
             End If
             _stack.Refresh()
-            Return Task.CompletedTask
-        End Function
+            RaiseStateChanged()
+        End Sub
+
+        ''' <summary>The page's own freshness sources (KIT_API 4.2): Subscribe re-reads the rows, RefreshEvery runs a
+        ''' whole refresh while the page is the open one.</summary>
+        Private Sub Watch()
+            If _content.Subscribe IsNot Nothing Then
+                _subscription = _content.Subscribe.Invoke(AddressOf OnContentChanged)
+            End If
+            If _content.RefreshEvery > TimeSpan.Zero Then
+                _timer = New DispatcherTimer With {.Interval = _content.RefreshEvery}
+                AddHandler _timer.Tick, AddressOf OnTimerTick
+                If _active Then _timer.Start()
+            End If
+        End Sub
+
+        ''' <summary>Subscribe fired, on any thread. It re-reads only and never calls Refresh: a Refresh that raises its
+        ''' own change would loop. Notifications that arrive before the posted re-read are folded into it.</summary>
+        Private Sub OnContentChanged()
+            Dim root As DockPanel = _root
+            If _closed OrElse root Is Nothing Then Return
+            If Interlocked.Exchange(_changeQueued, 1) <> 0 Then Return
+            root.Dispatcher.BeginInvoke(New Action(AddressOf ApplyContentChange))
+        End Sub
+
+        Private Sub ApplyContentChange()
+            Interlocked.Exchange(_changeQueued, 0)
+            If _closed Then Return
+            If _active Then
+                ReadRows()
+            Else
+                _stale = True
+            End If
+        End Sub
+
+        Private Async Sub OnTimerTick(sender As Object, e As EventArgs)
+            If _closed OrElse Not _active Then Return
+            If _liveRead IsNot Nothing AndAlso Not _liveRead.IsCompleted Then Return
+            Try
+                Await RefreshInPlace()
+            Catch ex As OperationCanceledException
+            Catch ex As Exception
+                Trace.TraceWarning("Page refresh failed for " & _page.Id & ": " & ex.GetType().Name)
+            End Try
+        End Sub
 
         Public Function CaptureState() As PageState Implements IPageBody.CaptureState
             Dim groupsDict As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
@@ -236,6 +316,9 @@ Namespace Rows
         Public Sub SetActive(active As Boolean) Implements IPageBody.SetActive
             If _closed Then Return
             _active = active
+            If _timer IsNot Nothing Then
+                If active Then _timer.Start() Else _timer.Stop()
+            End If
             If _active AndAlso _stale Then
                 Dim unused = RefreshInPlace()
             End If
@@ -255,6 +338,19 @@ Namespace Rows
         Public Sub Close() Implements IPageBody.Close
             If _closed Then Return
             _closed = True
+            If _timer IsNot Nothing Then
+                _timer.Stop()
+                RemoveHandler _timer.Tick, AddressOf OnTimerTick
+                _timer = Nothing
+            End If
+            If _subscription IsNot Nothing Then
+                Try
+                    _subscription.Dispose()
+                Catch ex As Exception
+                    Trace.TraceWarning("Page unsubscribe failed for " & _page.Id & ": " & ex.GetType().Name)
+                End Try
+                _subscription = Nothing
+            End If
             If _scope IsNot Nothing AndAlso _scope.Drafts IsNot Nothing Then
                 RemoveHandler _scope.Drafts.Changed, AddressOf OnDraftsChanged
             End If
@@ -298,16 +394,23 @@ Namespace Rows
             SyncGroupBlocks()
         End Sub
 
+        ''' <summary>Puts the group blocks in model order, moving only a block that is out of place: a block that is
+        ''' taken out of the tree loses the keyboard focus inside it, and this runs on every refresh.</summary>
         Private Sub SyncGroupBlocks()
             If _groupsPanel Is Nothing OrElse _stack Is Nothing Then Return
-            _groupsPanel.Children.Clear()
+            Dim index As Integer = 0
             For Each gm As GroupModel In _stack.Groups
                 Dim block As GroupBlock = Nothing
                 If Not _groupBlocks.TryGetValue(gm, block) Then
                     block = New GroupBlock With {.Model = gm}
                     _groupBlocks(gm) = block
                 End If
-                _groupsPanel.Children.Add(block)
+                If index >= _groupsPanel.Children.Count OrElse
+                   Not Object.ReferenceEquals(_groupsPanel.Children(index), block) Then
+                    _groupsPanel.Children.Remove(block)
+                    _groupsPanel.Children.Insert(index, block)
+                End If
+                index += 1
             Next
         End Sub
 

@@ -37,6 +37,7 @@ Partial Public Class Main_Form
     Private chrome_Path As ChromePathBox
     Private chrome_Last_Tick As Long
     Private chrome_Last_Pointer As Point
+    Private chrome_Scale_Preview_Until As Long = -1L
     Private chrome_Applied_Scale As Single
     Private chrome_Theme As ChromeTheme = ChromeTheme.FromScheme(Color.Black, Color.Gainsboro, False)
     ''' <summary>The panels' theme as the panel colour model gives it (L0303); since Q303-3 the panels
@@ -856,6 +857,7 @@ Partial Public Class Main_Form
     Private Sub ChromeRevealForScalePreview()
         If chrome_Panels.Count = 0 OrElse Not ChromeUsable() Then Return
         Dim now As Long = chrome_Clock.ElapsedMilliseconds
+        chrome_Scale_Preview_Until = now + ChromeMetrics.PanelHideDelayMilliseconds
         Dim hideToolbar As Boolean = SlideshowHidesToolbar()
         Dim hideStatus As Boolean = SlideshowHidesStatus()
         For Each p As ChromePanel In chrome_Panels
@@ -877,6 +879,7 @@ Partial Public Class Main_Form
             ApplyRecipientsOverlayVisibility()
         End If
         If is_Vlc_Playing AndAlso Not hideToolbar Then ShowVideoControls()
+        ChromeRaiseProtectedSurfaces()
     End Sub
 
     Private Function ChromePanelTitle(panelName As String) As String
@@ -1303,6 +1306,16 @@ Partial Public Class Main_Form
                                                cx As Integer, cy As Integer, flags As UInteger) As Boolean
     End Function
 
+    <System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint:="GetWindow")>
+    Private Shared Function ChromeGetWindow(hWnd As IntPtr, uCmd As UInteger) As IntPtr
+    End Function
+
+    <System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint:="IsWindowVisible")>
+    Private Shared Function ChromeIsWindowVisible(hWnd As IntPtr) As Boolean
+    End Function
+
+    Private Const Chrome_Gw_HwndPrev As UInteger = 3UI
+
     ''' <summary>SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE: a z-order change only, and the viewer keeps the keyboard.</summary>
     Private Const Chrome_Swp_Raise As UInteger = &H13UI
 
@@ -1632,10 +1645,55 @@ Partial Public Class Main_Form
                              focusFirstRow:=chrome_Keyboard_Mode, anchorTop:=anchorTop)
     End Sub
 
-    ''' <summary>Puts a window at the top of its z-order band without activating it.</summary>
+    Private Function ChromeSurfaceHandles() As List(Of IntPtr)
+        Dim surfaces As New List(Of IntPtr)(chrome_Panels.Count * 2 + 4)
+        For Each p As ChromePanel In chrome_Panels
+            If p.Host IsNot Nothing AndAlso Not p.Host.IsDisposed AndAlso p.Host.IsHandleCreated Then
+                surfaces.Add(p.Host.Handle)
+                Dim inkHandle As IntPtr = p.Host.InkWindowHandle
+                If inkHandle <> IntPtr.Zero Then surfaces.Add(inkHandle)
+            End If
+        Next
+        If recipients_Overlay IsNot Nothing AndAlso Not recipients_Overlay.IsDisposed AndAlso recipients_Overlay.IsHandleCreated Then
+            surfaces.Add(recipients_Overlay.Handle)
+            Dim inkHandle As IntPtr = recipients_Overlay.InkWindowHandle
+            If inkHandle <> IntPtr.Zero Then surfaces.Add(inkHandle)
+        End If
+        If video_Chrome_Host IsNot Nothing AndAlso Not video_Chrome_Host.IsDisposed AndAlso video_Chrome_Host.IsHandleCreated Then
+            surfaces.Add(video_Chrome_Host.Handle)
+            Dim inkHandle As IntPtr = video_Chrome_Host.InkWindowHandle
+            If inkHandle <> IntPtr.Zero Then surfaces.Add(inkHandle)
+        End If
+        Return surfaces
+    End Function
+
+    ''' <summary>The lowest visible non-chrome window above the viewer in its own z-order band (such as Settings),
+    ''' or <see cref="IntPtr.Zero"/> when nothing covers the viewer in that band.</summary>
+    Private Function ChromeCeilingHandle() As IntPtr
+        If Not Me.IsHandleCreated Then Return IntPtr.Zero
+        Dim ownerTop As Boolean = IsWindowNativeTopMost(Me.Handle)
+        Dim above As New List(Of ChromeAutoHide.ChromeWindowBandEntry)()
+        Dim cur As IntPtr = ChromeGetWindow(Me.Handle, Chrome_Gw_HwndPrev)
+        Dim steps As Integer = 0
+        While cur <> IntPtr.Zero AndAlso steps < 2048
+            Dim entryTop As Boolean = IsWindowNativeTopMost(cur)
+            above.Add(New ChromeAutoHide.ChromeWindowBandEntry With {
+                .Handle = cur,
+                .Visible = ChromeIsWindowVisible(cur) AndAlso Not BackdropHostSignals.IsWindowCloaked(cur),
+                .TopMost = entryTop})
+            If entryTop <> ownerTop Then Exit While
+            cur = ChromeGetWindow(cur, Chrome_Gw_HwndPrev)
+            steps += 1
+        End While
+        Return ChromeAutoHide.SelectChromeCeiling(ownerTop, above, ChromeSurfaceHandles())
+    End Function
+
+    ''' <summary>Puts a floating chrome window at the top of the viewer's slice without activating it and without
+    ''' rising above Settings or any other covering window in the same z-order band.</summary>
     Private Sub ChromeRaiseWindow(window As Form)
         If window Is Nothing OrElse window.IsDisposed OrElse Not window.IsHandleCreated OrElse Not window.Visible Then Return
-        ChromeSetWindowPos(window.Handle, IntPtr.Zero, 0, 0, 0, 0, Chrome_Swp_Raise)
+        ChromeSetWindowPos(window.Handle, ChromeCeilingHandle(), 0, 0, 0, 0, Chrome_Swp_Raise)
+        If TypeOf window Is ChromeHost Then DirectCast(window, ChromeHost).KeepInkAboveHost()
     End Sub
 
     ''' <summary>The window commands, the transport bar and the recipients table stand above every movable panel
@@ -1716,15 +1774,44 @@ Partial Public Class Main_Form
         Return True
     End Function
 
-    ''' <summary>Whether the viewer (or its path editor) holds the input focus: the auto-hide
+    <System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint:="WindowFromPoint")>
+    Private Shared Function ChromeWindowFromPoint(point As NativePoint) As IntPtr
+    End Function
+
+    ''' <summary>Whether the top-level window under <paramref name="pointer"/> is the viewer itself
+    ''' or one of its floating chrome surfaces. False when Settings, any dialog or another program
+    ''' covers the viewer at that point.</summary>
+    Private Function ChromePointerTargetsViewer(pointer As Point) As Boolean
+        Dim under As IntPtr = ChromeWindowFromPoint(New NativePoint With {.X = pointer.X, .Y = pointer.Y})
+        If under = IntPtr.Zero Then Return False
+        Dim root As IntPtr = GetAncestor(under, GaRoot)
+        If root = IntPtr.Zero Then root = under
+        Dim surfaces As New List(Of IntPtr)(chrome_Panels.Count + 3)
+        If Me.IsHandleCreated Then surfaces.Add(Me.Handle)
+        For Each p As ChromePanel In chrome_Panels
+            If p.Host IsNot Nothing AndAlso Not p.Host.IsDisposed AndAlso p.Host.IsHandleCreated Then
+                surfaces.Add(p.Host.Handle)
+            End If
+        Next
+        If recipients_Overlay IsNot Nothing AndAlso Not recipients_Overlay.IsDisposed AndAlso recipients_Overlay.IsHandleCreated Then
+            surfaces.Add(recipients_Overlay.Handle)
+        End If
+        If video_Chrome_Host IsNot Nothing AndAlso Not video_Chrome_Host.IsDisposed AndAlso video_Chrome_Host.IsHandleCreated Then
+            surfaces.Add(video_Chrome_Host.Handle)
+        End If
+        Return ChromeAutoHide.PointerTargetsViewerSurface(root, surfaces)
+    End Function
+
+    ''' <summary>Whether the viewer (or its chrome / file panel) holds the input focus: the auto-hide
     ''' countdown is only meaningful while it does, and losing it drops an unpinned surface at once.
-    ''' An open popup, focus on an owned window or the active file panel window keeps it active.</summary>
+    ''' Dialogs owned by the viewer (Settings, confirmations, editors) do not count as the viewer
+    ''' being active, so hovering over or behind them never summons unpinned chrome.</summary>
     Private Function ChromeWindowActive() As Boolean
         Return Me.ContainsFocus OrElse (Form.ActiveForm Is Me) OrElse
                (chrome_Path IsNot Nothing AndAlso chrome_Path.ContainsFocus) OrElse
                DocumentEditHasFocus() OrElse
                ChromeMenu.PopupVisible OrElse
-               (Form.ActiveForm IsNot Nothing AndAlso Form.ActiveForm.Owner Is Me) OrElse
+               (Form.ActiveForm IsNot Nothing AndAlso Form.ActiveForm.Owner Is Me AndAlso TypeOf Form.ActiveForm Is ChromeHost) OrElse
                (file_Panel_Active IsNot Nothing AndAlso file_Panel_Active.Invoke())
     End Function
 
@@ -1750,6 +1837,7 @@ Partial Public Class Main_Form
             If moved Then NotePointerMovedOnScreen()   ' feeds the cursor-hide stillness clock (UX-108 of 123)
             Dim usable As Boolean = ChromeUsable()
             Dim active As Boolean = ChromeWindowActive()
+            Dim pointerOnViewer As Boolean = usable AndAlso ChromePointerTargetsViewer(pointer)
             ' The toolbar panels' holds: an open chrome popup, path editing, the F10 keyboard mode (117 §2.6).
             Dim hold As Boolean = ChromeMenu.PopupVisible OrElse chrome_Keyboard_Mode OrElse
                                   (chrome_Path IsNot Nothing AndAlso chrome_Path.ContainsFocus) OrElse
@@ -1757,6 +1845,7 @@ Partial Public Class Main_Form
             ' A window with no media (the first run, an emptied folder) has nothing for a panel to cover and its
             ' commands are ON the panels: they stay up while the window is in use (125 UX-313m).
             If ChromeAutoHide.HoldsForEmptyWindow(ChromeMediaOnScreen(), now, chrome_Empty_Since) Then hold = True
+            If Not usable Then chrome_Scale_Preview_Until = -1L
             Dim animating As Boolean = False
 
             For Each p As ChromePanel In chrome_Panels
@@ -1777,13 +1866,14 @@ Partial Public Class Main_Form
                     p.TargetAlpha = 0.0R
                 Else
                     Dim rect As Rectangle = If(p.Host.Visible, p.Host.Bounds, ChromePanelRect(p))
-                    Dim over As Boolean = rect.Contains(pointer)
+                    Dim over As Boolean = pointerOnViewer AndAlso rect.Contains(pointer)
 
                     ' Never while the pointer is over it, never in focus mode, never when pinned: a panel
                     ' sliding out from under the reaching hand is worse than one that never appeared.
                     ' The countdown is the panels' own fixed 5 s from the leave (117 Ф-1); the video
                     ' controls' hide setting does not appear here any more.
-                    Dim hotZoneReveal As Boolean = active AndAlso moved AndAlso Control.MouseButtons = MouseButtons.None AndAlso
+                    Dim hotZoneReveal As Boolean = active AndAlso moved AndAlso pointerOnViewer AndAlso
+                                                   Control.MouseButtons = MouseButtons.None AndAlso
                                                    ChromeHotZone(p).Contains(pointer)
                     p.Wanted = ChromeAutoHide.NextWanted(now, p.Wanted, p.LastActivity,
                                                          ChromePanelPinned(p), over, hold, hotZoneReveal, active)
@@ -1791,6 +1881,7 @@ Partial Public Class Main_Form
                     ' LastActivity is left alone on purpose: the ordinary countdown must not add its own five seconds
                     ' behind the hold, so the panel goes a fixed time after the LAST operation.
                     If active AndAlso p.Name = "chrome_Status" AndAlso FileOperationRevealHeld(now) Then p.Wanted = True
+                    If ChromeAutoHide.ScalePreviewHeld(now, chrome_Scale_Preview_Until) Then p.Wanted = True
                     ' A panel under the user's hand (a handle drag or the keyboard move) is held up whatever the countdown says.
                     If ChromeMoving(p) Then ChromeHoldMovedPanel(p)
 
@@ -1813,7 +1904,7 @@ Partial Public Class Main_Form
             Next
 
             ' The recipients overlay rides the same cycle (117 Ф-2).
-            If ChromeTickRecipientsOverlay(now, pointer, active, moved, elapsed, usable, False) Then animating = True
+            If ChromeTickRecipientsOverlay(now, pointer, active, moved, elapsed, usable, False, pointerOnViewer) Then animating = True
 
             If chrome_Path IsNot Nothing AndAlso Not chrome_Path.ContainsFocus Then
                 chrome_Path.Text = cmbox_Media_Folder.Text
@@ -1900,6 +1991,7 @@ Partial Public Class Main_Form
             p.Host.InkOpacity = 0.0R
             p.Host.Visible = True
             p.AppliedOpacity = 0.0R
+            ChromeRaiseWindow(p.Host)
             ' A free panel is fitted by ChromePanelRect above, so it is whole the moment it appears; a window shown after
             ' the protected surfaces would stand over them, so they take the top again (L0281 §3.5).
             If ChromePanelIsFree(p) OrElse TransportPlaceIsFree() Then ChromeRaiseProtectedSurfaces()
@@ -1984,7 +2076,7 @@ Partial Public Class Main_Form
     ''' on while enabled and knows nothing of this (Q117-4).</summary>
     Private Function ChromeTickRecipientsOverlay(nowMs As Long, pointer As Point, windowActive As Boolean,
                                                  pointerMoved As Boolean, elapsedMs As Integer, usable As Boolean,
-                                                 snapAlpha As Boolean) As Boolean
+                                                 snapAlpha As Boolean, pointerOnViewer As Boolean) As Boolean
         If recipients_Overlay Is Nothing OrElse recipients_Overlay.IsDisposed Then Return False
         ' Opening the grid is a door: keep the overlay's current fade/visibility through
         ' the modal editor and the close-time rebuild, then resume its normal hide delay.
@@ -1998,16 +2090,19 @@ Partial Public Class Main_Form
                 Dim pinned As Boolean = ChromeAutoHide.PanelPinned(ChromePinSnapshot(), Recipients_Overlay_Panel_Name)
                 ' The placed rectangle, not the window's bounds: the overlay may not have been
                 ' shown yet, and its geometry is where the cycle would show it anyway.
-                Dim over As Boolean = recipients_Drag_Active OrElse RecipientsOverlayPlacedRect().Contains(pointer)
+                ' Never count as over while another window covers the viewer at this point.
+                Dim over As Boolean = recipients_Drag_Active OrElse
+                                      (pointerOnViewer AndAlso RecipientsOverlayPlacedRect().Contains(pointer))
                 ' The overlay is its own floating surface (117 revision): it carries no popups,
                 ' no path editor and no F10 ring, and toolbar popups (such as btn_Resource) must
                 ' never summon or hold the unpinned table.
                 Dim hold As Boolean = False
-                Dim hotZone As Boolean = windowActive AndAlso pointerMoved AndAlso
+                Dim hotZone As Boolean = windowActive AndAlso pointerMoved AndAlso pointerOnViewer AndAlso
                                          Control.MouseButtons = MouseButtons.None AndAlso
                                          RecipientsOverlayHotZone().Contains(pointer)
                 wanted = ChromeAutoHide.NextWanted(nowMs, recipients_Wanted, recipients_LastActivity,
                                                    pinned, over, hold, hotZone, windowActive)
+                If ChromeAutoHide.ScalePreviewHeld(nowMs, chrome_Scale_Preview_Until) Then wanted = True
             End If
             recipients_Wanted = wanted
             Dim target As Double = If(wanted, 1.0R, 0.0R)
@@ -2038,8 +2133,10 @@ Partial Public Class Main_Form
     ''' pointer, hidden otherwise.</summary>
     Private Sub ChromeSyncRecipientsOverlayLifecycle()
         If recipients_Overlay Is Nothing OrElse recipients_Overlay.IsDisposed Then Return
-        ChromeTickRecipientsOverlay(chrome_Clock.ElapsedMilliseconds, Cursor.Position, ChromeWindowActive(),
-                                    False, 0, ChromeUsable(), True)
+        Dim pointer As Point = Cursor.Position
+        Dim usable As Boolean = ChromeUsable()
+        ChromeTickRecipientsOverlay(chrome_Clock.ElapsedMilliseconds, pointer, ChromeWindowActive(),
+                                    False, 0, usable, True, usable AndAlso ChromePointerTargetsViewer(pointer))
     End Sub
 
     ''' <summary>Shows or hides the overlay window for its current fade - the overlay's half of
@@ -2057,13 +2154,17 @@ Partial Public Class Main_Form
         ' L0303 R-12: while the table is see-through its captions and glyphs ride the ink layer, which fades with
         ' the table but never shares its translucency; an opaque table (and high contrast) paints them itself.
         recipients_Overlay.SetInkLayer(Not chrome_High_Contrast AndAlso configured < 0.999R)
-        recipients_Overlay.InkOpacity = Math.Max(0.02R, Math.Min(1.0R, recipients_Alpha))
         If Not recipients_Overlay.Visible Then
             PositionRecipientsOverlay()
             PinToViewerBand(recipients_Overlay)
+            recipients_Overlay.Opacity = 0.0R
+            recipients_Overlay.InkOpacity = 0.0R
             recipients_Overlay.Visible = True
+            recipients_AppliedOpacity = 0.0R
+            ChromeRaiseWindow(recipients_Overlay)
             ChromeMenu.RaiseOpenChain()
         End If
+        recipients_Overlay.InkOpacity = Math.Max(0.02R, Math.Min(1.0R, recipients_Alpha))
         Dim opacity As Double = Math.Max(0.02R, Math.Min(1.0R, recipients_Alpha * configured))
         If Math.Abs(opacity - recipients_AppliedOpacity) > 0.004R Then
             recipients_Overlay.Opacity = opacity

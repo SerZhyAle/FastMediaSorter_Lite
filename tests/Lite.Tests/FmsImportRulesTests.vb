@@ -283,7 +283,12 @@ Public Class FmsImportRulesTests
         Assert.False(result.Succeeded)
         Assert.Null(result.Plan)
         Assert.Equal(name, result.FieldPath)
-        Assert.Contains(result.Failure, {FmsConfigFailure.WrongFieldType, FmsConfigFailure.UnsupportedProtocol, FmsConfigFailure.BadUsername})
+        If name = "hostKeyFingerprintSha256" Then
+            ' the pin reports its own failure whatever is wrong with it (FmsConfigReaderTests holds the same)
+            Assert.Equal(FmsConfigFailure.BadFingerprint, result.Failure)
+        Else
+            Assert.Contains(result.Failure, {FmsConfigFailure.WrongFieldType, FmsConfigFailure.UnsupportedProtocol, FmsConfigFailure.BadUsername})
+        End If
     End Sub
 
     <Fact>

@@ -74,8 +74,7 @@ Namespace Shell
             _placer = New WindowPlacer(Me, host)
             AddHandler ContentRendered, AddressOf OnContentRenderedInternal
 
-            Spike.SpikeWindows.Attach(Me, host)
-            _hasShell = (Content Is Nothing)
+            _hasShell = True
 
             If _hasShell Then
                 Title = ShellRules.ComposeTitle(spec.Kind, Nothing, Nothing, If(spec.Title IsNot Nothing, spec.Title.Invoke(), ""))
@@ -228,11 +227,6 @@ Namespace Shell
         End Property
 
         Friend Property ModalResult As Object
-
-        ''' <summary>Bare stage only: used by SpikeWindows until slice 02-O removes Spike.</summary>
-        Friend Sub SetBody(element As UIElement)
-            Content = element
-        End Sub
 
         ''' <summary>Goes to a page for a request that comes from outside the window (a wake, a command, a door).
         ''' It asks nothing: a draft stays pending on its page.</summary>
@@ -528,6 +522,7 @@ Namespace Shell
 
         Protected Overrides Sub OnDpiChanged(oldDpi As DpiScale, newDpi As DpiScale)
             MyBase.OnDpiChanged(oldDpi, newDpi)
+            EditorHooks.ResetTextBoxLineMetrics(Me)
             If Not _hasShell Then Return
             If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
                 Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,

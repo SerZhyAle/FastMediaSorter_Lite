@@ -5,21 +5,22 @@
 .EXAMPLE
   pwsh -NoProfile -File .\tools\Capture-UiWindow.ps1 -Window settings -Theme light,dark -Scale 100,175 -Language ru,ar
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'ByWindow')]
 param(
-    [Parameter(Mandatory)][string]$Window,
-    [string[]]$Page,
-    [string[]]$Dialog,
+    [Parameter(Mandatory, ParameterSetName = 'ByWindow')][string]$Window,
+    [Parameter(Mandatory, ParameterSetName = 'ByManifest')][string]$Manifest,
+    [Parameter(ParameterSetName = 'ByWindow')][string[]]$Page,
+    [Parameter(ParameterSetName = 'ByWindow')][string[]]$Dialog,
     [string[]]$Theme = 'light',
     [string[]]$Scale = '100',
     [string[]]$Language = 'ru',
-    [string[]]$Set,
-    [string[]]$State = 'default',
-    [string]$Size = 'default',
+    [Parameter(ParameterSetName = 'ByWindow')][string[]]$Set,
+    [Parameter(ParameterSetName = 'ByWindow')][string[]]$State = 'default',
+    [Parameter(ParameterSetName = 'ByWindow')][string]$Size = 'default',
     [Alias('Profile')][ValidateSet('compact', 'ordinary')][string]$UiProfile = 'compact',
     [int]$Interface = 100,
     [int]$Text = 100,
-    [switch]$Shown,
+    [Parameter(ParameterSetName = 'ByWindow')][switch]$Shown,
     [switch]$NoBuild,
     [string]$OutDir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'temp\ui-captures')
 )
@@ -28,6 +29,75 @@ $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Capture-UiWindow' 2 'the script itself failed' }
+
+if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
+    $manifestPath = if ([System.IO.Path]::IsPathRooted($Manifest)) { $Manifest } else { Join-Path (Get-Location).Path $Manifest }
+    $manifestPath = [System.IO.Path]::GetFullPath($manifestPath)
+    $treeLabel = Get-TreeLabel $root
+    Write-Subject 'Capture-UiWindow' "manifest $manifestPath; $treeLabel"
+    if (-not (Test-Path -LiteralPath $manifestPath)) {
+        Exit-Verdict 'Capture-UiWindow' 2 "manifest not found: $manifestPath"
+    }
+    $manifestObj = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $manifestObj -or -not $manifestObj.targets -or @($manifestObj.targets).Count -eq 0) {
+        Exit-Verdict 'Capture-UiWindow' 2 "manifest declares no targets: $manifestPath"
+    }
+    $mTheme = if ($PSBoundParameters.ContainsKey('Theme')) { Split-UiList $Theme } else { @($manifestObj.matrix.themes) }
+    $mScale = if ($PSBoundParameters.ContainsKey('Scale')) { Split-UiList $Scale } else { @($manifestObj.matrix.scales | ForEach-Object { "$_" }) }
+    $mLang = if ($PSBoundParameters.ContainsKey('Language')) { Split-UiList $Language } else { @($manifestObj.matrix.languages) }
+    $mProfile = if ($PSBoundParameters.ContainsKey('UiProfile')) { $UiProfile } elseif ($manifestObj.matrix.profile) { [string]$manifestObj.matrix.profile } else { 'compact' }
+    $mSet = if ($manifestObj.matrix.set) { [string]$manifestObj.matrix.set } else { 'live' }
+    $resolvedOutManifest = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path (Get-Location).Path $OutDir }
+    $resolvedOutManifest = [System.IO.Path]::GetFullPath($resolvedOutManifest)
+
+    $groups = [System.Collections.Generic.List[object]]::new()
+    $groupMap = @{}
+    foreach ($t in @($manifestObj.targets)) {
+        $w = [string]$t.window
+        $k = [string]$t.kind
+        $e = [string]$t.entry
+        $st = if ($t.state) { [string]$t.state } else { 'default' }
+        $gk = "$w|$k|$st"
+        if (-not $groupMap.ContainsKey($gk)) {
+            $g = [pscustomobject]@{ Window = $w; Kind = $k; State = $st; Entries = [System.Collections.Generic.List[string]]::new() }
+            $groupMap[$gk] = $g
+            $groups.Add($g)
+        }
+        if (-not $groupMap[$gk].Entries.Contains($e)) {
+            $groupMap[$gk].Entries.Add($e)
+        }
+    }
+
+    $results = [System.Collections.Generic.List[object]]::new()
+    $firstGroup = $true
+    foreach ($grp in $groups) {
+        $entryParam = if ($grp.Kind -eq 'dialog') { '-Dialog' } else { '-Page' }
+        $childArgs = @(
+            '-Window', $grp.Window,
+            $entryParam, ($grp.Entries -join ','),
+            '-Theme', ($mTheme -join ','),
+            '-Scale', ($mScale -join ','),
+            '-Language', ($mLang -join ','),
+            '-Set', $mSet,
+            '-State', $grp.State,
+            '-UiProfile', $mProfile,
+            '-Interface', "$Interface",
+            '-Text', "$Text",
+            '-Shown',
+            '-OutDir', $resolvedOutManifest
+        )
+        if ($NoBuild -or -not $firstGroup) { $childArgs += '-NoBuild' }
+        $firstGroup = $false
+        $res = Invoke-ChildCheck -Script $PSCommandPath -Arguments $childArgs
+        $results.Add($res)
+    }
+
+    $codes = @($results | ForEach-Object { [int]$_.Code })
+    $agg = Get-AggregateCode $codes
+    $passed = @($results | Where-Object { $_.Code -eq 0 }).Count
+    $failed = @($results | Where-Object { $_.Code -ne 0 }).Count
+    Exit-Verdict 'Capture-UiWindow' $agg "$passed/$($results.Count) manifest groups passed, $failed failed, $resolvedOutManifest"
+}
 
 $program = Get-UiWindowProgram -WindowId $Window
 $themeList = Split-UiList $Theme

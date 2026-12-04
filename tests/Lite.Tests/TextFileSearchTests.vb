@@ -108,6 +108,125 @@ Public Class TextFileSearchTests
         Return text.ToString().Trim()
     End Function
 
+    <Theory>
+    <InlineData("abc", "d", "abc", False)>
+    <InlineData("x", "abc ", "abc", False)>
+    <InlineData("abc", "d", "abc$", True)>
+    <InlineData("x", "abc ", "^abc", True)>
+    <InlineData("abc", "d", "abc(?!d)", True)>
+    <InlineData("x", "abc ", "(?<!x)abc", True)>
+    Public Sub A_cut_is_not_a_word_or_line_boundary(left As String, right As String, query As String, regex As Boolean)
+        Dim part As Integer = TextFilePager.MinWindowBytes
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(New String(" "c, part - left.Length) & left & right))
+        Try
+            Dim request As TextFileSearchRequest = TextFileSearchTests.Request(path, encoding, query)
+            request.UseRegex = regex
+            request.WholeWord = Not regex
+            For Each window As Integer? In New Integer?() {Nothing, 0, 1}
+                Dim result As TextFileSearchResult = If(window.HasValue,
+                    TextFileSearch.ScanWindow(request, window.GetValueOrDefault(), CancellationToken.None),
+                    TextFileSearch.Scan(request, CancellationToken.None, Nothing))
+                Assert.Null(result.Problem)
+                Assert.Empty(result.Hits)
+            Next
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Regex_sees_real_ends_and_maps_tab_expanded_utf16_fragments_across_three_parts()
+        Dim part As Integer = TextFilePager.MinWindowBytes \ 2
+        Dim encoding As Encoding = Encoding.Unicode
+        Dim content As String = "begin" & New String("x"c, part - 6) & "A" &
+            vbTab & New String("ж"c, part - 1) & "end" & vbCrLf & "abc" & vbCr & "abc" & vbLf & "abc"
+        Dim path As String = WriteTemp(encoding.GetPreamble().Concat(encoding.GetBytes(content)).ToArray())
+        Try
+            Dim request As TextFileSearchRequest = TextFileSearchTests.Request(path, encoding, "^begin.*end$|(?<=A {4})ж|^abc$")
+            request.UseRegex = True
+            request.BomLength = encoding.GetPreamble().Length
+            Dim result As TextFileSearchResult = TextFileSearch.Scan(request, CancellationToken.None, Nothing)
+            Assert.Null(result.Problem)
+            Assert.Equal($"0:0:0+{part} 2:1:0+3 2:2:0+3 2:3:0+3", Places(result))
+            Assert.Empty(TextFileSearch.ScanWindow(request, 1, CancellationToken.None).Hits)
+            Assert.Equal("2:1:0+3 2:2:0+3 2:3:0+3",
+                Places(TextFileSearch.ScanWindow(request, 2, CancellationToken.None)))
+
+            request.Query = "(?<=A {4})ж(?=ж+end$)"
+            const tabbedHit As String = "1:0:4+1"
+            Assert.Equal(tabbedHit, Places(TextFileSearch.Scan(request, CancellationToken.None, Nothing)))
+            Assert.Equal(tabbedHit, Places(TextFileSearch.ScanWindow(request, 1, CancellationToken.None)))
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_real_terminator_at_a_cut_still_ends_the_line()
+        Dim part As Integer = TextFilePager.MinWindowBytes
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(New String("x"c, part - 3) & "abc" & vbCrLf & "abc"))
+        Try
+            Dim request As TextFileSearchRequest = TextFileSearchTests.Request(path, encoding, "abc$|^abc")
+            request.UseRegex = True
+            Assert.Equal($"0:0:{part - 3}+3 1:1:0+3", Places(TextFileSearch.Scan(request, CancellationToken.None, Nothing)))
+            Assert.Equal($"0:0:{part - 3}+3", Places(TextFileSearch.ScanWindow(request, 0, CancellationToken.None)))
+            Assert.Equal("1:1:0+3", Places(TextFileSearch.ScanWindow(request, 1, CancellationToken.None)))
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Context_limit_stops_search_without_treating_the_cut_as_a_line_end()
+        Dim encoding As New UTF8Encoding(False)
+        Dim path As String = WriteTemp(encoding.GetBytes(New String("a"c, TextFileSearch.MaxContextLineChars + 1)))
+        Try
+            Dim request As TextFileSearchRequest = TextFileSearchTests.Request(path, encoding, "a$")
+            request.WindowBytes = TextFilePager.WindowBytesFromMb(TextFilePager.MaxWindowMb)
+            request.UseRegex = True
+            For Each window As Integer? In New Integer?() {Nothing, 2}
+                Dim result As TextFileSearchResult = If(window.HasValue,
+                    TextFileSearch.ScanWindow(request, window.GetValueOrDefault(), CancellationToken.None),
+                    TextFileSearch.Scan(request, CancellationToken.None, Nothing))
+                Assert.Equal("line-limit", result.Problem)
+                Assert.Empty(result.Hits)
+            Next
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Contextual_search_preserves_match_limits_cancellation_and_timeout()
+        Dim encoding As New UTF8Encoding(False)
+        Dim part As Integer = TextFilePager.MinWindowBytes
+        Dim path As String = WriteTemp(encoding.GetBytes(New String("a"c, TextReaderLayout.MaxMatches + part) & "!"))
+        Try
+            Dim request As TextFileSearchRequest = TextFileSearchTests.Request(path, encoding, "a")
+            request.UseRegex = True
+            Dim result As TextFileSearchResult = TextFileSearch.Scan(request, CancellationToken.None, Nothing)
+            Assert.Equal("limit", result.Problem)
+            Assert.Equal(TextReaderLayout.MaxMatches, result.Hits.Count)
+            Dim lastWindow As Integer = result.TotalWindows - 1
+            Dim last As TextFileSearchResult = TextFileSearch.ScanWindow(request, lastWindow, CancellationToken.None)
+            Assert.Null(last.Problem)
+            Assert.Equal((TextReaderLayout.MaxMatches + part) Mod part, last.Hits.Count)
+            Using cancel As New CancellationTokenSource()
+                Assert.Throws(Of OperationCanceledException)(
+                    Sub() TextFileSearch.Scan(request, cancel.Token, Sub(done) cancel.Cancel()))
+                Assert.Throws(Of OperationCanceledException)(
+                    Sub() TextFileSearch.ScanWindow(request, lastWindow, cancel.Token))
+            End Using
+
+            request.Query = "(a+)+$"
+            Assert.Equal("timeout", TextFileSearch.Scan(request, CancellationToken.None, Nothing).Problem)
+        Finally
+            File.Delete(path)
+        End Try
+    End Sub
+
     <Fact>
     Public Sub A_hit_across_a_window_cut_inside_a_long_line_is_found()
         Dim encoding As New UTF8Encoding(False)

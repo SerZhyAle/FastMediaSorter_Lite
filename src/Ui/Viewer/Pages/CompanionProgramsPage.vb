@@ -15,6 +15,7 @@ Friend NotInheritable Class CompanionProgramsPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("companion-programs", Localization.T("Сопутствующие программы"), "content.apps") With {
+            .IdentityInk = "settingsNavGeneral",
             .Purpose = Localization.T("Дополнительные компоненты для этого компьютера и другие программы семейства SZA."),
             .HelpId = "settings.companion-programs",
             .Content = Function() Build(ctx)}
@@ -78,7 +79,7 @@ Friend NotInheritable Class CompanionProgramsPage
             .Description = Localization.T("Программы для других платформ и дополнительные утилиты для Windows. Ссылки открываются в браузере только по щелчку."),
             .Rows = New SettingBase() {
                 LinkRow("family_fms_android", "Fast Media Sorter & Organizer (Android)",
-                        Localization.T("Мобильный просмотрщик и сортировщик фото, видео и документов для Android и Wear OS с поддержкой сетевых папок и обмена между устройствами.")),
+                        Localization.T("Мобильный медиа- и файловый менеджер фото, видео и документов для Android и Wear OS с поддержкой сетевых папок и обмена между устройствами.")),
                 LinkRow("family_fms_web", "FastMediaSorter for Web",
                         Localization.T("Браузерная версия для просмотра и сортировки медиафайлов на системах, где нет нативного приложения.")),
                 LinkRow("family_cyrflip", "CyrFlip (Windows)",

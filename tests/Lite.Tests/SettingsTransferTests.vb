@@ -12,7 +12,7 @@ Imports Xunit
 ''' <summary>
 ''' Export, import and restore-defaults of the settings profile without a window (FMSWIN-0393 specs/20 slice
 ''' 20-A1): an unchanged file is "nothing to change", an unreadable or refused one is a danger answer, the
-''' preview lists Replace, Merge and the keys not imported, the defaults keep the three histories, and a failed
+''' preview lists Replace, Merge and the keys not imported, the defaults keep all personal records, and a failed
 ''' registry write takes the change back and names the backup.
 ''' </summary>
 <Collection("AppFileLogger")>
@@ -107,14 +107,43 @@ Public Class SettingsTransferTests
     End Sub
 
     <Fact>
-    Public Sub Defaults_keep_the_three_histories()
+    Public Sub Defaults_keep_every_personal_record_and_reset_other_settings()
         Dim live As New ModernViewerPreferences() With {
-            .FolderZoomHistory = "[1]", .VideoPositionHistory = "[2]", .DocumentPageHistory = "[3]", .InterfaceScaleRelativePercent = 150}
+            .FolderZoomHistory = "[1]",
+            .VideoPositionHistory = "[2]",
+            .DocumentPageHistory = "[3]",
+            .DocumentBookmarks = "[4]",
+            .DocumentAppearanceHistory = "[5]",
+            .DocumentConverterLocation = "C:\tools\doc-html-translate.exe",
+            .VideoFramesFolder = "D:\Frames",
+            .FileManagerPlaceSorts = "{""D:\\Photos"":""name""}",
+            .InterfaceScaleRelativePercent = 150,
+            .RecentFilesLimit = 99,
+            .DocumentConverterEnabled = True}
         Dim result As ModernViewerPreferences = SettingsTransfer.Defaults(live)
+        Dim fresh As New ModernViewerPreferences()
+        Assert.Equal(8, ModernViewerPreferences.PersonalDataNames.Count)
+        For Each name As String In ModernViewerPreferences.PersonalDataNames
+            Dim prop As Reflection.PropertyInfo = GetType(ModernViewerPreferences).GetProperty(name)
+            Assert.NotNull(prop)
+            Assert.Equal(prop.GetValue(live), prop.GetValue(result))
+        Next
         Assert.Equal("[1]", result.FolderZoomHistory)
         Assert.Equal("[2]", result.VideoPositionHistory)
         Assert.Equal("[3]", result.DocumentPageHistory)
-        Assert.Equal(New ModernViewerPreferences().InterfaceScaleRelativePercent, result.InterfaceScaleRelativePercent)
+        Assert.Equal("[4]", result.DocumentBookmarks)
+        Assert.Equal("[5]", result.DocumentAppearanceHistory)
+        Assert.Equal("C:\tools\doc-html-translate.exe", result.DocumentConverterLocation)
+        Assert.Equal("D:\Frames", result.VideoFramesFolder)
+        Assert.Equal("{""D:\\Photos"":""name""}", result.FileManagerPlaceSorts)
+        Assert.Equal(fresh.InterfaceScaleRelativePercent, result.InterfaceScaleRelativePercent)
+        Assert.Equal(fresh.RecentFilesLimit, result.RecentFilesLimit)
+        Assert.Equal(fresh.DocumentConverterEnabled, result.DocumentConverterEnabled)
+    End Sub
+
+    <Fact>
+    Public Sub Defaults_rejects_nothing()
+        Assert.Throws(Of ArgumentNullException)(Function() SettingsTransfer.Defaults(Nothing))
     End Sub
 
     ' What each write attempt does: True/False is the answer of the host, Nothing throws.

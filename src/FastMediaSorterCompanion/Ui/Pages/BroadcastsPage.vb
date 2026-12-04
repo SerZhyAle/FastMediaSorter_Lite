@@ -21,6 +21,7 @@ Friend NotInheritable Class BroadcastsPage
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         ' R-5: content.stream is not yet vendored in assets/glyphs/; use feature.live-broadcast until it lands.
         Return New PageNode("broadcasts", Localization.T("Трансляции для StreamsPlayer"), "feature.live-broadcast") With {
+            .IdentityInk = "settingsNavAudio",
             .Purpose = Localization.T("Ссылки на файлы и папки для StreamsPlayer: HTTP-шлюз и список трансляций."),
             .Part = "sharing",
             .HelpId = "share-broadcasts",

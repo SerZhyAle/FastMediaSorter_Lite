@@ -71,6 +71,27 @@ Public NotInheritable Class BidiOrderFacts
             End Sub)
     End Sub
 
+    <Theory>
+    <InlineData("2026-12-04 13:00", "2026-12-0413:00")>
+    <InlineData("Shift+1 · Shift+2", "Shift+1·Shift+2")>
+    <InlineData("_iN", "_iN")>
+    <InlineData("current.log (845.2 KB)", "current.log(845.2KB)")>
+    Public Sub Whole_value_line_reads_left_to_right_in_a_right_to_left_block(value As String, expected As String)
+        Sta.Run(
+            Sub()
+                Dim block As TextBlock = RightToLeftBlock("ar-SA")
+                KitBidi.SetText(block, value)
+                Assert.Equal(expected, VisualOrder(block))
+                Assert.Equal(value, KitBidi.ShownText(block))
+
+                ' A line with an Arabic letter keeps the paragraph direction, and a left-to-right block keeps Text.
+                Assert.False(KitBidi.IsWholeLeftToRight("التالية: 13:00"))
+                Dim plain As New TextBlock()
+                KitBidi.SetText(plain, value)
+                Assert.Equal(value, plain.Text)
+            End Sub)
+    End Sub
+
     <Fact>
     Public Sub Marks_split_into_spans_and_never_stay_in_the_text()
         Assert.Equal("a b:1 c", KitBidi.Plain("a " & Mark("b:1") & " c"))

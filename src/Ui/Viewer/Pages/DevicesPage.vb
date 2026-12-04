@@ -16,6 +16,7 @@ Friend NotInheritable Class DevicesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("devices", ExchangeResourceText.SectionTitle(), "content.devices") With {
+            .IdentityInk = "settingsNavResources",
             .Part = "exchange-account",
             .Purpose = Localization.T("Учётные записи сервера обмена на этом компьютере и папки ваших устройств, которые можно подключить как ресурсы."),
             .HelpId = "settings.devices",

@@ -84,7 +84,7 @@ Namespace Dialogs
                 .TextWrapping = TextWrapping.Wrap,
                 .Margin = New Thickness(0, m.ToolbarGap, 0, m.GroupGap)
             }
-            _purposeText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextSecondary")
+            _purposeText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
             stepArea.Children.Add(_purposeText)
 
             _rowsHost = New ContentControl With {.Focusable = False}
@@ -283,7 +283,8 @@ Namespace Dialogs
                         .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
                     }
-                    g.SetResourceReference(KitGlyph.InkProperty, "Theme.Ok")
+                    g.SetResourceReference(KitGlyph.InkProperty, "Theme.Success")
+                    Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
                     row.Children.Add(g)
                 End If
                 Dim label As New TextBlock With {
@@ -294,7 +295,7 @@ Namespace Dialogs
                 If i = _stepIndex Then
                     label.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
                 Else
-                    label.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextSecondary")
+                    label.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 End If
                 row.Children.Add(label)
                 AutomationProperties.SetAutomationId(row, "step:" & st.Id)

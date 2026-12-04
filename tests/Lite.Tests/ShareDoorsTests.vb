@@ -36,7 +36,8 @@ Public Class ShareDoorsTests
         Dim minimums As String() = Regex.Matches(policy, "(?m)^    Friend ReadOnly (Min\w+Version) As New Version\(").
             Cast(Of Match)().Select(Function(declaration) declaration.Groups(1).Value).ToArray()
         Assert.Equal({"MinConsentVersion", "MinAddResourceVersion", "MinScheduleVersion",
-                      "MinPhoneCodeVersion", "MinClipboardVersion", "MinExchangeWindowVersion"}, minimums)
+                      "MinPhoneCodeVersion", "MinClipboardVersion", "MinExchangeWindowVersion",
+                      "MinScheduleBackupVersion"}, minimums)
     End Sub
 
     <Fact>

@@ -115,6 +115,7 @@ Namespace Controls
                     .Margin = New Thickness(0, 0, m.Gap, 0)
                 }
                 g.SetResourceReference(KitGlyph.InkProperty, "Theme.TextMuted")
+                Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
                 titleRow.Children.Add(g)
             End If
 

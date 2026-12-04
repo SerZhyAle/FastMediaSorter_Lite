@@ -15,6 +15,7 @@ Friend NotInheritable Class GesturesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("gestures", Localization.T("Жесты мыши"), PageGlyph) With {
+            .IdentityInk = "settingsNavGeneral",
             .Purpose = Localization.T("Жесты мыши над изображением и видео: работают ли они, как рисуются и какое действие выполняет каждый."),
             .HelpId = "settings.gestures",
             .Content = Function() Build(ctx)}

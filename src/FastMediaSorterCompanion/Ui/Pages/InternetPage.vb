@@ -14,6 +14,7 @@ Friend NotInheritable Class InternetPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("internet", Localization.T("Доступ из интернета"), "system.internet") With {
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Виден ли общий доступ снаружи вашей сети и что сделать, чтобы телефон подключался из любой сети."),
             .Part = "sharing",
             .HelpId = "share-main.internet",
@@ -147,7 +148,7 @@ Friend NotInheritable Class InternetPage
     ''' Cancel is declared before Affirmative for M21 AnswerRules.Order; Affirmative stays default (R-20).</summary>
     Friend Shared Function RepairQuestion(ctx As ManagerPageContext, port As Integer) As QuestionDialog
         Dim q = ctx.Firewall.Question(port)
-        Return New QuestionDialog("firewall-repair", q.Title, q.Message) With {
+        Return New QuestionDialog("firewall-repair", q.Title, q.Prompt) With {
             .Severity = Tone.Neutral,
             .Answers = New DialogAnswer() {
                 New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel),

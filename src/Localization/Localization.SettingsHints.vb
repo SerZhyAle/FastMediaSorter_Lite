@@ -153,7 +153,32 @@ Partial Public NotInheritable Class Localization
         Add("Множитель масштаба Windows для настроек, плавающих панелей и текстового просмотра. Системный - без изменения.", "Multiplies Windows scale for settings, floating panels and text view. System keeps the Windows scale.", "Множник масштабу Windows для налаштувань, плаваючих панелей і тексту. Системний зберігає масштаб Windows.", "Faktor der Windows-Skalierung für Einstellungen, schwebende Leisten und Textansicht. System behält den Windows-Maßstab.", "Moltiplica la scala Windows per impostazioni, pannelli mobili e testo. Sistema mantiene la scala Windows.", "Multiplica la escala de Windows para ajustes, paneles flotantes y texto. Sistema conserva la escala de Windows.", "Multiplie l’échelle Windows des paramètres, panneaux flottants et du texte. Système conserve l’échelle Windows.", "Multiplica a escala do Windows para configurações, painéis flutuantes e texto. Sistema mantém a escala do Windows.", "يضاعف مقياس Windows للإعدادات واللوحات العائمة والنص. النظام يحافظ على مقياس Windows.", "सेटिंग, फ़्लोटिंग पैनल और पाठ के लिए Windows स्केल गुणा करता है। सिस्टम Windows स्केल रखता है।", "সেটিংস, ভাসমান প্যানেল ও পাঠের Windows স্কেল গুণ করে। সিস্টেম Windows স্কেল রাখে।", "ترتیبات، تیرتے پینلز اور متن کے لیے Windows پیمانہ ضرب کرتا ہے۔ سسٹم Windows پیمانہ رکھتا ہے۔", "按比例调整设置窗口、浮动面板和文本视图的 Windows 缩放。系统选项保留 Windows 缩放。")
         Add("0 отключает дисковый кэш; -1 снимает ограничение. При заполнении удаляются старые результаты.", "0 disables disk cache; -1 removes its limit. Old results are removed when full.", "0 вимикає дисковий кеш; -1 знімає обмеження. Після заповнення видаляються старі результати.", "0 deaktiviert den Festplatten-Cache; -1 hebt die Grenze auf. Bei vollem Cache werden alte Ergebnisse entfernt.", "0 disattiva la cache su disco; -1 rimuove il limite. Quando è piena elimina i risultati più vecchi.", "0 desactiva la caché en disco; -1 elimina el límite. Al llenarse borra resultados antiguos.", "0 désactive le cache disque ; -1 retire la limite. Les anciens résultats sont supprimés quand il est plein.", "0 desativa o cache em disco; -1 remove o limite. Resultados antigos são removidos quando cheio.", "0 يعطل ذاكرة القرص؛ -1 يزيل الحد. تحذف النتائج القديمة عند الامتلاء.", "0 डिस्क कैश बंद करता है; -1 सीमा हटाता है। भरने पर पुराने परिणाम हटते हैं।", "0 ডিস্ক ক্যাশ বন্ধ করে; -1 সীমা সরায়। পূর্ণ হলে পুরোনো ফল মুছে যায়।", "0 ڈسک کیش بند کرتا ہے؛ -1 حد ہٹاتا ہے۔ بھرنے پر پرانے نتائج حذف ہوتے ہیں۔", "0 禁用磁盘缓存；-1 取消大小限制。缓存满时删除旧结果。")
         Add("Каждый запуск открывает отдельное окно. Применяется при следующем запуске.", "Each launch opens a separate window. Takes effect at the next launch.", "Кожен запуск відкриває окреме вікно. Діє з наступного запуску.", "Jeder Start öffnet ein eigenes Fenster. Gilt ab dem nächsten Start.", "Ogni avvio apre una finestra separata. Vale dal prossimo avvio.", "Cada inicio abre otra ventana. Se aplica al siguiente inicio.", "Chaque lancement ouvre une fenêtre distincte. Effectif au prochain lancement.", "Cada inicialização abre uma janela separada. Vale no próximo início.", "كل تشغيل يفتح نافذة مستقلة. يسري عند التشغيل التالي.", "हर लॉन्च अलग विंडो खोलता है। अगले लॉन्च से लागू होगा।", "প্রতি চালুতে আলাদা উইন্ডো খোলে। পরের চালুতে কার্যকর হয়।", "ہر آغاز الگ ونڈو کھولتا ہے۔ اگلے آغاز سے نافذ ہوتا ہے۔", "每次启动打开独立窗口。下次启动时生效。")
-        Add("Восстановить дополнительные настройки по умолчанию? Получатели, язык, тема, звук, OCR и история сохранятся.", "Restore additional preferences to defaults? Destinations, language, theme, sound, OCR and history are kept.", "Відновити типові додаткові налаштування? Отримувачі, мова, тема, звук, OCR та історія збережуться.", "Zusätzliche Einstellungen zurücksetzen? Ziele, Sprache, Design, Ton, OCR und Verlauf bleiben erhalten.", "Ripristinare le preferenze aggiuntive? Destinazioni, lingua, tema, audio, OCR e cronologia restano.", "¿Restaurar preferencias adicionales? Destinos, idioma, tema, sonido, OCR e historial se conservan.", "Rétablir les préférences supplémentaires ? Destinations, langue, thème, son, OCR et historique sont conservés.", "Restaurar preferências adicionais? Destinos, idioma, tema, som, OCR e histórico são mantidos.", "استعادة التفضيلات الإضافية؟ تبقى الوجهات واللغة والسمة والصوت وOCR والسجل.", "अतिरिक्त प्राथमिकताएँ डिफ़ॉल्ट करें? गंतव्य, भाषा, थीम, ध्वनि, OCR और इतिहास बने रहेंगे।", "অতিরিক্ত পছন্দ ডিফল্ট করবেন? গন্তব্য, ভাষা, থিম, শব্দ, OCR ও ইতিহাস থাকবে।", "اضافی ترجیحات طے شدہ کریں؟ منزلیں، زبان، تھیم، آواز، OCR اور تاریخ برقرار رہیں گی۔", "恢复附加偏好的默认值？目标文件夹、语言、主题、声音、OCR 和历史记录将保留。")
+        Add("Восстановить дополнительные настройки по умолчанию?",
+            "Restore additional preferences to defaults?",
+            "Відновити типові додаткові налаштування?",
+            "Zusätzliche Einstellungen zurücksetzen?",
+            "Ripristinare le preferenze aggiuntive?",
+            "¿Restaurar preferencias adicionales?",
+            "Rétablir les préférences supplémentaires ?",
+            "Restaurar preferências adicionais?",
+            "استعادة التفضيلات الإضافية؟",
+            "अतिरिक्त प्राथमिकताएँ डिफ़ॉल्ट करें?",
+            "অতিরিক্ত পছন্দ ডিফল্ট করবেন?",
+            "اضافی ترجیحات طے شدہ کریں؟",
+            "恢复附加偏好的默认值？")
+        Add("Получатели, язык, тема, звук, OCR и история сохранятся.",
+            "Destinations, language, theme, sound, OCR and history are kept.",
+            "Отримувачі, мова, тема, звук, OCR та історія збережуться.",
+            "Ziele, Sprache, Design, Ton, OCR und Verlauf bleiben erhalten.",
+            "Destinazioni, lingua, tema, audio, OCR e cronologia restano.",
+            "Destinos, idioma, tema, sonido, OCR e historial se conservan.",
+            "Destinations, langue, thème, son, OCR et historique sont conservés.",
+            "Destinos, idioma, tema, som, OCR e histórico são mantidos.",
+            "تبقى الوجهات واللغة والسمة والصوت وOCR والسجل.",
+            "गंतव्य, भाषा, थीम, ध्वनि, OCR और इतिहास बने रहेंगे।",
+            "গন্তব্য, ভাষা, থিম, শব্দ, OCR ও ইতিহাস থাকবে।",
+            "منزلیں، زبان، تھیم، آواز، OCR اور تاریخ برقرار رہیں گی۔",
+            "目标文件夹、语言、主题、声音、OCR 和历史记录将保留。")
         ' About page (ticket 243 T-6, SETTINGS-NAVIGATION 2.0 section 3 rules 3 and 4): the update statement, the offline help, the
         ' licence and notices from local disk, and the related projects. Nothing here is fetched; the rows are labels and links.
         Add("Обновления", "Updates", "Оновлення", "Updates", "Aggiornamenti", "Actualizaciones", "Mises à jour", "Atualizações", "التحديثات", "अपडेट", "আপডেট", "اپ ڈیٹس", "更新")

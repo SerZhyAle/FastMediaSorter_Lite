@@ -106,6 +106,10 @@ Namespace Controls
                 End Set
             End Property
 
+            Public Overrides Function ToString() As String
+                Return If(Not String.IsNullOrWhiteSpace(Caption), Caption, If(Id, ""))
+            End Function
+
             Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
         End Class
 
@@ -586,6 +590,7 @@ Namespace Controls
                         .VerticalAlignment = VerticalAlignment.Center,
                         .Margin = New Thickness(0, 0, m.Gap, 0)
                     }
+                    Probe.ProbeHint.SetAllow(gl, Probe.ProbeAllow.Decorative)
                     DockPanel.SetDock(gl, Dock.Left)
                     rowDock.Children.Add(gl)
                 End If

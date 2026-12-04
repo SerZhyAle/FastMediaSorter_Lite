@@ -14,12 +14,17 @@ Namespace Shell
         Private ReadOnly _commands As KitCommand()
         Private ReadOnly _contextFactory As Func(Of CommandContext)
         Private ReadOnly _buttons As New List(Of Tuple(Of KitCommand, Button))()
+        Private ReadOnly _glyphOnly As Boolean
 
-        Friend Sub New(commands As KitCommand(), contextFactory As Func(Of CommandContext))
+        ''' <summary><paramref name="glyphOnly"/> draws a command that has a glyph without its caption; the
+        ''' caption stays as the button's tooltip and accessible name (WINDOWS-UI section 2 rule 3).</summary>
+        Friend Sub New(commands As KitCommand(), contextFactory As Func(Of CommandContext),
+                       Optional glyphOnly As Boolean = False)
             Orientation = Orientation.Horizontal
             VerticalAlignment = VerticalAlignment.Center
             _commands = If(commands, Array.Empty(Of KitCommand)())
             _contextFactory = contextFactory
+            _glyphOnly = glyphOnly
 
             For i As Integer = 0 To _commands.Length - 1
                 Dim cmd As KitCommand = _commands(i)
@@ -53,7 +58,9 @@ Namespace Shell
                 Dim enabled As Boolean = Evaluate(cmd, ctx, reason)
                 btn.IsEnabled = enabled
                 ' A refused command says why in its tooltip (the same as KitCommandButton).
-                btn.ToolTip = If(String.IsNullOrEmpty(reason), Nothing, reason)
+                ' A button with no visible caption names itself there otherwise.
+                Dim name As String = If(HidesCaption(cmd), ShellRules.PlainCaption(cmd.Caption), Nothing)
+                btn.ToolTip = If(String.IsNullOrEmpty(reason), name, reason)
                 If cmd.LiveCaption IsNot Nothing Then
                     Dim label As String = cmd.LiveCaption.Invoke()
                     Dim textBlock As AccessText = FindAccessText(btn.Content)
@@ -96,7 +103,12 @@ Namespace Shell
             Return False
         End Function
 
+        Private Function HidesCaption(cmd As KitCommand) As Boolean
+            Return _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Glyph)
+        End Function
+
         Private Function CreateButton(cmd As KitCommand) As Button
+            Dim showCaption As Boolean = Not String.IsNullOrEmpty(cmd.Caption) AndAlso Not HidesCaption(cmd)
             Dim contentPanel As New StackPanel With {
                 .Orientation = Orientation.Horizontal,
                 .VerticalAlignment = VerticalAlignment.Center
@@ -108,16 +120,17 @@ Namespace Shell
                     .VerticalAlignment = VerticalAlignment.Center
                 }
                 glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
                 contentPanel.Children.Add(glyph)
 
-                If Not String.IsNullOrEmpty(cmd.Caption) Then
+                If showCaption Then
                     Dim sp As New Border With {.IsHitTestVisible = False}
                     sp.SetResourceReference(WidthProperty, "Metric.RailInset")
                     contentPanel.Children.Add(sp)
                 End If
             End If
 
-            If Not String.IsNullOrEmpty(cmd.Caption) Then
+            If showCaption Then
                 Dim access As New AccessText With {
                     .Text = KitText.ToAccessText(cmd.Caption),
                     .VerticalAlignment = VerticalAlignment.Center

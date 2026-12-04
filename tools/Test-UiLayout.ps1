@@ -35,7 +35,7 @@ $scaleList = @(Split-UiList $Scales | ForEach-Object {
 $programs = Get-UiWindowPrograms
 $known = @($programs.viewer + $programs.manager + $programs.fixture)
 if (-not $All -and -not $Window) { throw 'name a window with -Window or pass -All' }
-$wanted = if ($All) { $known | Where-Object { $_ -notin 'hotkeys', 'spike-text', 'kit-fixture' } } else { $Window }
+$wanted = if ($All) { $known | Where-Object { $_ -notin 'hotkeys', 'kit-fixture' } } else { $Window }
 $unknown = @($wanted | Where-Object { $_ -notin $known })
 if ($unknown) { throw "unknown window id: $($unknown -join ', ')" }
 
@@ -59,17 +59,29 @@ $request = Join-Path $work "ui-layout-$stamp.request.json"
 } | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding utf8NoBOM
 
 $broken = @()
+$failed = $false
 $built = [bool]$NoBuild
 foreach ($program in $programs.Keys) {
     $ids = @($wanted | Where-Object { $_ -in $programs[$program] })
     if (-not $ids) { continue }
     $filter = 'Kind=UiLayout&FullyQualifiedName~LayoutWalk&(' + (($ids | ForEach-Object { "Window=$_" }) -join '|') + ')'
     $log = Join-Path $work "ui-layout-$stamp.$program.log"
+    $hostExit = $null
     $text = Invoke-UiTestHost -ProjectPath $proj -Filter $filter -Variable 'FMS_UI_PROBE_REQUEST' `
-        -RequestPath $request -LogPath $log -NoBuild:$built
+        -RequestPath $request -LogPath $log -NoBuild:$built -ExitCode ([ref]$hostExit)
     $built = $true
-    if ($text -match 'No test matches the given testcase filter') { $broken += "no layout theory matched $filter" }
-    elseif ($text -notmatch '(Passed|Failed)!.*Total:\s*\d+') { $broken += "the layout run of $program did not finish: $log" }
+    if ($text -match 'test run (?:was )?aborted|test host process crashed|process terminated\.') {
+        $broken += "the layout run of $program aborted: $log"
+    }
+    elseif ($text -match 'No test matches the given testcase filter') {
+        $broken += "no layout theory matched $filter"
+    }
+    elseif ($hostExit -eq 1 -and $text -match '(?m)^Failed!.*Total:\s*[1-9]\d*') {
+        $failed = $true
+    }
+    elseif ($hostExit -ne 0 -or $text -notmatch '(?m)^Passed!.*Total:\s*[1-9]\d*') {
+        $broken += "the layout run of $program did not finish (exit $hostExit): $log"
+    }
 }
 
 $rows = @(if (Test-Path $summaryFile) { Get-Content -LiteralPath $summaryFile | ForEach-Object { $_ | ConvertFrom-Json } })
@@ -91,6 +103,7 @@ if ($skipped.Entries -eq 1) { $tail += ', 1 entry with no scene' }
 elseif ($skipped.Entries) { $tail += ", $($skipped.Entries) entries with no scene" }
 
 if ($broken) { Exit-Verdict 'Test-UiLayout' 2 ($broken -join '; ') }
+if ($failed -and -not $faults.Count) { Exit-Verdict 'Test-UiLayout' 2 "test failures without a layout fault report: $work\ui-layout-$stamp.*.log" }
 if (-not $rows) { Exit-Verdict 'Test-UiLayout' 2 'no page was laid out' }
 if (-not $scenes) { Exit-NotApplicable 'Test-UiLayout' 'no requested scene exists for these windows in the requested sets and states' }
 $w = if ($windows -eq 1) { '1 window' } else { "$windows windows" }

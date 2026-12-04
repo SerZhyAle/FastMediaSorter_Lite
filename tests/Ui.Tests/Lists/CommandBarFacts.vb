@@ -118,7 +118,7 @@ Public NotInheritable Class CommandBarFacts
                     Dim brushBtn = visibleButtons(0)
                     Assert.True(brushBtn.IsChecked)
                     Assert.Same(brushBtn.TryFindResource("Theme.SurfaceSelected"), brushBtn.Background)
-                    Assert.Same(brushBtn.TryFindResource("Theme.Accent"), brushBtn.BorderBrush)
+                    Assert.Same(brushBtn.TryFindResource("Theme.AccentRing"), brushBtn.BorderBrush)
 
                     Dim swatchBtn = visibleButtons(2)
                     Assert.Empty(Descendants(Of AccessText)(swatchBtn))

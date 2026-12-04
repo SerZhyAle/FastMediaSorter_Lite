@@ -37,7 +37,12 @@ Friend Module SettingsWindowViewerOpener
         If Main_Form.SyncKitTopMost Is Nothing Then
             Main_Form.SyncKitTopMost = AddressOf KitWindows.SyncTopMost
         End If
-        KitWindows.Open(viewer, spec, targetPage, targetRow)
+        Dim wasOpen As Boolean = SettingsWindowOpener.IsOpen
+        Dim opened As Fms.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, targetPage, targetRow)
+        If opened Is Nothing Then Return
+        ' "Поверх всех окон" is off while Settings is open: what Settings starts would open behind the pinned viewer.
+        viewer.HoldAlwaysOnTop()
+        If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
     End Sub
 
 End Module
@@ -99,7 +104,7 @@ Friend NotInheritable Class MainFormSettingsHost
 
     Public Function PickSettingsImportPath(owner As IntPtr) As String Implements ISettingsViewerHost.PickSettingsImportPath
         Using dialog As New OpenFileDialog With {
-            .Filter = Localization.TF("{0} - настройки|*.fms-settings.json", ProductNames.Compact)}
+            .Filter = Localization.TF("{0} - настройки (*.fms-settings.json;*.json)|*.fms-settings.json;*.json", ProductNames.Compact)}
             Return If(dialog.ShowDialog(OwnerOf(owner)) = DialogResult.OK, dialog.FileName, Nothing)
         End Using
     End Function

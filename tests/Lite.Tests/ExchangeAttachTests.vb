@@ -64,7 +64,8 @@ Public Class ExchangeAttachTests
         Assert.Equal({"lan", "ipv6", "portforward"}, d.Endpoints.Select(Function(e) e.Kind).ToArray())
         Assert.All(d.Endpoints, Sub(e) Assert.Equal(2022, e.Port))
         Dim candidates As List(Of FmsEndpoint) = ResourceConnect.CandidatesOf(d)
-        Assert.Equal("primary", candidates(0).Kind)         ' the address the resource is named by first, the rest in the producer's order
+        Assert.Equal("192.168.1.23", candidates(0).Host)    ' the address the resource is named by first, the rest in the producer's order
+        Assert.Equal("lan", candidates(0).Kind)             ' an exchange resource's primary takes the kind of its own entry (channel priority)
         Assert.Equal(4, candidates.Count)
         Assert.Equal(3, EndpointResolver.PlanCandidates(candidates).Count)   ' the primary and its own entry collapse
     End Sub

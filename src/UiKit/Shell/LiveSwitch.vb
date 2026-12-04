@@ -11,6 +11,78 @@ Namespace Shell
         Friend Const MetricIndex As Integer = 0
         Friend Const ThemeIndex As Integer = 1
 
+        Private Shared ReadOnly _trackedSync As New Object()
+        Private Shared ReadOnly _trackedElements As New List(Of WeakReference(Of FrameworkElement))()
+
+        ''' <summary>Registers a styled element (such as ToolTip, which may live outside Application.Windows)
+        ''' so live theme and scale dictionary swaps refresh its DynamicResource references.</summary>
+        Public Shared ReadOnly TrackLiveResourcesProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached(
+                "TrackLiveResources",
+                GetType(Boolean),
+                GetType(LiveSwitch),
+                New PropertyMetadata(False, AddressOf OnTrackLiveResourcesChanged))
+
+        Public Shared Function GetTrackLiveResources(element As DependencyObject) As Boolean
+            If element Is Nothing Then Return False
+            Return CBool(element.GetValue(TrackLiveResourcesProperty))
+        End Function
+
+        Public Shared Sub SetTrackLiveResources(element As DependencyObject, value As Boolean)
+            If element Is Nothing Then Return
+            element.SetValue(TrackLiveResourcesProperty, value)
+        End Sub
+
+        Private Shared Sub OnTrackLiveResourcesChanged(d As DependencyObject, e As DependencyPropertyChangedEventArgs)
+            Dim fe As FrameworkElement = TryCast(d, FrameworkElement)
+            If fe Is Nothing Then Return
+            Dim track As Boolean = CBool(e.NewValue)
+            SyncLock _trackedSync
+                Dim found As Boolean = False
+                For i As Integer = _trackedElements.Count - 1 To 0 Step -1
+                    Dim target As FrameworkElement = Nothing
+                    If Not _trackedElements(i).TryGetTarget(target) Then
+                        _trackedElements.RemoveAt(i)
+                    ElseIf Object.ReferenceEquals(target, fe) Then
+                        If track Then
+                            found = True
+                        Else
+                            _trackedElements.RemoveAt(i)
+                        End If
+                    End If
+                Next
+                If track AndAlso Not found Then
+                    _trackedElements.Add(New WeakReference(Of FrameworkElement)(fe))
+                End If
+            End SyncLock
+        End Sub
+
+        Private Shared Sub RefreshTrackedElements(changedDictionary As ResourceDictionary)
+            If changedDictionary Is Nothing Then Return
+            Dim live As New List(Of FrameworkElement)()
+            SyncLock _trackedSync
+                For i As Integer = _trackedElements.Count - 1 To 0 Step -1
+                    Dim target As FrameworkElement = Nothing
+                    If _trackedElements(i).TryGetTarget(target) Then
+                        live.Add(target)
+                    Else
+                        _trackedElements.RemoveAt(i)
+                    End If
+                Next
+            End SyncLock
+
+            For Each fe As FrameworkElement In live
+                Dim disp As Dispatcher = fe.Dispatcher
+                If disp IsNot Nothing Then
+                    If disp.HasShutdownStarted OrElse disp.HasShutdownFinished OrElse Not disp.CheckAccess() Then
+                        Continue For
+                    End If
+                End If
+                fe.Resources.MergedDictionaries.Add(changedDictionary)
+                fe.Resources.MergedDictionaries.Remove(changedDictionary)
+            Next
+        End Sub
+
         Private ReadOnly _host As IKitHost
         Private ReadOnly _resources As ResourceDictionary
         Private _attached As Boolean
@@ -44,9 +116,12 @@ Namespace Shell
             RunOnUi(
                 Sub()
                     Dim merged = _resources.MergedDictionaries
+                    Dim updatedTheme As ResourceDictionary = Nothing
                     If merged.Count > ThemeIndex Then
-                        merged(ThemeIndex) = ThemeResources.Build(_host.Palette())
+                        updatedTheme = ThemeResources.Build(_host.Palette())
+                        merged(ThemeIndex) = updatedTheme
                     End If
+                    RefreshTrackedElements(updatedTheme)
                     For Each w As KitWindow In KitApp.OpenWindows
                         w.ApplyTheme()
                     Next
@@ -57,9 +132,12 @@ Namespace Shell
             RunOnUi(
                 Sub()
                     Dim merged = _resources.MergedDictionaries
+                    Dim updatedMetrics As ResourceDictionary = Nothing
                     If merged.Count > MetricIndex Then
-                        merged(MetricIndex) = MetricResources.Build(_host.Metrics())
+                        updatedMetrics = MetricResources.Build(_host.Metrics())
+                        merged(MetricIndex) = updatedMetrics
                     End If
+                    RefreshTrackedElements(updatedMetrics)
                     For Each w As KitWindow In KitApp.OpenWindows
                         w.ApplyScale()
                     Next

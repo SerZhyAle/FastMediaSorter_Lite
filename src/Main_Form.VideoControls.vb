@@ -403,6 +403,7 @@ Partial Public Class Main_Form
         If video_Chrome_Host IsNot Nothing AndAlso Not video_Chrome_Host.Visible Then
             PinToViewerBand(video_Chrome_Host)
             video_Chrome_Host.Show()
+            ChromeRaiseWindow(video_Chrome_Host)
             ' The transport bar shown under an open list stays under it (L0302).
             ChromeMenu.RaiseOpenChain()
         End If
@@ -442,7 +443,7 @@ Partial Public Class Main_Form
         ' the video menu are covered by the same test (121 UX-402).
         Dim hold As New TransportRules.HoldState With {
             .SliderHeld = video_Seek.IsDragging OrElse video_Volume.IsDragging OrElse TransportMoving(),
-            .PointerOnBar = video_Chrome_Host IsNot Nothing AndAlso video_Chrome_Host.Bounds.Contains(Cursor.Position),
+            .PointerOnBar = video_Chrome_Host IsNot Nothing AndAlso ChromePointerTargetsViewer(Cursor.Position) AndAlso video_Chrome_Host.Bounds.Contains(Cursor.Position),
             .PopupOpen = ChromeMenu.PopupVisible,
             .KeyboardRingOn = chrome_Keyboard_Mode,
             .PausedAndKept = KeepVideoControlsVisibleWhilePaused() AndAlso Not IsVlcActuallyPlaying()}

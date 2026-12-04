@@ -22,4 +22,11 @@ Namespace Rows
         Sub Close()
     End Interface
 
+    ''' <summary>A page body that can hand its bar line to the page header.</summary>
+    Friend Interface IHeaderToolsBody
+        ''' <summary>The element the header draws beside the title, the same one on every call; Nothing when the page
+        ''' keeps its own bar line.</summary>
+        Function TakeHeaderTools() As FrameworkElement
+    End Interface
+
 End Namespace

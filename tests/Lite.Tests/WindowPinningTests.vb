@@ -25,6 +25,51 @@ Public Class WindowPinningTests
     Private Shared Function GetWindowLong(hwnd As IntPtr, index As Integer) As Integer
     End Function
 
+    <DllImport("user32.dll")>
+    Private Shared Function GetActiveWindow() As IntPtr
+    End Function
+
+    <DllImport("user32.dll")>
+    Private Shared Function SetActiveWindow(hwnd As IntPtr) As IntPtr
+    End Function
+
+    Private NotInheritable Class NonActivatingTestForm
+        Inherits Form
+
+        Private Const WsExNoActivate As Integer = &H8000000
+        Private Const WsExToolWindow As Integer = &H80
+        Private Const WmActivate As Integer = &H6
+
+        Public Property ActivateCount As Integer
+
+        Public Sub New()
+            FormBorderStyle = FormBorderStyle.None
+            StartPosition = FormStartPosition.Manual
+            ShowInTaskbar = False
+        End Sub
+
+        Protected Overrides ReadOnly Property ShowWithoutActivation As Boolean
+            Get
+                Return True
+            End Get
+        End Property
+
+        Protected Overrides ReadOnly Property CreateParams As CreateParams
+            Get
+                Dim parameters As CreateParams = MyBase.CreateParams
+                parameters.ExStyle = parameters.ExStyle Or WsExToolWindow Or WsExNoActivate
+                Return parameters
+            End Get
+        End Property
+
+        Protected Overrides Sub WndProc(ByRef m As Message)
+            If m.Msg = WmActivate AndAlso m.WParam <> IntPtr.Zero Then
+                ActivateCount += 1
+            End If
+            MyBase.WndProc(m)
+        End Sub
+    End Class
+
     Private Shared Function NativeTopMost(window As Form) As Boolean
         Return (GetWindowLong(window.Handle, -20) And &H8) <> 0
     End Function
@@ -100,6 +145,106 @@ Public Class WindowPinningTests
                     viewer.TopMost = False
                     viewer.PinToViewerBand(settings)
                     Assert.False(NativeTopMost(settings))
+                End Using
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub An_open_settings_window_holds_the_viewer_out_of_the_pinned_band()
+        OnStaThread(
+            Sub()
+                Using viewer As New Main_Form(), settings As New Form()
+                    Dim viewerHandle As IntPtr = viewer.Handle
+                    settings.Owner = viewer
+                    Dim settingsHandle As IntPtr = settings.Handle
+                    viewer.chkbox_Top_Most.Checked = True
+                    viewer.ApplyAlwaysOnTop()
+                    viewer.PinToViewerBand(settings)
+                    Assert.True(NativeTopMost(viewer))
+
+                    viewer.HoldAlwaysOnTop()
+                    viewer.HoldAlwaysOnTop()
+                    viewer.PinToViewerBand(settings)
+                    Assert.False(NativeTopMost(viewer))
+                    Assert.False(NativeTopMost(settings))
+
+                    ' Neither the checkbox nor a suspension ending under the hold pins the viewer.
+                    viewer.chkbox_Top_Most.Checked = False
+                    viewer.ApplyAlwaysOnTop()
+                    viewer.chkbox_Top_Most.Checked = True
+                    viewer.ApplyAlwaysOnTop()
+                    viewer.ResumeAlwaysOnTop(True)
+                    Assert.False(NativeTopMost(viewer))
+
+                    viewer.ReleaseAlwaysOnTop()
+                    Assert.True(NativeTopMost(viewer))
+                End Using
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Releasing_the_hold_follows_the_checkbox_as_it_is_then()
+        OnStaThread(
+            Sub()
+                Using viewer As New Main_Form()
+                    Dim viewerHandle As IntPtr = viewer.Handle
+                    viewer.chkbox_Top_Most.Checked = True
+                    viewer.ApplyAlwaysOnTop()
+                    viewer.HoldAlwaysOnTop()
+                    viewer.chkbox_Top_Most.Checked = False
+                    viewer.ReleaseAlwaysOnTop()
+                    Assert.False(NativeTopMost(viewer))
+
+                    ' Switched on while held: it takes effect at the release.
+                    viewer.HoldAlwaysOnTop()
+                    viewer.chkbox_Top_Most.Checked = True
+                    viewer.ReleaseAlwaysOnTop()
+                    Assert.True(NativeTopMost(viewer))
+                End Using
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Pinning_a_non_activating_panel_does_not_steal_activation_from_settings()
+        OnStaThread(
+            Sub()
+                Using viewer As New Main_Form(), settings As New Form(), panel As New NonActivatingTestForm()
+                    viewer.Show()
+                    settings.Owner = viewer
+                    settings.Show()
+                    panel.Owner = viewer
+                    panel.Visible = True
+                    panel.Visible = False
+
+                    viewer.TopMost = False
+                    SetActiveWindow(settings.Handle)
+                    Application.DoEvents()
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    panel.ActivateCount = 0
+                    viewer.PinToViewerBand(panel)
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    Assert.Equal(0, panel.ActivateCount)
+                    Assert.False(NativeTopMost(panel))
+
+                    viewer.TopMost = True
+                    SetActiveWindow(settings.Handle)
+                    Application.DoEvents()
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    panel.ActivateCount = 0
+                    viewer.PinToViewerBand(panel)
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    Assert.Equal(0, panel.ActivateCount)
+                    Assert.True(NativeTopMost(panel))
+
+                    viewer.TopMost = False
+                    SetActiveWindow(settings.Handle)
+                    Application.DoEvents()
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    panel.ActivateCount = 0
+                    viewer.PinToViewerBand(panel)
+                    Assert.Equal(settings.Handle, GetActiveWindow())
+                    Assert.Equal(0, panel.ActivateCount)
+                    Assert.False(NativeTopMost(panel))
                 End Using
             End Sub)
     End Sub

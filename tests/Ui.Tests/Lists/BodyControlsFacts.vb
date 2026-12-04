@@ -2,6 +2,7 @@ Option Strict On
 
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Lists
@@ -78,6 +79,9 @@ Public NotInheritable Class BodyControlsFacts
                     Assert.Equal(FlowDirection.RightToLeft, rtlTree.FlowDirection)
                     Dim rowEl = rtlTree.FindRowElement("root")
                     Assert.NotNull(rowEl)
+                    Dim rowPeer = UIElementAutomationPeer.CreatePeerForElement(rowEl)
+                    Assert.NotNull(rowPeer)
+                    Assert.Equal("Root", rowPeer.GetName())
                     Dim expBtn = KitListBox.FindVisualChild(Of Button)(rowEl)
                     Assert.NotNull(expBtn)
                     Dim pt = expBtn.TransformToAncestor(rtlWin).Transform(New Point(0, 0))

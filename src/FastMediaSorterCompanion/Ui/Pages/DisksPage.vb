@@ -14,6 +14,7 @@ Friend NotInheritable Class DisksPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("disks", Localization.T("Диски FileDO"), "content.disk-container") With {
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Виртуальные диски FileDO (.fdd), которые телефон видит рядом с папками: подключить, открыть, закрыть, убрать, включить автозапуск."),
             .Part = "filedo",
             .HelpId = "share-disks",

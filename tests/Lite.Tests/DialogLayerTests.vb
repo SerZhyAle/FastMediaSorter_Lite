@@ -30,9 +30,7 @@ Public Class DialogLayerTests
         ("KitDialogs.vb", "dialog.ShowDialog()",
          "kit dialog frame: owner set by handle, band joined by IKitHost.PrepareDialog (FMSWIN-0393 04-O)"),
         ("KitApp.vb", "w.ShowDialog()",
-         "kit window modal host: owner set by handle, band joined by IKitHost.PrepareDialog"),
-        ("SpikeAsk.vb", "dlg.ShowDialog()",
-         "UiKit spike fixture retired in FMSWIN-0486")
+         "kit window modal host: owner set by handle, band joined by IKitHost.PrepareDialog")
     }
 
     Private Shared ReadOnly ShowCall As New Regex("(?<recv>[A-Za-z_][A-Za-z0-9_]*)\.(?:ShowDialog\(|Show\((?:Me|owner)\))", RegexOptions.Compiled)
@@ -117,11 +115,20 @@ Public Class DialogLayerTests
         Assert.False(ShowCall.IsMatch("        DialogLayer.ShowViewerDialog(dialog, Me)"))
     End Sub
 
-    ''' <summary>Every question goes through the same layer (the ask dialogs open through ShowViewerDialog).</summary>
+    ''' <summary>Every question goes through the same layer (AskDialogs routes through the installed kit seam, which prepares the window handle).</summary>
     <Fact>
     Public Sub The_question_surface_opens_through_the_layer()
-        Dim source As String = File.ReadAllText(SourceFiles().First(Function(p) System.IO.Path.GetFileName(p) = "DialogLayer.vb"))
-        Assert.Contains("DialogLayer.ShowViewerDialog(dialog, owner)", source)
+        Dim files As List(Of String) = SourceFiles()
+        Dim dialogLayer As String = File.ReadAllText(files.First(Function(p) System.IO.Path.GetFileName(p) = "DialogLayer.vb"))
+        Dim kitSeam As String = File.ReadAllText(files.First(Function(p) System.IO.Path.GetFileName(p) = "DialogLayer.KitSeam.vb"))
+        Dim kitAsk As String = File.ReadAllText(files.First(Function(p) System.IO.Path.GetFileName(p) = "KitAsk.vb"))
+        Dim kitHost As String = File.ReadAllText(files.First(Function(p) System.IO.Path.GetFileName(p) = "KitHostProgram.vb"))
+        Assert.Contains("KitChoose.Invoke(owner, spec)", dialogLayer)
+        Assert.Contains("KitPrompt.Invoke(owner, spec)", dialogLayer)
+        Assert.Contains("AskDialogs.KitChoose = AddressOf KitAsk.Choose", kitSeam)
+        Assert.Contains("AskDialogs.KitPrompt = AddressOf KitAsk.Prompt", kitSeam)
+        Assert.Contains("KitDialogHost.Show(owner, KitAskConvert.ToQuestion(spec))", kitAsk)
+        Assert.Contains("DialogLayer.PrepareHandle(dialogHwnd, ownerHwnd)", kitHost)
     End Sub
 
     ''' <summary>The viewer installs its preparation once its window exists; without it the layer is a plain show.</summary>

@@ -53,6 +53,7 @@ Friend NotInheritable Class TranslationPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("translation", Localization.T("Перевод"), "action.translate") With {
+            .IdentityInk = "settingsNavTranslation",
             .Purpose = Localization.T("Чем и на какой язык переводить распознанный текст и как показывать перевод поверх изображения."),
             .HelpId = "settings.translation",
             .Content = Function() Build(ctx)}

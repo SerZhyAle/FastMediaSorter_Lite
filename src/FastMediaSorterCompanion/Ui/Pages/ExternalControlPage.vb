@@ -26,6 +26,7 @@ Friend NotInheritable Class ExternalControlPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("external-control", W(ExternalControlKeys.Name), "action.adjust") With {   ' ICON_MAP row 9: feature.external-control when the file exists
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Ваши устройства присылают этой программе команды; выполняется только то, что вы разрешили."),
             .Part = "exchange-account",
             .HelpId = "share-settings.external-control",

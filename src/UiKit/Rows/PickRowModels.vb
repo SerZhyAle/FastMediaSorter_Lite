@@ -375,6 +375,11 @@ Namespace Rows
             End Get
         End Property
 
+        Public Overrides Function ToString() As String
+            Dim plain As String = Host.KitText.PlainText(Caption)
+            Return If(Not String.IsNullOrWhiteSpace(plain), plain, If(Id, ""))
+        End Function
+
         Public Event PropertyChanged As System.ComponentModel.PropertyChangedEventHandler _
             Implements System.ComponentModel.INotifyPropertyChanged.PropertyChanged
 
@@ -685,8 +690,9 @@ Namespace Rows
 
         Public ReadOnly Property Shown As String
             Get
-                If _pendingCombo IsNot Nothing Then Return _pendingCombo
-                Return If(Value, "")
+                Dim combo As String = If(_pendingCombo, If(Value, ""))
+                If _shortcut.Display Is Nothing OrElse combo.Length = 0 Then Return combo
+                Return If(_shortcut.Display.Invoke(combo), combo)
             End Get
         End Property
 

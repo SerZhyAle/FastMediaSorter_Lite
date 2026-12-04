@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports System.Windows
+Imports System.Windows.Controls
 Imports Fms.UiKit.Dialogs
 Imports Fms.UiKit.Model
 Imports Xunit
@@ -8,6 +9,27 @@ Imports Xunit
 <Trait("Kind", "UiKit")>
 <Collection("UiSerial")>
 Public NotInheritable Class QuestionDialogFacts
+
+    <Fact>
+    Public Sub Question_heading_is_semibold_and_detail_has_its_own_text_block()
+        Sta.Run(
+            Sub()
+                Dim spec As New QuestionDialog("question", "Confirmation", "Continue?") With {
+                    .Severity = Tone.Warning,
+                    .Detail = "This changes the current selection."}
+                Dim view As New QuestionView(spec, ListTestHost.EnsureHost(dark:=False, factor:=1.0))
+                Dim body = Assert.IsType(Of StackPanel)(view.Content)
+                Dim header = Assert.IsType(Of Grid)(body.Children(0))
+                Dim text = Assert.IsType(Of StackPanel)(header.Children(1))
+                Dim heading = Assert.IsType(Of TextBlock)(text.Children(0))
+                Dim detail = Assert.IsType(Of TextBlock)(text.Children(1))
+
+                Assert.Equal(spec.Message, heading.Text)
+                Assert.Equal(600, heading.FontWeight.ToOpenTypeWeight())
+                Assert.Equal(spec.Detail, detail.Text)
+                Assert.Equal(FontWeights.Normal, detail.FontWeight)
+            End Sub)
+    End Sub
 
     <Fact>
     Public Sub DeleteFiles_dialog_lays_out_width_details_height_default_and_skip_rules()

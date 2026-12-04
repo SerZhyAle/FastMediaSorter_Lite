@@ -18,6 +18,7 @@ Friend NotInheritable Class DocumentsPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents", Localization.T("Общие"), "content.document") With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Что общего у всех документов: запоминание места и вида, переход между файлами, чтение вслух и кэш в памяти. У каждого вида документа есть своя страница ниже."),
             .HelpId = "settings.documents",
             .Keywords = New String() {Localization.T("Документы")},

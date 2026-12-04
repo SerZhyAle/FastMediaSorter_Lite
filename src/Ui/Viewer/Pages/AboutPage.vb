@@ -37,6 +37,7 @@ Friend NotInheritable Class AboutPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("about", Localization.T("О программе"), "app.info") With {
+            .IdentityInk = "settingsNavAbout",
             .Purpose = Localization.T("Версия программы, поддержка, ссылки на сайты и связанные проекты."),
             .HelpId = "settings.about",
             .Content = Function() Build(ctx)}

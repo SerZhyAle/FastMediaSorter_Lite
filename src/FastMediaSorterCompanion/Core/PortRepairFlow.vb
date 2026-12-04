@@ -25,7 +25,7 @@ Friend Module PortRepairFlow
         Try
             Dim repair As New FirewallRepair()
             Dim service As Boolean = repair.IsServiceHost
-            Dim question As String = FirewallRepair.QuestionFor(service, port).Message
+            Dim question As String = FirewallRepair.QuestionFor(service, port).Prompt
             Dim approved As Boolean
             If confirm IsNot Nothing Then
                 approved = confirm(question)

@@ -100,9 +100,10 @@ foreach ($uiFolder in @('src/Ui', 'src/FastMediaSorterCompanion/Ui')) {
     $windowIds = [Collections.Generic.List[string]]::new()
     foreach ($file in (Get-ChildItem -LiteralPath $folder -Filter '*.vb' -Recurse)) {
         $text = [IO.File]::ReadAllText($file.FullName)
-        foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|Id\b)')) {
+        foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|(WindowId|Id)\b)')) {
             if ($m.Groups[1].Success) { $windowIds.Add($m.Groups[1].Value); continue }
-            $constant = [regex]::Match($text, '\bConst Id As String = "([^"]+)"')
+            $constName = [regex]::Escape($m.Groups[2].Value)
+            $constant = [regex]::Match($text, "\bConst $constName As String = ""([^""]+)""")
             if ($constant.Success) { $windowIds.Add($constant.Groups[1].Value) }
         }
         foreach ($m in [regex]::Matches($text, '(?:New PageNode\(\s*|\.HelpId\s*=\s*)"([^"]+)"')) { [void]$pageKeys.Add($m.Groups[1].Value) }

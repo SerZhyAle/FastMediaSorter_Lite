@@ -504,7 +504,6 @@ Public Class ModelChecksA
             Dim parts = ModelRun.Parts(setId)
             For Each window In ModelRun.Catalog(program).Windows
                 If window Is Nothing Then Continue For
-                If String.Equals(window.Id, "spike-text", StringComparison.Ordinal) Then Continue For
                 If Not Global.fmsl.ContextHelp.HasTarget(map, window.HelpSurface) Then
                     lines.Add(ModelRun.Line("M10", window.Id, "-", setId, window.Id,
                                             $"HelpSurface '{If(window.HelpSurface, "")}' is not in help-map.json"))

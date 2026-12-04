@@ -105,20 +105,50 @@ Namespace Host
         End Sub
 
         Private Shared Sub Draw(block As TextBlock, value As String)
-            If Not HasMarks(value) Then
-                block.Text = If(value, "")   ' replaces any runs a marked value left behind
-                Return
-            End If
-            block.Inlines.Clear()
-            block.Inlines.AddRange(Runs(value))
+            DrawLine(block, value, block.FlowDirection = FlowDirection.RightToLeft)
         End Sub
+
+        ''' <summary>Sets a line on a text element: marked values as runs of their own; in a right-to-left element a
+        ''' line with no right-to-left letter (a date, a shortcut, a file name) as one left-to-right run, so its edge
+        ''' characters and number groups keep their order while the line keeps its alignment (FMSWIN-0594); any other
+        ''' line as plain Text. The caller passes the direction when the element is not in its window yet.</summary>
+        Friend Shared Sub DrawLine(block As TextBlock, value As String, rightToLeft As Boolean)
+            If block Is Nothing Then Return
+            If HasMarks(value) Then
+                block.Inlines.Clear()
+                block.Inlines.AddRange(Runs(value))
+            ElseIf rightToLeft AndAlso IsWholeLeftToRight(value) Then
+                block.Inlines.Clear()
+                block.Inlines.Add(New Run(value) With {.FlowDirection = FlowDirection.LeftToRight})
+            Else
+                block.Text = If(value, "")   ' replaces any runs a marked value left behind
+            End If
+        End Sub
+
+        ''' <summary>True for a line that holds a letter or digit and no right-to-left letter (Hebrew, Arabic and their
+        ''' presentation forms): a value that reads left to right as a whole.</summary>
+        Friend Shared Function IsWholeLeftToRight(text As String) As Boolean
+            If String.IsNullOrEmpty(text) Then Return False
+            Dim hasWord As Boolean = False
+            For Each ch As Char In text
+                Dim code As Integer = AscW(ch)
+                If (code >= &H590 AndAlso code <= &H8FF) OrElse (code >= &HFB1D AndAlso code <= &HFDFF) OrElse
+                   (code >= &HFE70 AndAlso code <= &HFEFF) Then Return False
+                If Char.IsLetterOrDigit(ch) Then hasWord = True
+            Next
+            Return hasWord
+        End Function
 
         ''' <summary>What a text element reads: TextBlock.Text does not report a line drawn as runs.</summary>
         Friend Shared Function ShownText(block As TextBlock) As String
             If block Is Nothing Then Return ""
             Dim marked As String = GetText(block)
             If HasMarks(marked) Then Return Plain(marked)
-            Return If(block.Text, "")
+            Dim shown As String = If(block.Text, "")
+            If shown.Length = 0 AndAlso block.Inlines.Count > 0 Then
+                Return String.Concat(block.Inlines.OfType(Of Run)().Select(Function(r) r.Text))
+            End If
+            Return shown
         End Function
 
         ''' <summary>A tool tip that repeats a line which may carry marked values.</summary>

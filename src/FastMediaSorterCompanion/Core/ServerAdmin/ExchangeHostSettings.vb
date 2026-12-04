@@ -56,6 +56,6 @@ Friend NotInheritable Class ExchangeHostSettings
     End Function
 
     Friend Shared Function RetentionNote(days As Integer) As String
-        Return Localization.TF("Журналы хранятся {0} дней. Файлы создаются по дням UTC и очищаются ежедневно.", days)
+        Return Localization.TF("Срок хранения журналов в днях: {0}. Файлы создаются по дням UTC и очищаются ежедневно.", days)
     End Function
 End Class

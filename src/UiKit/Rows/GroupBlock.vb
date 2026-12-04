@@ -111,6 +111,10 @@ Namespace Rows
             End Get
         End Property
 
+        Public Overrides Function ToString() As String
+            Return If(Not String.IsNullOrWhiteSpace(Caption), Caption, If(Id, ""))
+        End Function
+
         Public Property IsShown As Boolean
             Get
                 Return _isShown
@@ -291,6 +295,7 @@ Namespace Rows
                 If ModelWalk.StateOf(setting, _scope.Host.Parts).State = PartState.Absent Then Continue For
                 Dim existing As RowModel = Nothing
                 If existingById.TryGetValue(setting.Id, existing) AndAlso Object.ReferenceEquals(existing.Setting.GetType(), setting.GetType()) Then
+                    existing.Rebind(setting)
                     kept.Add(existing)
                     existingById.Remove(setting.Id)
                 Else
@@ -361,12 +366,15 @@ Namespace Rows
         Private _groupStrip As Controls.KitStateStrip
         Private _marker As UIElement
         Private _model As GroupModel
+        Private _lastNotifiedOpen As Boolean?
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(GroupBlock),
                                                      New FrameworkPropertyMetadata(GetType(GroupBlock)))
             FlowDirectionProperty.OverrideMetadata(GetType(GroupBlock),
                                                    New FrameworkPropertyMetadata(FlowDirection.LeftToRight, AddressOf OnFlowDirectionChanged))
+            FocusableProperty.OverrideMetadata(GetType(GroupBlock), New FrameworkPropertyMetadata(False))
+            IsTabStopProperty.OverrideMetadata(GetType(GroupBlock), New FrameworkPropertyMetadata(False))
         End Sub
 
         Public Shared ReadOnly ModelProperty As DependencyProperty =
@@ -424,6 +432,7 @@ Namespace Rows
                 RemoveHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
             End If
             block._model = TryCast(e.NewValue, GroupModel)
+            block._lastNotifiedOpen = If(block._model IsNot Nothing, block._model.IsOpen, CType(Nothing, Boolean?))
             block.DataContext = block._model
             If block._model IsNot Nothing Then
                 AddHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
@@ -440,6 +449,7 @@ Namespace Rows
         Private Sub OnModelPropertyChanged(sender As Object, e As PropertyChangedEventArgs)
             If String.Equals(e.PropertyName, NameOf(GroupModel.IsOpen), StringComparison.Ordinal) OrElse String.IsNullOrEmpty(e.PropertyName) Then
                 UpdateMarkerAngle()
+                NotifyExpandCollapseChanged()
             End If
         End Sub
 
@@ -496,6 +506,25 @@ Namespace Rows
             If _marker IsNot Nothing Then _marker.RenderTransform = New System.Windows.Media.RotateTransform(angle)
         End Sub
 
+        Private Sub NotifyExpandCollapseChanged()
+            If _model Is Nothing OrElse Not _model.Collapsible Then Return
+            Dim isOpen As Boolean = _model.IsOpen
+            If _lastNotifiedOpen.HasValue AndAlso _lastNotifiedOpen.Value = isOpen Then Return
+            Dim oldState As ExpandCollapseState = If(_lastNotifiedOpen.GetValueOrDefault(Not isOpen), ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)
+            Dim newState As ExpandCollapseState = If(isOpen, ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)
+            _lastNotifiedOpen = isOpen
+            If _headerBand IsNot Nothing Then
+                Dim headerPeer As AutomationPeer = UIElementAutomationPeer.FromElement(_headerBand)
+                If headerPeer IsNot Nothing Then
+                    headerPeer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, oldState, newState)
+                End If
+            End If
+            Dim blockPeer As AutomationPeer = UIElementAutomationPeer.FromElement(Me)
+            If blockPeer IsNot Nothing Then
+                blockPeer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, oldState, newState)
+            End If
+        End Sub
+
     End Class
 
     Friend NotInheritable Class GroupBlockAutomationPeer
@@ -546,6 +575,94 @@ Namespace Rows
             If block.Model IsNot Nothing AndAlso block.Model.Collapsible Then
                 block.Model.IsOpen = True
             End If
+        End Sub
+
+    End Class
+
+    Friend NotInheritable Class GroupHeaderBand
+        Inherits Border
+
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New GroupHeaderAutomationPeer(Me)
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class GroupHeaderAutomationPeer
+        Inherits FrameworkElementAutomationPeer
+        Implements IExpandCollapseProvider
+
+        Public Sub New(owner As GroupHeaderBand)
+            MyBase.New(owner)
+        End Sub
+
+        Private Function ResolveModel() As GroupModel
+            Dim fe As FrameworkElement = DirectCast(Owner, FrameworkElement)
+            Dim model As GroupModel = TryCast(fe.DataContext, GroupModel)
+            If model IsNot Nothing Then Return model
+            Dim block As GroupBlock = TryCast(fe.TemplatedParent, GroupBlock)
+            Return If(block IsNot Nothing, block.Model, Nothing)
+        End Function
+
+        Protected Overrides Function GetClassNameCore() As String
+            Return NameOf(GroupHeaderBand)
+        End Function
+
+        Protected Overrides Function IsControlElementCore() As Boolean
+            Dim m As GroupModel = ResolveModel()
+            Return m IsNot Nothing AndAlso m.Collapsible
+        End Function
+
+        Protected Overrides Function IsContentElementCore() As Boolean
+            Dim m As GroupModel = ResolveModel()
+            Return m IsNot Nothing AndAlso m.Collapsible
+        End Function
+
+        Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+            Dim m As GroupModel = ResolveModel()
+            Return If(m IsNot Nothing AndAlso m.Collapsible, AutomationControlType.Button, AutomationControlType.Header)
+        End Function
+
+        Protected Overrides Function GetAutomationIdCore() As String
+            Dim m As GroupModel = ResolveModel()
+            If m IsNot Nothing AndAlso Not String.IsNullOrEmpty(m.Id) Then Return m.Id
+            Return MyBase.GetAutomationIdCore()
+        End Function
+
+        Protected Overrides Function GetNameCore() As String
+            Dim m As GroupModel = ResolveModel()
+            If m IsNot Nothing AndAlso Not String.IsNullOrEmpty(m.Caption) Then Return m.Caption
+            Return MyBase.GetNameCore()
+        End Function
+
+        Protected Overrides Function GetHelpTextCore() As String
+            Dim m As GroupModel = ResolveModel()
+            If m IsNot Nothing AndAlso Not m.IsOpen AndAlso Not String.IsNullOrEmpty(m.SummaryText) Then Return m.SummaryText
+            Return MyBase.GetHelpTextCore()
+        End Function
+
+        Public Overrides Function GetPattern(patternInterface As PatternInterface) As Object
+            Dim m As GroupModel = ResolveModel()
+            If patternInterface = PatternInterface.ExpandCollapse AndAlso m IsNot Nothing AndAlso m.Collapsible Then Return Me
+            Return MyBase.GetPattern(patternInterface)
+        End Function
+
+        Public ReadOnly Property ExpandCollapseState As ExpandCollapseState Implements IExpandCollapseProvider.ExpandCollapseState
+            Get
+                Dim m As GroupModel = ResolveModel()
+                If m Is Nothing OrElse Not m.Collapsible Then Return ExpandCollapseState.LeafNode
+                Return If(m.IsOpen, ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)
+            End Get
+        End Property
+
+        Public Sub Expand() Implements IExpandCollapseProvider.Expand
+            Dim m As GroupModel = ResolveModel()
+            If m IsNot Nothing AndAlso m.Collapsible Then m.IsOpen = True
+        End Sub
+
+        Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
+            Dim m As GroupModel = ResolveModel()
+            If m IsNot Nothing AndAlso m.Collapsible Then m.IsOpen = False
         End Sub
 
     End Class

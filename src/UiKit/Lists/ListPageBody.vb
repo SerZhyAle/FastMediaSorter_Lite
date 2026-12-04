@@ -15,6 +15,7 @@ Namespace Lists
     ''' <summary>The body of a ListPage. Implements the 15 members of Rows.IPageBody.</summary>
     Friend NotInheritable Class ListPageBody
         Implements IPageBody
+        Implements IHeaderToolsBody
 
         Private NotInheritable Class ViewRuntime
             Friend ReadOnly Id As String
@@ -46,6 +47,7 @@ Namespace Lists
         Private ReadOnly _root As Grid
         Private ReadOnly _sharedRows As KitRows
         Private ReadOnly _aboveHost As ContentControl
+        Private ReadOnly _barBorder As Border
         Private ReadOnly _barRow As Grid
         Private ReadOnly _viewSelectorPanel As StackPanel
         Private ReadOnly _commandBarHost As ContentControl
@@ -54,9 +56,15 @@ Namespace Lists
         Private ReadOnly _views As New List(Of ViewRuntime)()
 
         Private _activeView As ViewRuntime
+        ' Set once the page header took the bar line (ListPage.ToolsInHeader).
+        Private _headerTools As StackPanel
+        Private _headerFacetHost As ContentControl
         Private _isActive As Boolean = True
-        Private _wasDeactivated As Boolean
         Private _closed As Boolean
+        Private _timer As DispatcherTimer
+        Private _ticking As Boolean
+        Private _liveRead As Task
+        Private _liveReadAgain As Boolean
         Private _subscription As IDisposable
         Private ReadOnly _loadCts As New System.Threading.CancellationTokenSource()
 
@@ -136,6 +144,7 @@ Namespace Lists
             barBorder.Child = _barRow
             Grid.SetRow(barBorder, 2)
             _root.Children.Add(barBorder)
+            _barBorder = barBorder
 
             _contentArea = New Grid()
             Grid.SetRow(_contentArea, 3)
@@ -159,7 +168,12 @@ Namespace Lists
             AddHandler _root.PreviewKeyDown, AddressOf OnRootPreviewKeyDown
 
             If content.Subscribe IsNot Nothing Then
-                _subscription = content.Subscribe.Invoke(Sub() TriggerRefresh())
+                _subscription = content.Subscribe.Invoke(Sub() OnContentChanged())
+            End If
+            If content.RefreshEvery > TimeSpan.Zero Then
+                _timer = New DispatcherTimer With {.Interval = content.RefreshEvery}
+                AddHandler _timer.Tick, AddressOf OnTimerTick
+                _timer.Start()
             End If
         End Sub
 
@@ -235,6 +249,32 @@ Namespace Lists
 
         Public Event StateChanged As EventHandler Implements IPageBody.StateChanged
 
+        ' --- Rows.IHeaderToolsBody ---
+        Public Function TakeHeaderTools() As FrameworkElement Implements IHeaderToolsBody.TakeHeaderTools
+            If Not _content.ToolsInHeader Then Return Nothing
+            If _headerTools IsNot Nothing Then Return _headerTools
+
+            Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+            _headerFacetHost = New ContentControl With {.Focusable = False, .VerticalAlignment = VerticalAlignment.Center}
+            _headerTools = New StackPanel With {
+                .Orientation = Orientation.Horizontal,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .FlowDirection = _root.FlowDirection,
+                .Margin = New Thickness(m.Gap, 0, 0, 0)
+            }
+            _barBorder.Child = Nothing
+            _barBorder.Visibility = Visibility.Collapsed
+            _headerTools.Children.Add(_headerFacetHost)
+            _headerTools.Children.Add(_barRow)
+            ShowHeaderFacets(_activeView)
+            Return _headerTools
+        End Function
+
+        Private Sub ShowHeaderFacets(v As ViewRuntime)
+            If _headerFacetHost Is Nothing Then Return
+            _headerFacetHost.Content = v?.List?.DetachToolRow()
+        End Sub
+
         Public Sub SetAllGroups(expanded As Boolean) Implements IPageBody.SetAllGroups
             ' List pages do not expose header expand/collapse (04-J rule 8).
         End Sub
@@ -262,22 +302,46 @@ Namespace Lists
             Return False
         End Function
 
-        Public Async Function RefreshInPlace() As Task Implements IPageBody.RefreshInPlace
-            If _closed Then Return
-            _sharedRows?.RefreshInPlace()
-            Dim view As ViewRuntime = _activeView
-            If view IsNot Nothing Then
-                view.AboveRows?.RefreshInPlace()
-                If view.List IsNot Nothing Then
-                    Await view.List.RefreshAsync()
-                    ' The rows above the list (a head line with counts) read the same source the list just loaded,
-                    ' so they are read again AFTER the load: before it they show the previous answer.
-                    RefreshAboveRows(view)
-                End If
+        ''' <summary>The cached values are re-read at once. A page with a Refresh then reads live state, and the open
+        ''' list loads and the rows re-read after it (KIT_API 6.2). One live read runs at a time: a call that meets it
+        ''' asks for one more pass. A page that is not the open one only remembers that it is stale.</summary>
+        Public Function RefreshInPlace() As Task Implements IPageBody.RefreshInPlace
+            ' A page that was not the open one is refreshed whole by SetActive, so nothing has to be kept here.
+            If _closed OrElse Not _isActive Then Return Task.CompletedTask
+            If _content.Refresh Is Nothing Then Return ReloadAsync()
+            ReadRows()
+            If _liveRead IsNot Nothing AndAlso Not _liveRead.IsCompleted Then
+                _liveReadAgain = True
+                Return _liveRead
             End If
+            _liveRead = ReadLiveStateAsync()
+            Return _liveRead
         End Function
 
-        ''' <summary>One list load followed by a re-read of the rows above it (see <see cref="RefreshInPlace"/>).</summary>
+        Private Async Function ReadLiveStateAsync() As Task
+            Do
+                _liveReadAgain = False
+                Dim pending As Task = _content.Refresh.Invoke(If(_session IsNot Nothing, _session.Cancel, _loadCts.Token))
+                If pending IsNot Nothing Then Await pending
+                If _closed OrElse Not _isActive Then Return
+                Await ReloadAsync()
+            Loop While _liveReadAgain AndAlso Not _closed
+        End Function
+
+        Private Sub ReadRows()
+            _sharedRows?.RefreshInPlace()
+            _activeView?.AboveRows?.RefreshInPlace()
+        End Sub
+
+        ''' <summary>Re-reads the rows and loads the open list, without a live read.</summary>
+        Private Async Function ReloadAsync() As Task
+            ReadRows()
+            ' The rows above the list (a head line with counts) read the same source the list just loaded,
+            ' so they are read again AFTER the load: before it they show the previous answer.
+            Await RefreshViewAsync(_activeView)
+        End Function
+
+        ''' <summary>One list load followed by a re-read of the rows above it (see <see cref="ReloadAsync"/>).</summary>
         Private Async Function RefreshViewAsync(v As ViewRuntime) As Task
             If v?.List Is Nothing Then Return
             Await v.List.RefreshAsync()
@@ -311,15 +375,13 @@ Namespace Lists
 
         Public Sub SetActive(active As Boolean) Implements IPageBody.SetActive
             If _closed Then Return
-            If Not active Then
-                _isActive = False
-                _wasDeactivated = True
-                Return
+            Dim returning As Boolean = active AndAlso Not _isActive
+            _isActive = active
+            If _timer IsNot Nothing Then
+                If active Then _timer.Start() Else _timer.Stop()
             End If
-            Dim shouldRefresh As Boolean = _wasDeactivated AndAlso Not _isActive
-            _isActive = True
-            If shouldRefresh AndAlso _activeView?.List IsNot Nothing Then
-                Dim unused = RefreshViewAsync(_activeView)
+            If returning Then
+                Dim unused = RefreshInPlace()
             End If
         End Sub
 
@@ -341,6 +403,11 @@ Namespace Lists
             End Try
             RemoveHandler _root.SizeChanged, AddressOf OnRootSizeChanged
             RemoveHandler _root.PreviewKeyDown, AddressOf OnRootPreviewKeyDown
+            If _timer IsNot Nothing Then
+                _timer.Stop()
+                RemoveHandler _timer.Tick, AddressOf OnTimerTick
+                _timer = Nothing
+            End If
             For Each v As ViewRuntime In _views
                 If v.List IsNot Nothing Then
                     RemoveHandler v.List.Selection.Changed, AddressOf OnActiveListChanged
@@ -441,6 +508,7 @@ Namespace Lists
                 .VerticalAlignment = VerticalAlignment.Center
             }
             refreshGlyph.SetResourceReference(KitGlyph.InkProperty, "Theme.TextPrimary")
+            Probe.ProbeHint.SetAllow(refreshGlyph, Probe.ProbeAllow.Decorative)
             v.RefreshButton = New Button With {
                 .Content = refreshGlyph,
                 .MinWidth = m.TargetMin,
@@ -454,7 +522,13 @@ Namespace Lists
             AddHandler v.RefreshButton.Click,
                 Async Sub(s, e)
                     e.Handled = True
-                    Await v.List.RefreshAsync()
+                    Try
+                        Await RefreshInPlace()
+                    Catch ex As OperationCanceledException
+                    Catch ex As Exception
+                        TraceRefreshFailure(ex)
+                        _session?.Notify(If(strings?.CommandFailed, ""), Tone.Danger)
+                    End Try
                 End Sub
 
             If v.Spec.DetailsPlace <> DetailsPlace.None Then
@@ -491,6 +565,7 @@ Namespace Lists
             _endInfoPanel.Children.Clear()
             _endInfoPanel.Children.Add(v.SelectionCountText)
             _endInfoPanel.Children.Add(v.RefreshButton)
+            ShowHeaderFacets(v)
 
             ArrangeContentArea()
             v.CommandBar.Refresh()
@@ -557,17 +632,36 @@ Namespace Lists
             ArrangeContentArea()
         End Sub
 
-        Private Sub TriggerRefresh()
+        ''' <summary>Subscribe fired, on any thread. It re-reads only and never calls Refresh: a Refresh that raises
+        ''' its own change would loop. On a page that is not the open one SetActive catches up.</summary>
+        Private Sub OnContentChanged()
             If _closed Then Return
             Dim disp As Dispatcher = _root.Dispatcher
             If disp Is Nothing OrElse disp.HasShutdownStarted Then Return
             Dim act As Action =
                 Sub()
-                    If Not _closed Then
-                        Dim unused = RefreshInPlace()
+                    If Not _closed AndAlso _isActive Then
+                        Dim unused = ReloadAsync()
                     End If
                 End Sub
             If disp.CheckAccess() Then act() Else disp.BeginInvoke(act)
+        End Sub
+
+        Private Async Sub OnTimerTick(sender As Object, e As EventArgs)
+            If _closed OrElse Not _isActive OrElse _ticking Then Return
+            _ticking = True
+            Try
+                Await RefreshInPlace()
+            Catch ex As OperationCanceledException
+            Catch ex As Exception
+                TraceRefreshFailure(ex)
+            Finally
+                _ticking = False
+            End Try
+        End Sub
+
+        Private Sub TraceRefreshFailure(ex As Exception)
+            System.Diagnostics.Trace.TraceWarning("Page refresh failed for " & _stateId & ": " & ex.GetType().Name)
         End Sub
 
         Private Sub OnActiveListChanged(sender As Object, e As EventArgs)
@@ -594,7 +688,8 @@ Namespace Lists
         Private Sub OnRootPreviewKeyDown(sender As Object, e As KeyEventArgs)
             If e.Key <> Key.F6 OrElse _activeView Is Nothing Then Return
             Dim stops As New List(Of UIElement)()
-            If _activeView.List.ToolRow IsNot Nothing Then stops.Add(_activeView.List.ToolRow)
+            ' In the page header the tool row is outside this body, and so outside its F6 round.
+            If _headerTools Is Nothing AndAlso _activeView.List.ToolRow IsNot Nothing Then stops.Add(_activeView.List.ToolRow)
             stops.Add(_activeView.List)
             If _activeView.Details IsNot Nothing Then stops.Add(_activeView.Details)
             If stops.Count <= 1 Then Return

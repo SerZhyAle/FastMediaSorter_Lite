@@ -15,6 +15,8 @@ Friend Enum SettingsDocumentFault
     TooLarge
     RepeatedKey
     NewerVersion
+    TooDeep
+    InvalidType
 End Enum
 
 ''' <summary>A refusal with a <see cref="SettingsDocumentFault"/>. A <see cref="FormatException"/>, like every
@@ -22,15 +24,18 @@ End Enum
 Friend NotInheritable Class SettingsDocumentException
     Inherits FormatException
 
-    Friend Sub New(fault As SettingsDocumentFault, Optional key As String = "")
+    Friend Sub New(fault As SettingsDocumentFault, Optional key As String = "", Optional limitBytes As Integer = 0)
         MyBase.New("Refused settings document: " & fault.ToString() & ".")
         Me.Fault = fault
         Me.Key = key
+        Me.LimitBytes = limitBytes
     End Sub
 
     Friend ReadOnly Property Fault As SettingsDocumentFault
-    ''' <summary>The repeated key, as the file writes it; empty for the other faults.</summary>
+    ''' <summary>The repeated or invalidly typed key, as the file writes it; empty for the other faults.</summary>
     Friend ReadOnly Property Key As String
+    ''' <summary>The byte ceiling enforced when <see cref="Fault"/> is <see cref="SettingsDocumentFault.TooLarge"/>.</summary>
+    Friend ReadOnly Property LimitBytes As Integer
 End Class
 
 ''' <summary>
@@ -52,7 +57,36 @@ Friend NotInheritable Class SettingsDocument
         Me.Preferences = preferences
         Me.Supplied = supplied
         Me.Skipped = skipped
+        Me.IsSharedEnvelope = False
+        Me.Producer = String.Empty
+        Me.ExportedAt = String.Empty
+        Me.EnvelopeMinorVersion = 0
+        Me.HostState = New SettingsHostState()
+        Me.SuppliedHost = New HashSet(Of String)(StringComparer.Ordinal)
+        Me.Disclosures = Array.Empty(Of String)()
     End Sub
+
+    Private Sub New(preferences As ModernViewerPreferences, supplied As HashSet(Of String), skipped As List(Of String),
+                    producer As String, exportedAt As String, minorVersion As Integer,
+                    hostState As SettingsHostState, suppliedHost As HashSet(Of String), disclosures As List(Of String))
+        Me.Preferences = preferences
+        Me.Supplied = supplied
+        Me.Skipped = skipped
+        Me.IsSharedEnvelope = True
+        Me.Producer = producer
+        Me.ExportedAt = exportedAt
+        Me.EnvelopeMinorVersion = minorVersion
+        Me.HostState = hostState
+        Me.SuppliedHost = suppliedHost
+        Me.Disclosures = disclosures
+    End Sub
+
+    Friend Shared Function CreateFromEnvelope(preferences As ModernViewerPreferences, supplied As HashSet(Of String), skipped As List(Of String),
+                                              producer As String, exportedAt As String, minorVersion As Integer,
+                                              hostState As SettingsHostState, suppliedHost As HashSet(Of String),
+                                              disclosures As List(Of String)) As SettingsDocument
+        Return New SettingsDocument(preferences, supplied, skipped, producer, exportedAt, minorVersion, hostState, suppliedHost, disclosures)
+    End Function
 
     ''' <summary>The factory values with the file's values over them, normalized.</summary>
     Friend ReadOnly Property Preferences As ModernViewerPreferences
@@ -60,6 +94,13 @@ Friend NotInheritable Class SettingsDocument
     Friend ReadOnly Property Supplied As HashSet(Of String)
     ''' <summary>Keys of the file that are not imported: unknown ones, and known ones written as null.</summary>
     Friend ReadOnly Property Skipped As IReadOnlyList(Of String)
+    Friend ReadOnly Property IsSharedEnvelope As Boolean
+    Friend ReadOnly Property Producer As String
+    Friend ReadOnly Property ExportedAt As String
+    Friend ReadOnly Property EnvelopeMinorVersion As Integer
+    Friend ReadOnly Property HostState As SettingsHostState
+    Friend ReadOnly Property SuppliedHost As HashSet(Of String)
+    Friend ReadOnly Property Disclosures As IReadOnlyList(Of String)
 
     Friend Shared Function ReadText(path As String) As String
         Return ReadText(path, MaxBytes)
@@ -69,14 +110,14 @@ Friend NotInheritable Class SettingsDocument
     ''' UTF-16 with its byte order mark; a byte sequence that is not valid text throws.</summary>
     Friend Shared Function ReadText(path As String, limit As Integer) As String
         Using stream As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
-            If stream.Length > limit Then Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge)
+            If stream.Length > limit Then Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge, limitBytes:=limit)
             Using held As New MemoryStream()
                 Dim chunk(81919) As Byte
                 Do
                     Dim count As Integer = stream.Read(chunk, 0, chunk.Length)
                     If count = 0 Then Exit Do
                     ' Checked again while reading: the length asked above is not a promise.
-                    If held.Length + count > limit Then Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge)
+                    If held.Length + count > limit Then Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge, limitBytes:=limit)
                     held.Write(chunk, 0, count)
                 Loop
                 Return Decode(held.ToArray())
@@ -105,15 +146,36 @@ Friend NotInheritable Class SettingsDocument
 
     Friend Shared Function Parse(json As String, limit As Integer) As SettingsDocument
         If json Is Nothing Then Throw New ArgumentNullException(NameOf(json))
-        If json.Length > limit OrElse Encoding.UTF8.GetByteCount(json) > limit Then Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge)
-        Using parsed As JsonDocument = JsonDocument.Parse(json, New JsonDocumentOptions With {.MaxDepth = MaxDepth})
+        Dim utf8Bytes As Integer = Encoding.UTF8.GetByteCount(json)
+        If json.Length > limit OrElse utf8Bytes > limit Then
+            Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge, limitBytes:=limit)
+        End If
+        Using parsed As JsonDocument = JsonDocument.Parse(json, New JsonDocumentOptions With {.MaxDepth = 64})
             Dim root As JsonElement = parsed.RootElement
-            RefuseRepeatedKeys(root)
+            Dim measuredDepth As Integer = RefuseRepeatedKeysAndMeasureDepth(root, 1)
             If root.ValueKind <> JsonValueKind.Object Then Throw Unsupported()
+
+            Dim formatElem As JsonElement
+            If root.TryGetProperty("format", formatElem) Then
+                If formatElem.ValueKind <> JsonValueKind.String OrElse
+                   Not String.Equals(formatElem.GetString(), SettingsBackupEnvelope.FormatId, StringComparison.Ordinal) Then
+                    Throw Unsupported()
+                End If
+                Dim envelopeLimit As Integer = Math.Min(limit, SettingsBackupEnvelope.MaxBytes)
+                If utf8Bytes > envelopeLimit Then
+                    Throw New SettingsDocumentException(SettingsDocumentFault.TooLarge, limitBytes:=envelopeLimit)
+                End If
+                If measuredDepth > SettingsBackupEnvelope.MaxDepth Then
+                    Throw New SettingsDocumentException(SettingsDocumentFault.TooDeep)
+                End If
+                Return SettingsBackupEnvelope.ParseRoot(root)
+            End If
+
             Dim stated As JsonElement
             Dim version As Integer
             If Not root.TryGetProperty("SchemaVersion", stated) OrElse stated.ValueKind <> JsonValueKind.Number OrElse
                Not stated.TryGetInt32(version) Then Throw Unsupported()
+            If measuredDepth > MaxDepth Then Throw New JsonException("The maximum configured depth of " & MaxDepth.ToString() & " has been exceeded.")
             If version > SchemaVersion Then Throw New SettingsDocumentException(SettingsDocumentFault.NewerVersion)
             Dim body As JsonElement
             If version <> SchemaVersion OrElse Not root.TryGetProperty("Preferences", body) OrElse
@@ -145,20 +207,28 @@ Friend NotInheritable Class SettingsDocument
     End Function
 
     ''' <summary>Two members of one object with the same name would leave one of the values silently lost.
-    ''' Names compare as the format reads them: case-sensitive, after unescaping.</summary>
-    Private Shared Sub RefuseRepeatedKeys(element As JsonElement)
+    ''' Names compare as the format reads them: case-sensitive, after unescaping. Returns maximum container
+    ''' depth with root object/array at depth 1.</summary>
+    Private Shared Function RefuseRepeatedKeysAndMeasureDepth(element As JsonElement, currentDepth As Integer) As Integer
         If element.ValueKind = JsonValueKind.Object Then
+            Dim maxSeen As Integer = currentDepth
             Dim names As New HashSet(Of String)(StringComparer.Ordinal)
             For Each member As JsonProperty In element.EnumerateObject()
                 If Not names.Add(member.Name) Then Throw New SettingsDocumentException(SettingsDocumentFault.RepeatedKey, member.Name)
-                RefuseRepeatedKeys(member.Value)
+                Dim childDepth As Integer = RefuseRepeatedKeysAndMeasureDepth(member.Value, currentDepth + 1)
+                If childDepth > maxSeen Then maxSeen = childDepth
             Next
+            Return maxSeen
         ElseIf element.ValueKind = JsonValueKind.Array Then
+            Dim maxSeen As Integer = currentDepth
             For Each item As JsonElement In element.EnumerateArray()
-                RefuseRepeatedKeys(item)
+                Dim childDepth As Integer = RefuseRepeatedKeysAndMeasureDepth(item, currentDepth + 1)
+                If childDepth > maxSeen Then maxSeen = childDepth
             Next
+            Return maxSeen
         End If
-    End Sub
+        Return currentDepth - 1
+    End Function
 
 End Class
 
@@ -186,25 +256,54 @@ Friend Module SettingsImportPlan
         Friend ReadOnly Property Merged As ModernViewerPreferences
         ''' <summary>Keys of the file that are not imported.</summary>
         Friend ReadOnly Property Skipped As IReadOnlyList(Of String)
+        Friend ReadOnly Property ReplacedHost As SettingsHostState
+        Friend ReadOnly Property MergedHost As SettingsHostState
+        Friend ReadOnly Property Producer As String
+        Friend ReadOnly Property ExportedAt As String
+        Friend ReadOnly Property Disclosures As IReadOnlyList(Of String)
 
         Friend Sub New(replaceChanges As List(Of String), mergeChanges As List(Of String),
-                       replaced As ModernViewerPreferences, merged As ModernViewerPreferences, skipped As IReadOnlyList(Of String))
+                       replaced As ModernViewerPreferences, merged As ModernViewerPreferences, skipped As IReadOnlyList(Of String),
+                       Optional replacedHost As SettingsHostState = Nothing,
+                       Optional mergedHost As SettingsHostState = Nothing,
+                       Optional producer As String = "",
+                       Optional exportedAt As String = "",
+                       Optional disclosures As IReadOnlyList(Of String) = Nothing)
             Me.ReplaceChanges = replaceChanges
             Me.MergeChanges = mergeChanges
             Me.Replaced = replaced
             Me.Merged = merged
             Me.Skipped = skipped
+            Me.ReplacedHost = If(replacedHost, New SettingsHostState())
+            Me.MergedHost = If(mergedHost, New SettingsHostState())
+            Me.Producer = If(producer, String.Empty)
+            Me.ExportedAt = If(exportedAt, String.Empty)
+            Me.Disclosures = If(disclosures, Array.Empty(Of String)())
         End Sub
     End Class
 
-    Friend Function Build(current As ModernViewerPreferences, document As SettingsDocument) As Plan
+    Friend Function Build(current As ModernViewerPreferences, document As SettingsDocument,
+                          Optional currentHost As SettingsHostState = Nothing) As Plan
         ' Compared against the NORMALIZED current profile (a clone: the live one is not touched), so a
         ' difference listed here is a real one and not a stored value that normalization would move.
         Dim baseline As ModernViewerPreferences = Clone(current)
         baseline.Normalize()
+        Dim baselineHost As SettingsHostState = If(currentHost Is Nothing, New SettingsHostState(), currentHost.Clone())
+        baselineHost.Normalize()
+
         Dim replaced As ModernViewerPreferences = ReplaceWith(baseline, document)
         Dim merged As ModernViewerPreferences = Merge(baseline, document)
-        Return New Plan(Describe(baseline, replaced), Describe(baseline, merged), replaced, merged, document.Skipped)
+        Dim replacedHost As SettingsHostState = If(document.IsSharedEnvelope, ReplaceHostWith(baselineHost, document), baselineHost.Clone())
+        Dim mergedHost As SettingsHostState = If(document.IsSharedEnvelope, MergeHost(baselineHost, document), baselineHost.Clone())
+
+        Dim replaceChanges As List(Of String) = Describe(baseline, replaced)
+        Dim mergeChanges As List(Of String) = Describe(baseline, merged)
+        If document.IsSharedEnvelope Then
+            replaceChanges.AddRange(DescribeHost(baselineHost, replacedHost))
+            mergeChanges.AddRange(DescribeHost(baselineHost, mergedHost))
+        End If
+        Return New Plan(replaceChanges, mergeChanges, replaced, merged, document.Skipped,
+                        replacedHost, mergedHost, document.Producer, document.ExportedAt, document.Disclosures)
     End Function
 
     Friend Function ReplaceWith(current As ModernViewerPreferences, document As SettingsDocument) As ModernViewerPreferences
@@ -215,11 +314,39 @@ Friend Module SettingsImportPlan
         Return Overlay(Clone(current), current, document)
     End Function
 
+    Friend Function ReplaceHostWith(currentHost As SettingsHostState, document As SettingsDocument) As SettingsHostState
+        Return OverlayHost(New SettingsHostState(), document)
+    End Function
+
+    Friend Function MergeHost(currentHost As SettingsHostState, document As SettingsDocument) As SettingsHostState
+        Return OverlayHost(currentHost.Clone(), document)
+    End Function
+
+    Private Function OverlayHost(target As SettingsHostState, document As SettingsDocument) As SettingsHostState
+        If document.SuppliedHost.Contains("UiLanguage") Then target.UiLanguage = document.HostState.UiLanguage
+        If document.SuppliedHost.Contains("UiTheme") Then target.UiTheme = document.HostState.UiTheme
+        If document.SuppliedHost.Contains("SlideshowIntervalSec") Then target.SlideshowIntervalSec = document.HostState.SlideshowIntervalSec
+        target.Normalize()
+        Return target
+    End Function
+
     ''' <summary>Puts what the document supplies over <paramref name="target"/>. A personal record the document
     ''' does not carry - absent, or blank as a shareable export writes it - stays as <paramref name="current"/>
-    ''' has it: no import erases data the file never held.</summary>
+    ''' has it: no import erases data the file never held. Shared envelopes never overwrite section-4 exclusions.</summary>
     Private Function Overlay(target As ModernViewerPreferences, current As ModernViewerPreferences,
                              document As SettingsDocument) As ModernViewerPreferences
+        If document.IsSharedEnvelope Then
+            For Each prop As Reflection.PropertyInfo In ModernViewerPreferences.WritableProperties()
+                If SettingsBackupEnvelope.Section4ExcludedPropertyNames.Contains(prop.Name) Then
+                    prop.SetValue(target, prop.GetValue(current))
+                ElseIf document.Supplied.Contains(prop.Name) Then
+                    prop.SetValue(target, prop.GetValue(document.Preferences))
+                End If
+            Next
+            target.Normalize()
+            Return target
+        End If
+
         Dim blank As New ModernViewerPreferences()
         For Each prop As Reflection.PropertyInfo In ModernViewerPreferences.WritableProperties()
             Dim personal As Boolean = ModernViewerPreferences.PersonalDataNames.Contains(prop.Name)
@@ -233,6 +360,21 @@ Friend Module SettingsImportPlan
         Next
         target.Normalize()
         Return target
+    End Function
+
+    Private Function DescribeHost(current As SettingsHostState, after As SettingsHostState) As List(Of String)
+        Dim changes As New List(Of String)()
+        If Not String.Equals(current.UiLanguage, after.UiLanguage, StringComparison.Ordinal) Then
+            changes.Add("ui.language: " & Shown(current.UiLanguage) & " -> " & Shown(after.UiLanguage))
+        End If
+        If Not String.Equals(current.UiTheme, after.UiTheme, StringComparison.Ordinal) Then
+            changes.Add("ui.theme: " & Shown(current.UiTheme) & " -> " & Shown(after.UiTheme))
+        End If
+        If current.SlideshowIntervalSec <> after.SlideshowIntervalSec Then
+            changes.Add("slideshow.intervalSec: " & current.SlideshowIntervalSec.ToString(Globalization.CultureInfo.InvariantCulture) &
+                        " -> " & after.SlideshowIntervalSec.ToString(Globalization.CultureInfo.InvariantCulture))
+        End If
+        Return changes
     End Function
 
     Friend Function Clone(source As ModernViewerPreferences) As ModernViewerPreferences

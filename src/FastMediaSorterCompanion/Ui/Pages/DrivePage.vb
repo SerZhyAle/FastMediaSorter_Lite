@@ -18,6 +18,7 @@ Friend NotInheritable Class DrivePage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("drive", DriveChannelText.PageTitle(), "source.cloud") With {
+            .IdentityInk = "settingsNavViewing",
             .Purpose = DriveChannelText.PageDescription(),
             .Part = "exchange-account",
             .HelpId = HelpId,

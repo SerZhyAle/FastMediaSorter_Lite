@@ -16,6 +16,7 @@ Friend NotInheritable Class LivePage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("live", Localization.T("Живая трансляция"), "feature.live-broadcast") With {
+            .IdentityInk = "settingsNavAudio",
             .Purpose = Localization.T("Звук, экран или камера этого ПК - зрителям в вашей сети и через сервер обмена."),
             .Part = "sharing",
             .HelpId = "share-live-broadcast",

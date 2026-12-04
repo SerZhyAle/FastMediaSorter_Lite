@@ -132,7 +132,7 @@ Namespace Rows
     Friend NotInheritable Class RowCommandStrip
         Inherits WrapPanel
 
-        Private ReadOnly _commands As IReadOnlyList(Of KitCommand)
+        Private _commands As IReadOnlyList(Of KitCommand)
         Private ReadOnly _contextFactory As Func(Of CommandContext)
         Private ReadOnly _parts As IInstalledParts
         Private ReadOnly _glyphOnly As Boolean
@@ -195,11 +195,11 @@ Namespace Rows
                 If Not String.IsNullOrEmpty(reason) Then
                     btn.ToolTip = reason
                     AutomationProperties.SetHelpText(btn, reason)
-                ElseIf _glyphOnly Then
+                ElseIf IsBare(cmd) Then
                     btn.ToolTip = KitText.PlainText(cmd.Caption)
                 End If
 
-                If Not _glyphOnly AndAlso cmd.LiveCaption IsNot Nothing Then
+                If Not IsBare(cmd) AndAlso cmd.LiveCaption IsNot Nothing Then
                     Dim live As String = cmd.LiveCaption.Invoke()
                     If live IsNot Nothing Then
                         Dim at As AccessText = FindAccessText(btn.Content)
@@ -209,6 +209,29 @@ Namespace Rows
                 End If
             Next
         End Sub
+
+        ''' <summary>Gives the drawn buttons new command objects, in place, so the keyboard focus stays on them. False,
+        ''' with nothing changed, when the line is not the same buttons: the caller builds a new strip.</summary>
+        Friend Function Retarget(commands As IReadOnlyList(Of KitCommand)) As Boolean
+            Dim drawn As KitCommand() = commands.
+                Where(Function(c) c IsNot Nothing AndAlso ModelWalk.StateOf(c, _parts).State <> PartState.Absent).
+                ToArray()
+            If drawn.Length <> _buttons.Count Then Return False
+            For i As Integer = 0 To drawn.Length - 1
+                Dim old As KitCommand = _buttons(i).Item1
+                If Not String.Equals(old.Id, drawn(i).Id, StringComparison.Ordinal) OrElse
+                   Not String.Equals(old.Caption, drawn(i).Caption, StringComparison.Ordinal) OrElse
+                   Not String.Equals(old.Glyph, drawn(i).Glyph, StringComparison.Ordinal) OrElse
+                   old.HideCaption <> drawn(i).HideCaption OrElse
+                   old.Rank <> drawn(i).Rank Then Return False
+            Next
+            For i As Integer = 0 To drawn.Length - 1
+                _buttons(i) = Tuple.Create(drawn(i), _buttons(i).Item2)
+            Next
+            _commands = commands
+            RefreshEnabled()
+            Return True
+        End Function
 
         Private Sub BuildButtons()
             Dim addedCount As Integer = 0
@@ -229,7 +252,14 @@ Namespace Rows
             Next
         End Sub
 
+        ''' <summary>The command is drawn as its glyph alone: every one of a glyph-only line, and one that hides its
+        ''' own caption and has a glyph to show. The caption stays the tooltip and the accessible name.</summary>
+        Private Function IsBare(cmd As KitCommand) As Boolean
+            Return _glyphOnly OrElse (cmd.HideCaption AndAlso Not String.IsNullOrEmpty(cmd.Glyph))
+        End Function
+
         Private Function CreateButton(cmd As KitCommand) As Button
+            Dim bare As Boolean = IsBare(cmd)
             Dim panel As New StackPanel With {
                 .Orientation = Orientation.Horizontal,
                 .VerticalAlignment = VerticalAlignment.Center
@@ -243,14 +273,14 @@ Namespace Rows
                 glyph.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
                 Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
                 panel.Children.Add(glyph)
-                If Not _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+                If Not bare AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
                     Dim sp As New Border With {.IsHitTestVisible = False}
                     sp.SetResourceReference(WidthProperty, "Metric.Gap")
                     panel.Children.Add(sp)
                 End If
             End If
 
-            If Not _glyphOnly AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
+            If Not bare AndAlso Not String.IsNullOrEmpty(cmd.Caption) Then
                 Dim access As New AccessText With {
                     .Text = KitText.ToAccessText(cmd.Caption),
                     .VerticalAlignment = VerticalAlignment.Center
@@ -262,7 +292,7 @@ Namespace Rows
                 .Content = panel,
                 .VerticalAlignment = VerticalAlignment.Center
             }
-            If _glyphOnly Then
+            If bare Then
                 btn.SetResourceReference(StyleProperty, "Shell.HelpMark")
                 btn.ToolTip = KitText.PlainText(cmd.Caption)
             Else
@@ -277,11 +307,12 @@ Namespace Rows
             AutomationProperties.SetAutomationId(btn, cmd.Id)
             AutomationProperties.SetName(btn, If(Not String.IsNullOrEmpty(cmd.Caption), KitText.PlainText(cmd.Caption), cmd.Id))
 
-            Dim captured As KitCommand = cmd
             Dim running As Boolean = False
             AddHandler btn.Click,
                 Async Sub(s, e)
-                    If running OrElse captured.Run Is Nothing Then Return
+                    ' Read at click time: Retarget may have given this button a newer command.
+                    Dim captured As KitCommand = _buttons.FirstOrDefault(Function(p) p.Item2 Is btn)?.Item1
+                    If running OrElse captured?.Run Is Nothing Then Return
                     running = True
                     Dim ctx As CommandContext = Nothing
                     Try
@@ -329,6 +360,32 @@ Namespace Rows
                 Return New RowCommandStrip(New KitCommand() {cmd}, Nothing, Nothing)
             End If
             Return Nothing
+        End Function
+
+        Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack
+            Return Binding.DoNothing
+        End Function
+    End Class
+
+    ''' <summary>Extracts plain accessible text for UIA item containers, falling back from known kit models to ToString.</summary>
+    Friend NotInheritable Class ItemAccessibleNameConverter
+        Implements IValueConverter
+
+        Public Function Convert(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.Convert
+            If value Is Nothing Then Return ""
+            Dim choice As ChoiceItem = TryCast(value, ChoiceItem)
+            If choice IsNot Nothing Then Return KitBidi.Plain(choice.Text)
+            Dim row As RowModel = TryCast(value, RowModel)
+            If row IsNot Nothing Then Return If(row.AccessibleName, "")
+            Dim grp As GroupModel = TryCast(value, GroupModel)
+            If grp IsNot Nothing Then Return If(grp.Caption, "")
+            Dim draft As DraftBarRowModel = TryCast(value, DraftBarRowModel)
+            If draft IsNot Nothing Then Return If(draft.PendingText, "")
+            Dim radioOpt As RadioOptionModel = TryCast(value, RadioOptionModel)
+            If radioOpt IsNot Nothing Then Return KitBidi.Plain(radioOpt.Text)
+            Dim picker As PickerModel = TryCast(value, PickerModel)
+            If picker IsNot Nothing Then Return KitText.PlainText(picker.Caption)
+            Return KitBidi.Plain(value.ToString())
         End Function
 
         Public Function ConvertBack(value As Object, targetType As Type, parameter As Object, culture As CultureInfo) As Object Implements IValueConverter.ConvertBack

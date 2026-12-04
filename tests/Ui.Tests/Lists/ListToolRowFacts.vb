@@ -1,6 +1,9 @@
 Option Strict On
 
 Imports System.Threading.Tasks
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Controls
 Imports Fms.UiKit.Controls
 Imports Fms.UiKit.Lists
 Imports Xunit
@@ -66,6 +69,25 @@ Public NotInheritable Class ListToolRowFacts
                     Assert.Equal(expectedOff, list.Core.MatchedCount)
                     Assert.True(host.ListStates.ContainsKey("facet-ctx|fixture-operations"))
                     Assert.Equal("off", host.ListStates("facet-ctx|fixture-operations").Facets("state"))
+
+                    Dim combo = KitListBox.FindVisualChild(Of ComboBox)(list.ToolRow)
+                    Assert.NotNull(combo)
+                    combo.IsDropDownOpen = True
+                    ListTestHost.Pump(win.Dispatcher)
+                    Try
+                        Dim expected As String() = {"Все", "Включённые", "Выключенные"}
+                        For i As Integer = 0 To expected.Length - 1
+                            Dim item = TryCast(combo.ItemContainerGenerator.ContainerFromIndex(i), ComboBoxItem)
+                            Assert.NotNull(item)
+                            Assert.Equal(expected(i), AutomationProperties.GetName(item))
+                            Dim itemPeer = UIElementAutomationPeer.CreatePeerForElement(item)
+                            Assert.NotNull(itemPeer)
+                            Assert.Equal(expected(i), itemPeer.GetName())
+                        Next
+                    Finally
+                        combo.IsDropDownOpen = False
+                        ListTestHost.Pump(win.Dispatcher)
+                    End Try
                 Finally
                     win.Close()
                 End Try

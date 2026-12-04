@@ -66,6 +66,7 @@ Friend NotInheritable Class StoragePage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("storage", Localization.T("Хранилище"), "content.disk-container") With {
+            .IdentityInk = "settingsNavStorage",
             .Purpose = Localization.T("Кэши программы: сколько места они могут занять, сколько занимают сейчас и как их очистить."),
             .HelpId = "settings.storage",
             .Content = Function() Build(ctx, New Sizes())}

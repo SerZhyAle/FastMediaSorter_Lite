@@ -24,6 +24,7 @@ Friend NotInheritable Class DocumentsTextPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents-text", Localization.T("Текстовые файлы"), PageGlyph) With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Чтение и правка текстовых файлов: шрифты и вид, кодировка и поиск, черновики и резервные копии."),
             .HelpId = "settings.documents-text",
             .Content = Function() Build(ctx)}

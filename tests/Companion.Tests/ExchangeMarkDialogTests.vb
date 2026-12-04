@@ -30,7 +30,7 @@ Public Class ExchangeMarkDialogTests
     ''' nothing names.</summary>
     <Fact>
     Public Sub Only_the_shared_helper_and_the_glyph_path_open_the_exchange_artwork()
-        Dim allowed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"ExchangeMark.vb", "GlyphRenderer.vb", "IconMap.vb", "TrayContext.vb"}
+        Dim allowed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"ExchangeMark.vb", "GlyphRenderer.vb", "GlyphCatalog.vb", "IconMap.vb", "TrayContext.vb"}
         Dim offenders As List(Of String) = SourcesUnderSrc().
             Where(Function(p) Not allowed.Contains(Path.GetFileName(p))).
             Where(Function(p) File.ReadAllText(p).Contains("exchange-mark/", StringComparison.Ordinal)).

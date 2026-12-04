@@ -12,6 +12,7 @@ Friend NotInheritable Class FileManagerPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("file-manager", Localization.T("Файловый менеджер"), "view.grid") With {
+            .IdentityInk = "settingsNavFileManager",
             .Purpose = Localization.T("Как выглядит файловый менеджер панели, какие файлы он показывает и какие места есть в его списке."),
             .HelpId = "settings.filemanager",
             .Content = Function() Build(ctx)}

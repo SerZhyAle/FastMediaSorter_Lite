@@ -165,7 +165,7 @@ Friend NotInheritable Class TimingHarness
                     If sample.HasValue Then samples.Add(sample.Value)
                 Finally
                     Try
-                        dlg.Close()
+                        dlg.CloseForProbe()
                     Catch
                     End Try
                     ProbeStage.DrainDispatcher(DispatcherPriority.Background)

@@ -810,7 +810,7 @@ Friend NotInheritable Class OptionHeading
     Friend Sub ApplyPalette(newPalette As OptionHelpPalette)
         palette = If(SystemInformation.HighContrast, OptionHelpPalette.FromSystem(), newPalette)
         If Help IsNot Nothing Then
-            Help.RingColor = palette.Accent
+            Help.RingColor = AccentColors.ForLine(palette.Accent, palette.Surface)
             Help.BackColor = palette.Surface
             Help.FlatAppearance.MouseOverBackColor = OptionHelpPalette.Blend(palette.Surface, palette.Ink, 14)
             Help.FlatAppearance.MouseDownBackColor = OptionHelpPalette.Blend(palette.Surface, palette.Ink, 24)

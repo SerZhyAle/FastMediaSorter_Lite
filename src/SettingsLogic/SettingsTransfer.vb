@@ -24,7 +24,9 @@ Friend NotInheritable Class SettingsTransferPlan
     End Sub
 
     Friend Sub New(replaceCount As Integer, mergeCount As Integer, skippedCount As Integer, summary As String,
-                   detailLines As IReadOnlyList(Of String), replace As ModernViewerPreferences, merge As ModernViewerPreferences)
+                   detailLines As IReadOnlyList(Of String), replace As ModernViewerPreferences, merge As ModernViewerPreferences,
+                   Optional replaceHost As SettingsHostState = Nothing, Optional mergeHost As SettingsHostState = Nothing,
+                   Optional producer As String = "", Optional exportedAt As String = "")
         Me.ReplaceCount = replaceCount
         Me.MergeCount = mergeCount
         Me.SkippedCount = skippedCount
@@ -32,6 +34,10 @@ Friend NotInheritable Class SettingsTransferPlan
         Me.DetailLines = detailLines
         Me.Replace = replace
         Me.Merge = merge
+        Me.ReplaceHost = If(replaceHost, New SettingsHostState())
+        Me.MergeHost = If(mergeHost, New SettingsHostState())
+        Me.Producer = If(producer, String.Empty)
+        Me.ExportedAt = If(exportedAt, String.Empty)
     End Sub
 
     ''' <summary>The danger answer when the file could not be read; Nothing otherwise.</summary>
@@ -55,6 +61,10 @@ Friend NotInheritable Class SettingsTransferPlan
     Friend ReadOnly Property Replace As ModernViewerPreferences
     ''' <summary>The model Merge would apply.</summary>
     Friend ReadOnly Property Merge As ModernViewerPreferences
+    Friend ReadOnly Property ReplaceHost As SettingsHostState
+    Friend ReadOnly Property MergeHost As SettingsHostState
+    Friend ReadOnly Property Producer As String
+    Friend ReadOnly Property ExportedAt As String
 End Class
 
 ''' <summary>The result of <see cref="SettingsTransfer.ApplyWithBackup"/>. Named <c>SettingsTransferOutcome</c>
@@ -86,15 +96,18 @@ Friend NotInheritable Class SettingsTransfer
     Private Sub New()
     End Sub
 
-    ''' <summary>The JSON of the profile; <paramref name="includePersonal"/> adds the folder history and the
-    ''' video positions (API keys and passwords are never exported).</summary>
-    Friend Shared Function ExportText(prefs As ModernViewerPreferences, includePersonal As Boolean) As String
-        Return prefs.ExportJson(includePersonal)
+    ''' <summary>The JSON of the profile; <paramref name="includePersonal"/> writes the legacy local format with
+    ''' folder history and video positions (API keys and passwords are never exported). Shareable exports write
+    ''' the "sza-settings-backup" 1.0 envelope.</summary>
+    Friend Shared Function ExportText(prefs As ModernViewerPreferences, includePersonal As Boolean,
+                                      Optional hostState As SettingsHostState = Nothing) As String
+        If includePersonal Then Return prefs.ExportJson(True)
+        Return SettingsBackupEnvelope.Export(prefs, hostState)
     End Function
 
     Friend Shared Function WriteExport(path As String, text As String) As CommandResult
         Try
-            File.WriteAllText(path, text)
+            File.WriteAllText(path, text, New System.Text.UTF8Encoding(False))
             Return CommandResult.Ok(Localization.T("Настройки экспортированы."))
         Catch ex As Exception
             AppFileLogger.LogException("Settings export", ex)
@@ -104,7 +117,8 @@ Friend NotInheritable Class SettingsTransfer
 
     ''' <summary>Reads and validates a file, then works out what Replace and Merge would change against
     ''' <paramref name="live"/>. Nothing is written.</summary>
-    Friend Shared Function ReadImport(path As String, live As ModernViewerPreferences) As SettingsTransferPlan
+    Friend Shared Function ReadImport(path As String, live As ModernViewerPreferences,
+                                      Optional liveHost As SettingsHostState = Nothing) As SettingsTransferPlan
         Dim document As SettingsDocument
         Try
             document = SettingsDocument.Parse(SettingsDocument.ReadText(path))
@@ -114,9 +128,10 @@ Friend NotInheritable Class SettingsTransfer
                 CommandResult.Danger(Localization.TF("Не удалось импортировать настройки: {0}", RefusalReason(ex))))
         End Try
 
-        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(live, document)
+        Dim plan As SettingsImportPlan.Plan = SettingsImportPlan.Build(live, document, liveHost)
         Return New SettingsTransferPlan(plan.ReplaceChanges.Count, plan.MergeChanges.Count, plan.Skipped.Count,
-                                        Summarize(plan), Preview(plan), plan.Replaced, plan.Merged)
+                                        Summarize(plan), Preview(plan), plan.Replaced, plan.Merged,
+                                        plan.ReplacedHost, plan.MergedHost, plan.Producer, plan.ExportedAt)
     End Function
 
     Private Shared Function RefusalReason(ex As Exception) As String
@@ -124,19 +139,33 @@ Friend NotInheritable Class SettingsTransfer
         If refused Is Nothing Then Return FailureText.Describe(ex)
         Select Case refused.Fault
             Case SettingsDocumentFault.TooLarge
-                Return Localization.TF("Файл больше {0} МБ.", SettingsDocument.MaxBytes \ (1024 * 1024))
+                Dim ceilingBytes As Integer = If(refused.LimitBytes > 0, refused.LimitBytes, SettingsDocument.MaxBytes)
+                Dim ceilingMb As Integer = Math.Max(1, ceilingBytes \ (1024 * 1024))
+                Return Localization.TF("Файл больше {0} МБ.", ceilingMb)
             Case SettingsDocumentFault.RepeatedKey
                 Return Localization.TF("В файле дважды встречается ключ «{0}».",
                                        Localization.LtrValue(SettingsImportPlan.Shown(refused.Key)))
             Case SettingsDocumentFault.NewerVersion
                 Return Localization.T("Файл создан более новой версией программы.")
+            Case SettingsDocumentFault.TooDeep
+                Return Localization.TF("Файл имеет слишком глубокую вложенность (максимум {0}).", SettingsBackupEnvelope.MaxDepth)
+            Case SettingsDocumentFault.InvalidType
+                Return Localization.TF("Параметр «{0}» имеет неверный тип значения.",
+                                       Localization.LtrValue(SettingsImportPlan.Shown(refused.Key)))
             Case Else
                 Return FailureText.Describe(ex)
         End Select
     End Function
 
     Private Shared Function Summarize(plan As SettingsImportPlan.Plan) As String
+        If plan.ReplaceChanges.Count = 0 AndAlso plan.MergeChanges.Count = 0 AndAlso
+           plan.Skipped.Count = 0 AndAlso plan.Disclosures.Count = 0 Then
+            Return Localization.T("Файл прочитан. Отличий от текущих настроек нет.")
+        End If
         Dim lines As New List(Of String)()
+        If Not String.IsNullOrEmpty(plan.Producer) Then
+            lines.Add(Localization.TF("Источник файла: {0}.", Localization.LtrValue(SettingsImportPlan.Shown(plan.Producer))))
+        End If
         If plan.ReplaceChanges.Count = 0 AndAlso plan.MergeChanges.Count = 0 Then
             lines.Add(Localization.T("Файл прочитан. Отличий от текущих настроек нет."))
         Else
@@ -148,7 +177,18 @@ Friend NotInheritable Class SettingsTransfer
     End Function
 
     Private Shared Function Preview(plan As SettingsImportPlan.Plan) As IReadOnlyList(Of String)
+        If plan.ReplaceChanges.Count = 0 AndAlso plan.MergeChanges.Count = 0 AndAlso
+           plan.Skipped.Count = 0 AndAlso plan.Disclosures.Count = 0 Then
+            Return Array.Empty(Of String)()
+        End If
         Dim lines As New List(Of String)()
+        If Not String.IsNullOrEmpty(plan.Producer) Then
+            lines.Add(Localization.TF("Источник файла: {0}.", Localization.LtrValue(SettingsImportPlan.Shown(plan.Producer))))
+            If Not String.IsNullOrEmpty(plan.ExportedAt) Then
+                lines.Add(Localization.TF("Дата экспорта: {0}.", Localization.LtrValue(SettingsImportPlan.Shown(plan.ExportedAt))))
+            End If
+        End If
+        AddSection(lines, Localization.T("Приведено к допустимым значениям:"), plan.Disclosures)
         AddSection(lines, Localization.T("При замене:"), plan.ReplaceChanges)
         AddSection(lines, Localization.T("При объединении:"), plan.MergeChanges)
         Dim skipped As List(Of String) = plan.Skipped.Take(MaxSkippedLines).Select(Function(key) SettingsImportPlan.Shown(key)).ToList()
@@ -163,12 +203,16 @@ Friend NotInheritable Class SettingsTransfer
         lines.AddRange(items.Select(Function(item) "  " & item))
     End Sub
 
-    ''' <summary>A new default profile that keeps the three histories of <paramref name="live"/>.</summary>
+    ''' <summary>A new default profile that keeps the personal records of <paramref name="live"/>
+    ''' (<see cref="ModernViewerPreferences.PersonalDataNames"/>).</summary>
     Friend Shared Function Defaults(live As ModernViewerPreferences) As ModernViewerPreferences
+        If live Is Nothing Then Throw New ArgumentNullException(NameOf(live))
         Dim result As New ModernViewerPreferences()
-        result.FolderZoomHistory = live.FolderZoomHistory
-        result.VideoPositionHistory = live.VideoPositionHistory
-        result.DocumentPageHistory = live.DocumentPageHistory
+        For Each prop As Reflection.PropertyInfo In ModernViewerPreferences.WritableProperties()
+            If ModernViewerPreferences.PersonalDataNames.Contains(prop.Name) Then
+                prop.SetValue(result, prop.GetValue(live))
+            End If
+        Next
         Return result
     End Function
 
@@ -179,6 +223,14 @@ Friend NotInheritable Class SettingsTransfer
     ''' <paramref name="backup"/> replaces the backup writer in a test.</summary>
     Friend Shared Function ApplyWithBackup(live As ModernViewerPreferences, incoming As ModernViewerPreferences,
                                            apply As Func(Of ModernViewerPreferences, Boolean),
+                                           Optional backup As Func(Of ModernViewerPreferences, String) = Nothing) As SettingsTransferOutcome
+        Return ApplyWithBackup(live, incoming, apply, Nothing, Nothing, Nothing, backup)
+    End Function
+
+    Friend Shared Function ApplyWithBackup(live As ModernViewerPreferences, incoming As ModernViewerPreferences,
+                                           apply As Func(Of ModernViewerPreferences, Boolean),
+                                           liveHost As SettingsHostState, incomingHost As SettingsHostState,
+                                           applyHost As Func(Of SettingsHostState, Boolean),
                                            Optional backup As Func(Of ModernViewerPreferences, String) = Nothing) As SettingsTransferOutcome
         Dim backupPath As String
         Try
@@ -194,34 +246,59 @@ Friend NotInheritable Class SettingsTransfer
         End Try
 
         Dim previous As ModernViewerPreferences = SettingsImportPlan.Clone(live)
+        Dim previousHost As SettingsHostState = If(liveHost Is Nothing, Nothing, liveHost.Clone())
         Dim persisted As Boolean
         Try
             persisted = apply(incoming)
+            If persisted AndAlso applyHost IsNot Nothing AndAlso incomingHost IsNot Nothing Then
+                persisted = applyHost(incomingHost)
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("Settings import apply", ex)
             persisted = False
         End Try
         If persisted Then
+            If liveHost IsNot Nothing AndAlso incomingHost IsNot Nothing Then
+                liveHost.UiLanguage = incomingHost.UiLanguage
+                liveHost.UiTheme = incomingHost.UiTheme
+                liveHost.SlideshowIntervalSec = incomingHost.SlideshowIntervalSec
+            End If
             Return New SettingsTransferOutcome(
                 CommandResult.Ok(Localization.TF("Настройки импортированы. Резервная копия: {0}", backupPath) & vbCrLf &
                                  Localization.T("Масштаб интерфейса и режим запуска применятся после перезапуска.")), Nothing)
         End If
-        Return New SettingsTransferOutcome(RollBack(live, previous, apply, backupPath), backupPath)
+        Return New SettingsTransferOutcome(RollBack(live, previous, apply, backupPath, liveHost, previousHost, applyHost), backupPath)
     End Function
 
     ''' <summary>Applies the previous profile again. The live object holds it afterwards whatever happens; when
     ''' it cannot be written either, the caller's ordinary save retry is left to finish the job.</summary>
     Private Shared Function RollBack(live As ModernViewerPreferences, previous As ModernViewerPreferences,
-                                     apply As Func(Of ModernViewerPreferences, Boolean), backupPath As String) As CommandResult
+                                     apply As Func(Of ModernViewerPreferences, Boolean), backupPath As String,
+                                     Optional liveHost As SettingsHostState = Nothing,
+                                     Optional previousHost As SettingsHostState = Nothing,
+                                     Optional applyHost As Func(Of SettingsHostState, Boolean) = Nothing) As CommandResult
         Dim written As Boolean
         Try
             written = apply(previous)
+            If applyHost IsNot Nothing AndAlso previousHost IsNot Nothing Then
+                If Not applyHost(previousHost) Then written = False
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("Settings import rollback", ex)
             live.CopyFrom(previous)
+            If liveHost IsNot Nothing AndAlso previousHost IsNot Nothing Then
+                liveHost.UiLanguage = previousHost.UiLanguage
+                liveHost.UiTheme = previousHost.UiTheme
+                liveHost.SlideshowIntervalSec = previousHost.SlideshowIntervalSec
+            End If
             Return CommandResult.Danger(Localization.TF("Не удалось записать настройки и вернуть прежние значения. Восстановите их из резервной копии: {0}", backupPath))
         End Try
         live.CopyFrom(previous)
+        If liveHost IsNot Nothing AndAlso previousHost IsNot Nothing Then
+            liveHost.UiLanguage = previousHost.UiLanguage
+            liveHost.UiTheme = previousHost.UiTheme
+            liveHost.SlideshowIntervalSec = previousHost.SlideshowIntervalSec
+        End If
         If written Then
             Return CommandResult.Warning(Localization.TF("Записать настройки не удалось - изменения отменены. Резервная копия: {0}", backupPath))
         End If

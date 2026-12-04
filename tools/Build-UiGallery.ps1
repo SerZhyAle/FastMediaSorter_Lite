@@ -10,7 +10,8 @@ param(
     [string]$Dir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'temp\ui-captures'),
     [string]$Out,
     [string]$Title = 'Снимки окон',
-    [string]$Expect
+    [string]$Expect,
+    [string]$ReferenceManifest
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -27,6 +28,35 @@ $outPath = if ($Out) {
 }
 $outPath = [System.IO.Path]::GetFullPath($outPath)
 $outDir = Split-Path $outPath -Parent
+
+$refObj = $null
+$targetLookup = @{}
+$rowFamilyMap = @{}
+if ($ReferenceManifest) {
+    $refPath = if ([System.IO.Path]::IsPathRooted($ReferenceManifest)) { $ReferenceManifest } else { Join-Path (Get-Location).Path $ReferenceManifest }
+    $refPath = [System.IO.Path]::GetFullPath($refPath)
+    if (-not (Test-Path -LiteralPath $refPath)) {
+        Exit-Verdict 'Build-UiGallery' 2 "reference manifest not found: $refPath"
+    }
+    $refObj = Get-Content -LiteralPath $refPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($ir in @($refObj.inventoryRows)) {
+        $rowFamilyMap[[string]$ir.id] = [string]$ir.family
+    }
+    foreach ($t in @($refObj.targets)) {
+        $tState = if ($t.state) { [string]$t.state } else { 'default' }
+        $tk = "$($t.window)|$($t.entry)|$tState"
+        $tRows = @($t.rows | ForEach-Object { [string]$_ })
+        $tFams = @($tRows | ForEach-Object { $rowFamilyMap[$_] } | Where-Object { $_ } | Sort-Object -Unique)
+        $targetLookup[$tk] = [pscustomobject]@{
+            kind     = [string]$t.kind
+            rows     = $tRows
+            families = $tFams
+        }
+    }
+    if (-not $PSBoundParameters.ContainsKey('Title')) {
+        $Title = 'Эталонная галерея интерфейса'
+    }
+}
 
 $treeLabel = Get-TreeLabel $root
 Write-Subject 'Build-UiGallery' "$resolvedDir; $treeLabel"
@@ -56,8 +86,10 @@ function Read-PngDimensions([string]$filePath) {
 }
 
 $bad = [System.Collections.Generic.List[string]]::new()
+$nonProduct = [System.Collections.Generic.List[string]]::new()
 $records = [System.Collections.Generic.List[object]]::new()
 $presentKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+$buildsSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
 foreach ($png in $pngs) {
     $parsed = ConvertFrom-UiCaptureName -FileName $png.Name
@@ -69,33 +101,54 @@ foreach ($png in $pngs) {
     $rel = [System.IO.Path]::GetRelativePath($outDir, $png.FullName) -replace '\\', '/'
     $dims = Read-PngDimensions $png.FullName
     $kind = 'review'
+    $buildNumber = ''
     $sidecar = [System.IO.Path]::ChangeExtension($png.FullName, '.json')
     if (Test-Path -LiteralPath $sidecar) {
         try {
-            $meta = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json
+            $meta = Get-Content -LiteralPath $sidecar -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($meta -and $meta.host) { $kind = "$($meta.host)" }
+            if ($meta -and $meta.build) { $buildNumber = "$($meta.build)" }
         } catch {
             $kind = 'review'
         }
     }
 
+    if ($refObj -and $kind -ne 'product-exe') {
+        $nonProduct.Add("$($png.Name) (host=$kind)")
+        continue
+    }
+    if ($buildNumber) { [void]$buildsSeen.Add($buildNumber) }
+
+    $tk = "$($parsed.window)|$($parsed.entry)|$($parsed.state)"
+    $tInfo = $targetLookup[$tk]
+    if (-not $tInfo) {
+        $tInfo = $targetLookup["$($parsed.window)|$($parsed.entry)|default"]
+    }
+    $rRows = if ($tInfo) { @($tInfo.rows) } else { @() }
+    $rFams = if ($tInfo) { @($tInfo.families) } else { @() }
+    $rKind = if ($tInfo) { $tInfo.kind } else { 'page' }
+
     $key = "$($parsed.window)|$($parsed.entry)|$($parsed.state)|$($parsed.set)|$($parsed.language)|$($parsed.theme)|$($parsed.scale)|$($parsed.profile)"
     [void]$presentKeys.Add($key)
 
     $records.Add([ordered]@{
-        file     = $rel
-        window   = $parsed.window
-        entry    = $parsed.entry
-        state    = $parsed.state
-        set      = $parsed.set
-        language = $parsed.language
-        theme    = $parsed.theme
-        scale    = $parsed.scale
-        profile  = $parsed.profile
-        kind     = $kind
-        width    = $dims[0]
-        height   = $dims[1]
-        missing  = $false
+        file       = $rel
+        window     = $parsed.window
+        entry      = $parsed.entry
+        state      = $parsed.state
+        set        = $parsed.set
+        language   = $parsed.language
+        theme      = $parsed.theme
+        scale      = $parsed.scale
+        profile    = $parsed.profile
+        kind       = $kind
+        targetKind = $rKind
+        build      = $buildNumber
+        rows       = $rRows
+        families   = $rFams
+        width      = $dims[0]
+        height     = $dims[1]
+        missing    = $false
     })
 }
 
@@ -103,35 +156,63 @@ if ($bad.Count -gt 0) {
     foreach ($b in $bad) { Write-Host "  $b" }
     Exit-Verdict 'Build-UiGallery' 1 "$($bad.Count) files outside the capture name form"
 }
+if ($nonProduct.Count -gt 0) {
+    foreach ($np in $nonProduct) { Write-Host "  $np" }
+    Exit-Verdict 'Build-UiGallery' 1 "$($nonProduct.Count) captures are not from the built program (product-exe required)"
+}
 
 $missingCount = 0
-function Add-MissingIfAbsent($w, $en, $st, $s, $lang, $th, $sc, $prof) {
+function Add-MissingIfAbsent($w, $en, $st, $s, $lang, $th, $sc, $prof, $tKind = 'page', $tRows = @(), $tFams = @()) {
     $key = "$w|$en|$st|$s|$lang|$th|$sc|$prof"
     if ($presentKeys.Contains($key)) { return }
     [void]$presentKeys.Add($key)
-    $cmd = "tools\Capture-UiWindow.ps1 -Window $w -Page $en -Theme $th -Scale $sc -Language $lang -Set $s"
+    $entrySwitch = if ($tKind -eq 'dialog') { '-Dialog' } else { '-Page' }
+    $cmd = "tools\Capture-UiWindow.ps1 -Window $w $entrySwitch $en -Theme $th -Scale $sc -Language $lang -Set $s"
+    if ($s -eq 'live' -or $refObj) { $cmd += ' -Shown' }
     if ($st -ne 'default') { $cmd += " -State $st" }
     if ($prof -ne 'compact') { $cmd += " -Profile $prof" }
     $records.Add([ordered]@{
-        file     = ''
-        window   = $w
-        entry    = $en
-        state    = $st
-        set      = $s
-        language = $lang
-        theme    = $th
-        scale    = [int]$sc
-        profile  = $prof
-        kind     = 'missing'
-        width    = 0
-        height   = 0
-        missing  = $true
-        command  = $cmd
+        file       = ''
+        window     = $w
+        entry      = $en
+        state      = $st
+        set        = $s
+        language   = $lang
+        theme      = $th
+        scale      = [int]$sc
+        profile    = $prof
+        kind       = 'missing'
+        targetKind = $tKind
+        build      = ''
+        rows       = @($tRows)
+        families   = @($tFams)
+        width      = 0
+        height     = 0
+        missing    = $true
+        command    = $cmd
     })
     $script:missingCount++
 }
 
-if ($Expect) {
+if ($refObj) {
+    $mSet = if ($refObj.matrix.set) { [string]$refObj.matrix.set } else { 'live' }
+    $mProf = if ($refObj.matrix.profile) { [string]$refObj.matrix.profile } else { 'compact' }
+    foreach ($t in @($refObj.targets)) {
+        $tw = [string]$t.window
+        $te = [string]$t.entry
+        $ts = if ($t.state) { [string]$t.state } else { 'default' }
+        $tKind = if ($t.kind) { [string]$t.kind } else { 'page' }
+        $tRows = @($t.rows | ForEach-Object { [string]$_ })
+        $tFams = @($tRows | ForEach-Object { $rowFamilyMap[$_] } | Where-Object { $_ } | Sort-Object -Unique)
+        foreach ($lang in @($refObj.matrix.languages)) {
+            foreach ($th in @($refObj.matrix.themes)) {
+                foreach ($sc in @($refObj.matrix.scales)) {
+                    Add-MissingIfAbsent $tw $te $ts $mSet ([string]$lang) ([string]$th) ([int]$sc) $mProf $tKind $tRows $tFams
+                }
+            }
+        }
+    }
+} elseif ($Expect) {
     $expPath = if ([System.IO.Path]::IsPathRooted($Expect)) { $Expect } else { Join-Path (Get-Location).Path $Expect }
     if (-not (Test-Path -LiteralPath $expPath)) {
         Exit-Verdict 'Build-UiGallery' 2 "expected file not found: $expPath"
@@ -170,6 +251,19 @@ if ($Expect) {
     }
 }
 
+$referencePayload = if ($refObj) {
+    [ordered]@{
+        enabled       = $true
+        ticket        = [string]$refObj.ticket
+        families      = @($refObj.families)
+        inventoryRows = @($refObj.inventoryRows)
+        notCaptured   = @($refObj.notCaptured)
+        builds        = @($buildsSeen | Sort-Object)
+    }
+} else {
+    [ordered]@{ enabled = $false }
+}
+
 $templatePath = Join-Path $PSScriptRoot 'ui-gallery.template.html'
 if (-not (Test-Path -LiteralPath $templatePath)) {
     Exit-Verdict 'Build-UiGallery' 2 "template missing: $templatePath"
@@ -178,11 +272,14 @@ if (-not (Test-Path -LiteralPath $templatePath)) {
 $html = Get-Content -LiteralPath $templatePath -Raw -Encoding utf8
 $jsonData = ConvertTo-Json -InputObject @($records) -Depth 6 -Compress
 $jsonData = $jsonData.Replace('<', '\u003c')
+$refData = ConvertTo-Json -InputObject $referencePayload -Depth 8 -Compress
+$refData = $refData.Replace('<', '\u003c')
 $generated = "$(Get-Date -Format 'yyyy-MM-dd HH:mm'); $treeLabel"
 
 $html = $html.Replace('{{TITLE}}', [System.Net.WebUtility]::HtmlEncode($Title))
 $html = $html.Replace('{{GENERATED}}', [System.Net.WebUtility]::HtmlEncode($generated))
 $html = $html.Replace('{{DATA}}', $jsonData)
+$html = $html.Replace('{{REFERENCE}}', $refData)
 
 New-Item -ItemType Directory -Force $outDir | Out-Null
 [System.IO.File]::WriteAllText($outPath, $html, [System.Text.UTF8Encoding]::new($false))

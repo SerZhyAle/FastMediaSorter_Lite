@@ -289,13 +289,9 @@ Public Module TextReaderLayout
         Dim matches As New List(Of TextMatch)()
         If lines Is Nothing OrElse String.IsNullOrEmpty(query) Then Return matches
         If useRegex OrElse wholeWord Then
-            Dim pattern As String = If(useRegex, query, Regex.Escape(query))
-            If wholeWord Then pattern = "(?<![\p{L}\p{N}_])(?:" & pattern & ")(?![\p{L}\p{N}_])"
-            Dim options As RegexOptions = RegexOptions.CultureInvariant
-            If Not matchCase Then options = options Or RegexOptions.IgnoreCase
             Dim expression As Regex
             Try
-                expression = New Regex(pattern, options, RegexTimeout)
+                expression = CreateSearchExpression(query, matchCase, wholeWord, useRegex)
             Catch ex As ArgumentException
                 problem = "pattern"
                 Return matches
@@ -335,6 +331,15 @@ Public Module TextReaderLayout
             End While
         Next
         Return matches
+    End Function
+
+    Friend Function CreateSearchExpression(query As String, matchCase As Boolean, wholeWord As Boolean,
+                                           useRegex As Boolean) As Regex
+        Dim pattern As String = If(useRegex, query, Regex.Escape(query))
+        If wholeWord Then pattern = "(?<![\p{L}\p{N}_])(?:" & pattern & ")(?![\p{L}\p{N}_])"
+        Dim options As RegexOptions = RegexOptions.CultureInvariant
+        If Not matchCase Then options = options Or RegexOptions.IgnoreCase
+        Return New Regex(pattern, options, RegexTimeout)
     End Function
 
     Private Function SearchStart(text As String, line As Integer, firstLineStart As Integer) As Integer

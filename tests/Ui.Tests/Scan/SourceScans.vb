@@ -64,7 +64,6 @@ Public Class SourceScans
     Public Sub S1_KitCodeIsNeutral()
         Dim faults As New List(Of String)()
         For Each rel As String In ScanFiles.Under("src/UiKit", ".vb")
-            If rel.StartsWith("src/UiKit/Spike/", StringComparison.OrdinalIgnoreCase) Then Continue For
             faults.AddRange(ScanS1(rel, ScanFiles.Lines(rel)))
         Next
         Report(faults)
@@ -74,7 +73,6 @@ Public Class SourceScans
     Public Sub S2_KitXamlHasNoLiteral()
         Dim faults As New List(Of String)()
         For Each rel As String In ScanFiles.Under("src/UiKit", ".xaml")
-            If rel.StartsWith("src/UiKit/Spike/", StringComparison.OrdinalIgnoreCase) Then Continue For
             faults.AddRange(ScanS2(rel, ScanFiles.Lines(rel)))
         Next
         Report(faults)
@@ -115,11 +113,9 @@ Public Class SourceScans
     Public Sub S6_NoDialogFromValidation()
         Dim faults As New List(Of String)()
         For Each rel As String In ScanFiles.Under("src/UiKit", ".vb")
-            If rel.StartsWith("src/UiKit/Spike/", StringComparison.OrdinalIgnoreCase) Then Continue For
             faults.AddRange(ScanS6(rel, ScanFiles.Lines(rel)))
         Next
         For Each rel As String In ScanFiles.Under("src/UiKit", ".xaml")
-            If rel.StartsWith("src/UiKit/Spike/", StringComparison.OrdinalIgnoreCase) Then Continue For
             faults.AddRange(ScanS6(rel, ScanFiles.Lines(rel)))
         Next
         For Each rel As String In DeclarationFiles()

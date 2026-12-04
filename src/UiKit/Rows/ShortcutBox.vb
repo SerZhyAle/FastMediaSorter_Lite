@@ -1,4 +1,7 @@
 Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports Fms.UiKit.Model
@@ -144,6 +147,51 @@ Namespace Rows
             End Select
         End Function
 
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New ShortcutBoxAutomationPeer(Me)
+        End Function
+
+    End Class
+
+    ''' <summary>UIA peer of the shortcut well: a read-only edit whose value is the chord shown, or the capture prompt while capturing.</summary>
+    Friend NotInheritable Class ShortcutBoxAutomationPeer
+        Inherits FrameworkElementAutomationPeer
+        Implements IValueProvider
+
+        Public Sub New(owner As ShortcutBox)
+            MyBase.New(owner)
+        End Sub
+
+        Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+            Return AutomationControlType.Edit
+        End Function
+
+        Protected Overrides Function GetClassNameCore() As String
+            Return NameOf(ShortcutBox)
+        End Function
+
+        Public Overrides Function GetPattern(patternInterface As PatternInterface) As Object
+            If patternInterface = PatternInterface.Value Then Return Me
+            Return MyBase.GetPattern(patternInterface)
+        End Function
+
+        Public ReadOnly Property IsReadOnly As Boolean Implements IValueProvider.IsReadOnly
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public ReadOnly Property Value As String Implements IValueProvider.Value
+            Get
+                Dim box As ShortcutBox = DirectCast(Owner, ShortcutBox)
+                Dim shown As String = If(box.IsCapturing, box.PromptText, box.Text)
+                Return If(shown, "")
+            End Get
+        End Property
+
+        Public Sub SetValue(value As String) Implements IValueProvider.SetValue
+            Throw New ElementNotEnabledException()
+        End Sub
     End Class
 
 End Namespace

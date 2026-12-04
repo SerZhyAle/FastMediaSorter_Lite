@@ -923,10 +923,7 @@
     <Compile Include="ShareActivationPolicy.vb" />
     <Compile Include="SettingsPersistence.vb" />
     <Compile Include="SettingsUiContext.vb" />
-    <!-- Ticket 243 T-7a: the settings page rail (modern shell). Both are whole-file "#If Not NETFRAMEWORK" and
-         compile to nothing here - listed so the two projects keep one source tree. SettingsRailRules is pure
-         and depends on Chrome\UiSizing.vb only. -->
-    <Compile Include="SettingsRail.vb" />
+    <!-- Ticket 243 T-7a: the settings page rail rules (whole-file "#If Not NETFRAMEWORK", pure, depends on Chrome\UiSizing.vb only). -->
     <Compile Include="Support\SettingsRailRules.vb" />
     <Compile Include="SettingsNumericStepper.vb" />
     <!-- Whole-file "#If Not NETFRAMEWORK" (the modern settings shell's identity-ink table,
@@ -937,6 +934,7 @@
     <Compile Include="Table_Form.SettingsDiscovery.vb"><DependentUpon>Table_Form.vb</DependentUpon></Compile>
     <Compile Include="SettingsSearchRules.vb" />
     <Compile Include="SettingsImport.vb" />
+    <Compile Include="SettingsBackupEnvelope.vb" />
     <Compile Include="Resources\SshFingerprint.vb" />
     <Compile Include="Resources\FmsConfigReader.vb" />
     <Compile Include="Resources\FmsImportRules.vb" />

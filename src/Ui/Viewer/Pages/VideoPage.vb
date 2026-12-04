@@ -15,6 +15,7 @@ Friend NotInheritable Class VideoPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("video", Localization.T("Видео"), "content.video") With {
+            .IdentityInk = "settingsNavVideo",
             .Purpose = Localization.T("Как запускается и заканчивается видео, какие дорожки выбираются и чем его можно перематывать."),
             .HelpId = "settings.video",
             .Content = Function() Build(ctx)}

@@ -43,6 +43,8 @@ Friend NotInheritable Class ManagerSnapshotService
     Private _lastInternetLine As DiagnosticLine
     Private _lastInternetReadAt As DateTime?
     Private _lastLocalServerHasAccount As Boolean?
+    ''' <summary>The last full run's FileDO lookup; local ticks do not look and must not erase the answer.</summary>
+    Private _lastFileDoPresent As Boolean?
     Private _localRefreshInFlight As Boolean
     Private _localRefreshAgain As Boolean
     Private _fullRunActive As Boolean
@@ -299,6 +301,7 @@ Friend NotInheritable Class ManagerSnapshotService
                 inputs.InternetLine = _lastInternetLine
                 inputs.InternetReadAt = _lastInternetReadAt
                 inputs.WorkerAnsweredOnce = _workerAnsweredOnce
+                _lastFileDoPresent = inputs.FileDoPresent
             End SyncLock
 
             Dim completedAt As DateTime = DateTime.Now
@@ -386,6 +389,7 @@ Friend NotInheritable Class ManagerSnapshotService
             inputs.InternetLine = _lastInternetLine
             inputs.InternetReadAt = _lastInternetReadAt
             inputs.LocalServerHasAccount = _lastLocalServerHasAccount
+            inputs.FileDoPresent = _lastFileDoPresent
             inputs.WorkerAnsweredOnce = _workerAnsweredOnce
             fullRunAt = _lastFullRun
         End SyncLock

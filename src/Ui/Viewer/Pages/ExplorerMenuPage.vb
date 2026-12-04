@@ -15,6 +15,7 @@ Friend NotInheritable Class ExplorerMenuPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("explorer-menu", Localization.T("Контекстное меню Проводника"), "action.send-to") With {
+            .IdentityInk = "settingsNavFiles",
             .Purpose = Localization.T("Добавляет подменю программы в контекстное меню Windows для файлов и папок и позволяет выбрать доступные операции."),
             .HelpId = "settings.explorer-menu",
             .Content = Function() Build(ctx)}

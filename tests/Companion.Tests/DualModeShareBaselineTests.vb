@@ -38,6 +38,10 @@ Public Class DualModeShareBaselineTests
     Private Const FullName As String = "reference-share-full"
     Private Const LanName As String = "reference-share-lan"
 
+    ''' <summary>Made up, in the one canonical form the builder accepts: SHA-256 of the text
+    ''' <c>reference-fingerprint-documentation</c>.</summary>
+    Private Const ReferenceFingerprint As String = "SHA256:mlASMtc9UNgsGbjx/acxpp7qBZCyx6TPUfkKpxRFxJ4"
+
     Private Const LanHost As String = "192.0.2.10"
     Private Const ForwardHost As String = "198.51.100.7"
     Private Const Ipv6Host As String = "2001:db8::10"
@@ -56,7 +60,7 @@ Public Class DualModeShareBaselineTests
             .ListenPort = 22022,
             .Username = "fms",
             .Password = "reference-password-not-a-secret",
-            .Fingerprint = "SHA256:cmVmZXJlbmNlLWZpbmdlcnByaW50LWRvY3VtZW50YXRpb24",
+            .Fingerprint = ReferenceFingerprint,
             .Roots = roots,
             .Reachability = New WorkerReachability With {
                 .LanAddress = LanHost,

@@ -709,7 +709,7 @@ Friend NotInheritable Class AskSpecs
     ''' <summary>q.assoc-image-done / q.assoc-video-done: registered formats as the details list (G28).</summary>
     Friend Shared Function AssociationsDone(formats As IReadOnlyList(Of String), Optional questionId As String = "q.assoc-image-done") As AskSpec
         Dim buttons As New List(Of AskButton) From {
-            New AskButton(Localization.T("ОК"), role:=ButtonGlyphRole.Affirmative)}
+            New AskButton(Localization.T("ОК"), role:=ButtonGlyphRole.Neutral, glyphId:="action.confirm")}
         Return New AskSpec(Localization.T("Регистрация завершена"),
                            Localization.TF("Успешно зарегистрировано {0} форматов:", formats.Count.ToString(Globalization.CultureInfo.CurrentCulture)),
                            AskIcon.Info, buttons, defaultIndex:=0, cancelIndex:=0,

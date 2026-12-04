@@ -21,27 +21,19 @@ Public NotInheritable Class PickerShapeFacts
 
     Private Shared ReadOnly Bound As TimeSpan = TimeSpan.FromSeconds(5)
 
-    ''' <summary>Scale 225 with the interface at 150 is the largest scene of the walk (ProbeMatrix: the extended
-    ''' display scales {100, 150, 175, 225} and the extended interface scales {100, 150}).</summary>
-    Private Const LargestScale As Integer = 225
-    Private Const LargestInterface As Integer = 150
-
-    <Fact>
-    Public Sub FilledPickerLaysOutAtTheLargestScaleWithinTheBound()
-        Dim faults As IReadOnlyList(Of String) = LayOutBounded(True, LargestScale, LargestInterface)
-        Assert.True(faults.Count = 0, String.Join(Environment.NewLine, faults))
-    End Sub
-
-    <Fact>
-    Public Sub EmptyPickerLaysOutAtTheLargestScaleWithinTheBound()
-        Dim faults As IReadOnlyList(Of String) = LayOutBounded(False, LargestScale, LargestInterface)
-        Assert.True(faults.Count = 0, String.Join(Environment.NewLine, faults))
-    End Sub
-
-    <Fact>
-    Public Sub PickerLaysOutAtThePlainScaleWithinTheBound()
-        Dim filledFaults As IReadOnlyList(Of String) = LayOutBounded(True, 100, 100)
-        Dim emptyFaults As IReadOnlyList(Of String) = LayOutBounded(False, 100, 100)
+    <Theory>
+    <InlineData(100, 100)>
+    <InlineData(100, 150)>
+    <InlineData(150, 100)>
+    <InlineData(150, 150)>
+    <InlineData(175, 100)>
+    <InlineData(175, 150)>
+    <InlineData(225, 100)>
+    <InlineData(225, 150)>
+    Public Sub EmptyAndFilledPickerLaysOutAtEachScaleWithinTheBound(scalePercent As Integer,
+                                                                      interfacePercent As Integer)
+        Dim filledFaults As IReadOnlyList(Of String) = LayOutBounded(True, scalePercent, interfacePercent)
+        Dim emptyFaults As IReadOnlyList(Of String) = LayOutBounded(False, scalePercent, interfacePercent)
         Assert.True(filledFaults.Count = 0, String.Join(Environment.NewLine, filledFaults))
         Assert.True(emptyFaults.Count = 0, String.Join(Environment.NewLine, emptyFaults))
     End Sub

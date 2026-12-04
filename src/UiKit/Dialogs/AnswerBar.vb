@@ -175,13 +175,15 @@ Namespace Dialogs
             If ans.Elevated Then
                 Dim shield = ElevationMark.Image(Math.Max(16, CInt(Math.Round(m.Glyph))))
                 If shield IsNot Nothing Then
-                    content.Children.Add(New Image With {
+                    Dim shieldImage As New Image With {
                         .Source = shield,
                         .Width = m.Glyph,
                         .Height = m.Glyph,
                         .Margin = New Thickness(0, 0, m.ToolbarGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
-                    })
+                    }
+                    Probe.ProbeHint.SetAllow(shieldImage, Probe.ProbeAllow.Decorative)
+                    content.Children.Add(shieldImage)
                 End If
             End If
 
@@ -195,6 +197,7 @@ Namespace Dialogs
                 If ans.Role = AnswerRole.Destructive Then
                     g.SetResourceReference(KitGlyph.InkProperty, "Theme.Danger")
                 End If
+                Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
                 content.Children.Add(g)
             End If
 

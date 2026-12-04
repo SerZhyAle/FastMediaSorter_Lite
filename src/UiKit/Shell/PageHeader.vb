@@ -22,6 +22,8 @@ Namespace Shell
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(PageHeader),
                                                      New FrameworkPropertyMetadata(GetType(PageHeader)))
+            FocusableProperty.OverrideMetadata(GetType(PageHeader), New FrameworkPropertyMetadata(False))
+            IsTabStopProperty.OverrideMetadata(GetType(PageHeader), New FrameworkPropertyMetadata(False))
         End Sub
 
         Private Shared ReadOnly GlyphPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
@@ -47,6 +49,10 @@ Namespace Shell
         Private Shared ReadOnly AsOfTextPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
             NameOf(AsOfText), GetType(String), GetType(PageHeader), New FrameworkPropertyMetadata(Nothing))
         Public Shared ReadOnly AsOfTextProperty As DependencyProperty = AsOfTextPropertyKey.DependencyProperty
+
+        Private Shared ReadOnly ToolsPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
+            NameOf(Tools), GetType(Object), GetType(PageHeader), New FrameworkPropertyMetadata(Nothing))
+        Public Shared ReadOnly ToolsProperty As DependencyProperty = ToolsPropertyKey.DependencyProperty
 
         Private Shared ReadOnly CommandBarPropertyKey As DependencyPropertyKey = DependencyProperty.RegisterReadOnly(
             NameOf(CommandBar), GetType(Object), GetType(PageHeader), New FrameworkPropertyMetadata(Nothing))
@@ -101,6 +107,13 @@ Namespace Shell
         Public ReadOnly Property AsOfText As String
             Get
                 Return DirectCast(GetValue(AsOfTextProperty), String)
+            End Get
+        End Property
+
+        ''' <summary>The bar line a page body handed to the header (Rows.IHeaderToolsBody).</summary>
+        Public ReadOnly Property Tools As Object
+            Get
+                Return GetValue(ToolsProperty)
             End Get
         End Property
 
@@ -167,6 +180,7 @@ Namespace Shell
             SetValue(HasHelpPropertyKey, host.HelpExists(HelpRoute.PageHelpId(host, window, page), Nothing))
             SetValue(HelpTipPropertyKey, If(host.Strings IsNot Nothing, host.Strings.PageHelpTip, Nothing))
             SetValue(HelpNamePropertyKey, If(host.Strings IsNot Nothing, host.Strings.Help, Nothing))
+            SetValue(ToolsPropertyKey, TryCast(body, IHeaderToolsBody)?.TakeHeaderTools())
 
             If content IsNot Nothing AndAlso content.Commands IsNot Nothing AndAlso content.Commands.Length > 0 Then
                 Dim ctxFactory As Func(Of CommandContext) = If(session IsNot Nothing, AddressOf session.NewContext, Function() New CommandContext(Nothing, Nothing, Nothing))
@@ -190,6 +204,7 @@ Namespace Shell
             SetValue(PurposePropertyKey, Nothing)
             SetValue(PurposeBelowPropertyKey, False)
             SetValue(AsOfTextPropertyKey, Nothing)
+            SetValue(ToolsPropertyKey, Nothing)
             SetValue(CommandBarPropertyKey, Nothing)
             SetValue(PairBarPropertyKey, Nothing)
             SetValue(HasHelpPropertyKey, False)
@@ -203,8 +218,9 @@ Namespace Shell
             If _content IsNot Nothing AndAlso _content.AsOf IsNot Nothing Then
                 Dim dt As DateTime? = _content.AsOf.Invoke()
                 If dt.HasValue Then
-                    Dim culture = If(_host.UiCulture, Globalization.CultureInfo.CurrentUICulture)
-                    SetValue(AsOfTextPropertyKey, dt.Value.ToString("t", culture))
+                    ' The regional format, like every other time the programs show: the interface language would
+                    ' turn this one clock 12-hour in Arabic beside 24-hour times on the same page.
+                    SetValue(AsOfTextPropertyKey, dt.Value.ToString("t", Globalization.CultureInfo.CurrentCulture))
                 Else
                     SetValue(AsOfTextPropertyKey, Nothing)
                 End If
@@ -238,7 +254,9 @@ Namespace Shell
                         .CanRun = Function(ctx) _body IsNot Nothing AndAlso Not _body.AllCollapsed
                     }
                     Dim ctxFactory As Func(Of CommandContext) = If(_session IsNot Nothing, AddressOf _session.NewContext, Function() New CommandContext(Nothing, Nothing, Nothing))
-                    pairHost = New ShellCommandHost(New KitCommand() {expandCmd, collapseCmd}, ctxFactory)
+                    ' Glyph-only: the two captions took the width the title and purpose need.
+                    pairHost = New ShellCommandHost(New KitCommand() {expandCmd, collapseCmd}, ctxFactory,
+                                                    glyphOnly:=True)
                     SetValue(PairBarPropertyKey, pairHost)
                 Else
                     pairHost.RefreshEnabled()
@@ -299,7 +317,7 @@ Namespace Shell
                     Return brush
                 End If
             End If
-            Return ResolveBrush("Theme.Accent", Brushes.SteelBlue)
+            Return ResolveBrush("Theme.AccentRing", Brushes.SteelBlue)
         End Function
 
         Private Function ResolveBrush(key As String, fallback As Brush) As Brush
@@ -335,7 +353,8 @@ Namespace Shell
             Dim m As KitMetrics = _host.Metrics()
             Dim wrapMin As Double = m.PurposeWrap
             Dim titleWidth As Double = MeasureTitleWidth(Title, m)
-            Dim endWidth As Double = MeasureOptionalWidth(TryCast(CommandBar, FrameworkElement)) +
+            Dim endWidth As Double = MeasureOptionalWidth(TryCast(Tools, FrameworkElement)) +
+                                     MeasureOptionalWidth(TryCast(CommandBar, FrameworkElement)) +
                                      MeasureOptionalWidth(TryCast(PairBar, FrameworkElement)) +
                                      If(HasHelp, m.ControlHeight + m.Gap, 0.0)
             Dim fixedWidth As Double = (2.0 * m.Gutter) + m.HeaderGlyph + (2.0 * m.Gap) + titleWidth + endWidth

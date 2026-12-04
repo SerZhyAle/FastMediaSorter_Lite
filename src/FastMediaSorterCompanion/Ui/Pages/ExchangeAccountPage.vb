@@ -20,6 +20,7 @@ Friend NotInheritable Class ExchangeAccountPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("exchange-account", Localization.T("Учётная запись"), "content.person") With {
+            .IdentityInk = "settingsNavRecipients",
             .Purpose = Localization.T("Вход на сервер обмена, состояние связи и устройства учётной записи."),
             .Part = "exchange-account",
             .HelpId = "exchange-account",
@@ -471,8 +472,11 @@ Friend NotInheritable Class ExchangeAccountPage
     End Function
 
     Friend Shared Function DisconnectQuestion() As QuestionDialog
-        Return Destructive("dlg-disconnect", Localization.T("Выйти на этом устройстве"),
-                           ExchangeJoinText.DisconnectQuestion(), Localization.T("Выйти на этом устройстве"))
+        Dim question = Destructive("dlg-disconnect", Localization.T("Выйти на этом устройстве"),
+                                   Localization.T("Покинуть сервер обмена на этом ПК?"),
+                                   Localization.T("Выйти на этом устройстве"))
+        question.Detail = Localization.T("Публикация общих папок на нём прекратится, это устройство будет удалено из списка устройств учётной записи, а токен и настройки сотрутся. Сами общие папки, их пароль и QR-коды не меняются.")
+        Return question
     End Function
 
     Friend Shared Function UpdateAddressQuestion(oldAddress As String, newAddress As String) As QuestionDialog

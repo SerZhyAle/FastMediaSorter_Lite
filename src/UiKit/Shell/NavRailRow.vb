@@ -56,6 +56,14 @@ Namespace Shell
         Public Property DetailPage As String
         Public Property DetailGroup As String
 
+        Public ReadOnly Property DetailText As String
+            Get
+                If String.IsNullOrEmpty(DetailGroup) Then Return If(DetailPage, "")
+                If String.IsNullOrEmpty(DetailPage) Then Return DetailGroup
+                Return DetailPage & " " & ChrW(&HB7) & " " & DetailGroup
+            End Get
+        End Property
+
         Public Property IsOpen As Boolean
             Get
                 Return _isOpen

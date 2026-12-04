@@ -15,6 +15,7 @@ Friend NotInheritable Class GeneralPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("general", Localization.T("Общие"), "app.settings") With {
+            .IdentityInk = "settingsNavGeneral",
             .Purpose = Localization.T("Язык, оформление, запуск программы и перенос настроек целиком."),
             .HelpId = "settings.general",
             .Content = Function() Build(ctx)}
@@ -189,9 +190,12 @@ Friend NotInheritable Class GeneralPage
     End Function
 
     Friend Shared Function DefaultsQuestion() As QuestionDialog
-        Return PageRows.Question("q.settings-defaults", Localization.T("Настройки"),
-            Localization.T("Восстановить дополнительные настройки по умолчанию? Получатели, язык, тема, звук, OCR и история сохранятся."),
+        Dim question = PageRows.Question("q.settings-defaults", Localization.T("Настройки"),
+            Localization.T("Восстановить дополнительные настройки по умолчанию?"),
             Localization.T("Восстановить по умолчанию"), destructive:=True)
+        question.Severity = Tone.Warning
+        question.Detail = Localization.T("Получатели, язык, тема, звук, OCR и история сохранятся.")
+        Return question
     End Function
 
     ''' <summary>D1 Tell: the settings could not be written and the change was taken back; the backup path must
@@ -215,12 +219,38 @@ Friend NotInheritable Class GeneralPage
             .Answers = New DialogAnswer() {New DialogAnswer("close", Localization.T("Закрыть"), AnswerRole.Cancel)}}
     End Function
 
+    Private Shared Function CurrentHostState() As SettingsHostState
+        Return New SettingsHostState With {
+            .UiLanguage = Localization.CurrentCode,
+            .UiTheme = ThemeModes.ToSetting(ThemeService.Mode),
+            .SlideshowIntervalSec = SettingsHostState.FromIntervalMs(Slideshow_Base_Interval_Ms)
+        }
+    End Function
+
+    Private Shared Function ApplyHostState(ctx As ViewerPageContext, incomingHost As SettingsHostState) As Boolean
+        If incomingHost Is Nothing Then Return True
+        Dim normalized As SettingsHostState = incomingHost.Clone()
+        normalized.Normalize()
+        If Not String.Equals(Localization.CurrentCode, normalized.UiLanguage, StringComparison.Ordinal) Then
+            ctx.Host.SetUiLanguage(normalized.UiLanguage)
+        End If
+        Dim targetMode As ThemeMode = ThemeModes.Parse(normalized.UiTheme)
+        If ThemeService.Mode <> targetMode Then
+            ThemeService.SetMode(targetMode)
+        End If
+        If SettingsHostState.FromIntervalMs(Slideshow_Base_Interval_Ms) <> normalized.SlideshowIntervalSec Then
+            Slideshow_Base_Interval_Ms = normalized.SlideshowIntervalSec * 1000
+            ctx.Host.SaveSettingsNow()
+        End If
+        Return True
+    End Function
+
     Private Shared Function ExportCommand(ctx As ViewerPageContext) As KitCommand
         Return New KitCommand("settings_export", Localization.T("Экспорт дополнительных настроек"),
             Async Function(c)
                 Dim path As String = ctx.Host.PickSettingsExportPath(c.Session.OwnerHandle)
                 If String.IsNullOrEmpty(path) Then Return
-                Dim text As String = SettingsTransfer.ExportText(ctx.Preferences.Invoke(), _exportPersonal)
+                Dim text As String = SettingsTransfer.ExportText(ctx.Preferences.Invoke(), _exportPersonal, CurrentHostState())
                 Dim result As CommandResult = Await Task.Run(Function() SettingsTransfer.WriteExport(path, text))
                 c.Session.Notify(result.Text, PageRows.ToneOf(result.Tone))
             End Function) With {
@@ -234,7 +264,8 @@ Friend NotInheritable Class GeneralPage
                 Dim path As String = ctx.Host.PickSettingsImportPath(c.Session.OwnerHandle)
                 If String.IsNullOrEmpty(path) Then Return
                 Dim live As ModernViewerPreferences = ctx.Preferences.Invoke()
-                Dim plan As SettingsTransferPlan = Await Task.Run(Function() SettingsTransfer.ReadImport(path, live))
+                Dim liveHost As SettingsHostState = CurrentHostState()
+                Dim plan As SettingsTransferPlan = Await Task.Run(Function() SettingsTransfer.ReadImport(path, live, liveHost))
                 If plan.Failed IsNot Nothing Then c.Session.Notify(plan.Failed.Text, Tone.Danger) : Return
                 If plan.NothingToChange Then
                     c.Session.Notify(plan.Summary)
@@ -244,9 +275,13 @@ Friend NotInheritable Class GeneralPage
                 question.Details = Function() plan.DetailLines
                 Dim answer As DialogOutcome = Await c.Session.ShowAsync(question)
                 If Not answer.IsAffirmative Then Return
-                Dim incoming = If(answer.Role = AnswerRole.Destructive, plan.Replace, plan.Merge)   ' «Заменить» is the destructive answer
+                Dim destructive As Boolean = (answer.Role = AnswerRole.Destructive)
+                Dim incoming = If(destructive, plan.Replace, plan.Merge)   ' «Заменить» is the destructive answer
+                Dim incomingHost = If(destructive, plan.ReplaceHost, plan.MergeHost)
                 Await Finish(ctx, c, SettingsTransfer.ApplyWithBackup(live, incoming,
-                                                                   Function(p) ctx.Host.ReplacePreferences(p)))
+                                                                   Function(p) ctx.Host.ReplacePreferences(p),
+                                                                   liveHost, incomingHost,
+                                                                   Function(h) ApplyHostState(ctx, h)))
             End Function) With {.Glyph = "action.import"}
     End Function
 

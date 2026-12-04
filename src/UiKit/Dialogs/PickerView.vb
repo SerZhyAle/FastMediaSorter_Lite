@@ -261,12 +261,14 @@ Namespace Dialogs
                         .VerticalAlignment = VerticalAlignment.Center
                     }
                     Dim glyphId = If(String.IsNullOrEmpty(place.Image), "nav.folder", place.Image)
-                    rowContent.Children.Add(New KitGlyph With {
+                    Dim placeGlyph As New KitGlyph With {
                         .GlyphId = glyphId,
                         .Side = m.Glyph,
                         .Margin = New Thickness(0, 0, m.AnswerGap, 0),
                         .VerticalAlignment = VerticalAlignment.Center
-                    })
+                    }
+                    Probe.ProbeHint.SetAllow(placeGlyph, Probe.ProbeAllow.Decorative)
+                    rowContent.Children.Add(placeGlyph)
                     Dim placeText As New TextBlock With {.VerticalAlignment = VerticalAlignment.Center}
                     KitBidi.SetText(placeText, place.Text)
                     rowContent.Children.Add(placeText)

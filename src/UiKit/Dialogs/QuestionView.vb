@@ -52,6 +52,7 @@ Namespace Dialogs
 
             Dim textStack As New StackPanel With {.Orientation = Orientation.Vertical}
             Dim msgTb As New TextBlock With {
+                .FontWeight = FontWeights.SemiBold,
                 .TextWrapping = TextWrapping.Wrap
             }
             KitBidi.SetText(msgTb, spec.Message)

@@ -81,7 +81,7 @@ Friend NotInheritable Class ThemedComboBox
                                       New PointF(cx, cy + half / 2), New PointF(cx + half, cy - half / 2)})
         End Using
         e.Graphics.SmoothingMode = SmoothingMode.None
-        Using pen As New Pen(If(combo.Focused, palette.Accent, palette.Border), If(combo.Focused, 2, 1))
+        Using pen As New Pen(If(combo.Focused, palette.AccentRing, palette.Border), If(combo.Focused, 2, 1))
             e.Graphics.DrawRectangle(pen, 0, 0, bounds.Width - 1, bounds.Height - 1)
         End Using
     End Sub

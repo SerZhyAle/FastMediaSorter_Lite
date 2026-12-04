@@ -14,6 +14,7 @@ Friend NotInheritable Class ResourcesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("resources", Localization.T("Ресурсы"), "source.resource") With {
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Сохранённые серверы SFTP и сетевые папки с паролем: открываются как обычные папки."),
             .HelpId = "resources",
             .Content = Function() Build(ctx, ctx.Host.CreateResourceListSource())}

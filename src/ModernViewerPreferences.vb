@@ -711,15 +711,10 @@ Partial Public NotInheritable Class ModernViewerPreferences
 
     Public Function ExportJson(Optional includePersonalData As Boolean = False) As String
         Normalize()
-        Dim exported As ModernViewerPreferences = JsonSerializer.Deserialize(Of ModernViewerPreferences)(JsonSerializer.Serialize(Me))
         If Not includePersonalData Then
-            ' Paths and resume positions are personal data. The normal export is safe to
-            ' share; an explicit future UI opt-in can use includePersonalData:=True.
-            Dim blank As New ModernViewerPreferences()
-            For Each prop As Reflection.PropertyInfo In WritableProperties().Where(Function(item) PersonalDataNames.Contains(item.Name))
-                prop.SetValue(exported, prop.GetValue(blank))
-            Next
+            Return SettingsBackupEnvelope.Export(Me)
         End If
+        Dim exported As ModernViewerPreferences = JsonSerializer.Deserialize(Of ModernViewerPreferences)(JsonSerializer.Serialize(Me))
         Return JsonSerializer.Serialize(New SettingsExport With {.SchemaVersion = 1, .Preferences = exported},
                                         New JsonSerializerOptions With {.WriteIndented = True})
     End Function

@@ -81,9 +81,9 @@ Friend Module ScheduledText
     Friend Function WhenText(value As DateTime?, today As DateTime) As String
         If Not value.HasValue Then Return "-"
         Dim v As DateTime = value.Value
-        Return If(v.Date = today.Date,
-                  v.ToString("t", CultureInfo.CurrentCulture),
-                  v.ToString("g", CultureInfo.CurrentCulture))
+        Return Localization.LtrValue(If(v.Date = today.Date,
+                                        v.ToString("t", CultureInfo.CurrentCulture),
+                                        v.ToString("g", CultureInfo.CurrentCulture)))
     End Function
 
     ''' <summary>The autostart setting's state with the warning that goes with it (D2): the schedule works only
@@ -134,72 +134,74 @@ Friend Module ScheduledText
         Dim argument As String = ""
         SplitDetail(detail, code, argument)
         If code.Length = 0 Then Return ""
+        ' The argument is a path or a name: it keeps its own order inside a right-to-left sentence (FMSWIN-0594).
+        Dim shown As String = Localization.LtrValue(argument)
         Select Case code
-            Case "locked" : Return Localization.TF("файл занят другой программой: {0}", argument)
-            Case "denied" : Return Localization.TF("нет доступа: {0}", argument)
-            Case "missing" : Return Localization.TF("файл не найден: {0}", argument)
-            Case "changed" : Return Localization.TF("файл изменился, пока шла работа: {0}", argument)
-            Case "exists" : Return Localization.TF("имя уже занято: {0}", argument)
-            Case "invalid" : Return Localization.TF("недопустимое имя или путь: {0}", argument)
-            Case "mismatch" : Return Localization.TF("копия не совпала с оригиналом: {0}", argument)
-            Case "memory" : Return Localization.TF("не хватило памяти: {0}", argument)
-            Case "kept-both" : Return Localization.TF("скопирован, но исходный файл остался на месте: {0}", argument)
-            Case "transport" : Return Localization.TF("связь с папкой прервалась: {0}", argument)
-            Case "disk-full" : Return Localization.TF("на диске не хватило места: {0}", argument)
-            Case "too-large" : Return Localization.TF("файл больше предела пакета Google Drive: {0}", argument)
+            Case "locked" : Return Localization.TF("файл занят другой программой: {0}", shown)
+            Case "denied" : Return Localization.TF("нет доступа: {0}", shown)
+            Case "missing" : Return Localization.TF("файл не найден: {0}", shown)
+            Case "changed" : Return Localization.TF("файл изменился, пока шла работа: {0}", shown)
+            Case "exists" : Return Localization.TF("имя уже занято: {0}", shown)
+            Case "invalid" : Return Localization.TF("недопустимое имя или путь: {0}", shown)
+            Case "mismatch" : Return Localization.TF("копия не совпала с оригиналом: {0}", shown)
+            Case "memory" : Return Localization.TF("не хватило памяти: {0}", shown)
+            Case "kept-both" : Return Localization.TF("скопирован, но исходный файл остался на месте: {0}", shown)
+            Case "transport" : Return Localization.TF("связь с папкой прервалась: {0}", shown)
+            Case "disk-full" : Return Localization.TF("на диске не хватило места: {0}", shown)
+            Case "too-large" : Return Localization.TF("файл больше предела пакета Google Drive: {0}", shown)
             Case "archive-unverified" : Return Localization.T("архив не прошёл проверку, исходные файлы оставлены на месте")
-            Case "source-unreachable" : Return Localization.TF("исходная папка недоступна: {0}", argument)
-            Case "source-denied" : Return Localization.TF("нет доступа к исходной папке: {0}", argument)
-            Case "destination-unreachable" : Return Localization.TF("папка назначения недоступна: {0}", argument)
-            Case "destination-denied" : Return Localization.TF("нет доступа к папке назначения: {0}", argument)
+            Case "source-unreachable" : Return Localization.TF("исходная папка недоступна: {0}", shown)
+            Case "source-denied" : Return Localization.TF("нет доступа к исходной папке: {0}", shown)
+            Case "destination-unreachable" : Return Localization.TF("папка назначения недоступна: {0}", shown)
+            Case "destination-denied" : Return Localization.TF("нет доступа к папке назначения: {0}", shown)
             Case "source-no-credential", "destination-no-credential"
-                Return Localization.TF("для ресурса не сохранён пароль: {0}", argument)
+                Return Localization.TF("для ресурса не сохранён пароль: {0}", shown)
             Case "source-key-not-pinned", "destination-key-not-pinned"
-                Return Localization.TF("ключ сервера не подтверждён: {0}", argument)
+                Return Localization.TF("ключ сервера не подтверждён: {0}", shown)
             Case "source-device-revoked", "destination-device-revoked"
-                Return Localization.TF("устройство отозвано: {0}", argument)
+                Return Localization.TF("устройство отозвано: {0}", shown)
             Case "source-exchange-certificate", "destination-exchange-certificate"
-                Return Localization.TF("сертификат сервера обмена изменился: {0}", argument)
+                Return Localization.TF("сертификат сервера обмена изменился: {0}", shown)
             Case "source-signed-out", "destination-signed-out"
-                If argument.StartsWith(ScheduledLocation.DriveLabel, StringComparison.Ordinal) Then Return Localization.TF("выполнен выход из Google Drive: {0}", argument)
-                Return Localization.TF("выполнен выход из учётной записи обмена: {0}", argument)
+                If argument.StartsWith(ScheduledLocation.DriveLabel, StringComparison.Ordinal) Then Return Localization.TF("выполнен выход из Google Drive: {0}", shown)
+                Return Localization.TF("выполнен выход из учётной записи обмена: {0}", shown)
             Case "source-drive-full", "destination-drive-full"
-                Return Localization.TF("на Google Drive не хватило места: {0}", argument)
+                Return Localization.TF("на Google Drive не хватило места: {0}", shown)
             Case "source-drive-unavailable", "destination-drive-unavailable"
-                Return Localization.TF("нет связи с Google Drive: {0}", argument)
+                Return Localization.TF("нет связи с Google Drive: {0}", shown)
             Case "source-pin-locked", "destination-pin-locked"
-                Return Localization.TF("требуется PIN-код или он изменился: {0}", argument)
+                Return Localization.TF("требуется PIN-код или он изменился: {0}", shown)
             Case "source-offline", "destination-offline"
-                Return Localization.TF("устройство сейчас не в сети: {0}", argument)
-            Case "resource-removed" : Return Localization.TF("ресурс удалён из списка ресурсов: {0}", argument)
+                Return Localization.TF("устройство сейчас не в сети: {0}", shown)
+            Case "resource-removed" : Return Localization.TF("ресурс удалён из списка ресурсов: {0}", shown)
             Case "invalid-definition" : Return Localization.T("определение не читается этой версией менеджера")
             Case "filedo-missing" : Return Localization.T("FileDO не найден: установите компонент FileDO")
-            Case "filedo-start" : Return Localization.TF("не удалось запустить FileDO: {0}", argument)
-            Case "fill-failed" : Return Localization.TF("FileDO не смог заполнить свободное место: {0}", argument)
-            Case "fill-not-proven" : Return Localization.TF("FileDO не подтвердил результат заполнения: {0}", argument)
-            Case "fill-leftovers" : Return Localization.TF("в рабочей папке остались файлы, удалите её вручную: {0}", argument)
-            Case "fill-network-drive" : Return Localization.TF("сетевой диск нельзя заполнять: {0}", argument)
+            Case "filedo-start" : Return Localization.TF("не удалось запустить FileDO: {0}", shown)
+            Case "fill-failed" : Return Localization.TF("FileDO не смог заполнить свободное место: {0}", shown)
+            Case "fill-not-proven" : Return Localization.TF("FileDO не подтвердил результат заполнения: {0}", shown)
+            Case "fill-leftovers" : Return Localization.TF("в рабочей папке остались файлы, удалите её вручную: {0}", shown)
+            Case "fill-network-drive" : Return Localization.TF("сетевой диск нельзя заполнять: {0}", shown)
             Case "backup-no-password" : Return Localization.T("пароль резервной копии не сохранён на этом компьютере: введите его в операции")
             Case "backup-filedo-unsupported" : Return Localization.T("установленный FileDO не умеет нумеровать резервные копии: обновите компонент FileDO")
-            Case "backup-source-refused" : Return Localization.TF("FileDO не принимает эту папку для резервной копии, измените операцию: {0}", argument)
-            Case "backup-destination-refused" : Return Localization.TF("FileDO не может сохранять копии в эту папку, измените операцию: {0}", argument)
-            Case "backup-remote-listing" : Return Localization.TF("Не удалось прочитать полный список папки на сервере: {0}", argument)
-            Case "backup-remote-locked" : Return Localization.TF("Другая резервная копия работает с этим набором на сервере, повторите попытку позже: {0}", argument)
-            Case "backup-remote-changed" : Return Localization.TF("Набор копий на сервере изменился во время запуска, повторите попытку позже: {0}", argument)
-            Case "backup-remote-verify" : Return Localization.TF("Копия не совпала с созданной после загрузки на сервер: {0}", argument)
-            Case "backup-remote-time" : Return Localization.TF("Время новой копии на сервере не позже прежней, повторите попытку позже: {0}", argument)
-            Case "backup-remote-place" : Return Localization.TF("В папке на сервере уже есть файл с этим именем, не входящий в набор копий: {0}", argument)
-            Case "backup-remote-move" : Return Localization.TF("Новая копия создана, но не заняла своё место на сервере и сохранена как {0}.", argument)
-            Case "backup-remote-transport" : Return Localization.TF("Не удалось переписать файлы через ресурс: {0}", argument)
-            Case "backup-remote-link" : Return Localization.TF("В источнике есть ссылка, которую резервная копия не обрабатывает: {0}", argument)
-            Case "backup-remote-name" : Return Localization.TF("В источнике есть имя файла, которое Windows не принимает: {0}", argument)
-            Case "backup-source-changed" : Return Localization.TF("Источник изменился во время записи промежуточной копии: {0}", argument)
-            Case "backup-stage" : Return Localization.TF("Не удалось подготовить промежуточную папку на этом компьютере: {0}", argument)
-            Case "backup-failed" : Return Localization.TF("FileDO не смог сделать резервную копию: {0}", argument)
-            Case "backup-not-proven" : Return Localization.TF("FileDO не подтвердил резервную копию: {0}", argument)
+            Case "backup-source-refused" : Return Localization.TF("FileDO не принимает эту папку для резервной копии, измените операцию: {0}", shown)
+            Case "backup-destination-refused" : Return Localization.TF("FileDO не может сохранять копии в эту папку, измените операцию: {0}", shown)
+            Case "backup-remote-listing" : Return Localization.TF("Не удалось прочитать полный список папки на сервере: {0}", shown)
+            Case "backup-remote-locked" : Return Localization.TF("Другая резервная копия работает с этим набором на сервере, повторите попытку позже: {0}", shown)
+            Case "backup-remote-changed" : Return Localization.TF("Набор копий на сервере изменился во время запуска, повторите попытку позже: {0}", shown)
+            Case "backup-remote-verify" : Return Localization.TF("Копия не совпала с созданной после загрузки на сервер: {0}", shown)
+            Case "backup-remote-time" : Return Localization.TF("Время новой копии на сервере не позже прежней, повторите попытку позже: {0}", shown)
+            Case "backup-remote-place" : Return Localization.TF("В папке на сервере уже есть файл с этим именем, не входящий в набор копий: {0}", shown)
+            Case "backup-remote-move" : Return Localization.TF("Новая копия создана, но не заняла своё место на сервере и сохранена как {0}.", shown)
+            Case "backup-remote-transport" : Return Localization.TF("Не удалось переписать файлы через ресурс: {0}", shown)
+            Case "backup-remote-link" : Return Localization.TF("В источнике есть ссылка, которую резервная копия не обрабатывает: {0}", shown)
+            Case "backup-remote-name" : Return Localization.TF("В источнике есть имя файла, которое Windows не принимает: {0}", shown)
+            Case "backup-source-changed" : Return Localization.TF("Источник изменился во время записи промежуточной копии: {0}", shown)
+            Case "backup-stage" : Return Localization.TF("Не удалось подготовить промежуточную папку на этом компьютере: {0}", shown)
+            Case "backup-failed" : Return Localization.TF("FileDO не смог сделать резервную копию: {0}", shown)
+            Case "backup-not-proven" : Return Localization.TF("FileDO не подтвердил резервную копию: {0}", shown)
             Case Else
                 If code.StartsWith("issue-", StringComparison.Ordinal) Then Return IssueSentence(code, argument)
-                Return Localization.TF("не удалось обработать: {0}", argument)
+                Return Localization.TF("не удалось обработать: {0}", shown)
         End Select
     End Function
 

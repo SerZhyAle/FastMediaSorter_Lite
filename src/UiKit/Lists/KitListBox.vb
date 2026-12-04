@@ -209,6 +209,15 @@ Namespace Lists
 
         Friend Sub New()
             AddHandler Unloaded, AddressOf OnPresenterUnloaded
+            AddHandler Loaded, AddressOf OnPresenterLoaded
+        End Sub
+
+        ' The direction the cells were drawn for: a row built before it joined its list redraws once it is loaded
+        ' into a list of the other direction (FMSWIN-0594).
+        Private _builtRightToLeft As Boolean
+
+        Private Sub OnPresenterLoaded(sender As Object, e As RoutedEventArgs)
+            If _builtRightToLeft <> (FlowDirection = FlowDirection.RightToLeft) Then RebuildChildren()
         End Sub
 
         Private Sub OnPresenterUnloaded(sender As Object, e As RoutedEventArgs)
@@ -289,6 +298,7 @@ Namespace Lists
                 End If
             End If
             Children.Clear()
+            _builtRightToLeft = FlowDirection = FlowDirection.RightToLeft
 
             Dim r = Row
             If r Is Nothing OrElse snap Is Nothing Then Return
@@ -366,6 +376,7 @@ Namespace Lists
                 .VerticalAlignment = VerticalAlignment.Center
             }
             gl.SetResourceReference(KitGlyph.InkProperty, "Theme.TextMuted")
+            ProbeHint.SetAllow(gl, ProbeAllow.Decorative)
             imageBox.Children.Add(gl)
 
             Dim img As New Image With {
@@ -539,6 +550,7 @@ Namespace Lists
                                  New Thickness(0), New Thickness(0, 0, snap.CellPadX / 2.0, 0))
                 }
                 ApplyToneInk(gl, tone, r.IsMarked)
+                ProbeHint.SetAllow(gl, ProbeAllow.Decorative)
                 Grid.SetColumn(gl, 0)
                 container.Children.Add(gl)
             End If
@@ -560,13 +572,16 @@ Namespace Lists
                 End If
             End If
 
+            ' A cell value with no right-to-left letter, or a marked value in a sentence, keeps its own order in a
+            ' right-to-left list (FMSWIN-0594); the row is in its list here, so its direction is the list's.
+            Dim rightToLeft As Boolean = FlowDirection = FlowDirection.RightToLeft
             Dim primaryTb As New TextBlock With {
-                .Text = displayPrimary,
                 .VerticalAlignment = VerticalAlignment.Center,
                 .HorizontalAlignment = If(col.Align = ColumnAlign.Start, HorizontalAlignment.Stretch, hAlign),
                 .TextTrimming = If(col.Trim = ColumnTrim.Wrap, TextTrimming.None, TextTrimming.CharacterEllipsis),
                 .TextWrapping = If(col.Trim = ColumnTrim.Wrap, TextWrapping.Wrap, TextWrapping.NoWrap)
             }
+            KitBidi.DrawLine(primaryTb, displayPrimary, rightToLeft AndAlso Not isLtr)
             If isLtr Then primaryTb.FlowDirection = FlowDirection.LeftToRight
             If col.Align = ColumnAlign.End Then Typography.SetNumeralAlignment(primaryTb, FontNumeralAlignment.Tabular)
             ApplyToneForeground(primaryTb, tone, r.IsMarked)
@@ -587,12 +602,12 @@ Namespace Lists
 
             If Not String.IsNullOrEmpty(secondaryVal) Then
                 Dim secTb As New TextBlock With {
-                    .Text = secondaryVal,
                     .VerticalAlignment = VerticalAlignment.Center,
                     .HorizontalAlignment = If(col.Align = ColumnAlign.Start, HorizontalAlignment.Stretch, hAlign),
                     .TextTrimming = TextTrimming.CharacterEllipsis,
                     .TextWrapping = TextWrapping.NoWrap
                 }
+                KitBidi.DrawLine(secTb, secondaryVal, rightToLeft AndAlso Not isLtr)
                 If isLtr Then secTb.FlowDirection = FlowDirection.LeftToRight
                 secTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 textHost.Children.Add(secTb)
@@ -604,7 +619,7 @@ Namespace Lists
 
         Private Shared Sub ApplyToneForeground(tb As TextBlock, tone As Tone, isMarked As Boolean)
             If isMarked Then
-                tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Accent")
+                tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Link")
                 Return
             End If
             Select Case tone
@@ -619,7 +634,7 @@ Namespace Lists
 
         Private Shared Sub ApplyToneInk(glyph As KitGlyph, tone As Tone, isMarked As Boolean)
             If isMarked Then
-                glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Accent")
+                glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Link")
                 Return
             End If
             Select Case tone

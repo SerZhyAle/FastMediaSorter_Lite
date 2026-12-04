@@ -130,14 +130,24 @@ Public NotInheritable Class HostTypeFacts
             Dim pal As New KitPalette(dark, False, base)
             Assert.True(KitPalette.Contrast(pal.ColorOf("SelectionFill"), pal.ColorOf("SurfaceRaised")) >= 3.0)
             Assert.True(KitPalette.Contrast(pal.ColorOf("SelectionInk"), pal.ColorOf("SelectionFill")) >= 4.5)
+            Assert.True(KitPalette.Contrast(pal.ColorOf("AccentRing"), pal.ColorOf("Control")) >= 3.0)
+            Assert.True(KitPalette.Contrast(pal.ColorOf("AccentRing"), pal.ColorOf("SurfaceWindow")) >= 3.0)
+            Assert.True(KitPalette.Contrast(pal.ColorOf("AccentRing"), pal.ColorOf("SurfaceRaised")) >= 3.0)
             Assert.True(KitPalette.Contrast(pal.ColorOf("BandMuted"), pal.ColorOf("Band")) >= 4.5)
+            If dark Then
+                Assert.Equal(Color.FromRgb(&H33, &H85, &HCD), pal.ColorOf("AccentRing"))
+            Else
+                Assert.Equal(Color.FromRgb(&H0, &H78, &HD7), pal.ColorOf("AccentRing"))
+            End If
 
             Dim customAccents As Color() = {
+                Color.FromRgb(19, 54, 98),
                 Color.FromRgb(&HFF, &H0, &H0),
                 Color.FromRgb(&HFF, &HFF, &H0),
                 Color.FromRgb(&H0, &HFF, &H0),
                 Color.FromRgb(&HAD, &HD8, &HE6),
-                Color.FromRgb(&H0, &H0, &H0)
+                Color.FromRgb(&H0, &H0, &H0),
+                Color.FromRgb(&HFF, &HFF, &HFF)
             }
             For Each acc As Color In customAccents
                 Dim customBase = If(dark, DarkBaseColors(), LightBaseColors())
@@ -147,6 +157,12 @@ Public NotInheritable Class HostTypeFacts
                             $"dark={dark} accent={acc} vs SurfaceRaised")
                 Assert.True(KitPalette.Contrast(cp.ColorOf("SelectionInk"), cp.ColorOf("SelectionFill")) >= 4.5,
                             $"dark={dark} accent={acc} vs SelectionInk")
+                Assert.True(KitPalette.Contrast(cp.ColorOf("AccentRing"), cp.ColorOf("Control")) >= 3.0,
+                            $"dark={dark} accent={acc} AccentRing vs Control")
+                Assert.True(KitPalette.Contrast(cp.ColorOf("AccentRing"), cp.ColorOf("SurfaceWindow")) >= 3.0,
+                            $"dark={dark} accent={acc} AccentRing vs SurfaceWindow")
+                Assert.True(KitPalette.Contrast(cp.ColorOf("AccentRing"), cp.ColorOf("SurfaceRaised")) >= 3.0,
+                            $"dark={dark} accent={acc} AccentRing vs SurfaceRaised")
             Next
         Next
     End Sub

@@ -50,6 +50,10 @@ Namespace Model
         Public Property Above As SettingGroup()
         Public Property Views As ListPageView()
         Public Property [Shared] As SettingGroup()
+        ''' <summary>The facets of the list and the command bar line stand in the page header row, so one row is
+        ''' above the list. For a page with few commands: the header measures the bar unbounded, so a long bar does
+        ''' not move into the overflow menu for width. A window with no page header keeps the bar on the page.</summary>
+        Public Property ToolsInHeader As Boolean
     End Class
 
     Public NotInheritable Class CustomPage

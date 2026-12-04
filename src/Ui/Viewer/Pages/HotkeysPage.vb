@@ -15,6 +15,7 @@ Friend NotInheritable Class HotkeysPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("hotkeys", Localization.T("Сочетания клавиш"), PageGlyph) With {
+            .IdentityInk = "settingsNavGeneral",
             .Purpose = Localization.T("Переназначьте клавиши действий: щёлкните сочетание в строке и нажмите новые клавиши - оно сохраняется сразу, Esc отменяет запись. Системные сочетания, F11 и Esc остаются за программой."),
             .HelpId = "hotkeys",
             .Content = Function() Build(ctx)}
@@ -38,6 +39,7 @@ Friend NotInheritable Class HotkeysPage
             .Write = Sub(combo) Commit(ctx, Sub(m) m.Take(actionId, combo)),
             .Format = Function(chord) HotkeyBindings.FormatKeyData(chord.ToKeyData()),
             .Check = Function(combo) CheckText(ctx, actionId, combo),
+            .Display = Function(combo) HelpCardRows.DisplayKey(combo),
             .Clear = Sub() Commit(ctx, Sub(m) m.Clear(actionId)),
             .Reset = Sub() Commit(ctx, Sub(m) m.ResetOne(actionId))}
     End Function
@@ -47,7 +49,7 @@ Friend NotInheritable Class HotkeysPage
         Dim owner As String = Bindings(ctx).OwnerOf(combo, actionId)
         If String.IsNullOrEmpty(owner) Then Return Nothing
         Return Localization.TF("Сочетание {0} уже назначено действию «{1}».",
-                               Localization.LtrValue(combo), HotkeyBindings.CaptionOf(CustomHotkeys.Find(owner)))
+                               Localization.LtrValue(HelpCardRows.DisplayKey(combo)), HotkeyBindings.CaptionOf(CustomHotkeys.Find(owner)))
     End Function
 
     Private Shared Function AreaCaption(areaId As String) As String
@@ -94,7 +96,7 @@ Friend NotInheritable Class HotkeysPage
     End Function
 
     Private Shared Function ComboOrNone(combo As String) As String
-        Return If(String.IsNullOrEmpty(combo), Localization.T("Не назначено"), combo)
+        Return If(String.IsNullOrEmpty(combo), Localization.T("Не назначено"), HelpCardRows.DisplayKey(combo))
     End Function
 
 End Class

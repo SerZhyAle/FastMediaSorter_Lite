@@ -23,6 +23,7 @@ Namespace Lists
         Private _filterHost As ContentControl
         Private _filterBox As Controls.KitTextBox
         Private _suppressEvents As Boolean
+        Private _inline As Boolean
 
         Friend Event FilterApplied As Action(Of String)
         Friend Event FilterClearedAndReturnFocus As Action
@@ -73,6 +74,13 @@ Namespace Lists
             _presentationHost = TryCast(GetTemplateChild("PART_PresentationHost"), ContentControl)
             _filterHost = TryCast(GetTemplateChild("PART_FilterHost"), ContentControl)
             BuildContents()
+        End Sub
+
+        ''' <summary>The row drawn inside the page header: no band, border or padding of its own, and a long facet
+        ''' choice does not push the header commands out of the window.</summary>
+        Friend Sub UseInlineLook()
+            _inline = True
+            SetResourceReference(StyleProperty, "Kit.ListToolRowInlineStyle")
         End Sub
 
         Friend Sub FocusFilter()
@@ -194,6 +202,7 @@ Namespace Lists
                         .ItemsSource = choices
                     }
                     combo.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ComboBox")
+                    If _inline Then combo.MaxWidth = m.FilterWidth * 1.5
                     AutomationProperties.SetAutomationId(combo, "facet:" & facetId)
                     AutomationProperties.SetName(combo, caption)
 

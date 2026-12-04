@@ -7,7 +7,7 @@ Imports System.Text.RegularExpressions
 Imports FastMediaSorterCompanion
 Imports Xunit
 
-''' <summary>FMSWIN-0521: cold-start and WM_COPYDATA routing for the Exchange Server window wake intent.</summary>
+''' <summary>FMSWIN-0521: cold-start and WM_COPYDATA routing for the Media Exchange Server window wake intent.</summary>
 Public Class ExchangeLauncherTests
 
     Private Shared Function AllInstalledFacts() As LandingFacts
@@ -35,10 +35,8 @@ Public Class ExchangeLauncherTests
 
     <Fact>
     Public Sub CompatiblePayload_gates_exchange_marker_by_MinExchangeWindowVersion()
-        Dim older As New Version(ShareActivationPolicy.MinExchangeWindowVersion.Major,
-                                 ShareActivationPolicy.MinExchangeWindowVersion.Minor,
-                                 ShareActivationPolicy.MinExchangeWindowVersion.Build,
-                                 Math.Max(0, ShareActivationPolicy.MinExchangeWindowVersion.Revision - 1))
+        Dim older As New Version(26, 12, 1, 2359)   ' the last minute before the gate: the gate's own revision is 0
+        Assert.True(older < ShareActivationPolicy.MinExchangeWindowVersion)
         Assert.Equal(Program.ShowWindowCommand, Program.CompatiblePayload(CompanionCommand.ExchangeCommand, Nothing))
         Assert.Equal(Program.ShowWindowCommand, Program.CompatiblePayload(CompanionCommand.ExchangeCommand, older))
         Assert.Equal(CompanionCommand.ExchangeCommand, Program.CompatiblePayload(CompanionCommand.ExchangeCommand, ShareActivationPolicy.MinExchangeWindowVersion))

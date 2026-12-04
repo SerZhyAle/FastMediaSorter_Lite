@@ -66,13 +66,13 @@ Friend NotInheritable Class FirewallRepair
     End Property
 
     ''' <summary>The question for the host mode of the moment.</summary>
-    Friend Function Question(port As Integer) As (Title As String, Message As String, Affirmative As String)
+    Friend Function Question(port As Integer) As (Title As String, Prompt As String, Affirmative As String)
         Return QuestionFor(IsServiceHost, port)
     End Function
 
     ''' <summary>The question for a host mode the caller has read, so that the question and <see cref="Run(Boolean)"/> speak
     ''' of the same one.</summary>
-    Friend Shared Function QuestionFor(serviceHost As Boolean, port As Integer) As (Title As String, Message As String, Affirmative As String)
+    Friend Shared Function QuestionFor(serviceHost As Boolean, port As Integer) As (Title As String, Prompt As String, Affirmative As String)
         If serviceHost Then
             Return (Localization.T("Восстановить службу раздачи?"),
                     Localization.TF("Восстановить регистрацию службы раздачи и правило брандмауэра для порта {0}? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.", port),

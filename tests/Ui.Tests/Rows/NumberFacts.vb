@@ -1,10 +1,16 @@
 Option Strict On
 
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
+Imports System.Windows.Media
+Imports System.Windows.Shapes
 Imports System.Threading.Tasks
+Imports Fms.UiKit.Host
 Imports Fms.UiKit.Model
+Imports Fms.UiKit.Probe
 Imports Fms.UiKit.Rows
+Imports Ui.Tests.Fixtures
 Imports Ui.Tests.Rows
 Imports Xunit
 
@@ -202,6 +208,86 @@ Public NotInheritable Class NumberFacts
                 Assert.Equal(New NumberRange(41000, 41100), rm.Value)
                 Assert.True(rm.IsPending)
                 Assert.Equal(New NumberRange(40000, 40100), stored)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Disabled_spin_buttons_use_disabled_theme_roles_in_dark_light_and_contrast()
+        Sta.Run(
+            Sub()
+                Dim isRowEnabled As Boolean = False
+                Dim speed As Decimal = 1.0D
+                Dim grp As New SettingGroup("g4", "Documents") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New DecimalSetting("speed", "Reading speed") With {
+                            .Minimum = 0.5D,
+                            .Maximum = 3.0D,
+                            .Increment = 0.1D,
+                            .Decimals = 1,
+                            .EnabledWhen = Function() isRowEnabled,
+                            .Read = Function() speed,
+                            .Write = Sub(v) speed = v
+                        }
+                    }
+                }
+
+                Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, host:=host)
+                Dim nb = TryCast(bench.Editor("speed"), NumberBox)
+                Assert.NotNull(nb)
+
+                Dim up = TryCast(nb.Template.FindName("PART_Up", nb), RepeatButton)
+                Dim down = TryCast(nb.Template.FindName("PART_Down", nb), RepeatButton)
+                Assert.NotNull(up)
+                Assert.NotNull(down)
+
+                Dim upFace = TryCast(up.Template.FindName("Face", up), Border)
+                Dim downFace = TryCast(down.Template.FindName("Face", down), Border)
+                Assert.NotNull(upFace)
+                Assert.NotNull(downFace)
+
+                Dim upArrow = TryCast(up.Content, Path)
+                Dim downArrow = TryCast(down.Content, Path)
+                Assert.NotNull(upArrow)
+                Assert.NotNull(downArrow)
+
+                Dim palettes As KitPalette() = {
+                    ScenePalettes.For("dark"),
+                    ScenePalettes.For("light"),
+                    ScenePalettes.For("contrast")
+                }
+
+                For Each pal As KitPalette In palettes
+                    host.SetPalette(pal)
+                    host.RaiseThemeChanged()
+
+                    isRowEnabled = False
+                    bench.Groups(0).Reevaluate()
+                    Sta.PumpDispatcher()
+                    Assert.False(nb.IsEnabled)
+                    Assert.False(up.IsEnabled)
+                    Assert.False(down.IsEnabled)
+                    Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(upFace.Background).Color)
+                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(upFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(upArrow.Fill).Color)
+                    Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(downFace.Background).Color)
+                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(downFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(downArrow.Fill).Color)
+
+                    isRowEnabled = True
+                    bench.Groups(0).Reevaluate()
+                    Sta.PumpDispatcher()
+                    Assert.True(nb.IsEnabled)
+                    Assert.True(up.IsEnabled)
+                    Assert.True(down.IsEnabled)
+                    Assert.Equal(pal.ColorOf("Control"), Assert.IsType(Of SolidColorBrush)(upFace.Background).Color)
+                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(upFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("TextPrimary"), Assert.IsType(Of SolidColorBrush)(upArrow.Fill).Color)
+                    Assert.Equal(pal.ColorOf("Control"), Assert.IsType(Of SolidColorBrush)(downFace.Background).Color)
+                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(downFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("TextPrimary"), Assert.IsType(Of SolidColorBrush)(downArrow.Fill).Color)
+                Next
             End Sub)
     End Sub
 

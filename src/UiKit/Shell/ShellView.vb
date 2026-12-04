@@ -11,6 +11,8 @@ Namespace Shell
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(ShellView),
                                                      New FrameworkPropertyMetadata(GetType(ShellView)))
+            FocusableProperty.OverrideMetadata(GetType(ShellView), New FrameworkPropertyMetadata(False))
+            IsTabStopProperty.OverrideMetadata(GetType(ShellView), New FrameworkPropertyMetadata(False))
         End Sub
 
         Public Shared ReadOnly KindProperty As DependencyProperty = DependencyProperty.Register(

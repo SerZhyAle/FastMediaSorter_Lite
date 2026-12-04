@@ -397,4 +397,29 @@ Public Class AppCommandsConformanceTests
         Assert.Equal({"::fms-phone-code::", "::fms-phone-code-file::"}, m.Find("phone-code receive").Aliases.ToArray())
     End Sub
 
+    <Fact>
+    Public Sub C06_cli_invocations_bypass_vb_single_instance_interception()
+        ' Process argument extraction drops index 0 (executable path) and preserves the rest.
+        Assert.Empty(SingleInstanceProtocol.ExtractCommandLineArgs(Nothing))
+        Assert.Empty(SingleInstanceProtocol.ExtractCommandLineArgs(New String() {}))
+        Assert.Empty(SingleInstanceProtocol.ExtractCommandLineArgs({"FastMediaSorter_LITE.exe"}))
+        Assert.Equal({"status", "--json"}, SingleInstanceProtocol.ExtractCommandLineArgs({"FastMediaSorter_LITE.exe", "status", "--json"}))
+
+        ' VB single-instance mode is enabled only for non-elevated, single-window, non-CLI launches.
+        Assert.True(SingleInstanceProtocol.ShouldUseVbSingleInstance(False, False, False))
+        Assert.False(SingleInstanceProtocol.ShouldUseVbSingleInstance(True, False, False))
+        Assert.False(SingleInstanceProtocol.ShouldUseVbSingleInstance(False, True, False))
+        Assert.False(SingleInstanceProtocol.ShouldUseVbSingleInstance(False, False, True))
+        Assert.False(SingleInstanceProtocol.ShouldUseVbSingleInstance(True, True, True))
+
+        ' ApplicationModel must disable IsSingleInstance for CLI commands before Run() forwards to StartupNextInstance.
+        Dim model As String = TextOf("src", "ApplicationModel.vb")
+        Assert.Contains("SingleInstanceProtocol.ExtractCommandLineArgs(", model)
+        Assert.Contains("Streams.StreamCatalogCli.IsCatalogCommandLine(", model)
+        Assert.Contains("AppCommands.ViewerCommandTable.IsCommandLine(", model)
+        Assert.Contains("SingleInstanceProtocol.ShouldUseVbSingleInstance(", model)
+        Dim net10Block As String = Slice(model, "#If Not NETFRAMEWORK Then", "#End If")
+        Assert.Contains("AppCommands.ViewerCommandTable.IsCommandLine(", net10Block)
+    End Sub
+
 End Class

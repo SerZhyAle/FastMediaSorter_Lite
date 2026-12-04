@@ -170,6 +170,7 @@
     },
     {
       "id": "image-editor",
+      "window": "editor",
       "name": "Image Editor",
       "form": "page",
       "help": "image-editor"
@@ -366,7 +367,6 @@
     },
     {
       "id": "ask-dialog",
-      "type": "fmsl.Ask_Dialog",
       "name": "Message Dialog",
       "form": "none",
       "reason": "The text of the message or confirmation is the complete explanation (CONTEXT-HELP rule 4)."
@@ -414,7 +414,6 @@
     },
     {
       "id": "share-ask-dialog",
-      "type": "FastMediaSorterCompanion.Ask_Dialog",
       "name": "Share Manager Message Dialog",
       "form": "none",
       "reason": "The viewer's message dialog shown by the Share Manager's ManagerBox (ticket 243 T-12b); the text of the question is the complete explanation (CONTEXT-HELP rule 4)."
@@ -428,6 +427,7 @@
     },
     {
       "id": "share-main",
+      "window": "share-main",
       "name": "Share Manager Main Window",
       "form": "page",
       "help": "share-main",
@@ -463,8 +463,8 @@
     {
       "id": "share-diagnostics",
       "name": "Share Manager Health Check",
-      "form": "page",
-      "help": "share-diagnostics",
+      "form": "inherit",
+      "parent": "share-overview",
       "reason": "Retires in slice 10-J; its new home in share-main is share-overview#overview-checks."
     },
     {
@@ -597,6 +597,7 @@
     },
     {
       "id": "scheduled-history",
+      "window": "scheduled-history",
       "name": "Scheduled Operations History",
       "form": "page",
       "help": "scheduled-history"
@@ -905,6 +906,7 @@
     },
     {
       "id": "exchange-server-settings",
+      "window": "exchange-server",
       "exchangeServerTitle": true,
       "name": "Exchange server settings",
       "exchangeMark": "full",

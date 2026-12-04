@@ -22,6 +22,8 @@
     <shell:ProgressFillWidthConverter x:Key="Shell.ProgressFillWidth" />
 
     <Style TargetType="{x:Type shell:ShellView}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
         <Setter Property="Template">
@@ -207,7 +209,8 @@
             <glyphs:KitGlyph Grid.Column="2"
                              GlyphId="{Binding Glyph}"
                              Side="{DynamicResource Metric.Glyph}"
-                             VerticalAlignment="Center" />
+                             VerticalAlignment="Center"
+                             probe:ProbeHint.Allow="Decorative" />
             <Border Grid.Column="3" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
             <TextBlock Grid.Column="4"
                        TextWrapping="Wrap"
@@ -232,6 +235,7 @@
                              Side="{DynamicResource Metric.Glyph}"
                              Ink="{DynamicResource Theme.TextMuted}"
                              VerticalAlignment="Center"
+                             probe:ProbeHint.Allow="Decorative"
                              Visibility="{Binding MarkGlyph, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" />
             <Border Grid.Column="7" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
         </Grid>
@@ -279,7 +283,8 @@
                              Grid.Row="0"
                              GlyphId="{Binding Glyph}"
                              Side="{DynamicResource Metric.Glyph}"
-                             VerticalAlignment="Center" />
+                             VerticalAlignment="Center"
+                             probe:ProbeHint.Allow="Decorative" />
             <Border Grid.Column="2" Grid.RowSpan="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
             <TextBlock Grid.Column="3"
                        Grid.Row="0"
@@ -292,29 +297,16 @@
                     <Binding Path="Caption" />
                 </shell:MarkedText.Text>
             </TextBlock>
-            <StackPanel x:Name="DetailPanel"
-                        Grid.Column="3"
-                        Grid.Row="1"
-                        Orientation="Horizontal">
-                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
-                           FontSize="{DynamicResource Metric.TextSmall}"
-                           TextWrapping="Wrap">
-                    <TextBlock.Text>
-                        <Binding Path="DetailPage" />
-                    </TextBlock.Text>
-                </TextBlock>
-                <Border Width="{DynamicResource Metric.Gap}"
-                        Visibility="{Binding DetailGroup, Converter={StaticResource Shell.StringNotEmptyToVisibility}}"
-                        IsHitTestVisible="False" />
-                <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
-                           FontSize="{DynamicResource Metric.TextSmall}"
-                           TextWrapping="Wrap"
-                           Visibility="{Binding DetailGroup, Converter={StaticResource Shell.StringNotEmptyToVisibility}}">
-                    <TextBlock.Text>
-                        <Binding Path="DetailGroup" />
-                    </TextBlock.Text>
-                </TextBlock>
-            </StackPanel>
+            <TextBlock x:Name="DetailPanel"
+                       Grid.Column="3"
+                       Grid.Row="1"
+                       Foreground="{DynamicResource Theme.TextMuted}"
+                       FontSize="{DynamicResource Metric.TextSmall}"
+                       TextWrapping="Wrap">
+                <host:KitBidi.Text>
+                    <Binding Path="DetailText" />
+                </host:KitBidi.Text>
+            </TextBlock>
             <TextBlock x:Name="ReasonText"
                        Grid.Column="3"
                        Grid.Row="1"
@@ -529,6 +521,8 @@
     </Style>
 
     <Style TargetType="{x:Type shell:PageHeader}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
         <Setter Property="Template">
@@ -551,19 +545,21 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <Border Grid.Row="0" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
                         <Border Grid.Row="3" Height="{DynamicResource Metric.Hair2}" IsHitTestVisible="False" />
                         <Border Grid.Column="0" Grid.RowSpan="4" Width="{DynamicResource Metric.Gutter}" IsHitTestVisible="False" />
-                        <Border Grid.Column="8" Grid.RowSpan="4" Width="{DynamicResource Metric.Gutter}" IsHitTestVisible="False" />
+                        <Border Grid.Column="9" Grid.RowSpan="4" Width="{DynamicResource Metric.Gutter}" IsHitTestVisible="False" />
 
                         <glyphs:KitGlyph Grid.Row="1"
                                          Grid.Column="1"
                                          GlyphId="{TemplateBinding Glyph}"
                                          Ink="{TemplateBinding GlyphInk}"
                                          Side="{DynamicResource Metric.HeaderGlyph}"
-                                         VerticalAlignment="Center" />
+                                         VerticalAlignment="Center"
+                                         probe:ProbeHint.Allow="Decorative" />
                         <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
 
                         <DockPanel Grid.Row="1" Grid.Column="3" VerticalAlignment="Center">
@@ -601,7 +597,7 @@
                         <TextBlock x:Name="PART_PurposeBelow"
                                    Grid.Row="2"
                                    Grid.Column="3"
-                                   Grid.ColumnSpan="5"
+                                   Grid.ColumnSpan="6"
                                    Foreground="{DynamicResource Theme.TextMuted}"
                                    FontSize="{DynamicResource Metric.Text}"
                                    TextWrapping="Wrap"
@@ -621,9 +617,19 @@
                             </TextBlock.Text>
                         </TextBlock>
 
-                        <ContentPresenter x:Name="PART_CommandBar"
+                        <ContentPresenter x:Name="PART_Tools"
                                           Grid.Row="1"
                                           Grid.Column="5"
+                                          VerticalAlignment="Center"
+                                          Visibility="{TemplateBinding Tools, Converter={StaticResource Shell.NullToVisibility}}">
+                            <ContentPresenter.Content>
+                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Tools" />
+                            </ContentPresenter.Content>
+                        </ContentPresenter>
+
+                        <ContentPresenter x:Name="PART_CommandBar"
+                                          Grid.Row="1"
+                                          Grid.Column="6"
                                           VerticalAlignment="Center"
                                           Visibility="{TemplateBinding CommandBar, Converter={StaticResource Shell.NullToVisibility}}">
                             <ContentPresenter.Content>
@@ -633,7 +639,7 @@
 
                         <ContentPresenter x:Name="PART_PairBar"
                                           Grid.Row="1"
-                                          Grid.Column="6"
+                                          Grid.Column="7"
                                           VerticalAlignment="Center"
                                           Visibility="{TemplateBinding PairBar, Converter={StaticResource Shell.NullToVisibility}}">
                             <ContentPresenter.Content>
@@ -643,7 +649,7 @@
 
                         <Button x:Name="PART_Help"
                                 Grid.Row="1"
-                                Grid.Column="7"
+                                Grid.Column="8"
                                 Style="{StaticResource Shell.HelpMark}"
                                 ToolTip="{TemplateBinding HelpTip}"
                                 AutomationProperties.AutomationId="help"
@@ -668,6 +674,8 @@
 
     <!-- 02-G begin: SearchBox -->
     <Style TargetType="{x:Type shell:SearchBox}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="AutomationProperties.AutomationId" Value="search" />
         <Setter Property="Template">
             <Setter.Value>
@@ -698,7 +706,8 @@
                                                  GlyphId="action.search"
                                                  Ink="{DynamicResource Theme.TextMuted}"
                                                  Side="{DynamicResource Metric.Glyph}"
-                                                 VerticalAlignment="Center" />
+                                                 VerticalAlignment="Center"
+                                                 probe:ProbeHint.Allow="Decorative" />
                                 <Border Grid.Column="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
                                 <Grid Grid.Column="3" VerticalAlignment="Center">
                                     <TextBlock Foreground="{DynamicResource Theme.TextMuted}"
@@ -738,7 +747,7 @@
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger SourceName="PART_Text" Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="SearchFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                            <Setter TargetName="SearchFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -749,6 +758,8 @@
 
     <!-- 02-H begin: StatusBand -->
     <Style TargetType="{x:Type shell:StatusBand}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="AutomationProperties.AutomationId" Value="status" />
         <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
         <Setter Property="Visibility" Value="{Binding RelativeSource={RelativeSource Self}, Path=HasContent, Converter={StaticResource Shell.BoolToVisibility}}" />
@@ -771,6 +782,7 @@
                                              GlyphId="{TemplateBinding Glyph}"
                                              Side="{DynamicResource Metric.Glyph}"
                                              VerticalAlignment="Center"
+                                             probe:ProbeHint.Allow="Decorative"
                                              Visibility="{TemplateBinding Glyph, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" />
                             <Border DockPanel.Dock="Left"
                                     Width="{DynamicResource Metric.Gap}"
@@ -1035,9 +1047,9 @@
                                    Foreground="{DynamicResource Theme.TextMuted}"
                                    FontSize="{DynamicResource Metric.TextSmall}"
                                    TextWrapping="Wrap"
-                                   Visibility="{Binding Description, Converter={StaticResource Rows.StrToVis}}">
+                                   Visibility="{Binding DescriptionLine, Mode=OneWay, Converter={StaticResource Rows.StrToVis}}">
                             <host:KitBidi.Text>
-                                <Binding Path="Description" />
+                                <Binding Path="DescriptionLine" Mode="OneWay" />
                             </host:KitBidi.Text>
                         </TextBlock>
 
@@ -1137,19 +1149,21 @@
     <!-- 03-E begin: GroupBlock -->
     <Style TargetType="{x:Type rows:GroupBlock}">
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Visibility" Value="{Binding Model.IsShown, RelativeSource={RelativeSource Self}, Converter={StaticResource Rows.BoolToVis}}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type rows:GroupBlock}">
                     <StackPanel Orientation="Vertical">
-                        <Border x:Name="PART_Header"
-                                Focusable="{Binding Collapsible}"
-                                MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
-                                Background="{DynamicResource Theme.Band}"
-                                BorderBrush="{DynamicResource Theme.Hairline}"
-                                BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
-                                AutomationProperties.AutomationId="{Binding Id}"
-                                AutomationProperties.Name="{Binding Caption}">
+                        <rows:GroupHeaderBand x:Name="PART_Header"
+                                              Focusable="{Binding Collapsible}"
+                                              KeyboardNavigation.IsTabStop="{Binding Collapsible}"
+                                              MinHeight="{DynamicResource Metric.GroupHeaderHeight}"
+                                              Background="{DynamicResource Theme.Band}"
+                                              BorderBrush="{DynamicResource Theme.Hairline}"
+                                              BorderThickness="{DynamicResource Metric.BorderThickness.Bottom}"
+                                              AutomationProperties.AutomationId="{Binding Id}"
+                                              AutomationProperties.Name="{Binding Caption}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -1169,6 +1183,7 @@
                                                  Ink="{DynamicResource Theme.TextPrimary}"
                                                  VerticalAlignment="Center"
                                                  RenderTransformOrigin="0.5,0.5"
+                                                 probe:ProbeHint.Allow="Decorative"
                                                  Visibility="{Binding Collapsible, Converter={StaticResource Rows.BoolToVis}}" />
                                 <Border Grid.Column="2"
                                         Width="{DynamicResource Metric.GroupGap}"
@@ -1202,9 +1217,9 @@
                                            VerticalAlignment="Center"
                                            rows:RowSpacing.LeftMargin="{DynamicResource Metric.Gap}"
                                            Visibility="{Binding SummaryText, Converter={StaticResource Rows.StrToVis}}">
-                                    <TextBlock.Text>
+                                    <host:KitBidi.Text>
                                         <Binding Path="SummaryText" />
-                                    </TextBlock.Text>
+                                    </host:KitBidi.Text>
                                 </TextBlock>
                                 <ContentControl x:Name="PART_HeaderCommands"
                                                 Grid.Column="6"
@@ -1212,7 +1227,7 @@
                                                 VerticalAlignment="Center" />
                                 <Border Grid.Column="7" Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
                             </Grid>
-                        </Border>
+                        </rows:GroupHeaderBand>
 
                         <Grid x:Name="PART_Body"
                               Visibility="{Binding IsOpen, Converter={StaticResource Rows.BoolToVis}}">
@@ -1237,6 +1252,11 @@
                                 <ItemsControl x:Name="PART_Rows"
                                               Focusable="False"
                                               Visibility="{Binding AreRowsDrawn, Converter={StaticResource Rows.BoolToVis}}">
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="{x:Type ContentPresenter}">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
                                     <!-- 03-L begin: Flow -->
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -1253,7 +1273,13 @@
                                 <!-- 03-J begin: DraftBars -->
                                 <ItemsControl x:Name="PART_DraftBars"
                                               Focusable="False"
-                                              ItemsSource="{Binding DraftBars}" />
+                                              ItemsSource="{Binding DraftBars}">
+                                    <ItemsControl.ItemContainerStyle>
+                                        <Style TargetType="{x:Type ContentPresenter}">
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding PendingText}" />
+                                        </Style>
+                                    </ItemsControl.ItemContainerStyle>
+                                </ItemsControl>
                                 <!-- 03-J end: DraftBars -->
                                 <ContentControl x:Name="PART_Commands" Focusable="False" />
                             </StackPanel>
@@ -1316,6 +1342,7 @@
                                         BorderThickness="0"
                                         IsHitTestVisible="False" />
                                 <Path x:Name="CheckMark"
+                                      FlowDirection="LeftToRight"
                                       Visibility="Collapsed"
                                       Stretch="Uniform"
                                       Stroke="{DynamicResource Theme.TextPrimary}"
@@ -1370,6 +1397,7 @@
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="MinHeight" Value="{DynamicResource Metric.RowHeight}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource Rows.ItemName}}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ComboBoxItem}">
@@ -1457,7 +1485,8 @@
                                              GlyphId="nav.dropdown"
                                              Side="{DynamicResource Metric.Glyph}"
                                              Ink="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"
-                                             VerticalAlignment="Center" />
+                                             VerticalAlignment="Center"
+                                             probe:ProbeHint.Allow="Decorative" />
                             <Border Grid.Column="4" Width="{DynamicResource Metric.GroupGap}" />
                         </Grid>
                         <Popup x:Name="PART_Popup"
@@ -1614,7 +1643,7 @@
                             <Setter TargetName="PART_Placeholder" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
                             <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
                         </Trigger>
                         <DataTrigger Binding="{Binding IsRefused}" Value="True">
@@ -1663,7 +1692,44 @@
         <Setter Property="rows:RowSpacing.LeftMargin" Value="{DynamicResource Metric.Gap}" />
     </Style>
 
+    <Style x:Key="Kit.NumberSpinButton" TargetType="{x:Type RepeatButton}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource Theme.Control}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RepeatButton}">
+                    <Border x:Name="Face"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="{x:Type rows:NumberBox}">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
         <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
         <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
@@ -1702,12 +1768,10 @@
                                 </Grid.RowDefinitions>
                                 <RepeatButton x:Name="PART_Up"
                                               Grid.Row="0"
-                                              Focusable="False"
-                                              Background="{DynamicResource Theme.Control}"
-                                              BorderBrush="{DynamicResource Theme.BorderDim}"
+                                              Style="{StaticResource Kit.NumberSpinButton}"
                                               BorderThickness="{DynamicResource Metric.BorderThickness.LeftBottom}">
                                     <RepeatButton.Content>
-                                        <Path Fill="{DynamicResource Theme.TextPrimary}"
+                                        <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RepeatButton}}"
                                               Stretch="Uniform"
                                               Width="{DynamicResource Metric.Sp3}"
                                               Data="M 0,4 L 4,0 L 8,4 Z" />
@@ -1715,12 +1779,10 @@
                                 </RepeatButton>
                                 <RepeatButton x:Name="PART_Down"
                                               Grid.Row="1"
-                                              Focusable="False"
-                                              Background="{DynamicResource Theme.Control}"
-                                              BorderBrush="{DynamicResource Theme.BorderDim}"
+                                              Style="{StaticResource Kit.NumberSpinButton}"
                                               BorderThickness="{DynamicResource Metric.BorderThickness.Left}">
                                     <RepeatButton.Content>
-                                        <Path Fill="{DynamicResource Theme.TextPrimary}"
+                                        <Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RepeatButton}}"
                                               Stretch="Uniform"
                                               Width="{DynamicResource Metric.Sp3}"
                                               Data="M 0,0 L 8,0 L 4,4 Z" />
@@ -1731,7 +1793,7 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.Accent}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
@@ -1758,6 +1820,31 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="rows:RowSpacing.HorizontalPadding" Value="{DynamicResource Metric.Sp3}" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type PasswordBox}">
+                    <Border x:Name="OuterFrame" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border x:Name="InnerFrame" BorderBrush="{DynamicResource Theme.AccentRing}" BorderThickness="0">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <!-- 03-H end: Kit.PasswordBox -->
 
@@ -1835,6 +1922,32 @@
         <Setter Property="MinWidth" Value="{DynamicResource Metric.TargetMin}" />
         <Setter Property="MinHeight" Value="{DynamicResource Metric.TargetMin}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TextBox}">
+                    <Border x:Name="OuterFrame" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0">
+                        <Border x:Name="InnerFrame" BorderBrush="{DynamicResource Theme.AccentRing}" BorderThickness="0">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="OuterFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <!-- The same box for a value that carries a left-to-right mark: a TextBox cannot hold runs (KitBidi). -->
     <Style x:Key="Kit.ReadOnlyRichText" TargetType="{x:Type RichTextBox}">
@@ -1848,6 +1961,32 @@
         <Setter Property="MinWidth" Value="{DynamicResource Metric.TargetMin}" />
         <Setter Property="MinHeight" Value="{DynamicResource Metric.TargetMin}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RichTextBox}">
+                    <Border x:Name="OuterFrame" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0">
+                        <Border x:Name="InnerFrame" BorderBrush="{DynamicResource Theme.AccentRing}" BorderThickness="0">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="OuterFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
     <!-- 03-I end: Kit.ReadOnlyText -->
 
@@ -1926,7 +2065,8 @@
                                              GlyphId="{TemplateBinding GlyphId}"
                                              Side="{DynamicResource Metric.Glyph}"
                                              Ink="{DynamicResource Theme.Info}"
-                                             VerticalAlignment="Center" />
+                                             VerticalAlignment="Center"
+                                             probe:ProbeHint.Allow="Decorative" />
                             <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
                             <TextBlock Grid.Row="1"
                                        Grid.Column="3"
@@ -2002,6 +2142,11 @@
                                   Focusable="False"
                                   Grid.IsSharedSizeScope="True"
                                   ItemsSource="{Binding Groups, RelativeSource={RelativeSource TemplatedParent}}">
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="{x:Type ContentPresenter}">
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Caption}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type rows:GroupModel}">
                                 <rows:GroupBlock Model="{Binding}" />
@@ -2080,6 +2225,7 @@
         </host:ToolTipContentSelector.StringTemplate>
     </host:ToolTipContentSelector>
     <Style x:Key="Kit.ToolTip" TargetType="{x:Type ToolTip}">
+        <Setter Property="shell:LiveSwitch.TrackLiveResources" Value="True" />
         <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />

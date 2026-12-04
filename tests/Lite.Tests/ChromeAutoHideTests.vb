@@ -112,6 +112,43 @@ Public Class ChromeAutoHideTests
     End Sub
 
     <Fact>
+    Public Sub Hidden_unpinned_surface_is_never_revealed_while_window_is_inactive()
+        Dim state As New TickState With {.Wanted = False, .LastActivity = 500}
+        Assert.False(Step_(state, 1000, pinned:=False, over:=True, hold:=False, hotZone:=False, active:=False))
+        Assert.False(Step_(state, 1100, pinned:=False, over:=False, hold:=False, hotZone:=True, active:=False))
+        Assert.False(Step_(state, 1200, pinned:=False, over:=True, hold:=True, hotZone:=True, active:=False))
+        Assert.Equal(500L, state.LastActivity)
+    End Sub
+
+    <Fact>
+    Public Sub Visible_unpinned_surface_survives_inactivity_only_while_pointer_is_over_it()
+        Dim state As New TickState With {.Wanted = True, .LastActivity = 0}
+        Assert.True(Step_(state, 1000, pinned:=False, over:=True, hold:=False, hotZone:=False, active:=False))
+        Assert.Equal(1000L, state.LastActivity)
+        Assert.False(Step_(state, 1001, pinned:=False, over:=False, hold:=False, hotZone:=False, active:=False))
+    End Sub
+
+    <Fact>
+    Public Sub Pointer_targets_viewer_surface_accepts_only_viewer_and_chrome_roots()
+        Dim viewer As New IntPtr(100)
+        Dim rowHost As New IntPtr(101)
+        Dim overlayHost As New IntPtr(102)
+        Dim transportHost As New IntPtr(103)
+        Dim settingsWindow As New IntPtr(200)
+        Dim foreignApp As New IntPtr(300)
+        Dim roots As IntPtr() = {viewer, rowHost, overlayHost, transportHost, IntPtr.Zero}
+
+        Assert.True(ChromeAutoHide.PointerTargetsViewerSurface(viewer, roots))
+        Assert.True(ChromeAutoHide.PointerTargetsViewerSurface(rowHost, roots))
+        Assert.True(ChromeAutoHide.PointerTargetsViewerSurface(overlayHost, roots))
+        Assert.True(ChromeAutoHide.PointerTargetsViewerSurface(transportHost, roots))
+        Assert.False(ChromeAutoHide.PointerTargetsViewerSurface(settingsWindow, roots))
+        Assert.False(ChromeAutoHide.PointerTargetsViewerSurface(foreignApp, roots))
+        Assert.False(ChromeAutoHide.PointerTargetsViewerSurface(IntPtr.Zero, roots))
+        Assert.False(ChromeAutoHide.PointerTargetsViewerSurface(viewer, Nothing))
+    End Sub
+
+    <Fact>
     Public Sub Holds_keep_the_panel_up_only_while_the_window_is_active()
         Dim state As New TickState With {.Wanted = True, .LastActivity = 0}
         ' A popup / path editing / keyboard mode: up, and the countdown does not run.
@@ -371,6 +408,75 @@ Public Class ChromeAutoHideTests
         Assert.True(Survives(IntPtr.Zero, IntPtr.Zero, viewer))
         ' The foreground window disappeared (its app closed): treat it as a move away.
         Assert.False(Survives(viewer, IntPtr.Zero, viewer))
+    End Sub
+
+    ' --- scale-preview hold, chrome ceiling selection, and ink insertion (FMSWIN-0590) ---
+
+    <Fact>
+    Public Sub Scale_preview_hold_stays_active_only_until_expiry()
+        Assert.False(ChromeAutoHide.ScalePreviewHeld(1000, -1L))
+        Assert.True(ChromeAutoHide.ScalePreviewHeld(1000, 6000))
+        Assert.True(ChromeAutoHide.ScalePreviewHeld(5999, 6000))
+        Assert.False(ChromeAutoHide.ScalePreviewHeld(6000, 6000))
+        Assert.False(ChromeAutoHide.ScalePreviewHeld(7000, 6000))
+    End Sub
+
+    <Fact>
+    Public Sub Select_chrome_ceiling_anchors_below_nearest_visible_non_chrome_window_in_same_band()
+        Dim panelHost As New IntPtr(101)
+        Dim panelInk As New IntPtr(102)
+        Dim settings As New IntPtr(200)
+        Dim hiddenDialog As New IntPtr(201)
+        Dim otherTopMost As New IntPtr(300)
+        Dim chromeHandles As IntPtr() = {panelHost, panelInk}
+
+        ' Empty or chrome-only windows above viewer -> IntPtr.Zero (HWND_TOP).
+        Assert.Equal(IntPtr.Zero, ChromeAutoHide.SelectChromeCeiling(False, Nothing, chromeHandles))
+        Dim onlyChrome = New ChromeAutoHide.ChromeWindowBandEntry() {
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = panelHost, .Visible = True, .TopMost = False},
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = panelInk, .Visible = True, .TopMost = False}
+        }
+        Assert.Equal(IntPtr.Zero, ChromeAutoHide.SelectChromeCeiling(False, onlyChrome, chromeHandles))
+
+        ' Hidden covering windows are skipped; Settings above chrome in the same band becomes the ceiling.
+        Dim withSettings = New ChromeAutoHide.ChromeWindowBandEntry() {
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = panelHost, .Visible = True, .TopMost = False},
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = hiddenDialog, .Visible = False, .TopMost = False},
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = settings, .Visible = True, .TopMost = False}
+        }
+        Assert.Equal(settings, ChromeAutoHide.SelectChromeCeiling(False, withSettings, chromeHandles))
+
+        ' Works identically when the viewer's own band is topmost.
+        Dim withTopMostSettings = New ChromeAutoHide.ChromeWindowBandEntry() {
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = settings, .Visible = True, .TopMost = True}
+        }
+        Assert.Equal(settings, ChromeAutoHide.SelectChromeCeiling(True, withTopMostSettings, chromeHandles))
+
+        ' Band boundary stops the walk without returning a foreign-band window.
+        Dim acrossBands = New ChromeAutoHide.ChromeWindowBandEntry() {
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = panelHost, .Visible = True, .TopMost = False},
+            New ChromeAutoHide.ChromeWindowBandEntry With {.Handle = otherTopMost, .Visible = True, .TopMost = True}
+        }
+        Assert.Equal(IntPtr.Zero, ChromeAutoHide.SelectChromeCeiling(False, acrossBands, chromeHandles))
+    End Sub
+
+    <Fact>
+    Public Sub Ink_insert_after_keeps_ink_directly_above_host_without_crossing_bands()
+        Dim ink As New IntPtr(102)
+        Dim settings As New IntPtr(200)
+        Dim needsRestack As Boolean = True
+
+        ' Already directly above host -> no restack needed.
+        Assert.Equal(IntPtr.Zero, ChromeAutoHide.InkInsertAfter(ink, ink, False, False, needsRestack))
+        Assert.False(needsRestack)
+
+        ' Settings sits directly above host -> insert directly above host (below Settings).
+        Assert.Equal(settings, ChromeAutoHide.InkInsertAfter(ink, settings, False, False, needsRestack))
+        Assert.True(needsRestack)
+
+        ' Previous neighbour above host belongs to another z-order band -> fall back to HWND_TOP inside host's band.
+        Assert.Equal(IntPtr.Zero, ChromeAutoHide.InkInsertAfter(ink, settings, True, False, needsRestack))
+        Assert.True(needsRestack)
     End Sub
 
 End Class

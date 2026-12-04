@@ -18,6 +18,7 @@ Friend NotInheritable Class PublishingPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("exchange-publishing", Localization.T("Публикация"), "feature.publishing") With {
+            .IdentityInk = "settingsNavRecipients",
             .Purpose = Localization.T("Какие папки открыты в учётной записи обмена и кто может открыть их снаружи."),
             .Part = "exchange-account",
             .HelpId = "share-settings.exchange-publishing",

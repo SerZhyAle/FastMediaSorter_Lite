@@ -100,12 +100,6 @@ Public Class LayoutWalk
         Walk("hotkeys", entry)
     End Sub
 
-    <StaTheory> <MemberData(NameOf(Entries), "spike-text")>
-    <Trait("Kind", "UiLayout")> <Trait("Window", "spike-text")>
-    Public Sub SpikeText(entry As String)
-        Walk("spike-text", entry)
-    End Sub
-
     <StaTheory> <MemberData(NameOf(Entries), "kit-fixture")>
     <Trait("Kind", "UiLayout")> <Trait("Window", "kit-fixture")>
     Public Sub KitFixture(entry As String)
@@ -215,8 +209,14 @@ Public Class LayoutWalk
         Dim faultScenes As Integer = 0
         Dim skipped As New List(Of ProbeScene)()
 
+        Dim sceneTracePath As String = Environment.GetEnvironmentVariable("FMS_UI_LAYOUT_SCENE_TRACE")
         For Each scene As ProbeScene In scenes
-            ProbeTrail.BeginScene($"{windowId}/{entry} {scene.LineFields()} interface={scene.InterfacePercent}%")
+            Dim sceneLabel As String = $"{windowId}/{entry} {scene.LineFields()} interface={scene.InterfacePercent}%"
+            ProbeTrail.BeginScene(sceneLabel)
+            If Not String.IsNullOrWhiteSpace(sceneTracePath) Then
+                ' Close the file before layout so the scene survives a test-host FailFast.
+                File.AppendAllText(sceneTracePath, sceneLabel & Environment.NewLine, Utf8NoBom)
+            End If
             Using SceneLanguage.Apply(scene.Language)
                 Using ManagerAccount.EnterStateScope(program, scene.State)
                     Dim dataState As String = If(Catalogs.Produces(program, scene.State), scene.State, "default")

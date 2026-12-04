@@ -447,10 +447,10 @@ Partial Public NotInheritable Class Localization
             "Salvar arquivo", "حفظ الملف",
             "फ़ाइल सहेजें", "ফাইল সংরক্ষণ করুন", "فائل محفوظ کریں", "保存文件")
         ' --- the heading of the block of rail rows that open another window (buttons, not tabs) ---
-        Add("Окна",
-            "Windows", "Вікна", "Fenster",
-            "Finestre", "Ventanas", "Fenêtres",
-            "Janelas", "النوافذ",
-            "विंडो", "উইন্ডো", "ونڈوز", "窗口")
+        Add("Переход",
+            "Go to", "Перехід", "Wechseln zu",
+            "Vai a", "Ir a", "Aller à",
+            "Ir para", "الانتقال إلى",
+            "यहाँ जाएँ", "এখানে যান", "یہاں جائیں", "转到")
     End Sub
 End Class

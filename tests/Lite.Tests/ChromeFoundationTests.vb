@@ -112,7 +112,11 @@ Public Class ChromeFoundationTests
         For Each percent As Integer In New Integer() {0, 90, 100, 125, 150}
             Dim factor As Single = UiScale.Factor(percent, 96)
             Assert.True(UiScale.Px(ChromeMetrics.ItemHeight, factor) >= UiScale.Px(ChromeMetrics.MinTarget, factor))
-            Assert.True(UiScale.Px(ChromeMetrics.ItemHeight, factor) >= 24, "The item height must clear the compact pointer floor of 24 px at " & percent & " %.")
+            ' The floor is the surface's: a scale under 100 % shrinks the look, never the hit target.
+            Using surface As New ChromeSurface()
+                surface.Configure(Nothing, factor, False, Nothing, Nothing)
+                Assert.True(surface.ItemHeight() >= 24, "The item height must clear the compact pointer floor of 24 px at " & percent & " %.")
+            End Using
         Next
         Assert.True(ChromeMetrics.ItemHeight >= ChromeMetrics.MinTarget)
         Assert.True(ChromeMetrics.RowHeight >= ChromeMetrics.ItemHeight)

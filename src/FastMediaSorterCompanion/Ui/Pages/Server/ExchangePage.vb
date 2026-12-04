@@ -67,7 +67,7 @@ Friend NotInheritable Class ExchangePage
                     .VisibleWhen = Function() s.IsShown("exchange.server.wins")},
                 New ActionSetting("exchange.server.portal", Localization.T("Как устроен сервер обмена (портал)")) With {
                     .Commands = New KitCommand() {OpenUrlCommand("exchange.server.portal.run", ShareLinks.ExchangePortalUrl("exchange-server"))}},
-                New ActionSetting("exchange.server.setup", Localization.T("Настроить сервер..")) With {
+                New ActionSetting("exchange.server.setup", Localization.T("Первоначальная настройка сервера")) With {
                     .Description = Localization.T("Создаст первую учётную запись и подключит к ней этот ПК."),
                     .HelpAnchor = "exchange-server-wizard",
                     .VisibleWhen = Function() s.IsShown("exchange.server.setup"),
@@ -109,16 +109,16 @@ Friend NotInheritable Class ExchangePage
                     .DraftSet = "host",
                     .Read = Function() s.Host.BaselineMaxAccounts,
                     .Availability = Function() s.Row("exchange.server.maxacc")},
-                New ActionSetting("exchange.server.connstring", ExchangeConnectionStringText.GetButton()) With {
+                New ActionSetting("exchange.server.connstring", Localization.T("Строка подключения")) With {
                     .HelpAnchor = "exchange-connection-string",
                     .VisibleWhen = Function() s.IsShown("exchange.server.connstring"),
                     .Availability = Function() s.Row("exchange.server.connstring"),
                     .Commands = New KitCommand() {ConnectionStringCommand(s)}},
-                New ActionSetting("exchange.server.addresource", Localization.T("Добавить ресурс для публикации..")) With {
+                New ActionSetting("exchange.server.addresource", Localization.T("Ресурс для публикации")) With {
                     .VisibleWhen = Function() ExchangeFirstRunModel.GateOpen(),
                     .Commands = New KitCommand() {AddResourceCommand(s)}},
-                New ActionSetting("exchange.server.welcome", Localization.T("Приветствие..")) With {
-                    .VisibleWhen = Function() ExchangeFirstRunModel.GateOpen(),
+                New ActionSetting("exchange.server.welcome", Localization.T("Первоначальная настройка сервера")) With {
+                    .VisibleWhen = Function() ExchangeFirstRunModel.GateOpen() AndAlso Not s.IsShown("exchange.server.setup"),
                     .Commands = New KitCommand() {WelcomeCommand(s)}},
                 New InfoSetting("exchange.server.result", "") With {
                     .Value = Function() s.LastResult(PageId).Text,
@@ -168,7 +168,7 @@ Friend NotInheritable Class ExchangePage
     End Function
 
     Private Shared Function AddResourceCommand(s As ServerAdminContext) As KitCommand
-        Return New KitCommand("exchange.server.addresource.run", Localization.T("Добавить ресурс для публикации.."),
+        Return New KitCommand("exchange.server.addresource.run", Localization.T("Добавить.."),
                               Async Function(c As CommandContext) As Task
                                   c.Session.CloseWindow(Nothing)
                                   If s.AddResource IsNot Nothing Then Await s.AddResource.Invoke()
@@ -176,7 +176,7 @@ Friend NotInheritable Class ExchangePage
     End Function
 
     Private Shared Function WelcomeCommand(s As ServerAdminContext) As KitCommand
-        Return New KitCommand("exchange.server.welcome.run", Localization.T("Приветствие.."),
+        Return New KitCommand("exchange.server.welcome.run", Localization.T("Открыть мастер"),
                               Async Function(c As CommandContext) As Task
                                   c.Session.CloseWindow(Nothing)
                                   If s.ReplayWelcome IsNot Nothing Then Await s.ReplayWelcome.Invoke()

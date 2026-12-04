@@ -32,6 +32,11 @@ Namespace Rows
     Friend MustInherit Class RowModel
         Implements INotifyPropertyChanged
 
+        Private _setting As SettingBase
+        Private _caption As String
+        Private _plainCaption As String
+        Private _helpAnchor As String
+        Private _command As KitCommand
         Private _description As String
         Private _isReasonShown As Boolean
         Private _containerReason As String
@@ -49,24 +54,91 @@ Namespace Rows
         Protected Sub New(setting As SettingBase, scope As RowScope)
             If setting Is Nothing Then Throw New ArgumentNullException(NameOf(setting))
             If scope Is Nothing Then Throw New ArgumentNullException(NameOf(scope))
-            Me.Setting = setting
+            _setting = setting
             Me.Scope = scope
             Me.Id = setting.Id
-            Me.Caption = KitText.ToAccessText(setting.Caption)
-            Me.PlainCaption = KitText.PlainText(setting.Caption)
-            Me.HelpAnchor = If(String.IsNullOrEmpty(setting.HelpAnchor), setting.Id, setting.HelpAnchor)
-            Me.Command = setting.Command
+            _caption = KitText.ToAccessText(setting.Caption)
+            _plainCaption = KitText.PlainText(setting.Caption)
+            _helpAnchor = If(String.IsNullOrEmpty(setting.HelpAnchor), setting.Id, setting.HelpAnchor)
+            _command = setting.Command
             _description = setting.Description
         End Sub
 
         Public ReadOnly Property Setting As SettingBase
+            Get
+                Return _setting
+            End Get
+        End Property
+
         Public ReadOnly Property Scope As RowScope
         Public ReadOnly Property Id As String
+
         Public ReadOnly Property Caption As String
+            Get
+                Return _caption
+            End Get
+        End Property
+
         Public ReadOnly Property PlainCaption As String
+            Get
+                Return _plainCaption
+            End Get
+        End Property
+
+        ''' <summary>The name announced by UI Automation for this row container.</summary>
+        Public Overridable ReadOnly Property AccessibleName As String
+            Get
+                Return If(Not String.IsNullOrWhiteSpace(_plainCaption), _plainCaption, If(Id, ""))
+            End Get
+        End Property
+
+        Public Overrides Function ToString() As String
+            Return If(AccessibleName, "")
+        End Function
+
         Public ReadOnly Property HelpAnchor As String
+            Get
+                Return _helpAnchor
+            End Get
+        End Property
+
         Public ReadOnly Property Command As KitCommand
+            Get
+                Return _command
+            End Get
+        End Property
+
         Public MustOverride ReadOnly Property Arrangement As RowArrangement
+
+        ''' <summary>A refresh handed this row id another descriptor object. A row kind whose DynamicRows capture
+        ''' values in the descriptor overrides this and takes it over in place, keeping its visual and focus; the
+        ''' others keep their first descriptor, whose delegates read live.</summary>
+        Friend Overridable Sub Rebind(setting As SettingBase)
+        End Sub
+
+        ''' <summary>Takes over a descriptor of the same id and kind: caption, help anchor and command. The value, state
+        ''' and description follow in the Refresh that comes after.</summary>
+        Protected Sub Adopt(setting As SettingBase)
+            _setting = setting
+            Dim access As String = KitText.ToAccessText(setting.Caption)
+            If Not String.Equals(access, _caption, StringComparison.Ordinal) Then
+                _caption = access
+                _plainCaption = KitText.PlainText(setting.Caption)
+                RaiseChanged(NameOf(Caption))
+                RaiseChanged(NameOf(PlainCaption))
+                RaiseChanged(NameOf(AccessibleName))
+            End If
+            Dim anchor As String = If(String.IsNullOrEmpty(setting.HelpAnchor), setting.Id, setting.HelpAnchor)
+            If Not String.Equals(anchor, _helpAnchor, StringComparison.Ordinal) Then
+                _helpAnchor = anchor
+                RaiseChanged(NameOf(HelpAnchor))
+            End If
+            If Not Object.ReferenceEquals(_command, setting.Command) Then
+                _command = setting.Command
+                RaiseChanged(NameOf(Command))
+                RaiseChanged(NameOf(FrameCommand))
+            End If
+        End Sub
 
         ''' <summary>The command the row frame draws after the editor. A row that draws its command inside its own
         ''' body answers Nothing, so one command is never drawn twice.</summary>
@@ -84,7 +156,17 @@ Namespace Rows
                 If String.Equals(_description, value, StringComparison.Ordinal) Then Return
                 _description = value
                 RaiseChanged(NameOf(Description))
+                RaiseChanged(NameOf(DescriptionLine))
             End Set
+        End Property
+
+        ''' <summary>The description as the row draws it. Empty while the state line below says the same words
+        ''' (a refusal that repeats the field's hint), so one sentence is never written twice.</summary>
+        Public ReadOnly Property DescriptionLine As String
+            Get
+                If String.Equals(_description, _stateText, StringComparison.Ordinal) Then Return ""
+                Return If(_description, "")
+            End Get
         End Property
 
         Public Property IsReasonShown As Boolean
@@ -119,6 +201,7 @@ Namespace Rows
                 If String.Equals(_stateText, value, StringComparison.Ordinal) Then Return
                 _stateText = value
                 RaiseChanged(NameOf(StateText))
+                RaiseChanged(NameOf(DescriptionLine))
                 RaiseChanged(NameOf(EffectiveHelpText))
             End Set
         End Property

@@ -33,11 +33,11 @@ function Import-IdentityShape([string]$Path, [switch]$AllowCurves) {
     return , @($paths)
 }
 
-function Get-IdentityLayers([int]$Size, [string]$Variant, [string]$Tone, [bool]$Plated = $false) {
+function Get-IdentityLayers([int]$Size, [string]$Variant, [string]$Tone, [bool]$Plated = $false, [bool]$Tray = $false) {
     $mono = $Tone -in 'mono-light', 'mono-dark'
     $dark = $Tone -eq 'dark'
     $hinted = -not $mono -and -not $Plated -and $Size -in 16, 20, 24, 32
-    $form = if ($mono -and $Size -ge 48) { 'mono-full' } elseif ($mono) { 'mono' } elseif ($hinted) { "small-$Size" } elseif ($Size -lt 48) { 'small' } else { 'full' }
+    $form = if ($mono -and -not $Tray -and $Size -ge 48) { 'mono-full' } elseif ($mono) { 'mono' } elseif ($hinted) { "small-$Size" } elseif ($Size -lt 48) { 'small' } else { 'full' }
     if ($dark -and -not $hinted) { $form += '-dark' }
     $ink = if ($mono) { $Tokens['family.' + $Tone.Replace('-', '.')].light }
     $shade = if ($mono) { $ink } else { $Tokens['family.blue.shade'][$Tone] }
@@ -48,16 +48,16 @@ function Get-IdentityLayers([int]$Size, [string]$Variant, [string]$Tone, [bool]$
         elseif ($dark -and $hinted) { $fill = $DarkColors[$fill] }
         [pscustomobject]@{ Shape = $_; Fill = $fill; Hinted = $hinted }
     }))
-    if ($Size -ge 20) {
+    if (-not $Tray -and $Size -ge 48) {
         $layers += @($Shapes['signifiers/win.svg'].ForEach({
             [pscustomobject]@{ Shape = $_; Fill = $shade; Hinted = $false }
         }))
-    }
-    if ($Variant -ne 'viewer') {
-        $fill = if ($Variant -eq 'debug') { $Tokens['family.debug.hue'].light } else { $shade }
-        $layers += @($Shapes["badges/$Variant.svg"].ForEach({
-            [pscustomobject]@{ Shape = $_; Fill = $fill; Hinted = $false }
-        }))
+        if ($Variant -ne 'viewer') {
+            $fill = if ($Variant -eq 'debug') { $Tokens['family.debug.hue'].light } else { $shade }
+            $layers += @($Shapes["badges/$Variant.svg"].ForEach({
+                [pscustomobject]@{ Shape = $_; Fill = $fill; Hinted = $false }
+            }))
+        }
     }
     return $layers
 }
@@ -84,8 +84,8 @@ function Get-IdentitySvg([int]$Size, [string]$Variant, [switch]$Adaptive, [strin
     return , ([Text.Encoding]::UTF8.GetBytes(($svg -join "`n") + "`n"))
 }
 
-function New-IdentityBitmap([int]$Size, [string]$Variant, [string]$Tone = 'light', [bool]$Plated = $false) {
-    $layers = @(Get-IdentityLayers $Size $Variant $Tone $Plated)
+function New-IdentityBitmap([int]$Size, [string]$Variant, [string]$Tone = 'light', [bool]$Plated = $false, [bool]$Tray = $false) {
+    $layers = @(Get-IdentityLayers $Size $Variant $Tone $Plated $Tray)
     $bmp = [Drawing.Bitmap]::new($Size, $Size, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [Drawing.Graphics]::FromImage($bmp)
     try {

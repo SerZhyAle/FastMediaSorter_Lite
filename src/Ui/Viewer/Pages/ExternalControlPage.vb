@@ -24,6 +24,7 @@ Friend NotInheritable Class ExternalControlPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("external-control", W(ExternalControlKeys.Name), "action.adjust") With {
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Ваши другие устройства присылают этой программе команды; выполняется только то, что вы разрешили."),
             .HelpId = "settings.external-control",
             .Content = Function() Build(ctx, ctx.Host.CreateExternalControlPorts())}

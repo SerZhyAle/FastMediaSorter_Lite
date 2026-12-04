@@ -5,7 +5,7 @@
 > windows. It invents nothing: every row names the form that the design system and the kit already hold, and where it
 > is defined. Stage B (the reference gallery and the owner's acceptance) fills the last column; stage C turns the
 > accepted rows into contract proposals and a kit for other projects.
-> The window-by-row matrix is [UI_STANDARD_MATRIX](UI_STANDARD_MATRIX.md). The contract versions and the size-profile
+> The window-by-row matrix is [UI_STANDARD_MATRIX](UI_STANDARD_MATRIX.md). The behaviour table is [UI_STANDARD_BEHAVIOUR](UI_STANDARD_BEHAVIOUR.md). The contract versions and the size-profile
 > record are in [UNIFIED_UI_CONTRACTS](UNIFIED_UI_CONTRACTS.md).
 
 ## How to read it
@@ -39,7 +39,7 @@
 | Id | Row | Accepted form | Defined in | Owner acceptance |
 | --- | --- | --- | --- | --- |
 | UI-10 | Collapsible group | 24-unit header band: state triangle, title, row count, summary while collapsed, glyph-only group commands; whole band toggles (Space, Enter); body has a 12 gutter, rows, then the group's commands in one wrapping row with one description line under them | SF 8.4; KA 2.4, 3.5; `Rows/GroupBlock.vb`, `Rows/GroupStack.vb`, `Model/SettingGroup.vb`; `COLLAPSIBLE-GROUP`; `src/Chrome/GroupMarker.vb` (the triangle shared with the WinForms-era headers) | - |
-| UI-11 | Setting row, description and hint | Caption column, editor beside it, the description under the row always visible in the muted ink; a state line for a refused value or for the reason a row is locked; a state mark that never stands without its line; variants check, radio, dependent, wide; a disabled row keeps its place, shows the stored value and says why | SF 8.5; KA 2.5, 2.8, 2.9, 2.10, 3.4; `Rows/SettingRow.vb`, `Rows/KitRows.vb`, `Rows/RowModel.vb`; `BOOLEAN-OPTION`; `APP-SETTINGS` | - |
+| UI-11 | Setting row, description and hint | Caption column, editor beside it, the description under the row always visible in the muted ink; a state line for a refused value or for the reason a row is locked; a state line that repeats the description word for word stands in its place, so one sentence is never written twice; a state mark that never stands without its line; variants check, radio, dependent, wide; a disabled row keeps its place, shows the stored value and says why | SF 8.5; KA 2.5, 2.8, 2.9, 2.10, 3.4; `Rows/SettingRow.vb`, `Rows/KitRows.vb`, `Rows/RowModel.vb`; `BOOLEAN-OPTION`; `APP-SETTINGS` | - |
 | UI-12 | Apply modes and validation | A row either writes at once or holds a draft until Apply; a refused value shows the frame, the mark and the line, and nothing is written; leaving a window with a pending draft asks once | KA 2.6; `Rows/DraftSession.vb`, `Rows/CommitPipeline.vb`, `Model/Drafts.vb`, `Model/DraftLeave.vb` | - |
 
 ## 3. Editors

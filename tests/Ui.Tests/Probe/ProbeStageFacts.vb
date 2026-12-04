@@ -354,6 +354,69 @@ Public NotInheritable Class ProbeStageFacts
     End Sub
 
     <StaFact>
+    Public Sub WrappedInfoTextSurvivesDpiTransitionUnderDisplayMode()
+        Sta.Run(
+            Sub()
+                Dim host = FixtureHost.ForViewer()
+                Dim page As New PageNode("p", "P", "app.info") With {
+                    .Purpose = "P",
+                    .Content = Function() New SettingsPage With {
+                        .Groups = {
+                            New SettingGroup("g", "G") With {
+                                .InitiallyOpen = True,
+                                .Rows = {
+                                    New InfoSetting("info-wrap", "Wrapped info") With {
+                                        .Value = Function() "A moderately long sentence that wraps across lines when constrained by a narrow width in WPF TextBoxView during multi-scale layout"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Dim spec As New WindowSpec("test-textbox-dpi", Function() "Test", Function() NavTree.Single(page)) With {.Kind = WindowKind.SinglePage}
+                KitApp.EnsureForTest(host, New KitCatalog("fixture", {spec}, Array.Empty(Of DialogScene)()))
+
+                Using SceneLanguage.Apply("ru")
+                    Dim scene100 As New ProbeScene With {.Language = "ru", .ScalePercent = 100, .SetId = "viewer-only"}
+                    Dim sh100 As New SceneHost(host, scene100, SceneSets.Parts("viewer-only"))
+                    Using stage = ProbeStage.ForPage(spec, "p", scene100, sh100, ProbeOptions.Default)
+                        Assert.True(stage.StateApplied)
+                        Dim boxes = ProbeStage.FindAllVisuals(Of TextBox)(stage.PageBody)
+                        Assert.NotEmpty(boxes)
+
+                        For width As Integer = 360 To 460 Step 5
+                            System.Windows.Media.VisualTreeHelper.SetRootDpi(stage.Root, New System.Windows.DpiScale(1.0, 1.0))
+                            EditorHooks.ResetTextBoxLineMetrics(stage.Root)
+                            stage.Root.Measure(New System.Windows.Size(width, stage.HeightUnits))
+
+                            System.Windows.Media.VisualTreeHelper.SetRootDpi(stage.Root, New System.Windows.DpiScale(1.75, 1.75))
+                            EditorHooks.ResetTextBoxLineMetrics(stage.Root)
+                            stage.Root.Measure(New System.Windows.Size(width, stage.HeightUnits))
+                            stage.Root.Arrange(New System.Windows.Rect(0.0, 0.0, width, stage.HeightUnits))
+                        Next
+
+                        For Each tb As TextBox In boxes
+                            Assert.Equal(System.Windows.TextWrapping.Wrap, tb.TextWrapping)
+                            Assert.Equal(System.Windows.Media.TextFormattingMode.Display,
+                                         System.Windows.Media.TextOptions.GetTextFormattingMode(tb))
+                            Assert.Equal(System.Windows.BaseValueSource.Inherited,
+                                         System.Windows.DependencyPropertyHelper.GetValueSource(
+                                             tb, System.Windows.Media.TextOptions.TextFormattingModeProperty).BaseValueSource)
+                        Next
+                    End Using
+                End Using
+
+                Using SceneLanguage.Apply("ar")
+                    Dim scene175 As New ProbeScene With {.Language = "ar", .ScalePercent = 175, .SetId = "viewer-only"}
+                    Dim sh175 As New SceneHost(host, scene175, SceneSets.Parts("viewer-only"))
+                    Using stage = ProbeStage.ForPage(spec, "p", scene175, sh175, ProbeOptions.Default)
+                        Assert.True(stage.StateApplied)
+                    End Using
+                End Using
+            End Sub)
+    End Sub
+
+    <StaFact>
     Public Sub NothingIsSaved()
         Sta.Run(
             Sub()

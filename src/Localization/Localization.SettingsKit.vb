@@ -305,7 +305,7 @@ Partial Public NotInheritable Class Localization
             "F3 پینل کو دوبارہ کھولنا تیز کرتا ہے؛ 0 تھمب نیل کیش بند کر دیتا ہے۔",
             "加快重新打开 F3 面板的速度；设为 0 将关闭缩略图缓存。")
 
-        ' --- companion-programs page and Exchange Server wake launcher (FMSWIN-0521) ---
+        ' --- companion-programs page and Media Exchange Server wake launcher (FMSWIN-0521) ---
         Add("Сопутствующие программы",
             "Companion programs", "Супутні програми",
             "Begleitprogramme", "Programmi correlati", "Programas complementarios", "Programmes associés",
@@ -391,9 +391,9 @@ Partial Public NotInheritable Class Localization
             "অন্যান্য প্ল্যাটফর্মের প্রোগ্রাম এবং Windows-এর অতিরিক্ত ইউটিলিটি। লিংক কেবল ক্লিক করলেই ব্রাউজারে খোলে।",
             "دیگر پلیٹ فارمز کے لیے پروگرام اور Windows کے اضافی ٹولز۔ لنکس صرف کلک کرنے پر ہی براؤزر میں کھلتے ہیں۔",
             "适用于其他平台的程序和附加 Windows 工具。仅在点击时才在浏览器中打开链接。")
-        Add("Мобильный просмотрщик и сортировщик фото, видео и документов для Android и Wear OS с поддержкой сетевых папок и обмена между устройствами.",
-            "Mobile viewer and sorter of photos, videos and documents for Android and Wear OS with network folders and device exchange.",
-            "Мобільний переглядач і сортувальник фото, відео та документів для Android і Wear OS із підтримкою мережевих тек та обміну між пристроями.",
+        Add("Мобильный медиа- и файловый менеджер фото, видео и документов для Android и Wear OS с поддержкой сетевых папок и обмена между устройствами.",
+            "Mobile media and file manager for photos, videos and documents for Android and Wear OS with network folders and device exchange.",
+            "Мобільний медіа- та файловий менеджер фото, відео та документів для Android і Wear OS із підтримкою мережевих тек та обміну між пристроями.",
             "Mobiler Betrachter und Sortierer für Fotos, Videos und Dokumente unter Android und Wear OS mit Netzwerkordnern und Geräteaustausch.",
             "Visualizzatore e ordinatore mobile di foto, video e documenti per Android e Wear OS con cartelle di rete e scambio tra dispositivi.",
             "Visor y organizador móvil de fotos, vídeos y documentos para Android y Wear OS con carpetas de red e intercambio entre dispositivos.",

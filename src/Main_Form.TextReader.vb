@@ -50,6 +50,7 @@ Partial Public Class Main_Form
     Private text_File_Hits_Capped As Boolean
     ''' <summary>The full-file search running on the pool; Nothing when none runs.</summary>
     Private text_Scan_Cancel As System.Threading.CancellationTokenSource
+    Private text_Window_Search_Cancel As System.Threading.CancellationTokenSource
     Private text_Scan_Done As Integer
     Private text_Scan_Total As Integer
     ''' <summary>A place to bring into view at the next paint, once the rows of the current width exist.</summary>
@@ -307,6 +308,7 @@ Partial Public Class Main_Form
         text_Search_Query = ""
         text_Search_Matches = New List(Of TextMatch)()
         text_Search_Index = -1
+        CancelTextWindowSearch()
         CancelFullTextScan()
         text_File_Hits = Nothing
         text_File_Hit_Index = -1
@@ -785,10 +787,23 @@ Partial Public Class Main_Form
         RunTextSearch(True)
     End Sub
 
-    ''' <summary>Searches the window on screen at once. <paramref name="announce"/> (a new query) brings the first hit
-    ''' from the reading position into view, says the count and, for a paged file, starts the full-file search of
-    ''' section 5.1 item 4 in the background; until it ends the count says it is of this part only.</summary>
+    ''' <summary>Searches the visible window and, for a new paged query, starts the whole-file scan.</summary>
     Private Sub RunTextSearch(announce As Boolean)
+        If announce Then
+            CancelTextWindowSearch()
+            CancelFullTextScan()
+            text_File_Hits = Nothing
+            text_File_Hit_Index = -1
+            text_File_Hits_Capped = False
+        End If
+        If text_Pager.TotalWindows > 1 AndAlso (modern_Preferences.TextSearchWholeWord OrElse modern_Preferences.TextRegexSearch) Then
+            text_Search_Matches = New List(Of TextMatch)()
+            text_Search_Index = -1
+            StartTextWindowSearch(announce)
+            If announce Then StartFullTextScan(True)
+            GetActivePictureBox()?.Invalidate()
+            Return
+        End If
         Dim problem As String = Nothing
         text_Search_Matches = TextReaderLayout.FindMatches(text_Current_Result.Lines, text_Search_Query,
             modern_Preferences.TextSearchCase, modern_Preferences.TextSearchWholeWord, modern_Preferences.TextRegexSearch, problem)
@@ -811,6 +826,42 @@ Partial Public Class Main_Form
         GetActivePictureBox()?.Invalidate()
     End Sub
 
+    Private Async Sub StartTextWindowSearch(announce As Boolean)
+        CancelTextWindowSearch()
+        Dim pager As TextFilePager = text_Pager
+        Dim window As Integer = pager.CurrentWindowIndex
+        Dim request As TextFileSearchRequest = CaptureTextSearchRequest(pager)
+        Dim cancel As New System.Threading.CancellationTokenSource()
+        text_Window_Search_Cancel = cancel
+        Dim token As System.Threading.CancellationToken = cancel.Token
+        Dim result As TextFileSearchResult = Nothing
+        Try
+            result = Await Task.Run(Function() TextFileSearch.ScanWindow(request, window, token))
+        Catch ex As OperationCanceledException
+            ' The page, query or document changed.
+        Catch ex As Exception
+            AppFileLogger.LogMessage("Text window search failed: " & ex.GetType().Name & ": " & ex.Message)
+        End Try
+        Dim current As Boolean = text_Window_Search_Cancel Is cancel
+        If current Then text_Window_Search_Cancel = Nothing
+        cancel.Dispose()
+        If Not current OrElse result Is Nothing OrElse IsDisposed OrElse Not FullTextReaderShown() Then Return
+        If text_Pager IsNot pager OrElse pager.CurrentWindowIndex <> window OrElse text_File_Hits IsNot Nothing Then Return
+
+        Dim first As Integer
+        text_Search_Matches = TextFileSearch.WindowMatches(result.Hits, window, first)
+        text_Search_Index = TextReaderLayout.FirstMatchFrom(text_Search_Matches, TopTextLine())
+        If announce AndAlso text_Search_Index >= 0 Then RevealTextMatch()
+        If announce AndAlso result.Problem = "line-limit" Then ShowTextSearchLineLimit()
+        GetActivePictureBox()?.Invalidate()
+    End Sub
+
+    Private Sub CancelTextWindowSearch()
+        Dim running As System.Threading.CancellationTokenSource = text_Window_Search_Cancel
+        text_Window_Search_Cancel = Nothing
+        running?.Cancel()
+    End Sub
+
     ''' <summary>The logical line at the top of the reader, where a new search starts.</summary>
     Private Function TopTextLine() As Integer
         Return If(text_Scroll_Offset < text_Rows.Count AndAlso text_Rows.Count > 0, text_Rows(text_Scroll_Offset).Line, 0)
@@ -823,13 +874,18 @@ Partial Public Class Main_Form
         End If
         If text_File_Hits IsNot Nothing Then
             If text_File_Hits.Count = 0 Then
-                Notify(Localization.T("Не найдено во всём файле"), NotifyLevel.Info)
+                If text_File_Hits_Capped Then
+                    ShowTextSearchLineLimit()
+                Else
+                    Notify(Localization.T("Не найдено во всём файле"), NotifyLevel.Info)
+                End If
                 Return
             End If
             GoToFileHit(TextFileSearch.StepFrom(text_File_Hits, text_File_Hit_Index, text_Pager.CurrentWindowIndex, TopTextLine(), forward))
             Return
         End If
         If text_Search_Matches.Count = 0 Then
+            If text_Window_Search_Cancel IsNot Nothing OrElse text_Scan_Cancel IsNot Nothing Then Return
             Notify(Localization.T("Не найдено"), NotifyLevel.Info)
             Return
         End If
@@ -878,19 +934,8 @@ Partial Public Class Main_Form
         Return Localization.TF("Совпадение {0} из {1}", position, total)
     End Function
 
-    ''' <summary>
-    ''' The full-file search of a paged file (section 5.1 item 4): every window is read and searched on the pool
-    ''' through a pager of its own, the status line shows how far it is, and a new query, another file or a closed
-    ''' reader cancels it. When it ends its hits replace the window's own. <paramref name="revealFirst"/>: the window on
-    ''' screen had no hit, so the first one from the reading position is brought into view, in whatever window.
-    ''' </summary>
-    Private Async Sub StartFullTextScan(revealFirst As Boolean)
-        CancelFullTextScan()
-        text_File_Hits = Nothing
-        text_File_Hit_Index = -1
-        text_File_Hits_Capped = False
-        Dim pager As TextFilePager = text_Pager
-        Dim request As New TextFileSearchRequest With {
+    Private Function CaptureTextSearchRequest(pager As TextFilePager) As TextFileSearchRequest
+        Return New TextFileSearchRequest With {
             .SourcePath = text_Current_File_Path,
             .SourceEncoding = text_Detection.Encoding,
             .BomLength = text_Detection.BomLength,
@@ -902,6 +947,16 @@ Partial Public Class Main_Form
             .WholeWord = modern_Preferences.TextSearchWholeWord,
             .UseRegex = modern_Preferences.TextRegexSearch
         }
+    End Function
+
+    ''' <summary>Searches the file on the pool, replacing the visible window's hits when the scan ends.</summary>
+    Private Async Sub StartFullTextScan(revealFirst As Boolean)
+        CancelFullTextScan()
+        text_File_Hits = Nothing
+        text_File_Hit_Index = -1
+        text_File_Hits_Capped = False
+        Dim pager As TextFilePager = text_Pager
+        Dim request As TextFileSearchRequest = CaptureTextSearchRequest(pager)
         Dim cancel As New System.Threading.CancellationTokenSource()
         text_Scan_Cancel = cancel
         text_Scan_Done = 0
@@ -944,16 +999,27 @@ Partial Public Class Main_Form
             Case "pattern"
                 Return
         End Select
+        CancelTextWindowSearch()
+        Dim previous As TextMatch? = Nothing
+        If text_Search_Index >= 0 AndAlso text_Search_Index < text_Search_Matches.Count Then
+            previous = text_Search_Matches(text_Search_Index)
+        End If
         text_File_Hits = result.Hits
-        text_File_Hits_Capped = result.Problem = "limit"
+        text_File_Hits_Capped = result.Problem = "limit" OrElse result.Problem = "line-limit"
         Dim first As Integer
         text_Search_Matches = TextFileSearch.WindowMatches(text_File_Hits, pager.CurrentWindowIndex, first)
-        If text_Search_Index >= text_Search_Matches.Count Then text_Search_Index = -1
+        text_Search_Index = -1
+        If previous.HasValue Then
+            Dim selected As TextMatch = previous.Value
+            text_Search_Index = text_Search_Matches.FindIndex(Function(hit) hit.Line = selected.Line AndAlso hit.Column = selected.Column)
+        End If
         text_File_Hit_Index = If(text_Search_Index >= 0, first + text_Search_Index, -1)
-        If text_File_Hits_Capped Then
+        If result.Problem = "line-limit" Then
+            ShowTextSearchLineLimit()
+        ElseIf result.Problem = "limit" Then
             Notify(Localization.TF("Совпадений больше {0}; показаны первые из них", TextReaderLayout.MaxMatches.ToString()), NotifyLevel.Info)
         End If
-        If revealFirst Then
+        If revealFirst AndAlso text_Search_Index < 0 AndAlso result.Problem <> "line-limit" Then
             If text_File_Hits.Count = 0 Then
                 Notify(Localization.T("Не найдено во всём файле"), NotifyLevel.Info)
             Else
@@ -962,6 +1028,10 @@ Partial Public Class Main_Form
             End If
         End If
         GetActivePictureBox()?.Invalidate()
+    End Sub
+
+    Private Sub ShowTextSearchLineLimit()
+        Notify(Localization.T("Поиск остановлен: в файле слишком длинная строка. Попробуйте поиск без регулярных выражений и без учёта границ слов."), NotifyLevel.Warning)
     End Sub
 
     ''' <summary>Stops a running full-file search; its late result is dropped. The search disposes its own token

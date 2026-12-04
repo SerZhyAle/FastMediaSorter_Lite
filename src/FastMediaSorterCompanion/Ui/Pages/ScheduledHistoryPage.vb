@@ -21,6 +21,7 @@ Friend NotInheritable Class ScheduledHistoryPage
 
     Friend Shared Function Node(ctx As ManagerPageContext) As PageNode
         Return New PageNode("scheduled-history", Localization.T("Журнал"), PageGlyph) With {
+            .IdentityInk = "settingsNavFiles",
             .Purpose = Localization.T("Что выполнялось по расписанию и вручную, когда и чем закончилось."),
             .HelpId = "scheduled-history",
             .Part = "scheduling",
@@ -67,6 +68,7 @@ Friend NotInheritable Class ScheduledHistoryPage
                     .Confirm = Function(c) ClearQuestion()}}}
         Return New ListPage With {
             .List = list,
+            .ToolsInHeader = True,
             .State = Function() If(ctx.HistoryReadFailed,
                                    Availability.Broken(Localization.T("Не удалось прочитать журнал операций по расписанию."), Nothing),
                                    Availability.Ready),
@@ -76,8 +78,9 @@ Friend NotInheritable Class ScheduledHistoryPage
     ''' <summary>The D1 question before «Очистить журнал»; its default answer is «Отмена».</summary>
     Friend Shared Function ClearQuestion() As QuestionDialog
         Return New QuestionDialog("sched-clear-history", Localization.T("Журнал операций по расписанию"),
-                                  Localization.T("Очистить журнал операций по расписанию? Сами операции и их расписание не изменятся.")) With {
+                                  Localization.T("Очистить журнал операций по расписанию?")) With {
             .Severity = Tone.Warning,
+            .Detail = Localization.T("Сами операции и их расписание не изменятся."),
             .Answers = New DialogAnswer() {
                 New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
                 New DialogAnswer("clear", Localization.T("Очистить журнал"), AnswerRole.Destructive)}}
@@ -106,18 +109,52 @@ Friend NotInheritable Class ScheduledHistoryPage
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledText.TriggerText(e.Trigger)},
                 New InfoSetting("entryResult", Localization.T("Результат")) With {
                     .Value = Function() ScheduledText.HistoryResultText(e), .Tone = Function() ToKit(ScheduledHistoryRows.ResultTone(e))},
-                New InfoSetting("entrySource", Localization.T("Источник")) With {
-                    .VisibleWhen = Function() Not String.IsNullOrEmpty(e.Source),
-                    .Value = Function() Localization.LtrValue(e.Source), .IsData = True},
-                New InfoSetting("entryDestination", Localization.T("Назначение")) With {
-                    .VisibleWhen = Function() Not String.IsNullOrEmpty(e.Destination),
-                    .Value = Function() Localization.LtrValue(e.Destination), .IsData = True},
+                PlaceRow("entrySource", Localization.T("Источник"), e.Source),
+                PlaceRow("entryDestination", Localization.T("Назначение"), e.Destination),
                 New InfoSetting("entrySize", Localization.T("Размер")) With {
                     .VisibleWhen = Function() e.Bytes > 0, .Value = Function() ScheduledText.SizeText(e.Bytes)},
                 New InfoSetting("entryDuration", Localization.T("Длительность")) With {
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledHistoryRows.DurationText(e)},
                 New InfoSetting("entryBin", Localization.T("Корзина")) With {
                     .VisibleWhen = Function() Not String.IsNullOrEmpty(e.Verdict), .Value = Function() ScheduledText.RecordedVerdictText(e.Verdict)}}}}
+    End Function
+
+    ''' <summary>A detail row that names a place of the entry. A Windows path gets the folder button beside it; the
+    ''' spelling of a resource or of a Drive channel is not a path and gets none.</summary>
+    Private Shared Function PlaceRow(id As String, caption As String, place As String) As InfoSetting
+        Return New InfoSetting(id, caption) With {
+            .VisibleWhen = Function() Not String.IsNullOrEmpty(place),
+            .Value = Function() Localization.LtrValue(place), .IsData = True,
+            .Command = If(IsWindowsPath(place), OpenInExplorerCommand(id & ".explorer", place), Nothing)}
+    End Function
+
+    ''' <summary>A drive path with its root, or a UNC path.</summary>
+    Friend Shared Function IsWindowsPath(value As String) As Boolean
+        Return Not String.IsNullOrWhiteSpace(value) AndAlso IO.Path.IsPathFullyQualified(value)
+    End Function
+
+    Private Shared Function OpenInExplorerCommand(id As String, place As String) As KitCommand
+        Return New KitCommand(id, Localization.T("Открыть в Проводнике"),
+            Async Function(c)
+                ' A share that does not answer takes long to say so: ask off the window's thread.
+                Dim found = Await Task.Run(Function() ExplorerArgument(place))
+                If found.Missing Then c.Session?.Notify(Localization.T("Путь не найден"), Tone.Warning)
+                If found.Argument IsNot Nothing Then
+                    System.Diagnostics.Process.Start(New System.Diagnostics.ProcessStartInfo("explorer.exe", found.Argument) With {
+                        .UseShellExecute = True})
+                End If
+            End Function) With {.Glyph = "content.folder", .HideCaption = True}
+    End Function
+
+    ''' <summary>What explorer.exe is given for a path of the journal: the folder itself, or the file selected in its
+    ''' folder. A path that is gone (a retired backup) opens the folder that held it when that one is still there,
+    ''' and is reported as missing.</summary>
+    Friend Shared Function ExplorerArgument(place As String) As (Argument As String, Missing As Boolean)
+        If IO.Directory.Exists(place) Then Return ($"""{place}""", False)
+        If IO.File.Exists(place) Then Return ($"/select,""{place}""", False)
+        Dim parent As String = IO.Path.GetDirectoryName(place)
+        If Not String.IsNullOrEmpty(parent) AndAlso IO.Directory.Exists(parent) Then Return ($"""{parent}""", True)
+        Return (Nothing, True)
     End Function
 
     Private Shared Function ToKit(t As ScheduledRowTone) As Tone

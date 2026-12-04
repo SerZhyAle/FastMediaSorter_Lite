@@ -14,7 +14,7 @@ Namespace Rows
     Friend NotInheritable Class InfoRowModel
         Inherits RowModel
 
-        Private ReadOnly _info As InfoSetting
+        Private _info As InfoSetting
         Private ReadOnly _timer As DispatcherTimer
         Private _running As CancellationTokenSource
         Private _text As String = ""
@@ -55,7 +55,7 @@ Namespace Rows
         End Property
 
         ''' <summary>The caption; a note without a caption is named by what it says.</summary>
-        Public ReadOnly Property AccessibleName As String
+        Public Overrides ReadOnly Property AccessibleName As String
             Get
                 Return If(String.IsNullOrWhiteSpace(PlainCaption), KitBidi.Plain(_text), PlainCaption)
             End Get
@@ -78,6 +78,17 @@ Namespace Rows
                 Return _info.Monospace
             End Get
         End Property
+
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As InfoSetting = TryCast(setting, InfoSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _info) Then Return
+            _info = fresh
+            Adopt(fresh)
+            RaiseChanged(NameOf(IsData))
+            RaiseChanged(NameOf(LtrValue))
+            RaiseChanged(NameOf(Monospace))
+            RaiseChanged(NameOf(AccessibleName))
+        End Sub
 
         Protected Overrides Sub ReadValue()
             If _info.Value IsNot Nothing AndAlso _running Is Nothing AndAlso _text.Length = 0 Then
@@ -151,12 +162,13 @@ Namespace Rows
     Friend NotInheritable Class StateRowModel
         Inherits RowModel
 
-        Private ReadOnly _stateSetting As StateSetting
+        Private _stateSetting As StateSetting
         Private _mark As String = "status.unknown"
         Private _markTone As Tone = Tone.Neutral
         Private _isBusy As Boolean
         Private _words As String = ""
         Private _repair As KitCommand
+        Private _line As RowCommandStrip
 
         Public Sub New(setting As StateSetting, scope As RowScope)
             MyBase.New(setting, scope)
@@ -210,6 +222,28 @@ Namespace Rows
 
         Public ReadOnly Property FollowCommand As DelegateUiCommand
 
+        Friend Overrides Sub Rebind(setting As SettingBase)
+            Dim fresh As StateSetting = TryCast(setting, StateSetting)
+            If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _stateSetting) Then Return
+            Dim wasLink As Boolean = IsLink
+            _stateSetting = fresh
+            Adopt(fresh)
+            If wasLink <> IsLink Then
+                RaiseChanged(NameOf(IsLink))
+                FollowCommand.RaiseCanExecuteChanged()
+            End If
+            SyncLine()
+        End Sub
+
+        ''' <summary>Hands the buttons already drawn their new commands; a different set of buttons draws a new line.</summary>
+        Private Sub SyncLine()
+            Dim line As List(Of KitCommand) = LineCommands()
+            If _line Is Nothing AndAlso line.Count = 0 Then Return
+            If _line IsNot Nothing AndAlso line.Count > 0 AndAlso _line.Retarget(line) Then Return
+            _line = Nothing
+            RaiseChanged(NameOf(RepairHost))
+        End Sub
+
         Public Sub Follow()
             If Scope.Session Is Nothing Then Return
             If _stateSetting.FollowAction IsNot Nothing Then
@@ -248,7 +282,9 @@ Namespace Rows
             If Not Object.ReferenceEquals(avail.Repair, _repair) Then
                 _repair = avail.Repair
                 RaiseChanged(NameOf(Repair))
-                RaiseChanged(NameOf(RepairHost))
+                SyncLine()
+            Else
+                _line?.RefreshEnabled()
             End If
         End Sub
 
@@ -261,13 +297,24 @@ Namespace Rows
         ''' <summary>The buttons of the state line: the declared command and the repair of the state, each once.</summary>
         Public ReadOnly Property RepairHost As Object
             Get
-                Dim line As New List(Of KitCommand)()
-                If Command IsNot Nothing Then line.Add(Command)
-                If _repair IsNot Nothing AndAlso Not Object.ReferenceEquals(_repair, Command) Then line.Add(_repair)
-                If line.Count = 0 Then Return Nothing
-                Return New RowCommandStrip(line, Scope.CommandContext, Scope.Host.Parts)
+                Dim line As List(Of KitCommand) = LineCommands()
+                If line.Count = 0 Then
+                    _line = Nothing
+                ElseIf _line Is Nothing OrElse System.Windows.Media.VisualTreeHelper.GetParent(_line) IsNot Nothing Then
+                    ' The template reads this twice (visibility and content), so a strip that is not drawn yet is
+                    ' handed out again: the one on screen must be the one SyncLine retargets.
+                    _line = New RowCommandStrip(line, Scope.CommandContext, Scope.Host.Parts)
+                End If
+                Return _line
             End Get
         End Property
+
+        Private Function LineCommands() As List(Of KitCommand)
+            Dim line As New List(Of KitCommand)()
+            If Command IsNot Nothing Then line.Add(Command)
+            If _repair IsNot Nothing AndAlso Not Object.ReferenceEquals(_repair, Command) Then line.Add(_repair)
+            Return line
+        End Function
 
         Private Shared Function GlyphForTone(tone As Tone) As String
             Select Case tone

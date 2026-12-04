@@ -26,6 +26,7 @@ Namespace Model
 
         Public Property Format As Func(Of KeyChord, String)   ' Nothing or "" from Format = the chord cannot be bound
         Public Property Check As Func(Of String, String)      ' a conflict warning for a pending combo, or Nothing
+        Public Property Display As Func(Of String, String)    ' the combo as a person reads it; Nothing = shown as stored
         Public Property Clear As Action
         Public Property Reset As Action
     End Class

@@ -23,6 +23,9 @@ Public NotInheritable Class AccentColors
     ''' <summary>Contrast white text needs on a filled accent.</summary>
     Private Const WhiteInkContrast As Double = 4.5R
 
+    ''' <summary>Contrast a focus frame, ring, or graphical stroke needs against its surface.</summary>
+    Public Const LineContrast As Double = 3.0R
+
     ''' <summary>The colour Windows stores as <c>AccentColor</c> (0xAABBGGRR) turned into an opaque colour; Nothing for
     ''' a missing value.</summary>
     Public Shared Function FromDwmAccent(abgr As Integer?) As Color?
@@ -62,6 +65,59 @@ Public NotInheritable Class AccentColors
     Public Shared Function ForDarkSurface(fallback As Color) As Color
         Dim chosen As Color? = FromDwmAccent(ReadDwmAccent())
         Return If(chosen.HasValue, Darkened(chosen.Value), fallback)
+    End Function
+
+    ''' <summary>Moves <paramref name="accent"/> along lightness toward white or black until it reaches
+    ''' <paramref name="minContrast"/> against <paramref name="surface"/>. An accent that already holds is returned as is.</summary>
+    Public Shared Function ForLine(accent As Color, surface As Color, Optional minContrast As Double = LineContrast) As Color
+        Return ForLine(accent, New Color() {surface}, minContrast)
+    End Function
+
+    ''' <summary>Moves <paramref name="accent"/> along lightness toward white or black until it reaches
+    ''' <paramref name="minContrast"/> against every surface in <paramref name="surfaces"/>.</summary>
+    Public Shared Function ForLine(accent As Color, surfaces As Color(), Optional minContrast As Double = LineContrast) As Color
+        If surfaces Is Nothing OrElse surfaces.Length = 0 OrElse HoldsContrast(accent, surfaces, minContrast) Then
+            Return accent
+        End If
+
+        Dim primary As Color = If(LowestContrast(Color.White, surfaces) >= LowestContrast(Color.Black, surfaces), Color.White, Color.Black)
+        Dim secondary As Color = If(primary.ToArgb() = Color.White.ToArgb(), Color.Black, Color.White)
+
+        Dim found As Color? = SearchLineTarget(accent, primary, surfaces, minContrast)
+        If found.HasValue Then Return found.Value
+        found = SearchLineTarget(accent, secondary, surfaces, minContrast)
+        If found.HasValue Then Return found.Value
+
+        Return primary
+    End Function
+
+    Private Shared Function HoldsContrast(candidate As Color, surfaces As Color(), minContrast As Double) As Boolean
+        For Each surface As Color In surfaces
+            If Contrast(candidate, surface) < minContrast Then Return False
+        Next
+        Return True
+    End Function
+
+    Private Shared Function LowestContrast(candidate As Color, surfaces As Color()) As Double
+        Dim best As Double = Double.MaxValue
+        For Each surface As Color In surfaces
+            Dim ratio As Double = Contrast(candidate, surface)
+            If ratio < best Then best = ratio
+        Next
+        Return best
+    End Function
+
+    Private Shared Function SearchLineTarget(accent As Color, target As Color, surfaces As Color(), minContrast As Double) As Color?
+        For stepIndex As Integer = 1 To 255
+            Dim amount As Double = stepIndex / 255.0R
+            Dim candidate As Color = Color.FromArgb(
+                255,
+                CInt(Math.Round(accent.R + (CInt(target.R) - CInt(accent.R)) * amount)),
+                CInt(Math.Round(accent.G + (CInt(target.G) - CInt(accent.G)) * amount)),
+                CInt(Math.Round(accent.B + (CInt(target.B) - CInt(accent.B)) * amount)))
+            If HoldsContrast(candidate, surfaces, minContrast) Then Return candidate
+        Next
+        Return Nothing
     End Function
 
     Private Shared cachedRead As Boolean

@@ -205,6 +205,119 @@ Public NotInheritable Class ListPageBodyFacts
             End Sub)
     End Sub
 
+    ''' <summary>FMSWIN-0571: the page's own Refresh runs on a refresh and the list loads what it left behind,
+    ''' RefreshEvery ticks while the page is the open one, and a change notice re-reads without a live read.</summary>
+    <Fact>
+    Public Sub Page_refresh_and_interval_run_while_the_page_is_open()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim data As New List(Of FixtureOperation)(ListPageFixtures.Data)
+                Dim notice As Action = Nothing
+                Dim liveReads As Integer = 0
+                Dim content As New ListPage With {
+                    .List = ListFixtures.Operations(data, New List(Of String)()),
+                    .Refresh = Function(token)
+                                   liveReads += 1
+                                   If liveReads = 1 Then
+                                       data.Add(New FixtureOperation With {
+                                           .Id = "op99997", .Name = "Поздняя операция", .Action = "Копировать",
+                                           .Source = "D:\Фото\Новая", .LastResult = "Готово", .Enabled = True})
+                                   End If
+                                   Return Task.CompletedTask
+                               End Function,
+                    .RefreshEvery = TimeSpan.FromMilliseconds(50),
+                    .Subscribe = Function(changed)
+                                     notice = changed
+                                     Return New TestSubscription(Sub()
+                                                                 End Sub)
+                                 End Function}
+                Dim page As New PageNode("ops-live", "Operations", "nav.list") With {.Content = Function() content}
+                Dim body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim live = DirectCast(body, Fms.UiKit.Rows.IPageBody)
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
+                    Dim before As Integer = ListPageFixtures.Data.Count
+
+                    ListTestHost.WaitFor(live.RefreshInPlace(), win.Dispatcher)
+                    Assert.True(liveReads >= 1)
+                    Assert.Equal(before + 1, body.List.Core.MatchedCount)
+
+                    ' the interval ticks on its own
+                    Dim seen As Integer = liveReads
+                    PumpUntil(win.Dispatcher, Function() liveReads >= seen + 2, 3)
+                    Assert.True(liveReads >= seen + 2, "RefreshEvery did not tick")
+
+                    ' a page that is not the open one neither ticks nor reads
+                    live.SetActive(False)
+                    seen = liveReads
+                    ListTestHost.WaitFor(live.RefreshInPlace(), win.Dispatcher)
+                    PumpUntil(win.Dispatcher, Function() False, 0.3)
+                    Assert.Equal(seen, liveReads)
+                    live.SetActive(True)
+                    PumpUntil(win.Dispatcher, Function() liveReads > seen, 3)
+                    Assert.True(liveReads > seen)
+
+                    live.Close()
+                    seen = liveReads
+                    notice()
+                    PumpUntil(win.Dispatcher, Function() False, 0.3)
+                    Assert.Equal(seen, liveReads)
+                Finally
+                    body.Close()
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    ''' <summary>A change notice only re-reads: a Refresh that raises its own change would loop.</summary>
+    <Fact>
+    Public Sub Subscribe_notice_does_not_start_a_live_read()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim data As New List(Of FixtureOperation)(ListPageFixtures.Data)
+                Dim notice As Action = Nothing
+                Dim liveReads As Integer = 0
+                Dim content As New ListPage With {
+                    .List = ListFixtures.Operations(data, New List(Of String)()),
+                    .Refresh = Function(token)
+                                   liveReads += 1
+                                   Return Task.CompletedTask
+                               End Function,
+                    .Subscribe = Function(changed)
+                                     notice = changed
+                                     Return New TestSubscription(Sub()
+                                                                 End Sub)
+                                 End Function}
+                Dim page As New PageNode("ops-notice", "Operations", "nav.list") With {.Content = Function() content}
+                Dim body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
+                    data.Add(New FixtureOperation With {
+                        .Id = "op99996", .Name = "Поздняя операция", .Action = "Копировать",
+                        .Source = "D:\Фото\Новая", .LastResult = "Готово", .Enabled = True})
+                    notice()
+                    PumpUntil(win.Dispatcher, Function() body.List.Core.MatchedCount > ListPageFixtures.Data.Count, 3)
+                    Assert.Equal(ListPageFixtures.Data.Count + 1, body.List.Core.MatchedCount)
+                    Assert.Equal(0, liveReads)
+                Finally
+                    body.Close()
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    Private Shared Sub PumpUntil(dispatcher As System.Windows.Threading.Dispatcher, done As Func(Of Boolean), seconds As Double)
+        Dim deadline As DateTime = DateTime.UtcNow.AddSeconds(seconds)
+        Do While Not done() AndAlso DateTime.UtcNow < deadline
+            ListTestHost.Pump(dispatcher)
+            System.Threading.Thread.Sleep(5)
+        Loop
+    End Sub
+
     <Fact>
     Public Sub Page_without_subscription_keeps_working()
         Sta.Run(

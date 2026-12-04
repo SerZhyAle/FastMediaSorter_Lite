@@ -44,6 +44,7 @@ Friend NotInheritable Class ImagesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("images", Localization.T("Изображения"), "view.screen") With {
+            .IdentityInk = "settingsNavViewing",
             .Purpose = Localization.T("Как показывается изображение, что рисуется вокруг него и как идёт слайд-шоу."),
             .HelpId = "settings.images",
             .Content = Function() Build(ctx)}

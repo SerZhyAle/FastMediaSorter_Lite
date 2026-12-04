@@ -69,6 +69,31 @@ Public NotInheritable Class RowModelFacts
     End Sub
 
     <Fact>
+    Public Sub Refusal_that_repeats_the_description_is_written_once()
+        Dim scope As New RowScope(New ShellFixtureHost(), New FakeSession(), "p1")
+        Dim setting As New BoolSetting("b1", "Login") With {
+            .Description = "The hint",
+            .Read = Function() True
+        }
+        Dim model As New BoolRowModel(setting, scope)
+        Dim raised As New List(Of String)()
+        AddHandler model.PropertyChanged, Sub(s, e) raised.Add(e.PropertyName)
+        Assert.Equal("The hint", model.DescriptionLine)
+
+        model.Refuse("The hint")
+        Assert.Equal("", model.DescriptionLine)
+        Assert.Equal("The hint", model.StateText)
+        Assert.Contains(NameOf(RowModel.DescriptionLine), raised)
+
+        model.Refuse("Another reason")
+        Assert.Equal("The hint", model.DescriptionLine)
+
+        model.Refuse("The hint")
+        model.ClearRefusal()
+        Assert.Equal("The hint", model.DescriptionLine)
+    End Sub
+
+    <Fact>
     Public Sub Dependent_row_missing_part_and_refresh_respect_editing_flag()
         Dim host As New ShellFixtureHost()
         host.FixtureParts.SetParts("viewer")
@@ -158,6 +183,8 @@ Public NotInheritable Class RowModelFacts
 
                 Assert.Equal("Read me", bare.AccessibleName)
                 Assert.Equal("State", named.AccessibleName)
+                Assert.Equal("Read me", bare.ToString())
+                Assert.Equal("State", named.ToString())
                 bare.Close()
                 named.Close()
             End Sub)

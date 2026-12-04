@@ -1,7 +1,11 @@
 Option Strict On
 
 Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
+Imports System.Windows.Input
 Imports Fms.UiKit.Model
 Imports Fms.UiKit.Rows
 Imports Ui.Tests.Fixtures
@@ -113,6 +117,79 @@ Public NotInheritable Class RowFrameFacts
                 Assert.Equal("", bench.Groups(0).SummaryText)
                 bench.Relayout(744.0)
                 Assert.NotNull(bench.Editor("hidden_b"))
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Group_header_peer_exposes_focus_name_control_type_and_expand_collapse()
+        Sta.Run(
+            Sub()
+                Dim flag1 As Boolean = True
+                Dim flag2 As Boolean = False
+                Dim collapsible As New SettingGroup("g_col", "Display") With {
+                    .InitiallyOpen = False,
+                    .Summary = Function() "2 items",
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b_col", "First option") With {
+                            .Read = Function() flag1,
+                            .Write = Sub(v) flag1 = v
+                        }
+                    }
+                }
+                Dim fixedGroup As New SettingGroup("g_fixed", "Fixed") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b_fixed", "Fixed option") With {
+                            .Read = Function() flag2,
+                            .Write = Sub(v) flag2 = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {collapsible, fixedGroup}, 744.0)
+                Dim blocks = RowBench.Descendants(Of GroupBlock)(bench.Root).ToArray()
+                Assert.Equal(2, blocks.Length)
+
+                Dim colHeader = TryCast(blocks(0).Template.FindName("PART_Header", blocks(0)), UIElement)
+                Assert.NotNull(colHeader)
+                Assert.IsType(Of GroupHeaderBand)(colHeader)
+                Assert.True(colHeader.Focusable)
+                Assert.True(KeyboardNavigation.GetIsTabStop(colHeader))
+
+                Dim peer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(colHeader)
+                Assert.NotNull(peer)
+                Assert.IsType(Of GroupHeaderAutomationPeer)(peer)
+                Assert.True(peer.IsControlElement())
+                Assert.True(peer.IsContentElement())
+                Assert.True(peer.IsKeyboardFocusable())
+                Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType())
+                Assert.Equal("Display", peer.GetName())
+                Assert.Equal("g_col", peer.GetAutomationId())
+                Assert.Equal("2 items", peer.GetHelpText())
+
+                Dim ec = TryCast(peer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                Assert.NotNull(ec)
+                Assert.Equal(ExpandCollapseState.Collapsed, ec.ExpandCollapseState)
+
+                ec.Expand()
+                Assert.True(bench.Groups(0).IsOpen)
+                Assert.Equal(ExpandCollapseState.Expanded, ec.ExpandCollapseState)
+                Assert.Equal("", peer.GetHelpText())
+
+                ec.Collapse()
+                Assert.False(bench.Groups(0).IsOpen)
+                Assert.Equal(ExpandCollapseState.Collapsed, ec.ExpandCollapseState)
+
+                Dim fixedHeader = TryCast(blocks(1).Template.FindName("PART_Header", blocks(1)), UIElement)
+                Assert.NotNull(fixedHeader)
+                Assert.False(fixedHeader.Focusable)
+                Assert.False(KeyboardNavigation.GetIsTabStop(fixedHeader))
+
+                Dim fixedPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(fixedHeader)
+                Assert.NotNull(fixedPeer)
+                Assert.False(fixedPeer.IsControlElement())
+                Assert.False(fixedPeer.IsContentElement())
+                Assert.Null(fixedPeer.GetPattern(PatternInterface.ExpandCollapse))
             End Sub)
     End Sub
 

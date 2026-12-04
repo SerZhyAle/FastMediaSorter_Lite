@@ -108,7 +108,7 @@ Partial Public Class Main_Form
                 response = CommandResponse.ForReason(request.RequestId, decision.RefusalReason, message)
             Else
                 response = ExecuteAppCommand(request, decision.Parsed, closeAfter,
-                                             Sub(late As CommandResponse) FinishAppCommand(request, late, False))
+                                             Sub(late As CommandResponse) FinishAppCommand(request, late))
             End If
         Catch ex As Exception
             AppFileLogger.LogException("App command", ex)
@@ -118,11 +118,28 @@ Partial Public Class Main_Form
 
         ' Nothing: the verb answers later, once, by itself.
         If response Is Nothing Then Return
-        FinishAppCommand(request, response, closeAfter)
+        If closeAfter Then response = CloseForQuit(response)
+        FinishAppCommand(request, response)
     End Sub
 
+    ''' <summary>
+    ''' quit closes first and answers after (FMSWIN-0596): a close step can refuse - an owned window that keeps its
+    ''' draft, an edited text, a fault in the closing handler - and the reply must not say "closed" for a window that
+    ''' stays. A close handed to the file-operation drain counts as done: --stop-jobs consented to it.
+    ''' </summary>
+    Private Function CloseForQuit(done As CommandResponse) As CommandResponse
+        Try
+            Close()
+        Catch ex As Exception
+            AppFileLogger.LogException("App command: quit", ex)
+        End Try
+        If is_Form_Closed OrElse IsDisposed OrElse IsCloseDrainActive() Then Return done
+        AppFileLogger.WriteLine("App command: quit - the close was refused, the window stays open")
+        Return CommandResponse.ForReason(done.RequestId, CommandReasons.OperationFailed, Localization.T("Команда не выполнена."))
+    End Function
+
     ''' <summary>The one place a reply is logged (verb, origin, caller, outcome - never a value, rule 16) and written.</summary>
-    Private Sub FinishAppCommand(request As CommandRequest, response As CommandResponse, closeAfter As Boolean)
+    Private Sub FinishAppCommand(request As CommandRequest, response As CommandResponse)
         AppFileLogger.WriteLine(CommandDispatch.DescribeForLog(request, response))
         Try
             CommandFiles.WriteWholeText(request.ReplyPath,
@@ -130,7 +147,6 @@ Partial Public Class Main_Form
         Catch ex As Exception
             AppFileLogger.LogException("App command: writing the reply", ex)
         End Try
-        If closeAfter Then Close()
     End Sub
 
     Private Function ExecuteAppCommand(request As CommandRequest, parsed As ParsedCommand, ByRef closeAfter As Boolean,

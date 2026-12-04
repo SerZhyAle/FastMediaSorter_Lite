@@ -148,9 +148,9 @@ function Get-DibBytes([Drawing.Bitmap]$Bitmap) {
     } finally { $w.Dispose(); $out.Dispose() }
 }
 
-function Get-IcoBytes([int[]]$Sizes, [string]$Variant, [string]$Tone) {
+function Get-IcoBytes([int[]]$Sizes, [string]$Variant, [string]$Tone, [bool]$Tray = $false) {
     $frames = @(foreach ($s in $Sizes) {
-        $bitmap = New-IdentityBitmap $s $Variant $Tone
+        $bitmap = New-IdentityBitmap $s $Variant $Tone $false $Tray
         try {
             if ($s -eq 256) { , (Convert-IdentityPng $bitmap) } else { , (Get-DibBytes $bitmap) }
         } finally { $bitmap.Dispose() }
@@ -279,7 +279,7 @@ try {
                 try { $bytes = Convert-IdentityPng $image } finally { $image.Dispose() }
                 $w = $r.Size; $h = $r.Size
             }
-            'ico' { $bytes = Get-IcoBytes $r.Sizes $variant $tone; $w = $r.Sizes[-1]; $h = $w }
+            'ico' { $bytes = Get-IcoBytes $r.Sizes $variant $tone ($r.Surfaces -contains 'app.tray'); $w = $r.Sizes[-1]; $h = $w }
             'composed' {
                 if ($r.Path -eq 'assets/social-card-1200x630.png' -and (Invoke-SocialCardCheck) -ne 0) {
                     if ($Check) { $findings.Add('The social cards differ from their current inputs.') }

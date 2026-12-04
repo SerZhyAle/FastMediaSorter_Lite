@@ -585,7 +585,9 @@ Public Class ImportedSettingsLimitsTests
             "FullTextReaderEnabled", "TextEditingEnabled", "TextTranslationEnabled", "TextWrap", "TextLineNumbers", "TextWhitespace", "TextStatusBar",
             "TextRememberEncoding", "TextRememberPosition", "TextSearchCase", "TextSearchWholeWord", "TextRegexSearch", "TextSyntaxHighlighting",
             "TextRecoveryAutosave", "TextBackupOnSave", "DocumentConverterEnabled", "DocumentOpenResultAutomatically", "DocumentReuseResults", "DocumentKeepCompletedResults",
-            "GesturesEnabled", "GesturesShowHud", "GesturesShowTrail"}
+            "GesturesEnabled", "GesturesShowHud", "GesturesShowTrail",
+            "ExplorerMenuEnabled", "ExplorerMenuOpenImages", "ExplorerMenuOpenVideoAudio", "ExplorerMenuOpenDocuments", "ExplorerMenuOpenArchives",
+            "ExplorerMenuOpenFolder", "ExplorerMenuConvertDocument", "ExplorerMenuScheduleBackup", "ExplorerMenuScheduleOperation", "ExplorerMenuShareFolder", "ExplorerMenuBroadcast"}
         Dim actual As New HashSet(Of String)(ModernViewerPreferences.WritableProperties().
                                              Where(Function(prop) prop.PropertyType = GetType(Boolean)).
                                              Select(Function(prop) prop.Name))
@@ -667,7 +669,9 @@ Public Class ImportedSettingsLimitsTests
             .DocumentConverterEnabled = True, .DocumentProcessingMode = "local", .DocumentConverterLocation = "C:\Tools\doc-html-translate.exe",
             .DocumentOpenResultAutomatically = False, .DocumentOcrMode = "force", .DocumentOcrLanguages = "rus+eng", .DocumentSourceLanguage = "en",
             .DocumentTargetLanguage = "uk", .DocumentLocalModel = "llama3.1:8b", .DocumentPaidCostLimit = 25, .DocumentJobTimeoutMinutes = 90, .DocumentResultCacheMb = 2048,
-            .DocumentResultRetentionDays = 30, .DocumentReuseResults = False, .DocumentResultDestination = "viewer", .DocumentKeepCompletedResults = True}
+            .DocumentResultRetentionDays = 30, .DocumentReuseResults = False, .DocumentResultDestination = "viewer", .DocumentKeepCompletedResults = True,
+            .ExplorerMenuEnabled = True, .ExplorerMenuOpenImages = False, .ExplorerMenuOpenVideoAudio = False, .ExplorerMenuOpenDocuments = False, .ExplorerMenuOpenArchives = False,
+            .ExplorerMenuOpenFolder = False, .ExplorerMenuConvertDocument = False, .ExplorerMenuScheduleBackup = False, .ExplorerMenuScheduleOperation = False, .ExplorerMenuShareFolder = False, .ExplorerMenuBroadcast = False}
         p.DocumentBookmarks = System.Text.Json.JsonSerializer.Serialize(New DocumentBookmark() {
             New DocumentBookmark With {.Identity = New DocumentIdentity With {.Path = "book.pdf", .Length = 1}, .Position = New DocumentReadingPosition With {.PageNumber = 4}, .Label = "chapter"}})
         p.DocumentAppearanceHistory = System.Text.Json.JsonSerializer.Serialize(New ModernViewerPreferences.DocumentAppearanceEntry() {

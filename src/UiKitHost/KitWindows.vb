@@ -80,6 +80,7 @@ Friend NotInheritable Class KitWindows
         If form Is Nothing Then Return
         If Not KitApp.CloseOwnedBy(form.Handle) Then
             e.Cancel = True
+            AppFileLogger.WriteLine("Kit windows: an owned window refused to close; the owner stays open")
         End If
     End Sub
 

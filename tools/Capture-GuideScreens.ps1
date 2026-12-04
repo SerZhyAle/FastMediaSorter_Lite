@@ -47,7 +47,8 @@ param(
     [switch]$Settings,
     [switch]$Ocr,
     [switch]$Share,
-    [switch]$All
+    [switch]$All,
+    [switch]$NoBuild
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -62,19 +63,20 @@ Add-Type -TypeDefinition $DpiPrelude
 [void][DpiAware]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
 
-if (-not ($Main -or $Settings -or $Ocr -or $Share)) { $All = $true }
+if ($All -or -not ($Main -or $Settings -or $Ocr -or $Share)) {
+    $Main = $true; $Settings = $true; $Ocr = $true; $Share = $true
+}
 
 $Root      = Split-Path $PSScriptRoot -Parent
 $Exe       = Join-Path $Root 'bin\Release\FastMediaSorter_LITE.exe'
-$Companion = Join-Path $Root 'bin\Release\FastMediaSorterCompanion.exe'
 $OutDir    = Join-Path $Root 'assets\guides'
+$CaptureUi = Join-Path $PSScriptRoot 'Capture-UiWindow.ps1'
 # Not $env:TEMP: the viewer shows the picture's path in its folder box and status bar,
 # and a temp path would print the user's account name into a published screenshot.
 $Work      = 'C:\Users\Public\FastMediaSorterGuideShots'
 $RegKey    = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
-if (-not (Test-Path $Exe)) { throw "Missing exe: $Exe (build first - build.ps1 -SkipInstaller)" }
-if ($Share -and -not (Test-Path $Companion)) { Write-Host "Share Manager exe missing, -Share skipped: $Companion"; $Share = $false }
+if (($Main -or $Ocr) -and -not (Test-Path $Exe)) { throw "Missing exe: $Exe (build first - build.ps1 -SkipInstaller)" }
 
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -265,16 +267,39 @@ function Restore-MachineState {
     }
 }
 
-# --- sample folder -----------------------------------------------------------------
-New-Item -ItemType Directory -Path $Work -Force | Out-Null
+# --- sample folder and borrowed state (Main / Ocr only) -----------------------------
+$needsBuiltViewer = ($Main -or $Ocr)
 $picPlain = Join-Path $Work '01-sample-picture.png'
 $picText  = Join-Path $Work '02-sample-text.png'
-New-SamplePicture $picPlain
-New-SamplePicture $picText -WithText
+if ($needsBuiltViewer) {
+    New-Item -ItemType Directory -Path $Work -Force | Out-Null
+    New-SamplePicture $picPlain
+    New-SamplePicture $picText -WithText
+    Get-Process FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Milliseconds 800
+    Borrow-MachineState
+}
 
-Get-Process FastMediaSorter_LITE, FastMediaSorterCompanion -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Milliseconds 800
-Borrow-MachineState
+function Invoke-KitGuideCapture([string]$window, [string]$page, [string]$targetName, [ref]$builtFlag) {
+    $scratch = Join-Path $Root "temp\guides\$targetName"
+    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+    New-Item -ItemType Directory -Path $scratch -Force | Out-Null
+    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    $args = @('-NoProfile', '-File', $CaptureUi, '-Window', $window, '-Page', $page,
+              '-Theme', 'light', '-Scale', '100', '-Language', 'en', '-Set', 'sharing', '-Shown', '-OutDir', $scratch)
+    if ($NoBuild -or $builtFlag.Value) { $args += '-NoBuild' }
+    & pwsh @args
+    $code = $LASTEXITCODE
+    $builtFlag.Value = $true
+    if ($code -ne 0) { throw "Capture-UiWindow failed ($code) for $window/$page" }
+    $png = @(Get-ChildItem -LiteralPath $scratch -Filter '*.png' -File -ErrorAction SilentlyContinue)
+    if ($png.Count -ne 1) { throw "Expected 1 PNG for $window/$page in $scratch, found $($png.Count)" }
+    $dest = Join-Path $OutDir "$targetName.png"
+    Copy-Item -LiteralPath $png[0].FullName -Destination $dest -Force
+    $bmp = [System.Drawing.Bitmap]::new($dest)
+    try { $size = "$($bmp.Width)x$($bmp.Height)" } finally { $bmp.Dispose() }
+    Write-Host "  wrote assets/guides/$targetName.png ($size)"
+}
 
 function Start-Viewer([string]$image) {
     # The viewer is single-instance: a second launch forwards its argument to the
@@ -295,6 +320,7 @@ function Shot-Hash([string]$path) {
     } finally { $sha.Dispose() }
 }
 
+$kitBuilt = $false
 try {
     # --- main window ---------------------------------------------------------------
     if ($Main) {
@@ -303,26 +329,11 @@ try {
         Save-Window $hwnd 'viewer-main'
     }
 
-    # --- settings pages --------------------------------------------------------------
+    # --- settings pages (30-F kit captures) ----------------------------------------
     if ($Settings) {
-        Write-Host 'Settings: F2 posted, one capture per UIA tab page'
-        $mainHwnd = Start-Viewer $picPlain
-        Post-Key $mainHwnd 0x71 2500   # F2 - the app opens its Settings window itself
-        $settingsHwnd = Find-WindowOfProcess $script:viewerProc.Id $mainHwnd
-        if ($settingsHwnd -eq [IntPtr]::Zero) { throw 'the Settings window did not open' }
-        $rootEl = [System.Windows.Automation.AutomationElement]::FromHandle($settingsHwnd)
-        $tabCond = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::TabItem)
-        $tabs = @($rootEl.FindAll([System.Windows.Automation.TreeScope]::Descendants, $tabCond))
-        if ($tabs.Count -eq 0) { throw 'no tab pages found in the Settings window' }
-        for ($i = 0; $i -lt $tabs.Count; $i++) {
-            $sel = $tabs[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
-            $sel.Select()
-            Start-Sleep -Milliseconds 1200
-            Save-Window $settingsHwnd ('settings-page-{0:d2}' -f ($i + 1))
-        }
-        Post-Key $settingsHwnd 0x1B 800   # Escape closes the dialog
+        Write-Host 'Settings: kit captures for settings/ocr and settings/files'
+        Invoke-KitGuideCapture 'settings' 'ocr' 'settings-ocr' ([ref]$kitBuilt)
+        Invoke-KitGuideCapture 'settings' 'files' 'settings-files' ([ref]$kitBuilt)
     }
 
     # --- OCR overlay -----------------------------------------------------------------
@@ -333,17 +344,15 @@ try {
         Save-Window $hwnd 'ocr-overlay'
     }
 
-    # --- Share Manager -----------------------------------------------------------------
+    # --- Share Manager (30-F kit capture) ------------------------------------------
     if ($Share) {
-        Write-Host 'Share: the Share Manager window'
-        $companionProc = Start-Process -FilePath $Companion -ArgumentList '--show' -PassThru
-        Start-Sleep -Seconds 8
-        $shareHwnd = Find-WindowOfProcess $companionProc.Id ([IntPtr]::Zero)
-        if ($shareHwnd -eq [IntPtr]::Zero) { Write-Host '  no Share Manager window appeared (tray start?) - capture skipped' }
-        else { Save-Window $shareHwnd 'share-manager' }
+        Write-Host 'Share: kit capture for share-main/network'
+        Invoke-KitGuideCapture 'share-main' 'network' 'settings-sftp' ([ref]$kitBuilt)
     }
 } finally {
-    Get-Process FastMediaSorter_LITE, FastMediaSorterCompanion -ErrorAction SilentlyContinue | Stop-Process -Force
-    Restore-MachineState
+    if ($needsBuiltViewer) {
+        Get-Process FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
+        Restore-MachineState
+    }
 }
 Write-Host 'Done. Curate assets/guides/: keep the shots the guides embed, delete the rest.'

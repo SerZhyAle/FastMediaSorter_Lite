@@ -16,6 +16,7 @@ Friend NotInheritable Class HistoryPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("history", Localization.T("История"), PageGlyph) With {
+            .IdentityInk = "settingsNavFiles",
             .Purpose = Localization.T("Недавние файлы и папки: откройте запись, удалите её или очистите список. Размер списков задаётся выше."),
             .HelpId = "settings.history",
             .Content = Function() Build(ctx)}

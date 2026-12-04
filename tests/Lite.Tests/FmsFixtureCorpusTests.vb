@@ -376,20 +376,23 @@ Public Class FmsEntrySurfaceTests
             Dim code As String = CodeOf(path)
             If relative <> "ResourceImportFlow.vb" AndAlso code.Contains("ResourceImportFlow.Run(") Then callers.Add(relative)
             If code.Contains("FmsConfigReadResult") AndAlso relative <> "Resources/FmsConfigReader.vb" AndAlso relative <> "ResourceImportFlow.vb" AndAlso
-               relative <> "Resources/FmsConfigExport.vb" AndAlso relative <> "Resource_List_Panel.vb" AndAlso relative <> "Resources/ResourceMessages.vb" AndAlso
+               relative <> "Resources/FmsConfigExport.vb" AndAlso relative <> "Resources/ResourceMessages.vb" AndAlso
                relative <> "Resources/FmsTunnelPaths.vb" AndAlso relative <> "Resources/PhoneConnectionIntake.vb" AndAlso
-               relative <> "Resources/Resource_Phone_Code_Form.vb" AndAlso
+               relative <> "Resources/PhoneCodeIntake.vb" AndAlso
+               relative <> "SettingsLogic/ResourceIntakeCommands.vb" AndAlso
+               relative <> "Ui/Viewer/Pages/ResourcesPage.vb" AndAlso
+               relative <> "Ui/Viewer/Dialogs/ResourceHandOverDialogs.vb" AndAlso
                relative <> "Main_Form.ResourceOpen.vb" AndAlso
-               relative <> "FastMediaSorterCompanion/Forms/Phone_Code_Intake_Form.vb" AndAlso
                relative <> "FastMediaSorterCompanion/Core/PhoneIntakeFlow.vb" Then      ' 171 C1: the pasted-code reader; 227: the phone intake door, and the dropped-file door's shared import tail
                 Assert.Fail(relative & " handles a read result but is not a known entry surface; route it through ResourceImportFlow and add it here on purpose")
             End If
         Next
-        ' The three surfaces of today: the open dialog and the clipboard (the resource list), and a dropped/launched file.
-        Assert.Equal({"Main_Form.ResourceOpen.vb", "Resource_List_Panel.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
-        ' The phone-receive window prevalidates pasted text; its caller still owns the one import flow.
-        Assert.Contains("PhoneConnectionIntake.ReadText(qr.Text)", CodeOf(System.IO.Path.Combine(srcRoot, "Resources", "Resource_Phone_Code_Form.vb")))
-        Assert.Contains("ImportAndRefresh(PhoneConnectionIntake.ReadText(form.ReceivedCode))", CodeOf(System.IO.Path.Combine(srcRoot, "Resource_List_Panel.vb")))
+        ' The entry surfaces: the viewer Settings/Resources page, and a dropped/launched/forwarded file on Main_Form.
+        Assert.Equal({"Main_Form.ResourceOpen.vb", "Ui/Viewer/Pages/ResourcesPage.vb"}, callers.OrderBy(Function(c) c, StringComparer.Ordinal).ToArray())
+        ' The phone-receive dialog prevalidates pasted text via PhoneCodeIntake.Accept; the caller still owns the one import flow.
+        Assert.Contains("PhoneConnectionIntake.ReadText(code)", CodeOf(System.IO.Path.Combine(srcRoot, "Resources", "PhoneCodeIntake.vb")))
+        Assert.Contains("PhoneCodeIntake.Accept(qr.Text)", CodeOf(System.IO.Path.Combine(srcRoot, "Ui", "Viewer", "Dialogs", "ResourceHandOverDialogs.vb")))
+        Assert.Contains("ImportAsync(ctx, c, PhoneConnectionIntake.ReadText(code))", CodeOf(System.IO.Path.Combine(srcRoot, "Ui", "Viewer", "Pages", "ResourcesPage.vb")))
 
         Dim flow As String = CodeOf(System.IO.Path.Combine(srcRoot, "ResourceImportFlow.vb"))
         Dim run As Integer = flow.IndexOf("Shared Function Run(", StringComparison.Ordinal)

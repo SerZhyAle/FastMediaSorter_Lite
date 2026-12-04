@@ -35,6 +35,7 @@ Namespace Lists
             Dim gap = host.Metrics().Gap
             _mark = New KitGlyph With {.VerticalAlignment = VerticalAlignment.Center, .Margin = New Thickness(gap, 0, 0, 0)}
             _mark.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+            Probe.ProbeHint.SetAllow(_mark, Probe.ProbeAllow.Decorative)
             DockPanel.SetDock(_mark, Dock.Left)
             layout.Children.Add(_mark)
 

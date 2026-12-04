@@ -86,8 +86,7 @@
     <EmbeddedResource Include="..\..\assets\exchange-mark\svg\*.svg"><LogicalName>FmsPayloadexchange-mark/svg/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\assets\glyphs\*.svg"><LogicalName>FmsPayloadglyphs/%(Filename)%(Extension)</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\..\help-map.json"><LogicalName>help-map.json</LogicalName></EmbeddedResource>
-    <!-- The settings page rail (ticket 243 T-7a): the control and its pure rules, whole-file "#If Not NETFRAMEWORK". -->
-    <Compile Include="..\..\src\SettingsRail.vb"><Link>Linked\SettingsRail.vb</Link></Compile>
+    <!-- The settings page rail pure rules (ticket 243 T-7a): whole-file "#If Not NETFRAMEWORK". -->
     <Compile Include="..\..\src\Support\SettingsRailRules.vb"><Link>Linked\Support\SettingsRailRules.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsSearchRules.vb"><Link>Linked\SettingsSearchRules.vb</Link></Compile>
     <!-- The row grid and the drawn checkbox of 127: pure layout arithmetic and a Paint-only
@@ -584,6 +583,9 @@
       <Link>Linked\Resources\FmsImportRules.vb</Link>
     </Compile>    <Compile Include="..\..\src\SettingsImport.vb">
       <Link>Linked\SettingsImport.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\SettingsBackupEnvelope.vb">
+      <Link>Linked\SettingsBackupEnvelope.vb</Link>
     </Compile>
     <Compile Include="..\..\src\SettingsPersistence.vb">
       <Link>Linked\SettingsPersistence.vb</Link>
@@ -1450,6 +1452,10 @@
          viewer started on a clean profile before any exchange client code existed, and its PROVENANCE.txt,
          which DualModeFixtures checks first). Captured by tests\Integration\ExchangeBaseline.ps1. -->
     <None Include="TestData\exchange-vectors\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestData\settings-backup-vectors\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>TestData\settings-backup-vectors\%(Filename)%(Extension)</Link>
+    </None>
     <None Include="TestData\dual-mode\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>TestData\dual-mode\%(Filename)%(Extension)</Link>

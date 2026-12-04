@@ -258,6 +258,7 @@ Namespace Dialogs
                     .Margin = New Thickness(0, 0, m.AnswerGap, 0)
                 }
                 glyph.SetResourceReference(KitGlyph.InkProperty, InkKeyFor(spec.Tone))
+                Probe.ProbeHint.SetAllow(glyph, Probe.ProbeAllow.Decorative)
                 DockPanel.SetDock(glyph, Dock.Left)
                 row.Children.Add(glyph)
             End If

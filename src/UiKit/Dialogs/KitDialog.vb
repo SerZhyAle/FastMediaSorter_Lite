@@ -356,6 +356,11 @@ Namespace Dialogs
             _view.Closed()
         End Sub
 
+        Protected Overrides Sub OnDpiChanged(oldDpi As DpiScale, newDpi As DpiScale)
+            MyBase.OnDpiChanged(oldDpi, newDpi)
+            EditorHooks.ResetTextBoxLineMetrics(Me)
+        End Sub
+
         Private Function CurrentMetrics() As KitMetrics
             Return If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
         End Function

@@ -290,7 +290,7 @@ Friend NotInheritable Class PanelColourModel
         Next
 
         Dim destructiveInk As Color = SolveDangerInk(If(dark, ThemePalette.Dark.Danger, ThemePalette.Light.Danger),
-                                                     ink, {fill, hover, pressed}, textNeeded)
+                                                     ink, {fill, hover, pressed})
 
         Dim setOpacity As Double = percent / 100.0R
         Dim stateFills As Color() = {fill, hover}
@@ -477,15 +477,17 @@ Friend NotInheritable Class PanelColourModel
 
     ''' <summary>R-7 destructive ink (STYLE_FINAL 8.7 / AM-14 / FMSWIN-0530): Danger role ink on the neutral
     ''' panel face (fill, hover, pressed), moved toward the panel ink only as far as needed to hold the text
-    ''' floor both opaque and across worst-case translucency.</summary>
-    Private Shared Function SolveDangerInk(role As Color, ink As Color, fills As Color(), textOpacity As Double) As Color
+    ''' floor on those faces. Translucency is the R-10 scrim's job, solved per fill/ink pair where the item is
+    ''' painted: demanding it here, at the opacity the panel ink itself only just needs, left no share short of
+    ''' the panel ink and the item lost its red.</summary>
+    Private Shared Function SolveDangerInk(role As Color, ink As Color, fills As Color()) As Color
         Dim target As Double = PanelColourMetrics.TextFloor + PanelColourMetrics.FloorMargin
         Dim candidate As Color = Opaque(role)
         Dim share As Single = 0.0F
         While share < 1.0F
             Dim ok As Boolean = True
             For Each f As Color In fills
-                If ContrastRatio(candidate, f) < target OrElse WorstCaseContrast(f, candidate, textOpacity) < target Then
+                If ContrastRatio(candidate, f) < target Then
                     ok = False
                     Exit For
                 End If

@@ -4,6 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Diagnostics
+Imports System.Globalization
 Imports System.IO
 Imports System.Runtime.InteropServices
 Imports System.Text
@@ -35,6 +36,60 @@ Public Class ShownCapture
 
         Sta.Run(
             Sub()
+                Dim sets = req.Sets
+
+                Dim surfaceRoutes As IReadOnlyList(Of ProductRoute) = ProductRoute.SurfaceEntries(req.Window)
+                If surfaceRoutes.Count > 0 Then
+                    If sets Is Nothing OrElse sets.Length = 0 Then
+                        CaptureRequest.AppendResult(req.ResultFile, "", "error", "-Set is required with -Shown")
+                        Return
+                    End If
+                    Dim surfProf As KitProfile = If(String.Equals(req.Profile, "ordinary", StringComparison.OrdinalIgnoreCase),
+                                                    KitProfile.Ordinary, KitProfile.Compact)
+                    Dim requestedPages = If(req.Pages, Array.Empty(Of String)())
+                    Dim chosenSurfaces As List(Of ProductRoute)
+                    If requestedPages.Length = 0 OrElse requestedPages.Any(Function(p) String.Equals(p, "all", StringComparison.OrdinalIgnoreCase)) Then
+                        chosenSurfaces = surfaceRoutes.ToList()
+                    Else
+                        chosenSurfaces = surfaceRoutes.Where(Function(r) requestedPages.Contains(r.DialogId, StringComparer.Ordinal)).ToList()
+                    End If
+                    If chosenSurfaces.Count = 0 Then
+                        CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
+                        Return
+                    End If
+                    For Each surfaceRoute In chosenSurfaces
+                        For Each st As String In req.States
+                            For Each setId As String In sets
+                                For Each lang As String In req.Languages
+                                    For Each theme As String In req.Themes
+                                        For Each sc As Integer In req.Scales
+                                            Dim scene As New ProbeScene With {
+                                                .Language = lang,
+                                                .ScalePercent = sc,
+                                                .InterfacePercent = req.[Interface],
+                                                .TextPercent = req.Text,
+                                                .Profile = surfProf,
+                                                .Theme = theme,
+                                                .SetId = setId,
+                                                .Size = req.Size,
+                                                .State = st
+                                            }
+                                            If String.Equals(setId, SceneSets.Live, StringComparison.OrdinalIgnoreCase) Then
+                                                CaptureProduct(req, scene, False, surfaceRoute.DialogId, Catalogs.Viewer, True)
+                                            Else
+                                                CaptureRequest.AppendResult(req.ResultFile,
+                                                    Path.Combine(req.OutDir, CaptureName.FileName(req.Window, surfaceRoute.DialogId, scene)),
+                                                    "not-applicable")
+                                            End If
+                                        Next
+                                    Next
+                                Next
+                            Next
+                        Next
+                    Next
+                    Return
+                End If
+
                 Dim programs As String() = Catalogs.ProgramsOf(req.Window)
 
                 Dim entries = ReviewCapture.ResolveEntries(programs, req)
@@ -43,7 +98,6 @@ Public Class ShownCapture
                     Return
                 End If
 
-                Dim sets = req.Sets
                 If sets Is Nothing OrElse sets.Length = 0 Then
                     CaptureRequest.AppendResult(req.ResultFile, "", "error", "-Set is required with -Shown")
                     Return
@@ -65,6 +119,10 @@ Public Class ShownCapture
                         initialCatalog = Catalogs.Build(program, "default")
                     End Using
                     KitApp.EnsureForTest(baseHost, initialCatalog)
+                    ' A single-page or canvas window draws no navigation, so no element carries its page id (FMSWIN-0572 / FMSWIN-0597).
+                    Dim windowSpec As WindowSpec = initialCatalog.Find(req.Window)
+                    Dim singlePage As Boolean = windowSpec IsNot Nothing AndAlso
+                        (windowSpec.Kind = WindowKind.SinglePage OrElse windowSpec.Kind = WindowKind.Canvas)
 
                     For Each st As String In req.States
                         For Each setId As String In sets
@@ -83,7 +141,7 @@ Public Class ShownCapture
                                             .State = st
                                         }
                                         If String.Equals(setId, SceneSets.Live, StringComparison.OrdinalIgnoreCase) Then
-                                            CaptureProduct(req, scene, isDialog, entryId, program)
+                                            CaptureProduct(req, scene, isDialog, entryId, program, singlePage)
                                         Else
                                             CaptureTestHost(req, program, baseHost, scene, isDialog, entryId)
                                         End If
@@ -183,7 +241,7 @@ Public Class ShownCapture
                     Return
                 End If
 
-                Dim bmp As BitmapSource = Grab(hwnd)
+                Dim bmp As BitmapSource = Grab(hwnd, CultureInfo.GetCultureInfo(scene.Language).TextInfo.IsRightToLeft)
                 Dim refusal As String = RenderCheck.Refusal(bmp, 0, 0)
                 If refusal IsNot Nothing Then
                     CaptureRequest.AppendResult(req.ResultFile, outPath, "blank", refusal)
@@ -212,29 +270,37 @@ Public Class ShownCapture
         End Try
     End Sub
 
-    Private Shared Sub CaptureProduct(req As CaptureRequest, scene As ProbeScene, isDialog As Boolean, entryId As String, program As String)
+    ''' <summary>How long a started program has to show its landing window (or the host window of a route): a cold start
+    ''' of a heavy settings page took longer than 5 s in 3 of 8 scenes of the FMSWIN-0572 run.</summary>
+    Friend Const LandingTimeoutMs As Integer = 15000
+
+    ''' <summary>How long one route control has to appear after the previous step; a page that is drawn only after the
+    ''' account connects (external-control) appears a few seconds after the landing.</summary>
+    Friend Const StepTimeoutMs As Integer = 10000
+
+    ''' <summary>How long the last press of a route has to show its dialog: the send-logs dialog collects its report
+    ''' before it appears and took 6 to 12 s on the capture machine (FMSWIN-0597).</summary>
+    Friend Const DialogTimeoutMs As Integer = 30000
+
+    Private Shared Sub CaptureProduct(req As CaptureRequest, scene As ProbeScene, isDialog As Boolean, entryId As String, program As String,
+                                      singlePage As Boolean)
         Dim outPath As String = Path.Combine(req.OutDir, CaptureName.FileName(req.Window, entryId, scene))
 
-        If Not String.Equals(scene.State, "default", StringComparison.Ordinal) Then
-            CaptureRequest.AppendResult(req.ResultFile, outPath, "error", "product host accepts only state 'default'")
-            Return
-        End If
-
-        If String.Equals(scene.Theme, "contrast", StringComparison.OrdinalIgnoreCase) AndAlso Not SystemParameters.HighContrast Then
-            CaptureRequest.AppendResult(req.ResultFile, outPath, "error", "the desktop is not in high contrast")
-            Return
-        End If
-
         Dim manager As Boolean = String.Equals(program, "manager", StringComparison.Ordinal)
-        ' A dialog without a product command of its own is reached through a declared route (ProductRoutes.vb): the
-        ' product landing, then the controls named by automation ID.
-        Dim route As ProductRoute = If(isDialog, ProductRoute.Find(req.Window, entryId), Nothing)
-        Dim arguments As String() = If(route IsNot Nothing, route.Arguments,
-                                       ProductArguments(req.Window, entryId, manager, isDialog))
-        If arguments Is Nothing Then
+        ' A target without a CLI command of its own (or requiring post-steps / compositing) is driven along a declared
+        ' route (ProductRoutes.vb): the product landing, then automation IDs.
+        Dim route As ProductRoute = ProductRoute.Find(req.Window, entryId, scene.State, isDialog)
+        If Not String.Equals(scene.State, "default", StringComparison.Ordinal) AndAlso route Is Nothing Then
+            CaptureRequest.AppendResult(req.ResultFile, outPath, "error", "product host accepts only state 'default' or a declared route state")
+            Return
+        End If
+        Dim rawArguments As String() = If(route IsNot Nothing, route.Arguments,
+                                          ProductArguments(req.Window, entryId, manager, isDialog))
+        If rawArguments Is Nothing Then
             CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"no capture route opens {req.Window}/{entryId} in the built program")
             Return
         End If
+        Dim arguments As String() = ExpandRouteArguments(rawArguments)
 
         ' A disposable capture profile (FMSWIN-0486): language and theme are written into that profile's own settings
         ' hive and read back before the program starts, so the sidecar can say they were verified. In any other
@@ -247,7 +313,7 @@ Public Class ShownCapture
         Dim profileLabel As String = If(ownProfile, "own:" & Environment.UserName, disposableProfile)
         If route IsNot Nothing AndAlso profileLabel.Length = 0 Then
             CaptureRequest.AppendResult(req.ResultFile, outPath, "error",
-                $"opening this dialog for capture requires a disposable capture profile or {OwnProfileVariable}=1")
+                $"opening this route for capture requires a disposable capture profile or {OwnProfileVariable}=1")
             Return
         End If
         Dim verifiedLanguage As String = "unverified"
@@ -281,17 +347,18 @@ Public Class ShownCapture
                                RepoRoot.Combine("bin", "Release", relativeExe),
                                Path.Combine(productDir, relativeExe))
         Dim start As New ProcessStartInfo(exe) With {.UseShellExecute = False, .WorkingDirectory = Path.GetDirectoryName(exe)}
-        start.Environment("FMS_UI_KIT") = If(route IsNot Nothing, route.HostWindow, req.Window)
+        start.Environment("FMS_UI_KIT") = If(route IsNot Nothing AndAlso Not route.NeedsViewerChrome, route.HostWindow, req.Window)
         For Each argument As String In arguments
             start.ArgumentList.Add(argument)
         Next
 
         ' Configured last, right before the program starts, so every earlier refusal leaves the hive untouched.
+        Dim pinChrome As Boolean = route IsNot Nothing AndAlso route.NeedsViewerChrome
         Dim ownSnapshot As Dictionary(Of String, String) = Nothing
         If profileLabel.Length > 0 Then
             Dim profileRefusal As String = If(ownProfile,
-                ConfigureOwnProfile(scene.Language, scene.Theme, ownSnapshot),
-                ConfigureDisposableProfile(scene.Language, scene.Theme))
+                ConfigureOwnProfile(scene.Language, scene.Theme, ownSnapshot, pinChrome),
+                ConfigureDisposableProfile(scene.Language, scene.Theme, pinChrome))
             If profileRefusal IsNot Nothing Then
                 RestoreOwnProfile(ownSnapshot)
                 CaptureRequest.AppendResult(req.ResultFile, outPath, "error", profileRefusal)
@@ -301,29 +368,116 @@ Public Class ShownCapture
             verifiedTheme = scene.Theme
         End If
 
+        Dim cursorBackup As NativeCapture.NativePoint? = Nothing
         Try
             Using startedProcess As Process = Process.Start(start)
                 Dim hwnd As IntPtr = IntPtr.Zero
+                Dim overlayToClose As IntPtr = IntPtr.Zero
                 Try
-                    If route IsNot Nothing Then
-                        hwnd = OpenRouteDialog(startedProcess.Id, route)
+                    Dim rtl As Boolean = CultureInfo.GetCultureInfo(scene.Language).TextInfo.IsRightToLeft
+                    Dim bmp As BitmapSource = Nothing
+                    Dim targetKind As ProductRoute.RouteTargetKind? = If(route IsNot Nothing, CType(route.TargetKind, ProductRoute.RouteTargetKind?), Nothing)
+
+                    If Not targetKind.HasValue Then
+                        hwnd = TopWindowOf(startedProcess.Id, LandingTimeoutMs,
+                                           Function(candidate) ShowsProductPage(candidate, req.Window, entryId, singlePage))
+                        If hwnd = IntPtr.Zero Then
+                            CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
+                            Return
+                        End If
+                        Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
+                        If scaleRefusal IsNot Nothing Then
+                            CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                            Return
+                        End If
+                        bmp = GrabLoaded(hwnd, rtl)
                     Else
-                        hwnd = TopWindowOf(startedProcess.Id, 5000, Function(candidate) ShowsProductPage(candidate, req.Window, entryId))
-                    End If
-                    If hwnd = IntPtr.Zero Then
-                        CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
-                        Return
+                        Select Case targetKind.Value
+                            Case ProductRoute.RouteTargetKind.Dialog, ProductRoute.RouteTargetKind.DialogState
+                                hwnd = OpenRouteDialog(startedProcess.Id, route)
+                                If hwnd = IntPtr.Zero Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
+                                    Return
+                                End If
+                                Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
+                                If scaleRefusal IsNot Nothing Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                                    Return
+                                End If
+                                If targetKind.Value = ProductRoute.RouteTargetKind.DialogState Then
+                                    Dim stepFailure As String = ""
+                                    If Not RunPostStepsOnWindow(startedProcess.Id, hwnd, route.PostSteps, cursorBackup, stepFailure) Then
+                                        CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"post-steps failed for {req.Window}/{entryId} ({scene.State}): {stepFailure}")
+                                        Return
+                                    End If
+                                    Thread.Sleep(300)
+                                End If
+                                bmp = GrabLoaded(hwnd, rtl)
+
+                            Case ProductRoute.RouteTargetKind.PageOverlay
+                                hwnd = TopWindowOf(startedProcess.Id, LandingTimeoutMs,
+                                                   Function(candidate) ShowsProductPage(candidate, req.Window, entryId, singlePage))
+                                If hwnd = IntPtr.Zero Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
+                                    Return
+                                End If
+                                Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
+                                If scaleRefusal IsNot Nothing Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                                    Return
+                                End If
+                                NativeCapture.SetForegroundWindow(hwnd)
+                                Thread.Sleep(150)
+                                Dim stepFailure As String = ""
+                                Dim before As List(Of IntPtr) = VisibleWindowsOf(startedProcess.Id)
+                                If Not RunPostStepsOnWindow(startedProcess.Id, hwnd, route.PostSteps, cursorBackup, stepFailure) Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"post-steps failed for {req.Window}/{entryId} ({scene.State}): {stepFailure}")
+                                    Return
+                                End If
+                                Dim popupHwnd As IntPtr = FindPopupWindow(startedProcess.Id, before, route.OverlayKind)
+                                If popupHwnd = IntPtr.Zero Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the popup did not open for {req.Window}/{entryId} ({scene.State}); the window {If(NativeCapture.GetForegroundWindow() = hwnd, "held", "did not hold")} the foreground")
+                                    Return
+                                End If
+                                If route.OverlayKind = ProductRoute.OverlayPopupKind.Menu Then overlayToClose = popupHwnd
+                                Thread.Sleep(150)
+                                bmp = GrabComposite(hwnd, New IntPtr() {popupHwnd}, rtl, clipToBase:=False)
+
+                            Case ProductRoute.RouteTargetKind.Window
+                                Dim buttonName As String = LocalizedViewerText(route.ChromeButtonKey, scene.Language)
+                                hwnd = OpenViewerKitWindow(startedProcess.Id, route.ChromePanel, buttonName, route.Window)
+                                If hwnd = IntPtr.Zero Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
+                                    Return
+                                End If
+                                Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
+                                If scaleRefusal IsNot Nothing Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                                    Return
+                                End If
+                                bmp = GrabLoaded(hwnd, rtl)
+
+                            Case ProductRoute.RouteTargetKind.ViewerSurface
+                                hwnd = WaitForViewerWithChrome(startedProcess.Id)
+                                If hwnd = IntPtr.Zero Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the started program did not show {req.Window}/{entryId}")
+                                    Return
+                                End If
+                                Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
+                                If scaleRefusal IsNot Nothing Then
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                                    Return
+                                End If
+                                Thread.Sleep(600)
+                                Dim overlays As List(Of IntPtr) = CollectVisibleOverlays(startedProcess.Id, hwnd)
+                                bmp = GrabComposite(hwnd, overlays, rtl, clipToBase:=True)
+                        End Select
                     End If
 
-                    ' The window follows the requested scale to a monitor that stands at it; the observed scale of the
-                    ' window itself, not the request, is what the capture is attested at.
-                    Dim scaleRefusal As String = MoveToScale(hwnd, scene.ScalePercent)
-                    If scaleRefusal IsNot Nothing Then
-                        CaptureRequest.AppendResult(req.ResultFile, outPath, "error", scaleRefusal)
+                    If bmp Is Nothing Then
+                        CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"{req.Window}/{entryId} still shows its loading placeholder or could not be grabbed")
                         Return
                     End If
-
-                    Dim bmp As BitmapSource = Grab(hwnd)
                     Dim refusal As String = RenderCheck.Refusal(bmp, 0, 0)
                     If refusal IsNot Nothing Then
                         CaptureRequest.AppendResult(req.ResultFile, outPath, "blank", refusal)
@@ -332,8 +486,9 @@ Public Class ShownCapture
 
                     ' The registry value says what was asked; the picture says what the program drew. A dark window
                     ' that renders light (or the reverse) is not attested as the requested theme.
-                    If profileLabel.Length > 0 Then
-                        Dim themeRefusal As String = ThemeRenderRefusal(scene.Theme, MeanLuminance(bmp))
+                    Dim skipThemeCheck As Boolean = (route IsNot Nothing AndAlso route.TargetKind = ProductRoute.RouteTargetKind.ViewerSurface)
+                    If profileLabel.Length > 0 AndAlso Not skipThemeCheck Then
+                        Dim themeRefusal As String = ThemeRenderRefusal(scene.Theme, ThemeLuminance(bmp, req.Window))
                         If themeRefusal IsNot Nothing Then
                             CaptureRequest.AppendResult(req.ResultFile, outPath, "error", themeRefusal)
                             Return
@@ -341,17 +496,51 @@ Public Class ShownCapture
                     End If
 
                     PageRenderer.Save(bmp, outPath)
+                    Dim buildNumber As String = ReadExeBuildNumber(exe)
                     WriteSidecar(outPath, "product-exe", profileLabel, req, scene, entryId, bmp.PixelWidth, bmp.PixelHeight,
-                                 language:=verifiedLanguage, theme:=verifiedTheme)
+                                 language:=verifiedLanguage, theme:=verifiedTheme, buildNumber:=buildNumber)
                     CaptureRequest.AppendResult(req.ResultFile, outPath, "ok")
                 Finally
+                    If cursorBackup.HasValue Then
+                        NativeCapture.SetCursorPos(cursorBackup.Value.X, cursorBackup.Value.Y)
+                    End If
+                    If overlayToClose <> IntPtr.Zero Then
+                        NativeCapture.PostMessageW(overlayToClose, &H1FUI, IntPtr.Zero, IntPtr.Zero)
+                        NativeCapture.PostMessageW(overlayToClose, &H10UI, IntPtr.Zero, IntPtr.Zero)
+                    End If
                     If Not startedProcess.HasExited Then
-                        ' A routed dialog is closed through its own cancel path (WM_CLOSE) before the program is asked to exit.
-                        If route IsNot Nothing AndAlso hwnd <> IntPtr.Zero Then NativeCapture.PostMessageW(hwnd, &H10UI, IntPtr.Zero, IntPtr.Zero)
-                        startedProcess.CloseMainWindow()
-                        If Not startedProcess.WaitForExit(10000) Then
-                            startedProcess.Kill()
-                            startedProcess.WaitForExit(2000)
+                        ' A routed modal dialog or modal kit window is closed through WM_CLOSE before the program exits.
+                        Dim shouldCloseHwnd As Boolean = route IsNot Nothing AndAlso hwnd <> IntPtr.Zero AndAlso
+                            (route.TargetKind = ProductRoute.RouteTargetKind.Dialog OrElse
+                             route.TargetKind = ProductRoute.RouteTargetKind.DialogState OrElse
+                             route.TargetKind = ProductRoute.RouteTargetKind.Window)
+                        If shouldCloseHwnd Then
+                            NativeCapture.PostMessageW(hwnd, &H10UI, IntPtr.Zero, IntPtr.Zero)
+                            Dim closeDeadline As Long = Environment.TickCount64 + 2000L
+                            While Environment.TickCount64 < closeDeadline AndAlso NativeCapture.IsWindowVisible(hwnd)
+                                Thread.Sleep(50)
+                            End While
+                        End If
+                        If manager Then
+                            Try
+                                Dim quitInfo As New ProcessStartInfo(exe) With {
+                                    .UseShellExecute = False,
+                                    .CreateNoWindow = True,
+                                    .WorkingDirectory = Path.GetDirectoryName(exe)}
+                                quitInfo.ArgumentList.Add("quit")
+                                Using quitProc As Process = Process.Start(quitInfo)
+                                    If quitProc IsNot Nothing Then quitProc.WaitForExit(3000)
+                                End Using
+                            Catch
+                            End Try
+                            startedProcess.WaitForExit(5000)
+                        End If
+                        If Not startedProcess.HasExited Then
+                            startedProcess.CloseMainWindow()
+                            If Not startedProcess.WaitForExit(10000) Then
+                                startedProcess.Kill()
+                                startedProcess.WaitForExit(2000)
+                            End If
                         End If
                     End If
                 End Try
@@ -366,16 +555,16 @@ Public Class ShownCapture
 
     ''' <summary>
     ''' Drives the started program along a declared route and returns the handle of the dialog it shows, or zero when
-    ''' the host window, one of the controls or the dialog did not appear within 5 s each (nothing is then captured).
+    ''' the host window, one of the controls or the dialog did not appear in time (nothing is then captured).
     ''' </summary>
     Private Shared Function OpenRouteDialog(processId As Integer, route As ProductRoute) As IntPtr
-        Dim hostWindow As IntPtr = TopWindowOf(processId, 5000,
+        Dim hostWindow As IntPtr = TopWindowOf(processId, LandingTimeoutMs,
             Function(candidate) AutomationIdOf(candidate) = route.HostWindow AndAlso RouteControl(candidate, route.Steps(0)) IsNot Nothing)
         If hostWindow = IntPtr.Zero Then Return IntPtr.Zero
 
         For Each routeStep As ProductRoute.RouteStep In route.Steps
             Dim control As AutomationElement = Nothing
-            Dim deadline As Long = Environment.TickCount64 + 5000
+            Dim deadline As Long = Environment.TickCount64 + StepTimeoutMs
             While control Is Nothing AndAlso Environment.TickCount64 < deadline
                 control = If(routeStep.Kind = ProductRoute.StepKind.InvokeMenu,
                              RouteMenuControl(processId, hostWindow, routeStep.AutomationId),
@@ -386,7 +575,7 @@ Public Class ShownCapture
             If Not PressRouteControl(control, routeStep.Kind) Then Return IntPtr.Zero
         Next
 
-        Return TopWindowOf(processId, 5000, Function(candidate) AutomationIdOf(candidate) = route.DialogId)
+        Return TopWindowOf(processId, DialogTimeoutMs, Function(candidate) AutomationIdOf(candidate) = route.DialogId)
     End Function
 
     Private Shared Function AutomationIdOf(hwnd As IntPtr) As String
@@ -403,8 +592,13 @@ Public Class ShownCapture
     ''' </summary>
     Friend Shared Function RouteControl(window As IntPtr, routeStep As ProductRoute.RouteStep) As AutomationElement
         Try
-            Dim controlType As ControlType = If(routeStep.Kind = ProductRoute.StepKind.Invoke, ControlType.Button,
-                                                If(routeStep.Kind = ProductRoute.StepKind.InvokeMenu, ControlType.MenuItem, ControlType.CheckBox))
+            Dim controlType As ControlType
+            Select Case routeStep.Kind
+                Case ProductRoute.StepKind.Invoke : controlType = ControlType.Button
+                Case ProductRoute.StepKind.InvokeMenu : controlType = ControlType.MenuItem
+                Case ProductRoute.StepKind.SelectPage : controlType = ControlType.ListItem
+                Case Else : controlType = ControlType.CheckBox
+            End Select
             Dim conditions As New AndCondition(
                 New PropertyCondition(AutomationElement.AutomationIdProperty, routeStep.AutomationId),
                 New PropertyCondition(AutomationElement.ControlTypeProperty, controlType),
@@ -459,6 +653,12 @@ Public Class ShownCapture
                 DirectCast(pattern, InvokePattern).Invoke()
                 Return True
             End If
+            If kind = ProductRoute.StepKind.SelectPage Then
+                If Not control.TryGetCurrentPattern(SelectionItemPattern.Pattern, pattern) Then Return False
+                Dim item As SelectionItemPattern = DirectCast(pattern, SelectionItemPattern)
+                If Not item.Current.IsSelected Then item.Select()
+                Return item.Current.IsSelected
+            End If
             If Not control.TryGetCurrentPattern(TogglePattern.Pattern, pattern) Then Return False
             Dim toggle As TogglePattern = DirectCast(pattern, TogglePattern)
             If toggle.Current.ToggleState <> ToggleState.On Then toggle.Toggle()
@@ -468,7 +668,312 @@ Public Class ShownCapture
         End Try
     End Function
 
-    Private Shared Function ProductArguments(windowId As String, pageId As String, manager As Boolean, isDialog As Boolean) As String()
+    ''' <summary>Replaces <see cref="ProductRoute.SampleImageToken"/> with the deterministic sample PNG path.</summary>
+    Friend Shared Function ExpandRouteArguments(rawArguments As String()) As String()
+        If rawArguments Is Nothing Then Return Nothing
+        Dim expanded(rawArguments.Length - 1) As String
+        For i As Integer = 0 To rawArguments.Length - 1
+            expanded(i) = If(String.Equals(rawArguments(i), ProductRoute.SampleImageToken, StringComparison.Ordinal),
+                             EnsureSampleImage(), rawArguments(i))
+        Next
+        Return expanded
+    End Function
+
+    ''' <summary>Creates a deterministic two-image fixture folder for live viewer routes (<c>files</c>, <c>editor</c>, <c>viewer</c>).</summary>
+    Friend Shared Function EnsureSampleImage(Optional folder As String = Nothing) As String
+        Dim dir As String = If(String.IsNullOrEmpty(folder),
+                               Path.Combine(Path.GetTempPath(), "fms-capture-sample"),
+                               folder)
+        Directory.CreateDirectory(dir)
+        Dim primary As String = Path.Combine(dir, "sample.png")
+        Dim secondary As String = Path.Combine(dir, "sample-2.png")
+        WriteDeterministicSamplePng(primary, System.Drawing.Color.FromArgb(42, 108, 178), System.Drawing.Color.FromArgb(236, 184, 52))
+        WriteDeterministicSamplePng(secondary, System.Drawing.Color.FromArgb(56, 134, 92), System.Drawing.Color.FromArgb(214, 102, 72))
+        Return primary
+    End Function
+
+    Private Shared Sub WriteDeterministicSamplePng(targetPath As String, accentColor As System.Drawing.Color, secondaryColor As System.Drawing.Color)
+        Using bmp As New System.Drawing.Bitmap(320, 240, System.Drawing.Imaging.PixelFormat.Format32bppArgb)
+            Using g As System.Drawing.Graphics = System.Drawing.Graphics.FromImage(bmp)
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias
+                g.Clear(System.Drawing.Color.FromArgb(236, 238, 242))
+                Using borderPen As New System.Drawing.Pen(System.Drawing.Color.FromArgb(160, 168, 180), 2.0F)
+                    g.DrawRectangle(borderPen, 8, 8, 304, 224)
+                End Using
+                Using accentBrush As New System.Drawing.SolidBrush(accentColor)
+                    g.FillRectangle(accentBrush, 36, 40, 128, 128)
+                End Using
+                Using secondaryBrush As New System.Drawing.SolidBrush(secondaryColor)
+                    g.FillEllipse(secondaryBrush, 152, 72, 132, 132)
+                End Using
+            End Using
+            bmp.Save(targetPath, System.Drawing.Imaging.ImageFormat.Png)
+        End Using
+    End Sub
+
+    Private Shared Function LocalizedViewerText(key As String, language As String) As String
+        If String.IsNullOrEmpty(key) Then Return ""
+        Using SceneLanguage.Apply(language)
+            Return Global.fmsl.Localization.T(key)
+        End Using
+    End Function
+
+    Private Shared Function RunPostStepsOnWindow(processId As Integer, hwnd As IntPtr,
+                                                 steps As IReadOnlyList(Of ProductRoute.RouteStep),
+                                                 ByRef cursorBackup As NativeCapture.NativePoint?,
+                                                 ByRef failure As String) As Boolean
+        If steps Is Nothing Then Return True
+        For Each routeStep As ProductRoute.RouteStep In steps
+            Dim control As AutomationElement = Nothing
+            Dim deadline As Long = Environment.TickCount64 + StepTimeoutMs
+            While control Is Nothing AndAlso Environment.TickCount64 < deadline
+                If routeStep.Kind = ProductRoute.StepKind.InvokeMenu Then
+                    control = RouteMenuControl(processId, hwnd, routeStep.AutomationId)
+                ElseIf routeStep.Kind = ProductRoute.StepKind.Hover Then
+                    control = RouteControl(hwnd, New ProductRoute.RouteStep(routeStep.AutomationId, ProductRoute.StepKind.Invoke))
+                Else
+                    control = RouteControl(hwnd, routeStep)
+                End If
+                If control Is Nothing Then Thread.Sleep(100)
+            End While
+            If control Is Nothing Then
+                failure = $"no single usable '{routeStep.AutomationId}' in window {DescribeMatches(hwnd, routeStep.AutomationId)}"
+                Return False
+            End If
+            If routeStep.Kind = ProductRoute.StepKind.Hover Then
+                Dim pt As NativeCapture.NativePoint
+                If Not cursorBackup.HasValue AndAlso NativeCapture.GetCursorPos(pt) Then
+                    cursorBackup = pt
+                End If
+                ' Taken only now, after the control was found: taken before the lookup, the window listed nothing but
+                ' its title bar buttons (FMSWIN-0597).
+                TakeForeground(hwnd)
+                Thread.Sleep(350)
+                If Not HoverOver(control) Then
+                    failure = $"'{routeStep.AutomationId}' has no rectangle to hover"
+                    Return False
+                End If
+            ElseIf Not PressRouteControl(control, routeStep.Kind) Then
+                failure = $"'{routeStep.AutomationId}' refused the press"
+                Return False
+            End If
+        Next
+        Return True
+    End Function
+
+    ''' <summary>
+    ''' Brings the pointer onto a control from beside it and nudges it there: placing the pointer raises no tooltip by
+    ''' itself, the program waits for pointer input. Read and moved in physical pixels, the window may stand on a monitor
+    ''' of another scale (FMSWIN-0597).
+    ''' </summary>
+    Private Shared Function HoverOver(control As AutomationElement) As Boolean
+        Dim previous As IntPtr = NativeCapture.SetThreadDpiAwarenessContext(New IntPtr(-4))
+        Try
+            Dim rect As Rect = control.Current.BoundingRectangle
+            If rect.IsEmpty OrElse rect.Width <= 0 OrElse rect.Height <= 0 Then Return False
+            Dim cx As Integer = CInt(Math.Round(rect.Left + rect.Width / 2.0))
+            Dim cy As Integer = CInt(Math.Round(rect.Top + rect.Height / 2.0))
+            NativeCapture.SetCursorPos(cx - 60, cy + 60)
+            Thread.Sleep(200)
+            NativeCapture.SetCursorPos(cx - 2, cy)
+            Thread.Sleep(50)
+            NativeCapture.SetCursorPos(cx, cy)
+            For Each delta As Integer In New Integer() {1, -1, 2, -2}
+                NativeCapture.mouse_event(NativeCapture.MouseEventMove, delta, 0, 0UI, UIntPtr.Zero)
+                Thread.Sleep(40)
+            Next
+            Return True
+        Catch ex As ElementNotAvailableException
+            Return False
+        Finally
+            If previous <> IntPtr.Zero Then NativeCapture.SetThreadDpiAwarenessContext(previous)
+        End Try
+    End Function
+
+    ''' <summary>What a failed step saw: the window it searched and every element that carries the ID there.</summary>
+    Private Shared Function DescribeMatches(hwnd As IntPtr, automationId As String) As String
+        Try
+            Dim window As AutomationElement = AutomationElement.FromHandle(hwnd)
+            Dim found As AutomationElementCollection = window.FindAll(
+                TreeScope.Descendants, New PropertyCondition(AutomationElement.AutomationIdProperty, automationId))
+            Dim seen As New List(Of String)()
+            For Each item As AutomationElement In found
+                seen.Add($"{item.Current.ControlType.ProgrammaticName} offscreen={item.Current.IsOffscreen} enabled={item.Current.IsEnabled}")
+            Next
+            Dim ids As New List(Of String)()
+            For Each item As AutomationElement In window.FindAll(
+                    TreeScope.Descendants, New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))
+                If item.Current.AutomationId.Length > 0 AndAlso ids.Count < 40 Then ids.Add(item.Current.AutomationId)
+            Next
+            Return $"'{window.Current.AutomationId}' at {window.Current.BoundingRectangle}: {found.Count} match(es) {String.Join("; ", seen)}; buttons: {String.Join(" ", ids)}"
+        Catch ex As ElementNotAvailableException
+            Return "that is gone"
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Gives the host window the real foreground: a tooltip opens only on the active window, and a test host started
+    ''' from a background shell is refused a bare SetForegroundWindow. A lone Alt press and the shared input queue lift
+    ''' that lock; nothing else is typed.
+    ''' </summary>
+    Private Shared Sub TakeForeground(hwnd As IntPtr)
+        Dim unused As UInteger = 0UI
+        Dim other As UInteger = NativeCapture.GetWindowThreadProcessId(NativeCapture.GetForegroundWindow(), unused)
+        Dim mine As UInteger = NativeCapture.GetCurrentThreadId()
+        NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), 0UI, UIntPtr.Zero)
+        NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), NativeCapture.KeyEventUp, UIntPtr.Zero)
+        Dim attached As Boolean = other <> 0UI AndAlso other <> mine AndAlso NativeCapture.AttachThreadInput(mine, other, True)
+        NativeCapture.BringWindowToTop(hwnd)
+        NativeCapture.SetForegroundWindow(hwnd)
+        If attached Then NativeCapture.AttachThreadInput(mine, other, False)
+    End Sub
+
+    ''' <summary>The process's visible top-level windows right now: what a popup opened afterwards is told apart from.</summary>
+    Private Shared Function VisibleWindowsOf(processId As Integer) As List(Of IntPtr)
+        Dim found As New List(Of IntPtr)()
+        NativeCapture.EnumWindows(
+            Function(hwnd, lParam)
+                Dim pid As UInteger = 0UI
+                NativeCapture.GetWindowThreadProcessId(hwnd, pid)
+                If CInt(pid) = processId AndAlso NativeCapture.IsWindowVisible(hwnd) Then found.Add(hwnd)
+                Return True
+            End Function, IntPtr.Zero)
+        Return found
+    End Function
+
+    ''' <summary>
+    ''' The popup the post steps opened: a window of the process that was not visible before them and holds a menu or a
+    ''' tooltip. The windows are listed by Win32, not from the UI Automation root: an owned popup sits inside its owner's
+    ''' UIA subtree, so a search from the root answered with the owner and composited it over the page (FMSWIN-0597).
+    ''' </summary>
+    Private Shared Function FindPopupWindow(processId As Integer, before As ICollection(Of IntPtr),
+                                            overlayKind As ProductRoute.OverlayPopupKind) As IntPtr
+        Dim deadline As Long = Environment.TickCount64 + If(overlayKind = ProductRoute.OverlayPopupKind.ToolTip, 4000L, CLng(StepTimeoutMs))
+        While Environment.TickCount64 < deadline
+            Try
+                For Each candidate As IntPtr In VisibleWindowsOf(processId)
+                    If before.Contains(candidate) Then Continue For
+                    Try
+                        Dim topWindow As AutomationElement = AutomationElement.FromHandle(candidate)
+                        If overlayKind = ProductRoute.OverlayPopupKind.Menu Then
+                            Dim menuCond As New OrCondition(
+                                New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Menu),
+                                New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem))
+                            If Equals(topWindow.Current.ControlType, ControlType.Menu) OrElse
+                               topWindow.FindFirst(TreeScope.Descendants, menuCond) IsNot Nothing Then
+                                Return candidate
+                            End If
+                        ElseIf overlayKind = ProductRoute.OverlayPopupKind.ToolTip Then
+                            Dim tipCond As New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ToolTip)
+                            If Equals(topWindow.Current.ControlType, ControlType.ToolTip) OrElse
+                               topWindow.FindFirst(TreeScope.Descendants, tipCond) IsNot Nothing Then
+                                Return candidate
+                            End If
+                        End If
+                    Catch ex As ElementNotAvailableException
+                    End Try
+                Next
+            Catch ex As ElementNotAvailableException
+            End Try
+            Thread.Sleep(100)
+        End While
+        Return IntPtr.Zero
+    End Function
+
+    Private Shared Function OpenViewerKitWindow(processId As Integer, chromePanel As String,
+                                                buttonName As String, targetWindowId As String) As IntPtr
+        Dim deadline As Long = Environment.TickCount64 + LandingTimeoutMs
+        Dim invoked As Boolean = False
+        While Not invoked AndAlso Environment.TickCount64 < deadline
+            Dim panelHwnd As IntPtr = TopWindowOf(processId, 1000, Function(c) AutomationIdOf(c) = chromePanel)
+            If panelHwnd <> IntPtr.Zero Then
+                Try
+                    Dim btnCond As New AndCondition(
+                        New PropertyCondition(AutomationElement.NameProperty, buttonName),
+                        New PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                        New PropertyCondition(AutomationElement.IsOffscreenProperty, False),
+                        New PropertyCondition(AutomationElement.IsEnabledProperty, True))
+                    Dim found As AutomationElementCollection = AutomationElement.FromHandle(panelHwnd).FindAll(TreeScope.Descendants, btnCond)
+                    If found.Count = 1 Then
+                        invoked = PressRouteControl(found(0), ProductRoute.StepKind.Invoke)
+                    ElseIf found.Count = 0 Then
+                        ' The drawn toolbar rows list their buttons only through MSAA (FMSWIN-0597).
+                        invoked = MsaaButton.TryPress(panelHwnd, buttonName)
+                    End If
+                Catch ex As ElementNotAvailableException
+                End Try
+            End If
+            If Not invoked Then Thread.Sleep(150)
+        End While
+        If Not invoked Then Return IntPtr.Zero
+        Return TopWindowOf(processId, LandingTimeoutMs, Function(candidate) AutomationIdOf(candidate) = targetWindowId)
+    End Function
+
+    Private Shared Function WaitForViewerWithChrome(processId As Integer) As IntPtr
+        Dim mainHwnd As IntPtr = TopWindowOf(processId, LandingTimeoutMs, Function(c) AutomationIdOf(c) = "Main_Form")
+        If mainHwnd = IntPtr.Zero Then Return IntPtr.Zero
+        Dim requiredPanels As String() = {"chrome_Row1", "chrome_Row2", "chrome_Status", "chrome_WindowControls"}
+        Dim deadline As Long = Environment.TickCount64 + LandingTimeoutMs
+        While Environment.TickCount64 < deadline
+            Dim allVisible As Boolean = True
+            For Each panelName As String In requiredPanels
+                If TopWindowOf(processId, 100, Function(c) AutomationIdOf(c) = panelName) = IntPtr.Zero Then
+                    allVisible = False
+                    Exit For
+                End If
+            Next
+            If allVisible Then Return mainHwnd
+            Thread.Sleep(100)
+        End While
+        Return IntPtr.Zero
+    End Function
+
+    Private Shared Function GetVisibleWindowRect(hwnd As IntPtr) As System.Drawing.Rectangle
+        Dim windowRect As NativeCapture.NativeRect
+        Dim frame As NativeCapture.NativeRect
+        Dim previous As IntPtr = NativeCapture.SetThreadDpiAwarenessContext(New IntPtr(-4))
+        Try
+            If Not NativeCapture.GetWindowRect(hwnd, windowRect) Then Return System.Drawing.Rectangle.Empty
+            Dim hr As Integer = NativeCapture.DwmGetWindowAttribute(hwnd, 9, frame, Marshal.SizeOf(Of NativeCapture.NativeRect)())
+            If hr <> 0 OrElse frame.Right <= frame.Left OrElse frame.Bottom <= frame.Top Then frame = windowRect
+        Finally
+            If previous <> IntPtr.Zero Then NativeCapture.SetThreadDpiAwarenessContext(previous)
+        End Try
+        Return New System.Drawing.Rectangle(frame.Left, frame.Top, frame.Right - frame.Left, frame.Bottom - frame.Top)
+    End Function
+
+    Private Shared Function CollectVisibleOverlays(processId As Integer, baseHwnd As IntPtr) As List(Of IntPtr)
+        Dim baseRect As System.Drawing.Rectangle = GetVisibleWindowRect(baseHwnd)
+        Dim topDown As New List(Of IntPtr)()
+        Dim cur As IntPtr = NativeCapture.GetTopWindow(IntPtr.Zero)
+        While cur <> IntPtr.Zero
+            Dim pid As UInteger = 0UI
+            NativeCapture.GetWindowThreadProcessId(cur, pid)
+            If CInt(pid) = processId AndAlso cur <> baseHwnd AndAlso NativeCapture.IsWindowVisible(cur) Then
+                Dim r As System.Drawing.Rectangle = GetVisibleWindowRect(cur)
+                If r.Width > 0 AndAlso r.Height > 0 AndAlso (baseRect.IsEmpty OrElse r.IntersectsWith(baseRect)) Then
+                    topDown.Add(cur)
+                End If
+            End If
+            cur = NativeCapture.GetWindow(cur, 2UI) ' GW_HWNDNEXT
+        End While
+        topDown.Reverse() ' Paint bottom-to-top so ChromeInkWindow renders over ChromeHost.
+        Return topDown
+    End Function
+
+    ''' <summary>Reads the FileVersion (falling back to ProductVersion) of a built executable, or "" when absent.</summary>
+    Friend Shared Function ReadExeBuildNumber(exePath As String) As String
+        If String.IsNullOrEmpty(exePath) OrElse Not File.Exists(exePath) Then Return ""
+        Try
+            Dim info As FileVersionInfo = FileVersionInfo.GetVersionInfo(exePath)
+            If Not String.IsNullOrWhiteSpace(info.FileVersion) Then Return info.FileVersion.Trim()
+            If Not String.IsNullOrWhiteSpace(info.ProductVersion) Then Return info.ProductVersion.Trim()
+        Catch
+        End Try
+        Return ""
+    End Function
+
+    Friend Shared Function ProductArguments(windowId As String, pageId As String, manager As Boolean, isDialog As Boolean) As String()
         If isDialog Then Return Nothing
         If Not manager Then
             Return If(windowId = "settings", New String() {"settings", "open", pageId}, Nothing)
@@ -480,10 +985,16 @@ Public Class ShownCapture
         Return Nothing
     End Function
 
-    Private Shared Function ShowsProductPage(hwnd As IntPtr, windowId As String, pageId As String) As Boolean
+    ''' <summary>
+    ''' True when the window is the requested one and shows the requested page: a selected (or non-selectable) element
+    ''' carrying the page id, or - for a single-page window, which draws no navigation - the window itself, whose one page
+    ''' the manifest facts hold against the catalog.
+    ''' </summary>
+    Private Shared Function ShowsProductPage(hwnd As IntPtr, windowId As String, pageId As String, singlePage As Boolean) As Boolean
         Try
             Dim window As AutomationElement = AutomationElement.FromHandle(hwnd)
             If window Is Nothing OrElse window.Current.AutomationId <> windowId Then Return False
+            If singlePage Then Return True
             Dim page As New PropertyCondition(AutomationElement.AutomationIdProperty, pageId)
             Dim visible As New PropertyCondition(AutomationElement.IsOffscreenProperty, False)
             For Each element As AutomationElement In window.FindAll(TreeScope.Descendants, New AndCondition(page, visible))
@@ -497,29 +1008,16 @@ Public Class ShownCapture
         End Try
     End Function
 
-    Friend Shared Function Grab(hwnd As IntPtr) As BitmapSource
-        If hwnd = IntPtr.Zero Then Return Nothing
-        Dim rect As NativeCapture.NativeRect
-        Dim hr As Integer = NativeCapture.DwmGetWindowAttribute(hwnd, 9, rect, Marshal.SizeOf(Of NativeCapture.NativeRect)())
-        If hr <> 0 OrElse rect.Right <= rect.Left OrElse rect.Bottom <= rect.Top Then
-            If Not NativeCapture.GetWindowRect(hwnd, rect) Then Return Nothing
-        End If
-        Dim w As Integer = rect.Right - rect.Left
-        Dim h As Integer = rect.Bottom - rect.Top
-        If w <= 0 OrElse h <= 0 Then Return Nothing
-
-        Using bmp As New System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb)
-            Using g As System.Drawing.Graphics = System.Drawing.Graphics.FromImage(bmp)
-                Dim hdc As IntPtr = g.GetHdc()
-                Try
-                    If Not NativeCapture.PrintWindow(hwnd, hdc, 2UI) Then
-                        NativeCapture.PrintWindow(hwnd, hdc, 0UI)
-                    End If
-                Finally
-                    g.ReleaseHdc(hdc)
-                End Try
-            End Using
-
+    ''' <summary>
+    ''' The window's picture: PrintWindow draws the whole window rectangle, the invisible resize borders included, and the
+    ''' picture keeps the visible frame (the DWM extended frame bounds) cut out of it. Both rectangles are read in
+    ''' physical pixels; a picture as large as the frame but taken from the window origin showed the left border as a
+    ''' black strip (FMSWIN-0572).
+    ''' </summary>
+    Friend Shared Function Grab(hwnd As IntPtr, rightToLeft As Boolean) As BitmapSource
+        Dim screenRect As System.Drawing.Rectangle
+        Using bmp As System.Drawing.Bitmap = GrabRawBitmap(hwnd, rightToLeft, screenRect)
+            If bmp Is Nothing Then Return Nothing
             Dim hBitmap As IntPtr = bmp.GetHbitmap()
             Try
                 Dim src As BitmapSource = Imaging.CreateBitmapSourceFromHBitmap(
@@ -530,6 +1028,164 @@ Public Class ShownCapture
                 NativeCapture.DeleteObject(hBitmap)
             End Try
         End Using
+    End Function
+
+    Private Shared Function GrabRawBitmap(hwnd As IntPtr, flipX As Boolean,
+                                          ByRef visibleScreenRect As System.Drawing.Rectangle) As System.Drawing.Bitmap
+        visibleScreenRect = System.Drawing.Rectangle.Empty
+        If hwnd = IntPtr.Zero Then Return Nothing
+        Dim windowRect As NativeCapture.NativeRect
+        Dim frame As NativeCapture.NativeRect
+        Dim previous As IntPtr = NativeCapture.SetThreadDpiAwarenessContext(New IntPtr(-4))
+        Try
+            If Not NativeCapture.GetWindowRect(hwnd, windowRect) Then Return Nothing
+            Dim hr As Integer = NativeCapture.DwmGetWindowAttribute(hwnd, 9, frame, Marshal.SizeOf(Of NativeCapture.NativeRect)())
+            If hr <> 0 OrElse frame.Right <= frame.Left OrElse frame.Bottom <= frame.Top Then frame = windowRect
+        Finally
+            If previous <> IntPtr.Zero Then NativeCapture.SetThreadDpiAwarenessContext(previous)
+        End Try
+        Dim fullWidth As Integer = windowRect.Right - windowRect.Left
+        Dim fullHeight As Integer = windowRect.Bottom - windowRect.Top
+        If fullWidth <= 0 OrElse fullHeight <= 0 Then Return Nothing
+        Dim visible As New System.Drawing.Rectangle(frame.Left - windowRect.Left, frame.Top - windowRect.Top,
+                                                    frame.Right - frame.Left, frame.Bottom - frame.Top)
+        visible.Intersect(New System.Drawing.Rectangle(0, 0, fullWidth, fullHeight))
+        If visible.Width <= 0 OrElse visible.Height <= 0 Then Return Nothing
+        visibleScreenRect = New System.Drawing.Rectangle(windowRect.Left + visible.Left, windowRect.Top + visible.Top,
+                                                         visible.Width, visible.Height)
+
+        Using full As New System.Drawing.Bitmap(fullWidth, fullHeight, System.Drawing.Imaging.PixelFormat.Format32bppArgb)
+            Using g As System.Drawing.Graphics = System.Drawing.Graphics.FromImage(full)
+                Dim hdc As IntPtr = g.GetHdc()
+                Try
+                    If Not NativeCapture.PrintWindow(hwnd, hdc, 2UI) Then
+                        NativeCapture.PrintWindow(hwnd, hdc, 0UI)
+                    End If
+                Finally
+                    g.ReleaseHdc(hdc)
+                End Try
+            End Using
+
+            Dim cropped As System.Drawing.Bitmap = full.Clone(visible, full.PixelFormat)
+            If flipX Then cropped.RotateFlip(System.Drawing.RotateFlipType.RotateNoneFlipX)
+            Return cropped
+        End Using
+    End Function
+
+    ''' <summary>
+    ''' Composites a base window and one or more floating/popup windows (menus, tooltips, floating chrome) into one
+    ''' physical-pixel image using each window's DWM screen bounds and <c>WS_EX_LAYOUTRTL</c> state.
+    ''' </summary>
+    Friend Shared Function GrabComposite(baseHwnd As IntPtr, overlayHwnds As IEnumerable(Of IntPtr),
+                                         rightToLeft As Boolean, clipToBase As Boolean) As BitmapSource
+        Dim baseRect As System.Drawing.Rectangle
+        Using baseBmp As System.Drawing.Bitmap = GrabRawBitmap(baseHwnd, rightToLeft AndAlso NativeCapture.HasLayoutRtl(baseHwnd), baseRect)
+            If baseBmp Is Nothing Then Return Nothing
+            Dim layers As New List(Of (Rect As System.Drawing.Rectangle, Bitmap As System.Drawing.Bitmap))()
+            Try
+                If overlayHwnds IsNot Nothing Then
+                    For Each ov As IntPtr In overlayHwnds
+                        If ov = IntPtr.Zero OrElse ov = baseHwnd Then Continue For
+                        Dim ovRect As System.Drawing.Rectangle
+                        Dim ovBmp As System.Drawing.Bitmap = GrabRawBitmap(ov, rightToLeft AndAlso NativeCapture.HasLayoutRtl(ov), ovRect)
+                        If ovBmp IsNot Nothing Then layers.Add((ovRect, ovBmp))
+                    Next
+                End If
+
+                Dim canvas As System.Drawing.Rectangle = baseRect
+                If Not clipToBase Then
+                    For Each layer In layers
+                        canvas = System.Drawing.Rectangle.Union(canvas, layer.Rect)
+                    Next
+                End If
+                If canvas.Width <= 0 OrElse canvas.Height <= 0 Then Return Nothing
+
+                Using composite As New System.Drawing.Bitmap(canvas.Width, canvas.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb)
+                    Using g As System.Drawing.Graphics = System.Drawing.Graphics.FromImage(composite)
+                        g.CompositingMode = System.Drawing.Drawing2D.CompositingMode.SourceOver
+                        g.DrawImageUnscaled(baseBmp, baseRect.Left - canvas.Left, baseRect.Top - canvas.Top)
+                        For Each layer In layers
+                            g.DrawImageUnscaled(layer.Bitmap, layer.Rect.Left - canvas.Left, layer.Rect.Top - canvas.Top)
+                        Next
+                    End Using
+                    Dim hBitmap As IntPtr = composite.GetHbitmap()
+                    Try
+                        Dim src As BitmapSource = Imaging.CreateBitmapSourceFromHBitmap(
+                            hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
+                        src.Freeze()
+                        Return src
+                    Finally
+                        NativeCapture.DeleteObject(hBitmap)
+                    End Try
+                End Using
+            Finally
+                For Each layer In layers
+                    layer.Bitmap.Dispose()
+                Next
+            End Try
+        End Using
+    End Function
+
+    ''' <summary>
+    ''' Grabs the window until two pictures taken 400 ms apart are identical (at most about 6 s), so a window still
+    ''' repainting after a display-scale move is not captured half old, half new (FMSWIN-0572: the 100 % pictures kept
+    ''' the 175 % frame right of the re-laid-out area). A window that never settles (an animation) gives its last picture.
+    ''' </summary>
+    Friend Shared Function GrabSettled(hwnd As IntPtr, rightToLeft As Boolean) As BitmapSource
+        Dim deadline As Long = Environment.TickCount64 + 6000
+        Thread.Sleep(600)
+        Dim previous As BitmapSource = Grab(hwnd, rightToLeft)
+        While Environment.TickCount64 < deadline
+            Thread.Sleep(400)
+            Dim current As BitmapSource = Grab(hwnd, rightToLeft)
+            If SamePixels(previous, current) Then Return current
+            previous = current
+        End While
+        Return previous
+    End Function
+
+    ''' <summary>The kit list's placeholder while its rows load, in the manifest's two languages.</summary>
+    Friend Shared ReadOnly LoadingPlaceholders As String() = {"Загрузка..", "جارٍ التحميل.."}
+
+    ''' <summary>
+    ''' A settled picture of a window whose lists have their rows. A static placeholder settles at once, so a window
+    ''' that still shows it is waited for (at most <see cref="LandingTimeoutMs"/>) and grabbed again (FMSWIN-0572:
+    ''' exchange-accounts was captured while the stopped server's account store was still being read). Nothing when
+    ''' the placeholder never goes: such a picture is not the state its label names.
+    ''' </summary>
+    Friend Shared Function GrabLoaded(hwnd As IntPtr, rightToLeft As Boolean) As BitmapSource
+        Dim bmp As BitmapSource = GrabSettled(hwnd, rightToLeft)
+        If Not ShowsLoadingPlaceholder(hwnd) Then Return bmp
+        Dim deadline As Long = Environment.TickCount64 + LandingTimeoutMs
+        While ShowsLoadingPlaceholder(hwnd)
+            If Environment.TickCount64 >= deadline Then Return Nothing
+            Thread.Sleep(250)
+        End While
+        Return GrabSettled(hwnd, rightToLeft)
+    End Function
+
+    Private Shared Function ShowsLoadingPlaceholder(hwnd As IntPtr) As Boolean
+        Dim names As System.Windows.Automation.Condition() = LoadingPlaceholders.
+            Select(Function(text) DirectCast(New PropertyCondition(AutomationElement.NameProperty, text), System.Windows.Automation.Condition)).ToArray()
+        Dim onScreen As New AndCondition(New OrCondition(names),
+                                         New PropertyCondition(AutomationElement.IsOffscreenProperty, False))
+        Try
+            Return AutomationElement.FromHandle(hwnd).FindFirst(TreeScope.Descendants, onScreen) IsNot Nothing
+        Catch ex As ElementNotAvailableException
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>True when both pictures have the same size, format and bytes.</summary>
+    Friend Shared Function SamePixels(a As BitmapSource, b As BitmapSource) As Boolean
+        If a Is Nothing OrElse b Is Nothing Then Return False
+        If a.PixelWidth <> b.PixelWidth OrElse a.PixelHeight <> b.PixelHeight OrElse a.Format <> b.Format Then Return False
+        Dim stride As Integer = (a.PixelWidth * a.Format.BitsPerPixel + 7) \ 8
+        Dim bytesA(stride * a.PixelHeight - 1) As Byte
+        Dim bytesB(stride * b.PixelHeight - 1) As Byte
+        a.CopyPixels(bytesA, stride, 0)
+        b.CopyPixels(bytesB, stride, 0)
+        Return Enumerable.SequenceEqual(bytesA, bytesB)
     End Function
 
     ''' <summary>The display scale in percent for a DPI value (96 is 100, 168 is 175, 216 is 225).</summary>
@@ -634,13 +1290,14 @@ Public Class ShownCapture
     ''' API the programs read it with, marks both first-run wizards done so the requested window is the one that opens,
     ''' and reads the language and the theme back. Nothing when they agree, else the sentence that refuses the capture.
     ''' </summary>
-    Friend Shared Function ConfigureDisposableProfile(language As String, theme As String) As String
+    Friend Shared Function ConfigureDisposableProfile(language As String, theme As String,
+                                                      Optional pinViewerChrome As Boolean = False) As String
         Dim storedTheme As String = Nothing
         Dim invalid As String = ValidateScene(language, theme, storedTheme)
         If invalid IsNot Nothing Then Return invalid
         ' Defence in depth: whatever the caller checked, this function never writes outside a disposable account.
         If DisposableProfileName().Length = 0 Then Return "the settings hive is written only in a disposable capture profile"
-        Return WriteSceneValues(SettingsApp, SettingsSection, language, storedTheme)
+        Return WriteSceneValues(SettingsApp, SettingsSection, language, storedTheme, pinViewerChrome)
     End Function
 
     ' ---- The owner's own account (owner decision of 2026-12-02) ----------------------------------------------------------
@@ -653,6 +1310,9 @@ Public Class ShownCapture
     Private Const AbsentValue As String = "<absent>"
     Private Shared ReadOnly ProfileValueNames As String() =
         {"UiLanguage", "Is_Russian_Language", "UiTheme", "WelcomeDone", "Welcome_ManagerDone"}
+    Private Shared ReadOnly ViewerChromeValueNames As String() = {
+        "ChromePinned", "ImageFolder", "LastCounter", "LastPlayedFile", "RecentMediaFiles", "RecentFolders",
+        "AppTop", "AppLeft", "AppHeight", "AppWidth", "AppDpi", "AppWindowState", "AppSuperFullScreen"}
 
     ''' <summary>True when this run was started with <c>FMS_UI_CAPTURE_OWN_PROFILE=1</c> - the explicit opt-in.</summary>
     Friend Shared Function OwnProfileRequested() As Boolean
@@ -676,13 +1336,19 @@ Public Class ShownCapture
         Return Nothing
     End Function
 
-    ''' <summary>Writes the five scene values into <paramref name="app"/>/<paramref name="section"/> and reads language and theme back.</summary>
-    Friend Shared Function WriteSceneValues(app As String, section As String, language As String, storedTheme As String) As String
+    ''' <summary>Writes the five scene values (and viewer chrome pins when requested) into <paramref name="app"/>/<paramref name="section"/> and reads language and theme back.</summary>
+    Friend Shared Function WriteSceneValues(app As String, section As String, language As String, storedTheme As String,
+                                            Optional pinViewerChrome As Boolean = False) As String
         Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "UiLanguage", language)
         Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Is_Russian_Language", If(language = "ru", "1", "0"))
         Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "UiTheme", storedTheme)
         Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "WelcomeDone", "1")
         Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Welcome_ManagerDone", "1")
+        If pinViewerChrome Then
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ChromePinned", "1")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "AppWindowState", "Normal")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "AppSuperFullScreen", "0")
+        End If
         Dim readLanguage As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiLanguage", "")
         Dim readTheme As String = Microsoft.VisualBasic.Interaction.GetSetting(app, section, "UiTheme", "")
         If Not String.Equals(readLanguage, language, StringComparison.Ordinal) OrElse
@@ -692,12 +1358,18 @@ Public Class ShownCapture
         Return Nothing
     End Function
 
-    ''' <summary>The five values as they are now; a value that is not there is <c>&lt;absent&gt;</c>.</summary>
-    Friend Shared Function SnapshotValues(app As String, section As String) As Dictionary(Of String, String)
+    ''' <summary>The five values (plus viewer chrome/recent keys when requested) as they are now; absent values are <c>&lt;absent&gt;</c>.</summary>
+    Friend Shared Function SnapshotValues(app As String, section As String,
+                                          Optional pinViewerChrome As Boolean = False) As Dictionary(Of String, String)
         Dim values As New Dictionary(Of String, String)(StringComparer.Ordinal)
         For Each name As String In ProfileValueNames
             values(name) = Microsoft.VisualBasic.Interaction.GetSetting(app, section, name, AbsentValue)
         Next
+        If pinViewerChrome Then
+            For Each name As String In ViewerChromeValueNames
+                values(name) = Microsoft.VisualBasic.Interaction.GetSetting(app, section, name, AbsentValue)
+            Next
+        End If
         Return values
     End Function
 
@@ -732,7 +1404,8 @@ Public Class ShownCapture
     ''' <see cref="OwnProfileBackupPath"/>), writes the scene's and reads language and theme back. Nothing is written
     ''' without <c>FMS_UI_CAPTURE_OWN_PROFILE=1</c>. <paramref name="snapshot"/> is what <see cref="RestoreOwnProfile"/> puts back.
     ''' </summary>
-    Friend Shared Function ConfigureOwnProfile(language As String, theme As String, ByRef snapshot As Dictionary(Of String, String)) As String
+    Friend Shared Function ConfigureOwnProfile(language As String, theme As String, ByRef snapshot As Dictionary(Of String, String),
+                                               Optional pinViewerChrome As Boolean = False) As String
         snapshot = Nothing
         Dim storedTheme As String = Nothing
         Dim invalid As String = ValidateScene(language, theme, storedTheme)
@@ -744,9 +1417,9 @@ Public Class ShownCapture
             RestoreValues(SettingsApp, SettingsSection, leftover)
             File.Delete(OwnProfileBackupPath())
         End If
-        snapshot = SnapshotValues(SettingsApp, SettingsSection)
+        snapshot = SnapshotValues(SettingsApp, SettingsSection, pinViewerChrome)
         SaveSnapshot(OwnProfileBackupPath(), snapshot)
-        Return WriteSceneValues(SettingsApp, SettingsSection, language, storedTheme)
+        Return WriteSceneValues(SettingsApp, SettingsSection, language, storedTheme, pinViewerChrome)
     End Function
 
     ''' <summary>Puts the saved values back and removes the backup file. Nothing when no snapshot was taken.</summary>
@@ -776,6 +1449,20 @@ Public Class ShownCapture
     End Function
 
     ''' <summary>
+    ''' Luminance sampled for theme attestation: <c>editor</c> keeps a dark <c>PhotoSurround</c> (#202020) in both
+    ''' themes, so its top chrome strip (top 15%) is measured instead of the whole window.
+    ''' </summary>
+    Friend Shared Function ThemeLuminance(source As BitmapSource, windowId As String) As Double
+        If source Is Nothing Then Return 0.0
+        If String.Equals(windowId, "editor", StringComparison.Ordinal) AndAlso source.PixelHeight > 0 AndAlso source.PixelWidth > 0 Then
+            Dim stripHeight As Integer = Math.Max(1, CInt(Math.Floor(source.PixelHeight * 0.15)))
+            Dim strip As New CroppedBitmap(source, New Int32Rect(0, 0, source.PixelWidth, stripHeight))
+            Return MeanLuminance(strip)
+        End If
+        Return MeanLuminance(source)
+    End Function
+
+    ''' <summary>
     ''' Nothing when the luminance fits the theme the capture claims (light above 0.5, dark below 0.4; high contrast is
     ''' not judged), else the sentence that refuses the capture.
     ''' </summary>
@@ -792,7 +1479,8 @@ Public Class ShownCapture
     Private Shared Sub WriteSidecar(pngPath As String, hostKind As String, isolatedProfile As String,
                                     req As CaptureRequest, scene As ProbeScene, entryId As String,
                                     pixelWidth As Integer, pixelHeight As Integer,
-                                    Optional language As String = Nothing, Optional theme As String = Nothing)
+                                    Optional language As String = Nothing, Optional theme As String = Nothing,
+                                    Optional buildNumber As String = Nothing)
         Dim jsonPath As String = Path.ChangeExtension(pngPath, ".json")
         Dim payload As New Dictionary(Of String, Object) From {
             {"method", Method},
@@ -808,7 +1496,8 @@ Public Class ShownCapture
             {"profile", If(scene.Profile = KitProfile.Ordinary, "ordinary", "compact")},
             {"pixelWidth", pixelWidth},
             {"pixelHeight", pixelHeight},
-            {"tree", If(req.TreeLabel, "")}
+            {"tree", If(req.TreeLabel, "")},
+            {"build", If(buildNumber, "")}
         }
         File.WriteAllText(jsonPath, JsonSerializer.Serialize(payload), New UTF8Encoding(False))
     End Sub
@@ -893,6 +1582,78 @@ Friend NotInheritable Class NativeCapture
 
     <DllImport("user32.dll")>
     Friend Shared Function SetThreadDpiAwarenessContext(context As IntPtr) As IntPtr
+    End Function
+
+    <StructLayout(LayoutKind.Sequential)>
+    Friend Structure NativePoint
+        Public X As Integer
+        Public Y As Integer
+    End Structure
+
+    <DllImport("user32.dll")>
+    Friend Shared Function SetForegroundWindow(hwnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function GetForegroundWindow() As IntPtr
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function BringWindowToTop(hwnd As IntPtr) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function AttachThreadInput(attachFrom As UInteger, attachTo As UInteger, attach As Boolean) As Boolean
+    End Function
+
+    <DllImport("kernel32.dll")>
+    Friend Shared Function GetCurrentThreadId() As UInteger
+    End Function
+
+    Friend Const VkAlt As Byte = &H12
+    Friend Const KeyEventUp As UInteger = 2UI
+    Friend Const MouseEventMove As UInteger = 1UI
+
+    <DllImport("user32.dll")>
+    Friend Shared Sub keybd_event(virtualKey As Byte, scanCode As Byte, flags As UInteger, extraInfo As UIntPtr)
+    End Sub
+
+    <DllImport("user32.dll")>
+    Friend Shared Sub mouse_event(flags As UInteger, dx As Integer, dy As Integer, data As UInteger, extraInfo As UIntPtr)
+    End Sub
+
+    <DllImport("user32.dll")>
+    Friend Shared Function GetCursorPos(ByRef lpPoint As NativePoint) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function SetCursorPos(x As Integer, y As Integer) As Boolean
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function GetTopWindow(hwnd As IntPtr) As IntPtr
+    End Function
+
+    <DllImport("user32.dll")>
+    Friend Shared Function GetWindow(hwnd As IntPtr, cmd As UInteger) As IntPtr
+    End Function
+
+    <DllImport("user32.dll", EntryPoint:="GetWindowLongPtr")>
+    Private Shared Function GetWindowLongPtr64(hwnd As IntPtr, nIndex As Integer) As IntPtr
+    End Function
+
+    <DllImport("user32.dll", EntryPoint:="GetWindowLong")>
+    Private Shared Function GetWindowLong32(hwnd As IntPtr, nIndex As Integer) As Integer
+    End Function
+
+    Friend Shared Function HasLayoutRtl(hwnd As IntPtr) As Boolean
+        If hwnd = IntPtr.Zero Then Return False
+        Const GwlExStyle As Integer = -20
+        Const WsExLayoutRtl As Long = &H400000L
+        Dim exStyle As Long = If(IntPtr.Size = 8,
+                                 GetWindowLongPtr64(hwnd, GwlExStyle).ToInt64(),
+                                 CLng(GetWindowLong32(hwnd, GwlExStyle)))
+        Return (exStyle And WsExLayoutRtl) <> 0L
     End Function
 
     ''' <summary>One monitor of the desktop: where its work area starts (physical pixels) and its display scale.</summary>

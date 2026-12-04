@@ -313,4 +313,85 @@ Public NotInheritable Class NavRailFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub HitRow_DetailText_JoinsPageAndGroup()
+        Dim both = New NavRailRow(RailRowKind.Hit, "hit.p.r", "Caption") With {
+            .DetailPage = "Explorer context menu",
+            .DetailGroup = "General"
+        }
+        Assert.Equal("Explorer context menu " & ChrW(&HB7) & " General", both.DetailText)
+
+        Dim pageOnly = New NavRailRow(RailRowKind.Hit, "hit.p", "Caption") With {.DetailPage = "PDF"}
+        Assert.Equal("PDF", pageOnly.DetailText)
+
+        Dim groupOnly = New NavRailRow(RailRowKind.Hit, "hit.g", "Caption") With {.DetailGroup = "General"}
+        Assert.Equal("General", groupOnly.DetailText)
+
+        Dim empty = New NavRailRow(RailRowKind.Hit, "hit.e", "Caption")
+        Assert.Equal("", empty.DetailText)
+    End Sub
+
+    <Theory>
+    <InlineData(FlowDirection.LeftToRight)>
+    <InlineData(FlowDirection.RightToLeft)>
+    Public Sub HitRow_DetailLine_WrapsWithinRailWidth(direction As FlowDirection)
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim rail As New NavRail With {
+                    .FlowDirection = direction,
+                    .Width = 200.0
+                }
+                Dim hitRow = New NavRailRow(RailRowKind.Hit, "hit.explorer.open", "Open document or text in viewer") With {
+                    .Glyph = "app.info",
+                    .DetailPage = "Explorer context menu",
+                    .DetailGroup = "Companion programs and actions"
+                }
+                Dim shortRow = New NavRailRow(RailRowKind.Hit, "hit.pdf", "PDF") With {
+                    .Glyph = "app.info",
+                    .DetailPage = "PDF"
+                }
+                rail.SetRows(New NavRailRow() {hitRow, shortRow})
+                rail.ApplyTemplate()
+                rail.Measure(New Size(200.0, 400.0))
+                rail.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
+                rail.UpdateLayout()
+                Sta.PumpDispatcher()
+                rail.Measure(New Size(200.0, 400.0))
+                rail.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
+                rail.UpdateLayout()
+
+                Dim longItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(hitRow), NavRailItem)
+                Dim shortItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(shortRow), NavRailItem)
+                Assert.NotNull(longItem)
+                Assert.NotNull(shortItem)
+
+                Dim longDetail = FindNamedChild(Of TextBlock)(longItem, "DetailPanel")
+                Dim shortDetail = FindNamedChild(Of TextBlock)(shortItem, "DetailPanel")
+                Assert.NotNull(longDetail)
+                Assert.NotNull(shortDetail)
+                Assert.Equal(TextWrapping.Wrap, longDetail.TextWrapping)
+                Assert.Equal(hitRow.DetailText, longDetail.Text)
+                Assert.True(longDetail.ActualWidth > 0.0 AndAlso longDetail.ActualWidth < 200.0)
+                Assert.True(longDetail.ActualHeight > shortDetail.ActualHeight * 1.4,
+                            $"Expected wrapped detail height ({longDetail.ActualHeight:F1}) to exceed single line ({shortDetail.ActualHeight:F1}).")
+            End Sub)
+    End Sub
+
+    Private Shared Function FindNamedChild(Of T As FrameworkElement)(root As DependencyObject, name As String) As T
+        If root Is Nothing Then Return Nothing
+        Dim n As Integer = VisualTreeHelper.GetChildrenCount(root)
+        For i As Integer = 0 To n - 1
+            Dim child = VisualTreeHelper.GetChild(root, i)
+            Dim typed = TryCast(child, T)
+            If typed IsNot Nothing AndAlso String.Equals(typed.Name, name, StringComparison.Ordinal) Then
+                Return typed
+            End If
+            Dim nested = FindNamedChild(Of T)(child, name)
+            If nested IsNot Nothing Then Return nested
+        Next
+        Return Nothing
+    End Function
+
 End Class

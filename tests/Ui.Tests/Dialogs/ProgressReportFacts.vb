@@ -17,55 +17,61 @@ Public NotInheritable Class ProgressReportFacts
         Sta.Run(
             Sub()
                 Dim host = ListTestHost.EnsureHost()
-                Dim failAt As Integer = 2
-                Dim spec As New ProgressDialog(
-                    "fixture-retry-copy",
-                    "Копирование",
-                    Async Function(sink, cancel)
-                        sink.Stage(0)
-                        sink.Report(0.4, "Шаг 1")
-                        Await Task.Delay(10, cancel)
-                        If failAt >= 0 Then Return JobResult.Failed("Нет доступа к папке назначения.")
-                        Return JobResult.Done("Готово", DialogFixtures.CopyReport())
-                    End Function) With {
-                    .Stages = {"Подготовка", "Копирование"}
-                }
-
-                Dim dlg = KitDialogs.Build(spec, host)
-                dlg.Left = -20000
-                dlg.Top = -20000
-                dlg.ShowActivated = False
-                dlg.Show()
+                Dim prevWriter = KitClipboard.Writer
                 Try
-                    Dim pView = Assert.IsType(Of ProgressView)(dlg.View)
-                    ListTestHost.WaitFor(pView.ActiveTask, dlg.Dispatcher)
+                    KitClipboard.Writer = Function(data) True   ' never the owner's clipboard
+                    Dim failAt As Integer = 2
+                    Dim spec As New ProgressDialog(
+                        "fixture-retry-copy",
+                        "Копирование",
+                        Async Function(sink, cancel)
+                            sink.Stage(0)
+                            sink.Report(0.4, "Шаг 1")
+                            Await Task.Delay(10, cancel)
+                            If failAt >= 0 Then Return JobResult.Failed("Нет доступа к папке назначения.")
+                            Return JobResult.Done("Готово", DialogFixtures.CopyReport())
+                        End Function) With {
+                        .Stages = {"Подготовка", "Копирование"}
+                    }
 
-                    Assert.Equal(JobPhase.Failed, pView.Runner.Phase)
-                    Assert.Equal("Нет доступа к папке назначения.", dlg.LineText)
-                    Assert.NotNull(dlg.Bar.ButtonFor("retry"))
-                    Assert.NotNull(dlg.Bar.ButtonFor("close"))
+                    Dim dlg = KitDialogs.Build(spec, host)
+                    dlg.Left = -20000
+                    dlg.Top = -20000
+                    dlg.ShowActivated = False
+                    dlg.Show()
+                    Try
+                        Dim pView = Assert.IsType(Of ProgressView)(dlg.View)
+                        ListTestHost.WaitFor(pView.ActiveTask, dlg.Dispatcher)
 
-                    failAt = -1
-                    Dim retryPress = dlg.PressAnswerForTestAsync("retry")
-                    ListTestHost.WaitFor(retryPress, dlg.Dispatcher)
-                    ListTestHost.WaitFor(pView.ActiveTask, dlg.Dispatcher)
+                        Assert.Equal(JobPhase.Failed, pView.Runner.Phase)
+                        Assert.Equal("Нет доступа к папке назначения.", dlg.LineText)
+                        Assert.NotNull(dlg.Bar.ButtonFor("retry"))
+                        Assert.NotNull(dlg.Bar.ButtonFor("close"))
 
-                    ' Same KitDialog swapped in-place to ReportView
-                    Assert.IsType(Of ReportView)(dlg.View)
-                    Assert.Equal("fixture-copy-report", dlg.Spec.Id)
+                        failAt = -1
+                        Dim retryPress = dlg.PressAnswerForTestAsync("retry")
+                        ListTestHost.WaitFor(retryPress, dlg.Dispatcher)
+                        ListTestHost.WaitFor(pView.ActiveTask, dlg.Dispatcher)
 
-                    ' Copy keeps dialog open and shows Copied line
-                    Dim copyPress = dlg.PressAnswerForTestAsync("copy")
-                    ListTestHost.WaitFor(copyPress, dlg.Dispatcher)
-                    Assert.Null(dlg.Outcome)
-                    Assert.Equal(host.Strings.Copied, dlg.LineText)
+                        ' Same KitDialog swapped in-place to ReportView
+                        Assert.IsType(Of ReportView)(dlg.View)
+                        Assert.Equal("fixture-copy-report", dlg.Spec.Id)
 
-                    ' Values in report are selectable read-only TextBoxes
-                    Dim valueBox = KitListBox.FindVisualChild(Of TextBox)(dlg.View.Content)
-                    Assert.NotNull(valueBox)
-                    Assert.True(valueBox.IsReadOnly)
+                        ' Copy keeps dialog open and shows Copied line
+                        Dim copyPress = dlg.PressAnswerForTestAsync("copy")
+                        ListTestHost.WaitFor(copyPress, dlg.Dispatcher)
+                        Assert.Null(dlg.Outcome)
+                        Assert.Equal(host.Strings.Copied, dlg.LineText)
+
+                        ' Values in report are selectable read-only TextBoxes
+                        Dim valueBox = KitListBox.FindVisualChild(Of TextBox)(dlg.View.Content)
+                        Assert.NotNull(valueBox)
+                        Assert.True(valueBox.IsReadOnly)
+                    Finally
+                        dlg.Close()
+                    End Try
                 Finally
-                    dlg.Close()
+                    KitClipboard.Writer = prevWriter
                 End Try
             End Sub)
     End Sub

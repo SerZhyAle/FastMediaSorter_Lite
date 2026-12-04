@@ -189,8 +189,8 @@ Public Module IconMap
         {"btnAdd", New IconMeaning("btnAdd", "action.add", "Добавить папку..", IconRole.Content, surface:=SM)},
         {"btnDisks", New IconMeaning("btnDisks", "content.disk-container", "Диски .fdd..", IconRole.Content, surface:=SM)},
         {"btnSettings", New IconMeaning("btnSettings", "app.settings", "Настройки менеджера..", IconRole.Content, surface:=SM)},
-        {"managerWelcomeReplay", New IconMeaning("managerWelcomeReplay", "app.tour", "Приветствие..", IconRole.Content, surface:=SM)},
-        {"exchangeWelcomeReplay", New IconMeaning("exchangeWelcomeReplay", "app.tour", "Приветствие..", IconRole.Content, surface:=SM)},
+        {"managerWelcomeReplay", New IconMeaning("managerWelcomeReplay", "app.tour", "Первые шаги", IconRole.Content, surface:=SM)},
+        {"exchangeWelcomeReplay", New IconMeaning("exchangeWelcomeReplay", "app.tour", "Первоначальная настройка сервера", IconRole.Content, surface:=SM)},
         {"btnRevealPassword", New IconMeaning("btnRevealPassword", "", "Показать пароль", IconRole.Content, DesktopMeaningsProposal, surface:=SM)},
         {"copy", New IconMeaning("copy", "action.copy", "Копировать в буфер", IconRole.Content, surface:=SM)},
         {"shareStatusOk", New IconMeaning("shareStatusOk", "status.ok", "Раздача с этого ПК работает", IconRole.State, surface:=SM)},
@@ -224,10 +224,10 @@ Public Module IconMap
     ' glyphs the viewer nav newly carries are registered in the viewer's table too
     ' (Localization.Nav.vb), so the names test sees them.
     '
-    ' app.tour (ICON-SET 0.35, status proposed) is the replay of the welcome tour: the two
-    ' Share Manager "Приветствие.." buttons replay a setup wizard, which is neither app.help
-    ' (explain this window, F1) nor app.info (details). Their label is the qualified form of
-    ' the meaning; the name key is registered in the Share Manager's own table.
+    ' app.tour (ICON-SET 0.35, status proposed) is the replay of the welcome tour: the Share
+    ' Manager's first-steps link and the exchange server's setup replay, which are neither
+    ' app.help (explain this window, F1) nor app.info (details). Their label is the qualified
+    ' form of the meaning; the name key is registered in the Share Manager's own table.
 
     ''' <summary>
     ''' True when a viewer control's picture is rendered from the catalog - and therefore

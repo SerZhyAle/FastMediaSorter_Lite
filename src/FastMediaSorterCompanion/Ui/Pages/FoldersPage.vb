@@ -23,6 +23,7 @@ Friend NotInheritable Class FoldersPage
             content = Function() FoldersGate.Build(ctx)
         End If
         Return New PageNode("folders", Localization.T("Папки"), "content.folder") With {
+            .IdentityInk = "settingsNavResources",
             .Purpose = Localization.T("Папки этого ПК, которые телефон видит по сети. Отмеченная папка раздаётся; без отметки она остаётся в списке, но телефон её не видит."),
             .Part = "sharing",
             .HelpId = "share-main.folders",

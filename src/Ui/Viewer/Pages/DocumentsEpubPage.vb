@@ -17,6 +17,7 @@ Friend NotInheritable Class DocumentsEpubPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents-epub", "EPUB", PageGlyph) With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Как открывается и выглядит книга EPUB в полном чтении: режим страницы, тема, шрифт, поля и стили книги."),
             .HelpId = "settings.documents-epub",
             .Content = Function() Build(ctx)}

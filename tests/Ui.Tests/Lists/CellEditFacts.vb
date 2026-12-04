@@ -1,7 +1,12 @@
 Option Strict On
 
+Imports System.Threading.Tasks
+Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
+Imports System.Windows.Controls
 Imports System.Windows.Input
 Imports Fms.UiKit.Controls
+Imports Fms.UiKit.Model
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -87,6 +92,55 @@ Public NotInheritable Class CellEditFacts
                     Assert.False(list.CellEditor.IsEditing)
                     Assert.Contains("shortcut:op00002:Ctrl+Shift+K", ran)
                     Assert.Equal("op00002", list.Selection.CursorKey)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Choice_cell_edit_combo_items_announce_visible_text()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim data = ListFixtures.Rows(3)
+                Dim ran As New List(Of String)()
+                Dim spec = ListFixtures.Operations(data, ran)
+                spec.DefaultSort = Nothing
+                Dim nameCol = spec.Columns.First(Function(c) c.Id = "name")
+                nameCol.Editor = New ChoiceCellEditor(Of FixtureOperation) With {
+                    .Choices = Function(r) New ChoiceItem() {
+                        New ChoiceItem("c1", "First choice"),
+                        New ChoiceItem("c2", "Second choice")
+                    },
+                    .Selected = Function(r) "c1",
+                    .Commit = Function(r, val) Task.FromResult(Of String)(Nothing)
+                }
+
+                Dim list As New KitList(spec, New FixtureSession(), Nothing, host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    list.Selection.[Select]({"op00001"})
+                    list.BeginEdit("op00001", "name")
+                    ListTestHost.Pump(win.Dispatcher)
+
+                    Dim combo = list.CellEditor.ActiveComboBox
+                    Assert.NotNull(combo)
+                    Try
+                        Dim expected As String() = {"First choice", "Second choice"}
+                        For i As Integer = 0 To expected.Length - 1
+                            Dim item = TryCast(combo.ItemContainerGenerator.ContainerFromIndex(i), ComboBoxItem)
+                            Assert.NotNull(item)
+                            Assert.Equal(expected(i), AutomationProperties.GetName(item))
+                            Dim itemPeer = UIElementAutomationPeer.CreatePeerForElement(item)
+                            Assert.NotNull(itemPeer)
+                            Assert.Equal(expected(i), itemPeer.GetName())
+                        Next
+                    Finally
+                        list.CellEditor.Cancel()
+                        ListTestHost.Pump(win.Dispatcher)
+                    End Try
                 Finally
                     win.Close()
                 End Try

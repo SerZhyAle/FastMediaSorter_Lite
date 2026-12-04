@@ -135,7 +135,7 @@ Friend NotInheritable Class ChromeTheme
             .Accent = accent,
             .AccentForeground = ContrastingText(accent),
             .DisabledForeground = Blend(fill, ink, ChromeMetrics.DisabledPercent / 100.0F),
-            .FocusRing = accent,
+            .FocusRing = AccentColors.ForLine(accent, New Color() {fill, hover}),
             .DestructiveRest = fill,
             .DestructiveHover = hover,
             .DestructivePressed = pressed,

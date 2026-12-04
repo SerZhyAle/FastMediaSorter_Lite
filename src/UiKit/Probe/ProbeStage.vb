@@ -290,13 +290,13 @@ Namespace Probe
         Private Function LayoutCore(sizeToContent As Boolean) As Double
             ProbeTrail.Phase("LayoutCore")
             Dim dpiScale As New DpiScale(Scene.Dpi, Scene.Dpi)
-            VisualTreeHelper.SetRootDpi(Root, dpiScale)
+            ApplyRootDpi(dpiScale)
             Root.Width = WidthUnits
             Root.Height = If(sizeToContent, Double.NaN, HeightUnits)
             MeasureAndArrange(sizeToContent)
             DrainDispatcher(DispatcherPriority.Loaded)
             ' Re-apply target DPI after templates expand so newly created visuals use Scene.Dpi, not host monitor DPI
-            VisualTreeHelper.SetRootDpi(Root, dpiScale)
+            ApplyRootDpi(dpiScale)
             InvalidateMeasureTree(Root)
             Dim height As Double = MeasureAndArrange(sizeToContent)
             SettleDpi(dpiScale, sizeToContent)
@@ -304,6 +304,11 @@ Namespace Probe
             If sizeToContent Then height = MeasureAndArrange(sizeToContent)
             Return height
         End Function
+
+        Private Sub ApplyRootDpi(dpiScale As DpiScale)
+            VisualTreeHelper.SetRootDpi(Root, dpiScale)
+            EditorHooks.ResetTextBoxLineMetrics(Root)
+        End Sub
 
         Private Function MeasureAndArrange(sizeToContent As Boolean) As Double
             ProbeTrail.Phase("Root.Measure")
@@ -330,7 +335,12 @@ Namespace Probe
                 CollectStrays(Root, dpiScale, strays)
                 If strays.Count = 0 Then Return
                 VisualTreeHelper.SetRootDpi(Root, dpiScale)
+                Dim resetBoxes As New HashSet(Of TextBox)()
                 For Each stray As UIElement In strays
+                    Dim ownerBox As TextBox = FindSelfOrAncestorTextBox(stray)
+                    If ownerBox IsNot Nothing AndAlso resetBoxes.Add(ownerBox) Then
+                        EditorHooks.ResetTextBoxMetrics(ownerBox)
+                    End If
                     stray.InvalidateMeasure()
                     stray.InvalidateArrange()
                 Next
@@ -354,6 +364,17 @@ Namespace Probe
                 CollectStrays(VisualTreeHelper.GetChild(node, i), dpiScale, strays)
             Next
         End Sub
+
+        Private Shared Function FindSelfOrAncestorTextBox(node As DependencyObject) As TextBox
+            Dim current As DependencyObject = node
+            While current IsNot Nothing
+                Dim tb As TextBox = TryCast(current, TextBox)
+                If tb IsNot Nothing Then Return tb
+                If Not TypeOf current Is Visual Then Return Nothing
+                current = VisualTreeHelper.GetParent(current)
+            End While
+            Return Nothing
+        End Function
 
         Private Shared Sub InvalidateMeasureTree(node As DependencyObject)
             If node Is Nothing Then Return

@@ -65,14 +65,19 @@ Public Class AnimatedViaVideoSettingTests
         End Try
     End Sub
 
-    ''' <summary>Both are settings, so both are exported; an exported OFF survives the round
-    ''' trip although it is the non-default state of a default-on option.</summary>
+    ''' <summary>AnimatedViaVideo is exported in both shareable and personal exports; AnimatedViaVideoFfmpegAsked
+    ''' is a one-shot consent marker excluded from shareable exports (SETTINGS-BACKUP 0.2 section 4) and kept
+    ''' only in local rollback snapshots (includePersonalData:=True).</summary>
     <Fact>
     Public Sub Export_and_import_carry_both_values()
         Dim off As New ModernViewerPreferences() With {.AnimatedViaVideo = False, .AnimatedViaVideoFfmpegAsked = True}
-        Dim back As ModernViewerPreferences = ModernViewerPreferences.FromJson(off.ExportJson())
-        Assert.False(back.AnimatedViaVideo)
-        Assert.True(back.AnimatedViaVideoFfmpegAsked)
+        Dim shareableBack As ModernViewerPreferences = ModernViewerPreferences.FromJson(off.ExportJson())
+        Assert.False(shareableBack.AnimatedViaVideo)
+        Assert.False(shareableBack.AnimatedViaVideoFfmpegAsked)
+
+        Dim personalBack As ModernViewerPreferences = ModernViewerPreferences.FromJson(off.ExportJson(True))
+        Assert.False(personalBack.AnimatedViaVideo)
+        Assert.True(personalBack.AnimatedViaVideoFfmpegAsked)
 
         Dim defaults As New ModernViewerPreferences() With {.AnimatedViaVideo = True, .AnimatedViaVideoFfmpegAsked = False}
         Dim backOn As ModernViewerPreferences = ModernViewerPreferences.FromJson(defaults.ExportJson())

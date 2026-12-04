@@ -18,6 +18,7 @@ Friend NotInheritable Class FilesPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("files", Localization.T("Файлы"), "content.folder") With {
+            .IdentityInk = "settingsNavFiles",
             .Purpose = Localization.T("Что происходит при копировании, перемещении и удалении файла и как читаются архивы и защищённые файлы."),
             .HelpId = "settings.files",
             .Content = Function() Build(ctx)}

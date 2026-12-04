@@ -105,7 +105,7 @@ Friend NotInheritable Class LiveSourceCatalog
         Dim list As New List(Of ChoiceRecord)(snap.Count)
         For Each c As LiveCameraDevice In snap
             Dim label As String = If(String.IsNullOrWhiteSpace(c.Name),
-                                     Localization.T("Камера") & " " & (c.Index + 1).ToString(CultureInfo.InvariantCulture),
+                                     Localization.TF("Камера {0}", (c.Index + 1).ToString(CultureInfo.InvariantCulture)),
                                      c.Name)
             list.Add(New ChoiceRecord(c.Index.ToString(CultureInfo.InvariantCulture), label))
         Next

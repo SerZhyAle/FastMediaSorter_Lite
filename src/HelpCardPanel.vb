@@ -384,7 +384,7 @@ Friend NotInheritable Class HelpCardPanel
                     font = titleFont
                 Case ItemKind.GroupHeader
                     font = headerFont
-                    ink = palette.Accent
+                    ink = ThemePalette.ReadableText(palette.Accent, palette.SurfaceWindow)
                 Case ItemKind.KeyText
                     font = keyFont
                     If item.Muted Then ink = palette.TextMuted

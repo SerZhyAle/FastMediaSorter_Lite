@@ -13,6 +13,7 @@ Friend NotInheritable Class DocumentsPdfPage
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("documents-pdf", "PDF", PageGlyph) With {
+            .IdentityInk = "settingsNavDocuments",
             .Purpose = Localization.T("Как открывается и выглядит PDF в полном чтении: режим страницы, масштаб, панели, поиск, качество и память."),
             .HelpId = "settings.documents-pdf",
             .Content = Function() Build(ctx)}

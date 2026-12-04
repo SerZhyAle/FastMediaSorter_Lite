@@ -140,7 +140,7 @@ Public NotInheritable Class SceneHostFacts
 
     <Fact>
     Public Sub CatalogsKnowEveryWindowId()
-        For Each id In {"settings", "files", "editor", "ask", "hotkeys", "spike-text"}
+        For Each id In {"settings", "files", "editor", "ask", "hotkeys"}
             Assert.Equal(Catalogs.Viewer, Catalogs.ProgramOf(id))
         Next
         For Each id In {"share-main", "scheduled-manager", "scheduled-history", "exchange-server"}
