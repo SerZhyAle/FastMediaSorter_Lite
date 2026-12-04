@@ -22,6 +22,8 @@
     5b. Product naming              -> tools/Test-ProductNaming.ps1 (no old name form without a written reason)
     5c. UI standard source scan     -> tools/Test-UiStandard.ps1 (KIT_API 8.5 W2/W3/W8 over UI declarations and Canvas bodies)
     5d. UI kit theme keys           -> tools/Test-KitThemeKeys.ps1 (every Theme.* key against KitPalette roles)
+    5e. UI kit package consumption  -> tools/Test-UiKitConsumption.ps1 (the program consumes Sza.UiKit as the
+                                       versioned package from the local feed, no source reference, no fork)
     6. Published site quality       -> tools/Test-SiteQuality.ps1 (DOC-EXTERNAL-QUALITY rules 1-7
                                        over every page the sitemap announces)
     6b. Site addresses held outside -> tools/Test-SiteAddresses.ps1 (every address the programs, listings and
@@ -379,6 +381,7 @@ Invoke-ScriptSuite 'documentation' 'Documentation registry' (Join-Path $root 'to
 Invoke-ScriptSuite 'naming' 'Product naming' (Join-Path $root 'tools\Test-ProductNaming.ps1')
 Invoke-ScriptSuite 'ui-standard' 'UI standard source scan (W2/W3/W8, FMSWIN-0536)' (Join-Path $root 'tools\Test-UiStandard.ps1')
 Invoke-ScriptSuite 'kit-theme-keys' 'UI kit theme resource keys (FMSWIN-0609)' (Join-Path $root 'tools\Test-KitThemeKeys.ps1')
+Invoke-ScriptSuite 'uikit-consumption' 'UI kit package consumption (FMSWIN-0577)' (Join-Path $root 'tools\Test-UiKitConsumption.ps1')
 
 Invoke-ScriptSuite 'site' 'Published site quality' (Join-Path $root 'tools\Test-SiteQuality.ps1')
 Invoke-ScriptSuite 'site-addresses' 'Site addresses held outside the site' (Join-Path $root 'tools\Test-SiteAddresses.ps1')

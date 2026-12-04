@@ -303,6 +303,19 @@ if (-not $NoClean) {
     & (Join-Path $SolutionDir "tools\Clean-Build.ps1") -Stage -Bin
 }
 
+# Pack the Sza.UiKit package into the local feed (FMSWIN-0577): the solution build below
+# compiles the SDK-style projects (Modern viewer, Companion) too, and their restore resolves
+# the kit as a package from dist\nuget (repository-root nuget.config). The feed folder is
+# git-ignored, so it is produced here - always, so it can never be stale against src\UiKit -
+# by the one pack script (FMSWIN-0576), which also refreshes the token file and licence the
+# kit project packs from the feed folder and builds the gallery exe beside the package.
+Write-Host "Packing Sza.UiKit into the local feed..."
+& (Join-Path $SolutionDir "tools\Pack-UiKit.ps1")
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Pack-UiKit failed (exit code $LASTEXITCODE) - the program consumes the kit as the package Sza.UiKit from dist\nuget, so without the pack the restore below cannot resolve it."
+    exit $LASTEXITCODE
+}
+
 # Restore NuGet packages (packages.config). Needed for a fresh clone; a no-op when
 # packages are already present. Uses nuget.exe from PATH, else the PINNED copy in
 # tools\ (downloaded and hash-checked on first use - tools\Get-PinnedNuGet.ps1).

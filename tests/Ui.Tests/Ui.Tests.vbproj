@@ -25,7 +25,11 @@
     <Compile Include="..\Lite.Tests\DialogLogicMoveTests.vb" Link="Viewer\DialogLogicMoveTests.vb" />
     <Compile Include="..\Lite.Tests\PhoneCodeReceiveTests.vb" Link="Viewer\PhoneCodeReceiveTests.vb" />
     <Compile Include="..\Lite.Tests\ManagerCommandFixture.vb" Link="FilePanel\ManagerCommandFixture.vb" />
-    <ProjectReference Include="..\..\src\UiKit\Sza.UiKit.vbproj" />
+    <!-- FMSWIN-0577: the suite takes the kit the same way the program does - the versioned
+         package Sza.UiKit from the local feed (repository-root nuget.config) - so the tests
+         exercise the same artifact the program runs. The package dll keeps the kit's baked
+         InternalsVisibleTo grant for this assembly name, so kit Friend members stay reachable. -->
+    <PackageReference Include="Sza.UiKit" Version="0.1.0" />
     <ProjectReference Include="..\..\src\Modern\FastMediaSorter.Modern.vbproj" />
     <ProjectReference Include="..\..\src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj" />
   </ItemGroup>

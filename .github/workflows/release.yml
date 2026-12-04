@@ -94,6 +94,16 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.config', '**/*.vbproj') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # FMSWIN-0577: the program (Modern viewer, Companion) and the UI test suite consume
+      # the kit as the versioned package Sza.UiKit from the local feed dist\nuget
+      # (repository-root nuget.config). The feed is git-ignored, so it is packed here -
+      # always, so it can never be stale against src\UiKit - before the first restore that
+      # needs it (the solution build below compiles the SDK-style projects too). Pack-UiKit
+      # also refreshes the token file and the licence the kit project packs from the feed
+      # folder and builds the gallery exe beside the package.
+      - name: Pack Sza.UiKit into the local feed
+        run: pwsh -NoProfile -File tools/Pack-UiKit.ps1
+
       - name: Restore NuGet packages
         run: nuget restore FastMediaSorter.sln
 

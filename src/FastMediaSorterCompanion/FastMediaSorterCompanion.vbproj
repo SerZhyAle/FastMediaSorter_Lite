@@ -98,7 +98,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\UiKit\Sza.UiKit.vbproj" />
+    <!-- FMSWIN-0577 (FMSWIN-0523 C-2): the program consumes the kit the way another project
+         would - the versioned package Sza.UiKit from the local feed (repository-root
+         nuget.config; dist\nuget is packed by tools/Pack-UiKit.ps1). The Compile include
+         below is the program-side host adapter (src/UiKitHost), not kit source. -->
+    <PackageReference Include="Sza.UiKit" Version="0.1.0" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
