@@ -208,6 +208,8 @@ Partial Public Class Main_Form
     Friend Sub OnActiveImageFlipped()
         CancelOcrJob()
         ocr_Flipped = Not ocr_Flipped
+        ' The turns already on screen are mirrored too, or the order of a turn and a flip would be lost.
+        ocr_Quarter_Turns = OcrResultPolicy.TurnsAfterMirror(ocr_Quarter_Turns)
         current_Overlay_Document = Nothing
         InvalidateOverlay()
         UpdateOcrButtonVisual()
@@ -304,8 +306,13 @@ Partial Public Class Main_Form
     ''' the language.
     ''' </summary>
     Private Shared Function LanguagePackMissingStatus(codes As IEnumerable(Of String)) As String
+#If NETFRAMEWORK Then
         Return Localization.TF("Нет языкового пакета OCR ({0}) - скачайте его: Настройки -> OCR и перевод -> Распознавание (OCR)",
                                OcrLanguageCatalog.DescribeTesseractCodes(codes))
+#Else
+        Return Localization.TF("Нет языкового пакета OCR ({0}) - скачайте его: Настройки -> Текст на изображениях -> OCR",
+                               OcrLanguageCatalog.DescribeTesseractCodes(codes))
+#End If
     End Function
 
     Friend Async Sub TranslateCurrentImage(isAuto As Boolean)

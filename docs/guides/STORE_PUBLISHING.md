@@ -1050,67 +1050,49 @@ Del 键优先删除至回收站；U 键支持撤销包括重命名在内的最�
 开源软件，无需注册账户，无任何内置广告，无遥测追踪
 ```
 
-### What's new in this version (Store "release notes" field) - submitted 2026-09-01 (26.7.14.1801 -> 26.9.1.1550)
+### What's new in this version (Store "release notes" field) - 26.11.19.1500 -> 26.12.4.1332
 
-> This is the text that went into the submission's **"What's new in this version"** box - **capped at
-> 1500 characters** counted after the line breaks become CRLF, as Partner Center counts them (measured
-> 2026-10-13: EN 1496, RU 1479; the RU block was 1504 and lost the end of its second bullet to fit). EN is the
-> primary; RU is the RU listing's copy. Keep
-> it short: the Store shows only the first lines on the product page, so the biggest, most visible
-> changes come first.
->
-> It covers seven releases because the previous certified version was 26.7.14.1801 - see the status
-> note above. **The next block replaces this one and starts from 26.9.1.1550**, assuming this
-> submission certifies; confirm that in Partner Center rather than assuming it. Don't add detail back
-> into either block without re-measuring against the cap - `Build-ListingData.ps1` enforces it and will
-> refuse to regenerate the CSV.
+> This is the text for the submission's **"What's new in this version"** box - **capped at 1500
+> characters** counted after the line breaks become CRLF, as Partner Center counts them. EN is the primary;
+> RU and UK are those listings' copies. Keep it short: the Store shows only the first lines on the product
+> page, so the biggest, most visible changes come first. The next release replaces this block and starts from
+> 26.12.4.1332, assuming this submission certifies; confirm that in Partner Center rather than assuming it.
+> `Build-ListingData.ps1` enforces the cap and refuses to regenerate the CSV over it.
 
 **EN**
 ```
-- Rebuilt as a modern 64-bit program with its own runtime: nothing extra to install, no .NET Framework. Your settings carry over.
-- HEIC, HEIF, AVIF and animated WEBP open everywhere with no extra codec, and now reopen instantly the second time.
-- Del uses the Recycle Bin where there is one and says so honestly when there is not; U takes back the last 50 operations, renames and deletions included.
-- A ZIP or CBZ opens like a folder: browse, zoom and translate a comic or a folder of scans with nothing unpacked in advance.
-- New: mark up and crop a picture in its own editing window, then save over the original or beside it in any of six formats.
-- New: turn an animated WEBP, APNG or GIF into an ordinary MP4 that replaces it, with a seek bar, a pause and full colour.
-- New: music gets a screen of its own - album cover or a wave animation, track details, an end-of-track action and a sleep timer.
-- Video: a full control bar, audio and subtitle tracks remembered by language, and "Open URL.." for network video.
-- Zoom at the mouse cursor on the numeric keypad's grey keys with drag-to-pan, and menus right on the picture or video.
-- A destination folder that is switched off or asleep says so on the first press instead of after twenty timeouts; a missing last folder is created for you.
-- Keyboard shortcuts can be reassigned, and the settings that were listed but did nothing now do what they say.
-- The interface speaks 13 languages, and folder sharing is safer by default.
+- A new look for settings, dialogs, the image editor and the file panel (F3, now with an optional second pane), in light, dark and high-contrast themes; Settings has a navigation tree and search.
+- Share Manager and scheduled file operations move to the same new interface.
+- New: mouse gestures on pictures and video - hold the right button and drag for the next or previous file, full screen or the Recycle Bin.
+- Floating panels are more compact, and you can resize them from 30 to 300 %.
+- External control: choose for each device of your exchange account whether its commands are refused, asked about each time or always allowed.
+- A live link opened early now waits for the broadcast to start.
+- Fixed: hidden viewer panels no longer pop up over other windows.
+- Fixed: a sharing port blocked by Windows Firewall is no longer shown as working.
 ```
 
 **RU**
 ```
-- Пересобрано как современная 64-битная программа со своей средой выполнения: ничего доустанавливать не нужно, .NET Framework не требуется. Настройки сохраняются.
-- HEIC, HEIF, AVIF и анимированные WEBP открываются везде без дополнительных кодеков, а повторно открываются мгновенно.
-- Del отправляет файл в Корзину там, где она есть, и честно предупреждает, когда её нет; U отменяет последние 50 операций, включая переименования.
-- ZIP или CBZ открывается как папка: комикс или папку сканов можно листать, масштабировать и переводить, ничего не распаковывая заранее.
-- Новое: разметка и кадрирование картинки в отдельном окне - поверх оригинала или рядом, в одном из шести форматов.
-- Новое: анимированный WEBP, APNG или GIF превращается в обычный MP4 - с перемоткой, паузой и полным цветом.
-- Новое: у музыки появился свой экран - обложка альбома или анимация из волн, сведения о дорожке, действие в конце и таймер сна.
-- Видео: панель управления, выбор аудиодорожки и субтитров по языку и "Открыть по адресу.." для сетевого видео.
-- Масштабирование под курсором на серых клавишах цифрового блока и меню прямо на картинке или видео.
-- Папка-получатель, которая выключена или спит, сообщает об этом сразу, а не после двадцати таймаутов; недостающая последняя папка создаётся сама.
-- Горячие клавиши можно переназначать, а настройки, которые были в списке, но ничего не делали, теперь работают.
-- Интерфейс говорит на 13 языках, а раздача папок по умолчанию безопаснее.
+- Новый вид настроек, диалогов, редактора изображений и файловой панели (F3, теперь с необязательной второй панелью) в светлой, тёмной и контрастной темах; в настройках - дерево разделов и поиск.
+- Share Manager и операции по расписанию получили тот же новый интерфейс.
+- Новое: жесты мышью на картинках и видео - зажмите правую кнопку и проведите: следующий или предыдущий файл, полный экран или Корзина.
+- Плавающие панели стали компактнее, их размер меняется от 30 до 300 %.
+- Внешнее управление: для каждого устройства вашей учётной записи обмена выберите, отклонять его команды, спрашивать каждый раз или разрешать всегда.
+- Ссылка на трансляцию, открытая раньше времени, теперь ждёт начала эфира.
+- Исправлено: скрытые панели просмотрщика больше не всплывают поверх других окон.
+- Исправлено: порт раздачи, закрытый брандмауэром Windows, больше не показывается рабочим.
 ```
 
 **UK**
 ```
-- Перезібрано як сучасну 64-бітну програму зі своїм середовищем виконання: нічого додатково встановлювати не потрібно, без .NET Framework. Налаштування зберігаються.
-- HEIC, HEIF, AVIF та анімовані WEBP відкриваються всюди без додаткових кодеків, а повторно відкриваються миттєво.
-- Del надсилає файл до Кошика там, де він є, і чесно попереджає, коли його немає; U скасовує останні 50 операцій, включно з перейменуваннями.
-- ZIP або CBZ відкривається як тека: комікс або теку сканів можна гортати, масштабувати та перекладати, нічого не розпаковуючи заздалегідь.
-- Нове: розмітка та кадрування картинки в окремому вікні - поверх оригіналу або поруч, в одному із шести форматів.
-- Нове: анімований WEBP, APNG або GIF перетворюється на звичайний MP4 - з перемоткою, паузою та повним кольором.
-- Нове: у музики з'явився свій екран - обкладинка альбому або анімація з хвиль, відомості про доріжку, дія в кінці та таймер сну.
-- Відео: панель керування, вибір аудіодоріжки та субтитрів за мовою та "Відкрити за адресою.." для мережевого відео.
-- Масштабування під курсором на сірих клавішах цифрового блоку та меню прямо на зображенні або відео.
-- Тека-отримувач, яка вимкнена або спить, повідомляє про це одразу, а не після двадцяти таймаутів; відсутня остання тека створюється сама.
-- Гарячі клавіші можна перепризначити, а налаштування, які були в списку, але нічого не робили, тепер працюють.
-- Інтерфейс говорить 13 мовами, а роздача тек за замовчуванням безпечніша.
+- Новий вигляд налаштувань, діалогів, редактора зображень і файлової панелі (F3, тепер з необов'язковою другою панеллю) у світлій, темній та контрастній темах; у налаштуваннях - дерево розділів і пошук.
+- Share Manager і операції за розкладом отримали той самий новий інтерфейс.
+- Нове: жести мишею на зображеннях і відео - затисніть праву кнопку й проведіть: наступний або попередній файл, повний екран чи Кошик.
+- Плаваючі панелі стали компактнішими, їхній розмір змінюється від 30 до 300 %.
+- Зовнішнє керування: для кожного пристрою вашого облікового запису обміну оберіть, відхиляти його команди, запитувати щоразу чи дозволяти завжди.
+- Посилання на трансляцію, відкрите завчасно, тепер чекає початку ефіру.
+- Виправлено: приховані панелі переглядача більше не спливають поверх інших вікон.
+- Виправлено: порт спільного доступу, закритий брандмауером Windows, більше не показується робочим.
 ```
 
 > **The other ten languages** (DE, IT, ES, FR, PT-BR, AR, HI, BN, UR, ZH-HANS) carry the English

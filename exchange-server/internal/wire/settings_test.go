@@ -7,7 +7,7 @@ import (
 )
 
 func TestSettingsAppIDsIncludeFmsWeb(t *testing.T) {
-	if got := SettingsAppIDFor("fms-web"); got != SettingsAppIDFmsWeb || got != "fms_web" {
+	if got := SettingsAppIDFor("fms-web"); got != "fms_web" || SettingsAppIDFmsWeb != "fms_web" {
 		t.Fatalf("SettingsAppIDFor(fms-web) = %q, want %q", got, "fms_web")
 	}
 	want := map[string]string{

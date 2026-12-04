@@ -26,6 +26,15 @@ Public Class ModelChecksB
         "share-main/external-control/ec-verbs",
         "share-main/external-control/ec-recent"}
 
+    ''' <summary>A notice strip: no caption, no rows and no commands, shown only while it has something to say. The kit
+    ''' draws its availability as the UI-30 state bar (FMSWIN-0606, FMSWIN-0616), so it is not a group of G27 (M15) and
+    ''' does not count toward the groups above a list (M13).</summary>
+    Friend Shared Function IsNoticeStrip(g As SettingGroup) As Boolean
+        Return String.IsNullOrEmpty(g.Caption) AndAlso (g.Rows Is Nothing OrElse g.Rows.Length = 0) AndAlso
+               g.DynamicRows Is Nothing AndAlso g.Commands Is Nothing AndAlso g.HeaderCommands Is Nothing AndAlso
+               Not g.Collapsible AndAlso g.Availability IsNot Nothing AndAlso g.VisibleWhen IsNot Nothing
+    End Function
+
     <Theory> <MemberData(NameOf(ModelRun.Cases), MemberType:=GetType(ModelRun))>
     <Trait("Kind", "UiModel")>
     Public Sub M14_LambdaIsQuick(program As String, setId As String)
@@ -81,6 +90,7 @@ Public Class ModelChecksB
                     For Each g As SettingGroup In ModelWalk.Groups(sp)
                         If ModelWalk.StateOf(g, parts).State = PartState.Absent Then Continue For
                         If g.DynamicRows IsNot Nothing Then Continue For
+                        If IsNoticeStrip(g) Then Continue For
                         If ListBodyGroups.Contains($"{window.Id}/{page.Id}/{g.Id}") Then Continue For
                         Dim visibleRows As Integer = 0
                         If g.Rows IsNot Nothing Then

@@ -158,7 +158,9 @@ Namespace Host
             Dim danger As Color = _colors("Danger")
 
             If _isHighContrast Then
-                _colors("SelectionFill") = surfaceSelected
+                ' The system highlight pair. The selected surface is the tooltip colour here, and the highlight text
+                ' on it reads 1.1:1 to 1.8:1 in the four Windows contrast themes (`APP-STYLE` section 10).
+                _colors("SelectionFill") = accent
                 _colors("SelectionInk") = accentInk
                 _colors("AccentRing") = textPrimary
                 _colors("BandMuted") = textPrimary

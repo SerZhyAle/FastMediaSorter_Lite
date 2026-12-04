@@ -605,7 +605,7 @@ func TestTicketTranscriptNamesEveryCase(t *testing.T) {
 		if !ok || c.Ticket == nil {
 			t.Fatal("the case tickets/packet is missing")
 		}
-		if c.Context != "ticket:"+ticketFixtureID || c.Ticket.Info != "fmsx-e2e-v1 ticket" || c.Ticket.Info != ticketInfo || c.Ticket.Fixture != ticketFixtureID {
+		if c.Context != "ticket:"+ticketFixtureID || c.Ticket.Info != ticketInfo || ticketInfo != "fmsx-e2e-v1 ticket" || c.Ticket.Fixture != ticketFixtureID {
 			t.Errorf("the packet's box is %q, sealed under %q, fixture %q", c.Context, c.Ticket.Info, c.Ticket.Fixture)
 		}
 		if c.From.Device != "phone" || len(c.To) != 1 || c.To[0].Device != "tablet" {

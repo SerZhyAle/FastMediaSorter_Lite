@@ -439,8 +439,10 @@ func TestACommitWithoutAFlushStillSyncsAndAnAbortAfterOneLeavesNothing(t *testin
 	if n := count(files(t, dir), ".part"); n != 0 {
 		t.Errorf("%d part files after the abort", n)
 	}
-	if _, err := s.Begin("alice", "d", "p3", 3, json.RawMessage(box1), lim); err != nil {
+	if next, err := s.Begin("alice", "d", "p3", 3, json.RawMessage(box1), lim); err != nil {
 		t.Errorf("the reservation of the aborted put is still held: %v", err)
+	} else {
+		next.Abort() // an open part file would keep the temporary folder from being removed
 	}
 }
 
@@ -821,8 +823,10 @@ func TestEraseRemovesTheAccountAndNothingOfAnother(t *testing.T) {
 	if _, err := s.Read("alice", "a"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Read: %v", err)
 	}
-	if _, err := s.Read("bob", "c"); err != nil {
+	if blob, err := s.Read("bob", "c"); err != nil {
 		t.Errorf("bob's packet: %v", err)
+	} else {
+		_ = blob.File.Close() // an open blob would keep the temporary folder from being removed
 	}
 	list := files(t, dir)
 	if count(list, ".bin") != 1 || count(list, ".json") != 1 {

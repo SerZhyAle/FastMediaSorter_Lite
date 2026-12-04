@@ -384,6 +384,20 @@ Partial Public NotInheritable Class Localization
             "OCR ভাষা প্যাক নেই ({0}) - এটি ডাউনলোড করুন: সেটিংস -> OCR ও অনুবাদ -> শনাক্তকরণ (OCR)",
             "OCR زبان پیک موجود نہیں ({0}) - اسے ڈاؤن لوڈ کریں: ترتیبات -> OCR اور ترجمہ -> شناخت (OCR)",
             "缺少 OCR 语言包（{0}）- 请下载：设置 -> OCR 与翻译 -> 识别 (OCR)")
+        ' The same status for the 64-bit settings window, whose page is «Текст на изображениях» -> OCR (release 50).
+        Add("Нет языкового пакета OCR ({0}) - скачайте его: Настройки -> Текст на изображениях -> OCR",
+            "No OCR language pack ({0}) - download it: Settings -> Text in images -> OCR",
+            "Немає мовного пакета OCR ({0}) - завантажте його: Налаштування -> Текст на зображеннях -> OCR",
+            "Kein OCR-Sprachpaket ({0}) - herunterladen unter: Einstellungen -> Text in Bildern -> OCR",
+            "Nessun pacchetto lingua OCR ({0}) - scaricalo da: Impostazioni -> Testo nelle immagini -> OCR",
+            "Falta el paquete de idioma de OCR ({0}): descárgalo en Configuración -> Texto en imágenes -> OCR",
+            "Pack de langue OCR manquant ({0}) - téléchargez-le : Paramètres -> Texte dans les images -> OCR",
+            "Sem pacote de idioma do OCR ({0}) - baixe-o em: Configurações -> Texto em imagens -> OCR",
+            "لا توجد حزمة لغة OCR ({0}) - نزّلها من: الإعدادات -> النص في الصور -> OCR",
+            "OCR भाषा पैक नहीं है ({0}) - इसे डाउनलोड करें: सेटिंग्स -> छवियों में पाठ -> OCR",
+            "OCR ভাষা প্যাক নেই ({0}) - এটি ডাউনলোড করুন: সেটিংস -> ছবিতে লেখা -> OCR",
+            "OCR زبان پیک موجود نہیں ({0}) - اسے ڈاؤن لوڈ کریں: ترتیبات -> تصاویر میں متن -> OCR",
+            "缺少 OCR 语言包（{0}）- 请下载：设置 -> 图像中的文字 -> OCR")
         Add("Скачать модель «{0}» через Ollama? Модели занимают от сотен МБ до десятков ГБ; загрузку можно отменить.",
             "Download the model «{0}» through Ollama? Models range from hundreds of MB to tens of GB; you can cancel the download.",
             "Завантажити модель «{0}» через Ollama? Моделі займають від сотень МБ до десятків ГБ; завантаження можна скасувати.",

@@ -234,6 +234,9 @@ Public NotInheritable Class NumberFacts
 
                 Dim host As New ShellFixtureHost(dark:=True, factor:=1.0)
                 Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, host:=host)
+                ' The bench tree lives outside a window, so a theme swap does not reach the Style setters by itself;
+                ' this is the production mechanism for such elements.
+                Sza.UiKit.Shell.LiveSwitch.SetTrackLiveResources(bench.Root, True)
                 Dim nb = TryCast(bench.Editor("speed"), NumberBox)
                 Assert.NotNull(nb)
 

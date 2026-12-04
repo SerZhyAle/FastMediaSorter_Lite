@@ -65,3 +65,10 @@ tests/Companion.Tests/TestData/broadcast/** -text
 # A PDF has no NUL in its first 8000 bytes often enough for text=auto to call it text, and a CRLF checkout then
 # corrupts it (48-pages.pdf grew from 14756 to 15305 bytes).
 *.pdf binary
+
+# The ticket conformance packet (DEVICE-EXCHANGE 1.21 item GS) is the catalog's fixture byte for byte; a CRLF
+# checkout changes every digest.
+tests/Companion.Tests/TestData/ticket-packet-v1/** -text
+
+# SETTINGS-BACKUP conformance vectors: the catalog's files byte for byte, pinned by SHA-256 in their PROVENANCE.txt.
+tests/Lite.Tests/TestData/settings-backup-vectors/** -text

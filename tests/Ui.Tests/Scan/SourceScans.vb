@@ -330,7 +330,7 @@ Public Class SourceScans
                 faults.Add(ScanFiles.Line("S3", relativePath, lineNo, "Shared field holding a UI kit descriptor type"))
             End If
 
-            ' Cyrillic literal must only be passed to Localization.T( or Localization.TF(
+            ' Cyrillic literal must only be passed to Localization.T(, TF( or, after its context, TC(
             Dim active As String = If(FindCommentStart(ln) >= 0, ln.Substring(0, FindCommentStart(ln)), ln)
             If CyrillicRx.IsMatch(active) Then
                 For Each lit As String In ScanFiles.Literals(active)
@@ -341,7 +341,8 @@ Public Class SourceScans
                     If Not (before.EndsWith("Localization.T(", StringComparison.Ordinal) OrElse
                             before.EndsWith("Localization.TF(", StringComparison.Ordinal) OrElse
                             before.EndsWith("T(", StringComparison.Ordinal) OrElse
-                            before.EndsWith("TF(", StringComparison.Ordinal)) Then
+                            before.EndsWith("TF(", StringComparison.Ordinal) OrElse
+                            Regex.IsMatch(before, "\bTC\(\s*""[^""]*""\s*,$")) Then
                         faults.Add(ScanFiles.Line("S3", relativePath, lineNo, "Cyrillic literal outside Localization.T/TF"))
                         Exit For
                     End If

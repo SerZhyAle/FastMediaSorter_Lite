@@ -711,15 +711,17 @@ Public Class ModelChecksA
 
                     Dim lp = TryCast(content, ListPage)
                     If lp IsNot Nothing Then
-                        If lp.Above IsNot Nothing AndAlso lp.Above.Length > 2 Then
+                        Dim above As Integer = If(lp.Above Is Nothing, 0, lp.Above.Where(Function(g) Not ModelChecksB.IsNoticeStrip(g)).Count())
+                        If above > 2 Then
                             lines.Add(ModelRun.Line("M13", window.Id, page.Id, setId, page.Id,
-                                                    $"ListPage.Above has {lp.Above.Length} groups (limit 2)"))
+                                                    $"ListPage.Above has {above} groups (limit 2)"))
                         End If
                         If lp.Views IsNot Nothing Then
                             For Each v As ListPageView In lp.Views
-                                If v IsNot Nothing AndAlso v.Above IsNot Nothing AndAlso v.Above.Length > 2 Then
+                                Dim viewAbove As Integer = If(v Is Nothing OrElse v.Above Is Nothing, 0, v.Above.Where(Function(g) Not ModelChecksB.IsNoticeStrip(g)).Count())
+                                If viewAbove > 2 Then
                                     lines.Add(ModelRun.Line("M13", window.Id, page.Id, setId, v.Id,
-                                                            $"ListPageView.Above has {v.Above.Length} groups (limit 2)"))
+                                                            $"ListPageView.Above has {viewAbove} groups (limit 2)"))
                                 End If
                             Next
                         End If

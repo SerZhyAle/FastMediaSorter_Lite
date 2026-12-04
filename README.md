@@ -191,6 +191,16 @@ automatically picking the ones matching its own bitness.
 
 ### What the 64-bit program adds
 
+- **One look for every window**: settings, dialogs, the image editor and the file
+  panel share light, dark and high-contrast themes; Settings has a navigation tree
+  with a search box, and the floating panels resize from 30 to 300 %. (The 32-bit
+  program keeps its previous windows.)
+- **Mouse gestures**: hold the right button on a picture or video and drag - next or
+  previous file, full screen, or the Recycle Bin. The strokes can be reassigned or
+  switched off.
+- **External control**: choose, for each device of your exchange account, whether its
+  commands to this PC are refused, asked about each time or always allowed.
+  Listening is off until you enable it.
 - **Animated WEBP now opens everywhere.** The app decodes WEBP itself instead of
   depending on the Windows "WebP Image Extensions" codec, which server editions of
   Windows don't ship - animated WEBP used to simply fail there.

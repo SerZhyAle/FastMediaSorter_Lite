@@ -113,9 +113,10 @@ Public Class ServerDialogDescriptorTests
 
         Dim emptyDraft As New DraftValues()
         Dim refused As DraftResult = addDlg.Validate.Invoke(emptyDraft)
-        Assert.Equal(DraftOutcome.Refused, refused.Outcome)
-        Assert.Equal("account.login", refused.FocusRowId)
-        Assert.Equal(ExchangeAdminText.LoginRequired(), refused.Message)
+        Assert.False(refused.IsApplied)
+        Dim issue As RowIssue = Assert.Single(refused.Issues)
+        Assert.Equal("account.login", issue.RowId)
+        Assert.Equal(ExchangeAdminText.LoginRequired(), issue.Message)
     End Sub
 
     <Fact>

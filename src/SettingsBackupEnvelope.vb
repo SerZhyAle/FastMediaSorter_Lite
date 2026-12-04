@@ -153,10 +153,10 @@ Friend Module SettingsBackupEnvelope
 
     Friend ReadOnly Section4ExcludedPropertyNames As HashSet(Of String) = BuildSection4Exclusions()
 
+    ' The shared view mode comes from the thumbnail panel (PanelViewMode). The separate file manager view mode is
+    ' not listed: it is retained in the product extension for a same-product round trip.
     Friend ReadOnly SharedMappedPropertyNames As HashSet(Of String) = New HashSet(Of String)(StringComparer.Ordinal) From {
         NameOf(ModernViewerPreferences.ReduceMotion),
-        ' The shared view mode comes from the thumbnail panel. The separate file manager
-        ' mode is retained in the product extension for a same-product round trip.
         NameOf(ModernViewerPreferences.PanelViewMode),
         NameOf(ModernViewerPreferences.IncludeVideoInNavigation),
         NameOf(ModernViewerPreferences.IncludeAudioInNavigation),

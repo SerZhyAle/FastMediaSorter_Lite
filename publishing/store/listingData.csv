@@ -40,29 +40,21 @@ In the 64-bit viewer and Share Manager, turn on listening in your exchange setti
 В Microsoft Store приложение публикуется как ""FastMediaSorter LITE"".
 
 В 64-битном просмотрщике и Менеджере общего доступа включите приём команд в настройках обмена, выберите устройства, которым разрешено управление, и просматривайте последние команды на этом ПК."
-ReleaseNotes,3,Text,,"- Rebuilt as a modern 64-bit program with its own runtime: nothing extra to install, no .NET Framework. Your settings carry over.
-- HEIC, HEIF, AVIF and animated WEBP open everywhere with no extra codec, and now reopen instantly the second time.
-- Del uses the Recycle Bin where there is one and says so honestly when there is not; U takes back the last 50 operations, renames and deletions included.
-- A ZIP or CBZ opens like a folder: browse, zoom and translate a comic or a folder of scans with nothing unpacked in advance.
-- New: mark up and crop a picture in its own editing window, then save over the original or beside it in any of six formats.
-- New: turn an animated WEBP, APNG or GIF into an ordinary MP4 that replaces it, with a seek bar, a pause and full colour.
-- New: music gets a screen of its own - album cover or a wave animation, track details, an end-of-track action and a sleep timer.
-- Video: a full control bar, audio and subtitle tracks remembered by language, and ""Open URL.."" for network video.
-- Zoom at the mouse cursor on the numeric keypad's grey keys with drag-to-pan, and menus right on the picture or video.
-- A destination folder that is switched off or asleep says so on the first press instead of after twenty timeouts; a missing last folder is created for you.
-- Keyboard shortcuts can be reassigned, and the settings that were listed but did nothing now do what they say.
-- The interface speaks 13 languages, and folder sharing is safer by default.","- Пересобрано как современная 64-битная программа со своей средой выполнения: ничего доустанавливать не нужно, .NET Framework не требуется. Настройки сохраняются.
-- HEIC, HEIF, AVIF и анимированные WEBP открываются везде без дополнительных кодеков, а повторно открываются мгновенно.
-- Del отправляет файл в Корзину там, где она есть, и честно предупреждает, когда её нет; U отменяет последние 50 операций, включая переименования.
-- ZIP или CBZ открывается как папка: комикс или папку сканов можно листать, масштабировать и переводить, ничего не распаковывая заранее.
-- Новое: разметка и кадрирование картинки в отдельном окне - поверх оригинала или рядом, в одном из шести форматов.
-- Новое: анимированный WEBP, APNG или GIF превращается в обычный MP4 - с перемоткой, паузой и полным цветом.
-- Новое: у музыки появился свой экран - обложка альбома или анимация из волн, сведения о дорожке, действие в конце и таймер сна.
-- Видео: панель управления, выбор аудиодорожки и субтитров по языку и ""Открыть по адресу.."" для сетевого видео.
-- Масштабирование под курсором на серых клавишах цифрового блока и меню прямо на картинке или видео.
-- Папка-получатель, которая выключена или спит, сообщает об этом сразу, а не после двадцати таймаутов; недостающая последняя папка создаётся сама.
-- Горячие клавиши можно переназначать, а настройки, которые были в списке, но ничего не делали, теперь работают.
-- Интерфейс говорит на 13 языках, а раздача папок по умолчанию безопаснее."
+ReleaseNotes,3,Text,,"- A new look for settings, dialogs, the image editor and the file panel (F3, now with an optional second pane), in light, dark and high-contrast themes; Settings has a navigation tree and search.
+- Share Manager and scheduled file operations move to the same new interface.
+- New: mouse gestures on pictures and video - hold the right button and drag for the next or previous file, full screen or the Recycle Bin.
+- Floating panels are more compact, and you can resize them from 30 to 300 %.
+- External control: choose for each device of your exchange account whether its commands are refused, asked about each time or always allowed.
+- A live link opened early now waits for the broadcast to start.
+- Fixed: hidden viewer panels no longer pop up over other windows.
+- Fixed: a sharing port blocked by Windows Firewall is no longer shown as working.","- Новый вид настроек, диалогов, редактора изображений и файловой панели (F3, теперь с необязательной второй панелью) в светлой, тёмной и контрастной темах; в настройках - дерево разделов и поиск.
+- Share Manager и операции по расписанию получили тот же новый интерфейс.
+- Новое: жесты мышью на картинках и видео - зажмите правую кнопку и проведите: следующий или предыдущий файл, полный экран или Корзина.
+- Плавающие панели стали компактнее, их размер меняется от 30 до 300 %.
+- Внешнее управление: для каждого устройства вашей учётной записи обмена выберите, отклонять его команды, спрашивать каждый раз или разрешать всегда.
+- Ссылка на трансляцию, открытая раньше времени, теперь ждёт начала эфира.
+- Исправлено: скрытые панели просмотрщика больше не всплывают поверх других окон.
+- Исправлено: порт раздачи, закрытый брандмауэром Windows, больше не показывается рабочим."
 Title,4,Text,,FastMediaSorter LITE,FastMediaSorter LITE
 ShortTitle,5,Text,,,
 SortTitle,6,Text,,,

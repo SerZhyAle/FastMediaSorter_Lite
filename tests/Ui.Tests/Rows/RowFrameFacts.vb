@@ -6,6 +6,7 @@ Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
+Imports System.Windows.Interop
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Rows
 Imports Ui.Tests.Fixtures
@@ -147,6 +148,11 @@ Public NotInheritable Class RowFrameFacts
                 }
 
                 Dim bench As RowBench = RowBench.Show(New SettingGroup() {collapsible, fixedGroup}, 744.0)
+                ' A peer is keyboard focusable only for a visible element, and an element is visible only under a
+                ' presentation source: this window handle is never shown.
+                Dim hidden As New HwndSource(New HwndSourceParameters("peer-bench", 744, 600) With {.WindowStyle = 0})
+                hidden.RootVisual = bench.Root
+                Sta.PumpDispatcher()
                 Dim blocks = RowBench.Descendants(Of GroupBlock)(bench.Root).ToArray()
                 Assert.Equal(2, blocks.Length)
 
@@ -190,6 +196,7 @@ Public NotInheritable Class RowFrameFacts
                 Assert.False(fixedPeer.IsControlElement())
                 Assert.False(fixedPeer.IsContentElement())
                 Assert.Null(fixedPeer.GetPattern(PatternInterface.ExpandCollapse))
+                hidden.Dispose()
             End Sub)
     End Sub
 

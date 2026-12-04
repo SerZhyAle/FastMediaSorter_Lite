@@ -352,7 +352,7 @@ Public NotInheritable Class PlainRowFacts
                 Assert.NotNull(noCapEditor)
                 Dim noCapMark As KitGlyph = RowBench.Descendants(Of KitGlyph)(noCapEditor).First()
                 Dim noCapWords As TextBlock = RowBench.Descendants(Of TextBlock)(noCapEditor).
-                    Single(Function(tb) tb.Visibility = Visibility.Visible AndAlso tb.Text = "Only words")
+                    Single(Function(tb) tb.Visibility = Visibility.Visible AndAlso Sza.UiKit.Host.KitBidi.ShownText(tb) = "Only words")
 
                 Dim markStart As Double = ReadingStartX(noCapMark, screenAxes, rtl)
                 Assert.True(Math.Abs(markStart - refStart) <= 0.5, $"st_nocap mark start {markStart} != ref {refStart}")
@@ -370,14 +370,20 @@ Public NotInheritable Class PlainRowFacts
             End Sub)
     End Sub
 
+    ' The screen box of an element, not its local origin: a glyph is never mirrored, so in a right-to-left line its
+    ' own origin sits at its reading end.
+    Private Shared Function ScreenBox(el As FrameworkElement, screenAxes As FrameworkElement) As Rect
+        Return el.TransformToVisual(screenAxes).TransformBounds(New Rect(0.0, 0.0, el.ActualWidth, el.ActualHeight))
+    End Function
+
     Private Shared Function ReadingStartX(el As FrameworkElement, screenAxes As FrameworkElement, rtl As Boolean) As Double
-        Dim p As Point = el.TranslatePoint(New Point(0.0, 0.0), screenAxes)
-        Return If(rtl, screenAxes.ActualWidth - p.X, p.X)
+        Dim box As Rect = ScreenBox(el, screenAxes)
+        Return If(rtl, screenAxes.ActualWidth - box.Right, box.Left)
     End Function
 
     Private Shared Function ReadingEndX(el As FrameworkElement, screenAxes As FrameworkElement, rtl As Boolean) As Double
-        Dim p As Point = el.TranslatePoint(New Point(el.ActualWidth, 0.0), screenAxes)
-        Return If(rtl, screenAxes.ActualWidth - p.X, p.X)
+        Dim box As Rect = ScreenBox(el, screenAxes)
+        Return If(rtl, screenAxes.ActualWidth - box.Left, box.Right)
     End Function
 
 End Class

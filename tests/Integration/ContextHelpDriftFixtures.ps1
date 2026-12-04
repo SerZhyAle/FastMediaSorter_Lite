@@ -33,7 +33,10 @@ trap {
 $generator = Join-Path $repo 'tools\Build-ContextHelp.ps1'
 $inputs = @('tools/settings-help-copy.json', 'tools/site-addresses.jsonl', 'help-map.json', 'assets/exchange-mark/png/full-256.png',
     'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
-    'src/Localization/Localization.DeviceVocabulary.vb', 'docs/help/context-help-capture-evidence.json')
+    'src/Localization/Localization.DeviceVocabulary.vb', 'docs/help/context-help-capture-evidence.json',
+    'tools/help-element-glyphs.json', 'src/Icons/IconMap.vb')
+# The vendored glyphs a page may inline (the generator's own input list).
+$inputs += @(Get-ChildItem -LiteralPath (Join-Path $repo 'assets/glyphs') -Filter '*.svg' -File | ForEach-Object { "assets/glyphs/$($_.Name)" })
 foreach ($rel in @($generator) + @($inputs | ForEach-Object { Join-Path $repo $_ })) {
     if (-not (Test-Path -LiteralPath $rel)) { Exit-Verdict $check 2 "input not found: $rel" }
 }

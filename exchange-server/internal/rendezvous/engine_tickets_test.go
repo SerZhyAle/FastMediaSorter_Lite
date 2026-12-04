@@ -970,41 +970,24 @@ func TestTheListIsOldestFirstAndTheCursorSkipsWhatItAlreadyHas(t *testing.T) {
 	check("since 1 after an ack", 1, "C", "D")
 }
 
-// TestAListingTooBigForOneFrameIsPagedWithMore is item GK: records are added while the `ticket-queue` frame fits, at
-// least one always goes, and `more` says that others are left; the receiver continues with `since`.
-func TestAListingTooBigForOneFrameIsPagedWithMore(t *testing.T) {
-	t.Run("two of three records fit", func(t *testing.T) {
-		env := testkit.StartServer(t, tkOpts("alice"))
-		_, rc := tkReceiver(t, env, "alice")
-		snd, _ := tkSender(t, env, "alice")
-		for _, id := range []string{tkA, tkB, tkC} {
-			tkStored(t, tkPut(t, snd, id, ntSized(100000, "PAGE"+tkShort(id)), sealedClipBytes(t, 10)))
-		}
-		first := tkList(t, rc, 0)
-		if got := tkQueueIDs(first); !slices.Equal(got, []string{"A", "B"}) || !first.More {
-			t.Fatalf("the first page: records %v, more %v", got, first.More)
-		}
-		second := tkList(t, rc, 2)
-		if got := tkQueueIDs(second); !slices.Equal(got, []string{"C"}) || second.More {
-			t.Fatalf("the second page: records %v, more %v", got, second.More)
-		}
-	})
-	t.Run("one record is always sent", func(t *testing.T) {
-		env := testkit.StartServer(t, tkOpts("alice"))
-		_, rc := tkReceiver(t, env, "alice")
-		snd, _ := tkSender(t, env, "alice")
-		for _, id := range []string{tkA, tkB} {
-			tkStored(t, tkPut(t, snd, id, ntSized(200000, "BIG"+tkShort(id)), sealedClipBytes(t, 10)))
-		}
-		first := tkList(t, rc, 0)
-		if got := tkQueueIDs(first); !slices.Equal(got, []string{"A"}) || !first.More {
-			t.Fatalf("the first page: records %v, more %v", got, first.More)
-		}
-		second := tkList(t, rc, 1)
-		if got := tkQueueIDs(second); !slices.Equal(got, []string{"B"}) || second.More {
-			t.Fatalf("the second page: records %v, more %v", got, second.More)
-		}
-	})
+// TestATicketListingTooBigForOneFrameIsPagedWithMore is item GK: records are added while the `ticket-queue` frame fits,
+// and `more` says that others are left; the receiver continues with `since`. A box is bounded by wire.MaxTicketBoxBytes
+// (S1), so two of the widest records always fit in one frame and a page of a single record cannot be produced by puts.
+func TestATicketListingTooBigForOneFrameIsPagedWithMore(t *testing.T) {
+	env := testkit.StartServer(t, tkOpts("alice"))
+	_, rc := tkReceiver(t, env, "alice")
+	snd, _ := tkSender(t, env, "alice")
+	for _, id := range []string{tkA, tkB, tkC} {
+		tkStored(t, tkPut(t, snd, id, ntSized(98000, "PAGE"+tkShort(id)), sealedClipBytes(t, 10)))
+	}
+	first := tkList(t, rc, 0)
+	if got := tkQueueIDs(first); !slices.Equal(got, []string{"A", "B"}) || !first.More {
+		t.Fatalf("the first page: records %v, more %v", got, first.More)
+	}
+	second := tkList(t, rc, 2)
+	if got := tkQueueIDs(second); !slices.Equal(got, []string{"C"}) || second.More {
+		t.Fatalf("the second page: records %v, more %v", got, second.More)
+	}
 }
 
 // --- get ---

@@ -38,6 +38,24 @@ Public Class OcrResultPolicyTests
     End Sub
 
     <Fact>
+    Public Sub TurnThenMirror_AndMirrorThenTurn_AreTwoOrientations()
+        ' Same file, same size, 180 degrees apart. The orientation is "mirrored, then n turns":
+        ' a turn adds to n, a mirror goes through TurnsAfterMirror.
+        Dim turnThenMirror As Integer = OcrResultPolicy.TurnsAfterMirror(1)
+        Dim mirrorThenTurn As Integer = OcrResultPolicy.TurnsAfterMirror(0) + 1
+        Assert.Equal(3, turnThenMirror)
+        Assert.Equal(1, mirrorThenTurn)
+        Assert.NotEqual(Key(1800, 1200, turnThenMirror), Key(1800, 1200, mirrorThenTurn))
+    End Sub
+
+    <Fact>
+    Public Sub MirroringTwice_RestoresTheTurnCount()
+        For turns As Integer = 0 To 3
+            Assert.Equal(turns, OcrResultPolicy.TurnsAfterMirror(OcrResultPolicy.TurnsAfterMirror(turns)))
+        Next
+    End Sub
+
+    <Fact>
     Public Sub TheSameRun_GivesTheSameKey()
         Assert.Equal(Key(1200, 1800, 1), Key(1200, 1800, 1))
     End Sub

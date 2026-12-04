@@ -35,6 +35,10 @@ Public NotInheritable Class NavRailFacts
         Return pixels
     End Function
 
+    Private Shared Function Distance(a As Color, b As Color) As Integer
+        Return Math.Abs(CInt(a.R) - CInt(b.R)) + Math.Abs(CInt(a.G) - CInt(b.G)) + Math.Abs(CInt(a.B) - CInt(b.B))
+    End Function
+
     Private Shared Function PixelAt(pixels As Byte(), width As Integer, x As Integer, y As Integer) As Color
         Dim idx As Integer = (y * width + x) * 4
         Return Color.FromArgb(pixels(idx + 3), pixels(idx + 2), pixels(idx + 1), pixels(idx))
@@ -53,7 +57,10 @@ Public NotInheritable Class NavRailFacts
         Next
     End Sub
 
+    ' A UI form check: it needs a window it can bring to the foreground, which a run behind another program cannot do.
     <Fact>
+    <Trait("Kind", "UiForm")>
+    <Trait("Form", "NavRail")>
     Public Sub K1_OpenRowIsPixelIdentical()
         Sta.Run(
             Sub()
@@ -170,7 +177,12 @@ Public NotInheritable Class NavRailFacts
                     Assert.Equal(expectedFill, px)
                     Assert.Equal(expectedFill, PixelAt(b, w, CInt(host.Metrics().RailInset) + 1, 1))
                     Dim focusInset As Integer = CInt(host.Metrics().Hair2)
-                    Assert.Equal(host.Palette().ColorOf("SelectionInk"), PixelAt(b, w, focusInset, focusInset))
+                    ' Layout rounds to the pixels of the screen, the bitmap is drawn at 96 DPI: on a scaled screen the
+                    ' corner of the rectangle is anti-aliased, so it is near the ink rather than equal to it.
+                    Dim corner As Color = PixelAt(b, w, focusInset, focusInset)
+                    Dim ink As Color = host.Palette().ColorOf("SelectionInk")
+                    Assert.True(Distance(corner, ink) * 4 < Distance(corner, expectedFill),
+                                $"The focus rectangle is missing: corner {corner}, ink {ink}, fill {expectedFill}")
                 Finally
                     win.Close()
                 End Try
@@ -353,14 +365,16 @@ Public NotInheritable Class NavRailFacts
                     .DetailPage = "PDF"
                 }
                 rail.SetRows(New NavRailRow() {hitRow, shortRow})
+                ' A control built in code takes its theme style only once it has a parent.
+                Dim hostBox As New Border With {.Child = rail}
                 rail.ApplyTemplate()
-                rail.Measure(New Size(200.0, 400.0))
-                rail.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
-                rail.UpdateLayout()
+                hostBox.Measure(New Size(200.0, 400.0))
+                hostBox.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
+                hostBox.UpdateLayout()
                 Sta.PumpDispatcher()
-                rail.Measure(New Size(200.0, 400.0))
-                rail.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
-                rail.UpdateLayout()
+                hostBox.Measure(New Size(200.0, 400.0))
+                hostBox.Arrange(New Rect(0.0, 0.0, 200.0, 400.0))
+                hostBox.UpdateLayout()
 
                 Dim longItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(hitRow), NavRailItem)
                 Dim shortItem = TryCast(rail.ItemContainerGenerator.ContainerFromItem(shortRow), NavRailItem)
@@ -372,7 +386,7 @@ Public NotInheritable Class NavRailFacts
                 Assert.NotNull(longDetail)
                 Assert.NotNull(shortDetail)
                 Assert.Equal(TextWrapping.Wrap, longDetail.TextWrapping)
-                Assert.Equal(hitRow.DetailText, longDetail.Text)
+                Assert.Equal(hitRow.DetailText, Sza.UiKit.Host.KitBidi.ShownText(longDetail))
                 Assert.True(longDetail.ActualWidth > 0.0 AndAlso longDetail.ActualWidth < 200.0)
                 Assert.True(longDetail.ActualHeight > shortDetail.ActualHeight * 1.4,
                             $"Expected wrapped detail height ({longDetail.ActualHeight:F1}) to exceed single line ({shortDetail.ActualHeight:F1}).")

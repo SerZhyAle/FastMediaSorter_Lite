@@ -37,6 +37,16 @@ Friend Module OcrResultPolicy
     End Function
 
     ''' <summary>
+    ''' The quarter-turn count once the picture on screen is mirrored left-to-right. The orientation is held as
+    ''' "mirrored or not, then turned n quarters", and a mirror laid over n turns is the same picture as 4 - n turns
+    ''' laid over the mirror. Without this, "turn, then mirror" and "mirror, then turn" - 180 degrees apart, with
+    ''' the same size - were filed under one key and one was served the other's plates (`OCR-OVERLAY` rule 4).
+    ''' </summary>
+    Friend Function TurnsAfterMirror(quarterTurns As Integer) As Integer
+        Return (4 - (((quarterTurns Mod 4) + 4) Mod 4)) Mod 4
+    End Function
+
+    ''' <summary>
     ''' True when a cached document can stand in for a fresh run on this picture: its boxes
     ''' are in the grid on screen. The key already says so for every document written from
     ''' now on; this is the second check for one that reaches the key some other way.

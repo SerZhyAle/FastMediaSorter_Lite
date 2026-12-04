@@ -47,7 +47,7 @@ Public NotInheritable Class GeneralPageTests
         Assert.Equal(New Boolean() {True, True, True, True, False}, page.Groups.Select(Function(g) g.InitiallyOpen).ToArray())
         Assert.Equal(New String() {"interface_language", "ui_theme", "interface_scale", "reduce_motion"},
                      GroupOf(page, "basic").Rows.Select(Function(r) r.Id).ToArray())
-        Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_scale", "chrome_opacity", "chrome_corners"},
+        Assert.Equal(New String() {"chrome_pinned", "chrome_size", "chrome_scale", "chrome_opacity", "chrome_corners", "chrome_reset_places"},
                      GroupOf(page, "interface").Rows.Select(Function(r) r.Id).ToArray())
         Assert.Equal(New String() {"startup_open", "resume_last_playback", "allow_new_windows", "app_commands",
                                    "welcome_replay"},
@@ -63,7 +63,7 @@ Public NotInheritable Class GeneralPageTests
         Assert.Equal(Localization.T("Язык и оформление"), GroupOf(page, "basic").Caption)
         Dim panels As SettingGroup = GroupOf(page, "interface")
         Assert.Equal(Localization.T("Плавающие панели"), panels.Caption)
-        Assert.Equal("chrome_reset_places", Assert.Single(panels.Commands).Id)
+        Assert.Equal("chrome_reset_places", Assert.Single(DirectCast(RowOf(page, "chrome_reset_places"), ActionSetting).Commands).Id)
         Dim advanced As SettingGroup = GroupOf(page, "advanced")
         Assert.Equal(Localization.T("Перенос и сброс настроек"), advanced.Caption)
         Assert.Equal(Localization.T("Экспорт, импорт, возврат к умолчаниям"), advanced.Summary.Invoke())
@@ -157,7 +157,7 @@ Public NotInheritable Class GeneralPageTests
     <Fact>
     Public Async Function ResetPlaces_Command_Calls_The_Host() As Task
         Dim fixture As New ViewerFixture()
-        Dim command As KitCommand = GroupOf(Build(fixture), "interface").Commands(0)
+        Dim command As KitCommand = DirectCast(RowOf(Build(fixture), "chrome_reset_places"), ActionSetting).Commands(0)
         Await RunCommand(command, New FixtureSession())
         Assert.Contains("ResetChromePanelPlaces", fixture.SettingsHost.Calls)
     End Function

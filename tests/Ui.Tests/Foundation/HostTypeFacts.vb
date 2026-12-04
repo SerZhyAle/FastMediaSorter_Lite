@@ -175,6 +175,9 @@ Public NotInheritable Class HostTypeFacts
         For Each role As String In KitPalette.DerivedRoles
             Assert.Contains(hc.ColorOf(role), baseSet)
         Next
+        ' The selection is the system highlight under its own ink, never the selected surface under that ink.
+        Assert.Equal(base("Accent"), hc.ColorOf("SelectionFill"))
+        Assert.Equal(base("AccentInk"), hc.ColorOf("SelectionInk"))
     End Sub
 
     <Fact>
