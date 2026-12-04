@@ -9,9 +9,10 @@ Imports Ui.Tests.Fixtures
 Imports Xunit
 
 ' FMSWIN-0393 20-C1: the page `general` of the window `settings` (structure/v-settings-a.md section 2).
-' The class is in the collection that serialises every fact reading MultiWindowPolicy (a process-wide value).
+' The class runs in UiSerial, which excludes every parallel fact: it reads MultiWindowPolicy, and its export and
+' import rows read the language, the theme and the slideshow interval - process-wide values other collections change.
 <Trait("Kind", "UiKit")>
-<Collection("ViewerProcessState")>
+<Collection("UiSerial")>
 Public NotInheritable Class GeneralPageTests
 
     Private Shared Function Build(fixture As ViewerFixture) As SettingsPage
@@ -227,7 +228,12 @@ Public NotInheritable Class GeneralPageTests
     Public Async Function Import_Of_The_Live_Profile_Says_No_Difference_And_Replaces_Nothing() As Task
         Dim fixture As New ViewerFixture()
         Dim path As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fms-general-import-" & Guid.NewGuid().ToString("N") & ".fms-settings.json")
-        File.WriteAllText(path, fixture.Preferences.ExportJson(False))
+        ' The page compares the file against the live host state, so the file carries that state, whatever it is.
+        Dim live As New SettingsHostState With {
+            .UiLanguage = Localization.CurrentCode,
+            .UiTheme = ThemeModes.ToSetting(ThemeService.Mode),
+            .SlideshowIntervalSec = SettingsHostState.FromIntervalMs(Slideshow_Base_Interval_Ms)}
+        File.WriteAllText(path, SettingsTransfer.ExportText(fixture.Preferences, False, live))
         fixture.SettingsHost.ImportPath = path
         Dim session As New FixtureSession()
         Try

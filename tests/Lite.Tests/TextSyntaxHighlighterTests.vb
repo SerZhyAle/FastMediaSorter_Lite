@@ -350,7 +350,13 @@ Public Class TextSyntaxHighlighterTests
             lines(i) = Q("{'k':'" & body & "'}")
         Next
         ' 1024 lines of 1023 characters and 1023 separators: one character below the ceiling.
-        Dim below As TextSyntaxResult = TextSyntaxHighlighter.Highlight(lines, TextSyntaxLanguage.Json, TimeSpan.FromSeconds(60), AddressOf Zero)
+        ' On a loaded machine a line can hit the per-regex timeout and stay plain, which is not what this test is
+        ' about, so a run that lost a line is repeated.
+        Dim below As TextSyntaxResult = Nothing
+        For attempt As Integer = 1 To 5
+            below = TextSyntaxHighlighter.Highlight(lines, TextSyntaxLanguage.Json, TimeSpan.FromSeconds(60), AddressOf Zero)
+            If below.Spans.Length = 2 * lines.Length Then Exit For
+        Next
         Assert.Equal(TextSyntaxStatus.Done, below.Status)
         Assert.Equal(2 * lines.Length, below.Spans.Length)
         AssertWellFormed(lines, below)

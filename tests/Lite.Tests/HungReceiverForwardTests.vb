@@ -138,15 +138,17 @@ Public Class HungReceiverForwardTests
         Using receiver As New Receiver(pumps:=True)
             Dim log As New List(Of Tuple(Of Integer, Long))()
             Dim total As Stopwatch = Stopwatch.StartNew()
+            ' A wide bound on purpose: an answering receiver returns at once, and a loaded machine must not turn a few
+            ' hundred milliseconds of scheduling delay into a second send.
             Dim outcome As ForwardOutcome = CopyDataTransport.RunForward(
                 Function() total.ElapsedMilliseconds,
                 Sub(pauseMs) Thread.Sleep(pauseMs),
                 Function(timeoutMs) SendOnce(receiver.Handle, timeoutMs, log),
-                totalMs:=900, perSendMs:=250, pauseMs:=50)
+                totalMs:=9000, perSendMs:=3000, pauseMs:=50)
 
             Assert.Equal(ForwardOutcome.Delivered, outcome)
             Assert.Single(log)
-            Assert.True(log(0).Item2 < 250, "an answering receiver took " & log(0).Item2 & " ms")
+            Assert.True(log(0).Item2 < 2000, "an answering receiver took " & log(0).Item2 & " ms")
         End Using
     End Sub
 

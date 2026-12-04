@@ -20,6 +20,7 @@ assets/identity/family/** -text
 assets/identity/master/*.svg -text
 assets/identity/identity-manifest.json -text
 assets/icons/product-icon.svg -text
+assets/icons/favicon.svg -text
 docs/help/product-icon.svg -text
 tests/Lite.Tests/TestData/icon-vocabulary/vocabulary.jsonl -text
 
