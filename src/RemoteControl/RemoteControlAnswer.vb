@@ -46,10 +46,11 @@ Public NotInheritable Class RemoteControlAnswer
 
     ''' <summary>An answer with the given pair. dataJson must be one JSON object, else it is dropped; the message is cut to
     ''' 512 characters.</summary>
-    Public Shared Function Create(status As RemoteControlStatus, exitCode As Integer, reason As String, message As String, dataJson As String) As RemoteControlAnswer
+    Public Shared Function Create(status As RemoteControlStatus, exitCode As Integer, reason As String, message As String, dataJson As String,
+                                  Optional truncated As Boolean = False) As RemoteControlAnswer
         Dim cleanMessage As String = message
         If cleanMessage IsNot Nothing AndAlso cleanMessage.Length > RemoteControlLimits.MaxMessageLength Then cleanMessage = cleanMessage.Substring(0, RemoteControlLimits.MaxMessageLength)
-        Return New RemoteControlAnswer(status, exitCode, If(String.IsNullOrEmpty(reason), Nothing, reason), cleanMessage, NormalizeData(dataJson), False)
+        Return New RemoteControlAnswer(status, exitCode, If(String.IsNullOrEmpty(reason), Nothing, reason), cleanMessage, NormalizeData(dataJson), truncated)
     End Function
 
     ''' <summary>A refusal of the closed set with its status, exit, token and sentence (rule 13).</summary>
@@ -58,9 +59,10 @@ Public NotInheritable Class RemoteControlAnswer
         Return New RemoteControlAnswer(refusal.Status, refusal.ExitCode, refusal.Token, refusal.Message, Nothing, False)
     End Function
 
-    ''' <summary>The verb ran and finished: status done, exit 0, with the verb's returns[] as data.</summary>
-    Public Shared Function Done(Optional dataJson As String = Nothing) As RemoteControlAnswer
-        Return Create(RemoteControlStatus.Done, 0, Nothing, Nothing, dataJson)
+    ''' <summary>The verb ran and finished: status done, exit 0, with the verb's returns[] as data. Rule 5 (0.12, rule 27:
+    ''' <c>device exec</c>): <paramref name="truncated"/> marks data cut to the payload bound.</summary>
+    Public Shared Function Done(Optional dataJson As String = Nothing, Optional truncated As Boolean = False) As RemoteControlAnswer
+        Return Create(RemoteControlStatus.Done, 0, Nothing, Nothing, dataJson, truncated)
     End Function
 
     ''' <summary>The verb was started and finishes later (a wait: accepted verb): status accepted, exit 0.</summary>

@@ -219,7 +219,7 @@ Public NotInheritable Class CaptureAttestationFacts
     End Sub
 
     <Fact>
-    Public Sub Theme_luminance_samples_only_the_top_chrome_strip_for_editor()
+    Public Sub Editor_theme_uses_the_header_and_capture_requires_a_drawn_body()
         Const width As Integer = 16
         Const height As Integer = 40
         Const stripRows As Integer = 6 ' 15% of 40 = 6
@@ -250,28 +250,94 @@ Public NotInheritable Class CaptureAttestationFacts
         Assert.NotNull(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(lightEditor, "editor")))
         Assert.Null(ShownCapture.ThemeRenderRefusal("dark", ShownCapture.ThemeLuminance(darkEditor, "editor")))
         Assert.NotNull(ShownCapture.ThemeRenderRefusal("light", ShownCapture.ThemeLuminance(darkEditor, "editor")))
+        Assert.Equal("blank editor body", ShownCapture.ProductRenderRefusal(lightEditor, "editor"))
+        Assert.Equal("blank editor body", ShownCapture.ProductRenderRefusal(darkEditor, "editor"))
+
+        For y As Integer = stripRows + 8 To stripRows + 15
+            For x As Integer = 4 To 11
+                lightChromePixels((y * width + x) * 4) = 160
+            Next
+        Next
+        Dim editorWithImage = System.Windows.Media.Imaging.BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, Nothing, lightChromePixels, width * 4)
+        editorWithImage.Freeze()
+        Assert.Null(ShownCapture.ProductRenderRefusal(editorWithImage, "editor"))
     End Sub
 
-    <Fact>
-    Public Sub Snapshot_with_viewer_chrome_pins_restores_or_deletes_viewer_keys()
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub Snapshot_with_viewer_chrome_overrides_restores_or_deletes_viewer_keys(compact As Boolean)
         Dim app As String = "FmsCaptureChromeFacts_" & Guid.NewGuid().ToString("N")
         Const section As String = "FastMediaSorter"
+        Dim mode As ShownCapture.ViewerChromeMode =
+            If(compact, ShownCapture.ViewerChromeMode.Compact, ShownCapture.ViewerChromeMode.Pinned)
         Try
             Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ChromePinned", "0")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ChromeOpacityPercent", "86")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "TableOpened", "1")
             Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ImageFolder", "D:\OwnerPhotos")
-            Dim snapshot As Dictionary(Of String, String) = ShownCapture.SnapshotValues(app, section, pinViewerChrome:=True)
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "ChromeScalePercent", "121")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "NoRequestBeforeFileOperation", "1")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "FilesShowTree", "0")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "FileManagerShowLocalPlaces", "0")
+            Dim snapshot As Dictionary(Of String, String) = ShownCapture.SnapshotValues(app, section, mode)
 
-            Assert.Null(ShownCapture.WriteSceneValues(app, section, "ar", "dark", pinViewerChrome:=True))
+            Assert.Null(ShownCapture.WriteSceneValues(app, section, "ar", "dark", mode))
             Assert.Equal("1", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromePinned", "<none>"))
+            Assert.Equal("100", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeOpacityPercent", "<none>"))
+            Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "TableOpened", "<none>"))
             Assert.Equal("Normal", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppWindowState", "<none>"))
             Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppSuperFullScreen", "<none>"))
+            Assert.Equal(If(compact, "small", "<none>"), Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeSize", "<none>"))
+            Assert.Equal(If(compact, "75", "121"), Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeScalePercent", "<none>"))
+            Assert.Equal(If(compact, "0", "1"), Microsoft.VisualBasic.Interaction.GetSetting(app, section, "NoRequestBeforeFileOperation", "<none>"))
+            Assert.Equal(If(compact, "1", "0"), Microsoft.VisualBasic.Interaction.GetSetting(app, section, "FilesShowTree", "<none>"))
+            Assert.Equal(If(compact, "1", "0"), Microsoft.VisualBasic.Interaction.GetSetting(app, section, "FileManagerShowLocalPlaces", "<none>"))
 
             ShownCapture.RestoreValues(app, section, snapshot)
 
             Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromePinned", "<none>"))
+            Assert.Equal("86", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeOpacityPercent", "<none>"))
+            Assert.Equal("1", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "TableOpened", "<none>"))
             Assert.Equal("D:\OwnerPhotos", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ImageFolder", "<none>"))
             Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppWindowState", "<none>"))
             Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "AppSuperFullScreen", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeSize", "<none>"))
+            Assert.Equal("121", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "ChromeScalePercent", "<none>"))
+            Assert.Equal("1", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "NoRequestBeforeFileOperation", "<none>"))
+            Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "FilesShowTree", "<none>"))
+            Assert.Equal("0", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "FileManagerShowLocalPlaces", "<none>"))
+        Finally
+            Try
+                Microsoft.VisualBasic.Interaction.DeleteSetting(app)
+            Catch ex As ArgumentException
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Snapshot_with_manager_context_reset_restores_or_deletes_manager_context_and_bounds_keys()
+        Dim app As String = "FmsCaptureManagerFacts_" & Guid.NewGuid().ToString("N")
+        Const section As String = "FastMediaSorter"
+        Try
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Share_ManagerSettingsContext", "{""LastPageId"":""live""}")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Share_Window", "10,20,800,600,0,normal")
+            Dim snapshot As Dictionary(Of String, String) = ShownCapture.SnapshotValues(app, section, resetManagerContext:=True)
+
+            Assert.Null(ShownCapture.WriteSceneValues(app, section, "en", "light", resetManagerContext:=True))
+            Assert.Contains("""Pages"":{}", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ManagerSettingsContext", "<none>"))
+            Assert.Contains("""Pages"":{}", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ExchangeSettingsContext", "<none>"))
+
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Share_Window", "99,99,900,700,0,normal")
+            Microsoft.VisualBasic.Interaction.SaveSetting(app, section, "Share_ExchangeSettingsBounds", "[1,2,3,4]")
+            ShownCapture.RestoreValues(app, section, snapshot)
+
+            Assert.Equal("{""LastPageId"":""live""}", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ManagerSettingsContext", "<none>"))
+            Assert.Equal("10,20,800,600,0,normal", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_Window", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ExchangeSettingsContext", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ExchangeSettingsBounds", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ScheduledSettingsContext", "<none>"))
+            Assert.Equal("<none>", Microsoft.VisualBasic.Interaction.GetSetting(app, section, "Share_ScheduledJournalBounds", "<none>"))
         Finally
             Try
                 Microsoft.VisualBasic.Interaction.DeleteSetting(app)
@@ -290,6 +356,19 @@ Public NotInheritable Class CaptureAttestationFacts
             Assert.True(System.IO.File.Exists(secondary))
             Assert.True(New System.IO.FileInfo(primary).Length > 100)
             Assert.True(New System.IO.FileInfo(secondary).Length > 100)
+        Finally
+            If System.IO.Directory.Exists(folder) Then System.IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Ensure_sample_jpeg_writes_a_deterministic_jpg_file()
+        Dim folder As String = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fms-capture-sample-jpeg-facts-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim primary As String = ShownCapture.EnsureSampleJpeg(folder)
+            Assert.True(System.IO.File.Exists(primary))
+            Assert.EndsWith(".jpg", primary, StringComparison.OrdinalIgnoreCase)
+            Assert.True(New System.IO.FileInfo(primary).Length > 100)
         Finally
             If System.IO.Directory.Exists(folder) Then System.IO.Directory.Delete(folder, True)
         End Try

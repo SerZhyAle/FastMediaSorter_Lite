@@ -70,6 +70,11 @@ End Class
 ''' judge: the finished document is validated through <see cref="FmsConfigReader.ReadText"/>
 ''' before it is offered, so an export this program itself would refuse is caught at the source.
 ''' Nothing that would carry a secret reaches the returned failure information.
+'''
+''' A link resource (an outsider link imported from a code or a .fmscfg) carries its exchange tier:
+''' the <c>rendezvousTunnel</c> path of FMSCFG 2.4 is appended after every direct path, so the
+''' recipient's resolver dials the exchange only when no direct address answers - one code, every
+''' tier the resource has (FMSWIN-0646).
 ''' </summary>
 Friend Module FmsConfigExport
 
@@ -121,6 +126,8 @@ Friend Module FmsConfigExport
         sb.Append(",""resourceName"":").Append(J(If(descriptor.DisplayName, "")))
         sb.Append(",""protocol"":""sftp""")
         sb.Append(",""accessPaths"":[").Append(String.Join(",", paths.Select(AddressOf EndpointJson)))
+        Dim tunnel As String = TunnelPathJson(descriptor, secrets, unprotect)
+        If tunnel.Length > 0 Then sb.Append(","c).Append(tunnel)
         sb.Append("]")
         sb.Append(",""username"":").Append(J(If(descriptor.UserName, "")))
         sb.Append(",""password"":").Append(J(password))
@@ -234,6 +241,38 @@ Friend Module FmsConfigExport
     Private Function EndpointJson(endpoint As FmsEndpoint) As String
         Return "{""kind"":" & J(endpoint.Kind) & ",""host"":" & J(endpoint.Host) &
                ",""port"":" & endpoint.Port.ToString(CultureInfo.InvariantCulture) & "}"
+    End Function
+
+    ''' <summary>The exchange tier of a link resource - the <c>rendezvousTunnel</c> path of FMSCFG 2.4, with
+    ''' its host, port and share id, appended after every direct path (the recipient's resolver dials it only
+    ''' when no direct address answers). A resource that is not a link, a share id that cannot be read, or a
+    ''' host the reader would refuse appends nothing: the direct paths stay importable, exactly as the
+    ''' reader's own rule treats an unusable tunnel (FMSCFG rule 7: the guard is the producer's duty). The
+    ''' share id is a bearer capability - it travels in the document, which is what a hand-over is, and
+    ''' nowhere else: this module logs nothing.</summary>
+    Friend Function TunnelPathJson(descriptor As ResourceDescriptor, secrets As IResourceSecretStore,
+                                   Optional unprotect As Func(Of String, SecretProtectionResult) = Nothing) As String
+        If descriptor Is Nothing OrElse Not ResourceOrigin.IsLink(descriptor) Then Return ""
+        If String.IsNullOrEmpty(descriptor.TunnelHost) OrElse Not descriptor.TunnelPort.HasValue Then Return ""
+        Dim sid As String = ReadShareId(descriptor, secrets, unprotect)
+        If Not ExchangeIds.IsValidId(sid) Then Return ""
+        Dim endpoint As New FmsEndpoint With {.Kind = FmsTunnelPaths.TunnelKind, .Host = descriptor.TunnelHost, .Port = descriptor.TunnelPort.Value}
+        If endpoint.Host.Length > 253 OrElse Not ReaderWouldAccept(endpoint) Then Return ""
+        Return "{""kind"":" & J(FmsTunnelPaths.TunnelKind) & ",""host"":" & J(endpoint.Host) &
+               ",""port"":" & endpoint.Port.ToString(CultureInfo.InvariantCulture) & ",""shareId"":" & J(sid) & "}"
+    End Function
+
+    ''' <summary>The link's share id from its protected blob, or "" - the same seam the credential read uses
+    ''' (<see cref="ResourceCommit.ReadCredential"/>): the injected unprotect when a test supplies one, the
+    ''' DPAPI check otherwise. Held only for the call.</summary>
+    Private Function ReadShareId(descriptor As ResourceDescriptor, secrets As IResourceSecretStore,
+                                 unprotect As Func(Of String, SecretProtectionResult)) As String
+        If secrets Is Nothing OrElse String.IsNullOrEmpty(descriptor.TunnelSecretHandle) Then Return ""
+        Dim blob As String = secrets.GetBlob(descriptor.TunnelSecretHandle)
+        If String.IsNullOrEmpty(blob) Then Return ""
+        Dim opener As Func(Of String, SecretProtectionResult) = If(unprotect, Function(s As String) DpapiSecretChecks.UnprotectChecked(s))
+        Dim opened As SecretProtectionResult = opener(blob)
+        Return If(opened.Succeeded, opened.Value, "")
     End Function
 
     Private Function J(s As String) As String

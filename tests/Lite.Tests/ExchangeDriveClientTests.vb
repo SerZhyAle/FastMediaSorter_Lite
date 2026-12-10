@@ -10,6 +10,7 @@ Imports Xunit
 
 ''' <summary>A fake Drive, a client on it and the delays the client asked for - the rig every Drive-channel test stands on.</summary>
 Friend NotInheritable Class DriveRig
+    Implements IDisposable
 
     Public ReadOnly Drive As New FakeDriveHandler()
     Public ReadOnly Http As HttpClient
@@ -20,6 +21,11 @@ Friend NotInheritable Class DriveRig
     Public Sub New()
         Http = New HttpClient(Drive, False)
         Client = NewClient(Tokens)
+    End Sub
+
+    ''' <summary>FMSWIN-0625: the rig's HttpClient is disposed by a <c>Using</c> test; the fake Drive holds only memory.</summary>
+    Public Sub Dispose() Implements IDisposable.Dispose
+        Http.Dispose()
     End Sub
 
     ''' <summary>Another device's client on the same Drive.</summary>

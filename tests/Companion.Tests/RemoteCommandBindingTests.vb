@@ -407,9 +407,10 @@ Public Class RemoteCommandBindingTests
         For Each verb As String In RemoteCommandRunner.Verbs
             Assert.NotNull(catalogue.TryGet(verb))
         Next
-        ' A manifest command that carries `remote` and is not one of the runner's verbs may only be a test-build verb.
+        ' A manifest command that carries `remote` and is not one of the runner's verbs may only be a device verb of FMSWIN-0625
+        ' (judged by DeviceVerbRows beside the first slice) or a test-build verb.
         For Each spec As CommandSpec In ShareManagerRemoteTable.Manifest.Commands.Where(Function(c) c.Remote IsNot Nothing)
-            Assert.True(Array.IndexOf(RemoteCommandRunner.Verbs, spec.Name) >= 0 OrElse spec.Name.StartsWith("conformance ", StringComparison.Ordinal), spec.Name)
+            Assert.True(Array.IndexOf(RemoteCommandRunner.Verbs, spec.Name) >= 0 OrElse DeviceVerbRows.IsDeviceVerb(spec.Name) OrElse spec.Name.StartsWith("conformance ", StringComparison.Ordinal), spec.Name)
         Next
     End Sub
 

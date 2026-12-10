@@ -236,7 +236,7 @@ Namespace Dialogs
                     If ed IsNot Nothing Then Return ed
                 End If
             End If
-            Return SettingsPageBody.FindFirstFocusableEditor(_rows)
+            Return SettingsPageBody.FindFirstFocusableEditor(_rows, skipReadOnly:=True)
         End Function
 
         Private Sub ShowRefusal(result As DraftResult)

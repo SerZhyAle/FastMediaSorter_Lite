@@ -12,7 +12,14 @@ Namespace AppCommands
     Friend Module ViewerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorter_LITE.exe"
-        Friend Const CliVersion As String = "1.4"
+        Friend Const CliVersion As String = "1.6"
+        ''' <summary>The <c>cliVersion</c> that made the Windows `device *` verbs remote (REMOTE-CONTROL 0.11 rule 19, ticket
+        ''' FMSWIN-0625; APP-COMMANDS section 3: new remote verbs are a MINOR of the command set).</summary>
+        Friend Const DeviceSince As String = "1.5"
+        ''' <summary>The <c>cliVersion</c> that made the program's own window verbs remote (REMOTE-CONTROL 0.12 rule 6, ticket
+        ''' FMSWIN-0630): <c>open</c> and the six <c>file</c> verbs (rule 6's path-as-data case) and the two slideshow verbs,
+        ''' plus the 0.12 device verbs of the shared rows. A MINOR of the command set.</summary>
+        Friend Const NormalSince As String = "1.6"
         ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
         ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
         Friend Const RemoteSince As String = "1.2"
@@ -125,6 +132,10 @@ Namespace AppCommands
             AddScreenshot(m)
             AddSettings(m)
 
+            ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
+            ' verbs, the same rows in both tables.
+            DeviceVerbRows.AddTo(m, ExeName, DeviceSince)
+
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
             ' no shipping project, script or workflow, and no setting, switch, file, argument or variable turns it on.
@@ -141,14 +152,14 @@ Namespace AppCommands
                 .Name = "open",
                 .Summary = "Show a file or a folder in the viewer, or hand a resource locator or a document the viewer reads to the dialog that reads it. The bare launch (the verb word left out) is this verb.",
                 .Synopsis = "open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]", .ColdStart = "start", .TimeoutMs = 60000, .Idempotent = True, .Since = "1.0",
-                .DefaultFor = ExeName}
+                .DefaultFor = ExeName, .Remote = CommandRemote.Grant(NormalSince)}
             open.AddAlias("<path>", Nothing)
             open.AddAlias("-NoBack <path>", New CommandAliasInfo With {.Implies = {"--no-back"}})
             open.AddAlias("<path> -NoBack", New CommandAliasInfo With {.Implies = {"--no-back"}})
-            open.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True, .Sensitive = True,
+            open.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True, .Sensitive = True, .RemoteData = True,
                 .Description = "A file, a folder, an archive, a UNC share path, a resource locator (sftp:// or gd://), a Share Manager document (.fmscfg, .fmsexch while the exchange client is offered) or a live broadcast descriptor (a .fmsbcast file or an intent link). An internal ::name:: token is refused. An address may carry a user name and password (smb://user:password@host/share): the value is never written to the log or an answer."})
             open.Args.Add(New CommandArg With {.Name = "target-file", .Kind = "path", .Required = False,
-                .Description = "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option."})
+                .Description = "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."})
             open.OneOf.Add({"target", "target-file"})
             open.Args.Add(New CommandArg With {.Name = "no-back", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Keep background tasks off for the session (the shipped -NoBack switch, any letter case, before or after the target)."})
@@ -265,7 +276,8 @@ Namespace AppCommands
                 .Name = "file current",
                 .Summary = "Say which file the viewer shows now.",
                 .Synopsis = "file current [--json] [--result <path>]", .Risk = CommandRisk.ReadsUserData,
-                .ColdStart = "refuse", .TimeoutMs = 2000, .Idempotent = True, .Since = "1.1"}
+                .ColdStart = "refuse", .TimeoutMs = 2000, .Idempotent = True, .Since = "1.1",
+                .Remote = CommandRemote.Grant(NormalSince)}
             current.Args.Add(JsonArg())
             current.Args.Add(ResultArg())
             current.Returns.Add(New CommandReturn With {.Name = "path", .Kind = "path", .Description = "the full path of the shown file"})
@@ -297,13 +309,15 @@ Namespace AppCommands
             m.Commands.Add(number)
         End Sub
 
-        ''' <summary>The shape the five moves share: they answer with the new place and how many files there are.</summary>
+        ''' <summary>The shape the five moves share: they answer with the new place and how many files there are. All six
+        ''' listing verbs are remote since 1.6 (REMOTE-CONTROL 0.12 rule 6, FMSWIN-0630): a controller moves through the
+        ''' listing of the running viewer.</summary>
         Private Function MoveSpec(name As String, summary As String, indexMeaning As String, onScreen As String,
                                   idempotent As Boolean, hasNumber As Boolean, withKind As Boolean) As CommandSpec
             Dim spec As New CommandSpec With {
                 .Name = name, .Summary = summary,
                 .Synopsis = name & " [--json] [--result <path>]", .ColdStart = "refuse", .TimeoutMs = 5000,
-                .Idempotent = idempotent, .Since = "1.1"}
+                .Idempotent = idempotent, .Since = "1.1", .Remote = CommandRemote.Grant(NormalSince)}
             spec.Args.Add(JsonArg())
             spec.Args.Add(ResultArg())
             spec.Returns.Add(New CommandReturn With {.Name = "index", .Kind = "int", .Description = indexMeaning})
@@ -326,7 +340,8 @@ Namespace AppCommands
                 .Name = "slideshow start",
                 .Summary = "Start the slideshow as the toolbar button does, or at random with --random.",
                 .Synopsis = "slideshow start [--random] [--interval-ms <n>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1"}
+                .ColdStart = "refuse", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1",
+                .Remote = CommandRemote.Grant(NormalSince)}
             start.Args.Add(New CommandArg With {.Name = "random", .Kind = "bool", .Required = False, .DefaultValue = False,
                 .Description = "Start the random slideshow (the random button). Without it the order is the one the setting for the slideshow order gives."})
             start.Args.Add(New CommandArg With {.Name = "interval-ms", .Kind = "int", .Required = False,
@@ -344,7 +359,8 @@ Namespace AppCommands
             Dim [stop] As New CommandSpec With {
                 .Name = "slideshow stop",
                 .Summary = "Stop the slideshow.",
-                .Synopsis = "slideshow stop", .ColdStart = "refuse", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1"}
+                .Synopsis = "slideshow stop", .ColdStart = "refuse", .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1",
+                .Remote = CommandRemote.Grant(NormalSince)}
             [stop].ExitCodes.Add(Ex(0, "stopped, or was not running"))
             [stop].ExitCodes.Add(Ex(11, "the viewer is not running or is busy"))
             [stop].Examples.Add(Sample("cmd", "start /wait " & ExeName & " slideshow stop", "exit 0"))

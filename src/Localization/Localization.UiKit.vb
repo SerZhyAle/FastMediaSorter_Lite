@@ -276,11 +276,11 @@ Partial Public NotInheritable Class Localization
             "Apri comunque", "Abrir de todos modos", "Ouvrir quand même",
             "Abrir mesmo assim", "فتح على أي حال", "फिर भी खोलें",
             "তবুও খুলুন", "بہر حال کھولیں", "仍然打开")
-        Add("PIN-код:",
-            "PIN:", "PIN-код:", "PIN:",
-            "PIN:", "PIN:", "Code PIN :",
-            "PIN:", "رمز PIN:", "पिन:",
-            "পিন:", "پن:", "PIN：")
+        Add("PIN-код",
+            "PIN", "PIN-код", "PIN",
+            "PIN", "PIN", "Code PIN",
+            "PIN", "رمز PIN", "पिन",
+            "পিন", "پن", "PIN")
         ' --- FMSWIN-0484 (23-M): file panel dialogs ---
         Add("Переместить сюда",
             "Move here", "Перемістити сюди", "Hierher verschieben",

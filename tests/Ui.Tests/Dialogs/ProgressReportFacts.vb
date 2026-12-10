@@ -1,7 +1,9 @@
 Option Strict On
 
 Imports System.Threading.Tasks
+Imports System.Windows
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Lists
 Imports Sza.UiKit.Model
@@ -117,6 +119,48 @@ Public NotInheritable Class ProgressReportFacts
                     .Table = ListFixtures.Operations(ListFixtures.Rows(2), New List(Of String)())
                 }
                 Assert.Throws(Of InvalidOperationException)(Function() KitDialogs.Build(bad, host))
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Report_sections_align_values_in_a_shared_label_column()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim spec As New ReportDialog("file-details-align", "About file", "sample.png") With {
+                    .Sections = {
+                        New ReportSection("File", {
+                            New ReportLine("Name", "sample.png"),
+                            New ReportLine("Folder", "C:\Temp\sample"),
+                            New ReportLine("Modified", "2026-12-09 23:38:53")
+                        }),
+                        New ReportSection("Image", {
+                            New ReportLine("Resolution", "320 x 240"),
+                            New ReportLine("Color depth", "32 bpp")
+                        })
+                    }
+                }
+
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+
+                    Dim boxes = ProbeStage.FindAllVisuals(Of TextBoxBase)(dlg.View.Content)
+                    Assert.Equal(5, boxes.Count)
+                    Dim firstX As Double = boxes(0).TransformToAncestor(dlg.View.Content).Transform(New Point(0, 0)).X
+                    For i As Integer = 1 To boxes.Count - 1
+                        Dim boxX As Double = boxes(i).TransformToAncestor(dlg.View.Content).Transform(New Point(0, 0)).X
+                        Assert.True(Math.Abs(boxX - firstX) <= 0.5,
+                                    $"Report value box {i} aligned at {boxX}, expected shared column {firstX}")
+                    Next
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
+                End Try
             End Sub)
     End Sub
 

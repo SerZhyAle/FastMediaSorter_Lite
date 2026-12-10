@@ -98,6 +98,7 @@ Friend NotInheritable Class LivePage
         Dim session As LiveBroadcastSession = LiveBroadcastSession.Current
         If m.OnAir Then
             session.Stop()
+            If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
             Return
         End If
         Dim need As RelayConsentNeed = session.RelayConsentNeed()
@@ -108,6 +109,7 @@ Friend NotInheritable Class LivePage
             need.Remember()
         End If
         session.Start()
+        If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
     End Function
 
     ''' <summary>D1 of structure 7.5. The stored consent is RelayConsentNeed = Nothing, so SkipWhen is not needed here.</summary>

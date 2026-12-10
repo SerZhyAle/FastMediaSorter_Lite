@@ -64,6 +64,35 @@ Namespace Lists
             DependencyProperty.Register(NameOf(IsMarkedRow), GetType(Boolean), GetType(KitListBoxItem),
                                         New FrameworkPropertyMetadata(False))
 
+        ''' <summary>True on every element of a selected row: inherited down the row's tree, so the keyed row styles
+        ''' follow the selection with a property trigger (FMSWIN-0643, FMSWIN-0649). A FindAncestor binding to the row
+        ''' reports a binding error for an element measured or recycled outside a row (layout fault F10).</summary>
+        Public Shared ReadOnly InSelectedRowProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("InSelectedRow", GetType(Boolean), GetType(KitListBoxItem),
+                                                New FrameworkPropertyMetadata(False, FrameworkPropertyMetadataOptions.Inherits))
+
+        Public Shared Function GetInSelectedRow(element As DependencyObject) As Boolean
+            Return CBool(element.GetValue(InSelectedRowProperty))
+        End Function
+
+        Public Shared Sub SetInSelectedRow(element As DependencyObject, value As Boolean)
+            element.SetValue(InSelectedRowProperty, value)
+        End Sub
+
+        Public Sub New()
+            SetInSelectedRow(Me, False)          ' a row inside a selected row keeps its own state
+        End Sub
+
+        Protected Overrides Sub OnSelected(e As RoutedEventArgs)
+            SetInSelectedRow(Me, True)
+            MyBase.OnSelected(e)
+        End Sub
+
+        Protected Overrides Sub OnUnselected(e As RoutedEventArgs)
+            SetInSelectedRow(Me, False)
+            MyBase.OnUnselected(e)
+        End Sub
+
         Public Property IsGroupRow As Boolean
             Get
                 Return CBool(GetValue(IsGroupRowProperty))
@@ -375,7 +404,7 @@ Namespace Lists
                 .HorizontalAlignment = HorizontalAlignment.Center,
                 .VerticalAlignment = VerticalAlignment.Center
             }
-            gl.SetResourceReference(KitGlyph.InkProperty, "Theme.TextMuted")
+            gl.SetResourceReference(FrameworkElement.StyleProperty, "Kit.TilePlaceholderGlyph")
             ProbeHint.SetAllow(gl, ProbeAllow.Decorative)
             imageBox.Children.Add(gl)
 
@@ -582,7 +611,14 @@ Namespace Lists
                 .TextWrapping = If(col.Trim = ColumnTrim.Wrap, TextWrapping.Wrap, TextWrapping.NoWrap)
             }
             KitBidi.DrawLine(primaryTb, displayPrimary, rightToLeft AndAlso Not isLtr)
-            If isLtr Then primaryTb.FlowDirection = FlowDirection.LeftToRight
+            If isLtr Then
+                primaryTb.FlowDirection = FlowDirection.LeftToRight
+                If rightToLeft AndAlso col.Align = ColumnAlign.Start Then
+                    primaryTb.TextAlignment = TextAlignment.Right
+                ElseIf col.Align = ColumnAlign.Center Then
+                    primaryTb.TextAlignment = TextAlignment.Center
+                End If
+            End If
             If col.Align = ColumnAlign.End Then Typography.SetNumeralAlignment(primaryTb, FontNumeralAlignment.Tabular)
             ApplyToneForeground(primaryTb, tone, r.IsMarked)
             If col.Trim <> ColumnTrim.Wrap AndAlso Not String.IsNullOrEmpty(textVal) Then
@@ -608,8 +644,15 @@ Namespace Lists
                     .TextWrapping = TextWrapping.NoWrap
                 }
                 KitBidi.DrawLine(secTb, secondaryVal, rightToLeft AndAlso Not isLtr)
-                If isLtr Then secTb.FlowDirection = FlowDirection.LeftToRight
-                secTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                If isLtr Then
+                    secTb.FlowDirection = FlowDirection.LeftToRight
+                    If rightToLeft AndAlso col.Align = ColumnAlign.Start Then
+                        secTb.TextAlignment = TextAlignment.Right
+                    ElseIf col.Align = ColumnAlign.Center Then
+                        secTb.TextAlignment = TextAlignment.Center
+                    End If
+                End If
+                secTb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Muted")
                 textHost.Children.Add(secTb)
             End If
 
@@ -618,15 +661,18 @@ Namespace Lists
         End Function
 
         Private Shared Sub ApplyToneForeground(tb As TextBlock, tone As Tone, isMarked As Boolean)
+            ' The keyed row-text styles: on a selected row the trigger binds Foreground to the
+            ' ancestor KitListBoxItem.Foreground so the text follows the row's own selection ink
+            ' (FMSWIN-0649) instead of failing the APP-STYLE section 10 4.5:1 floor on selection fills.
             If isMarked Then
-                tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Link")
+                tb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Marked")
                 Return
             End If
             Select Case tone
-                Case Tone.Ok : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Success")
-                Case Tone.Info : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Info")
-                Case Tone.Warning : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Warning")
-                Case Tone.Danger : tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+                Case Tone.Ok : tb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Ok")
+                Case Tone.Info : tb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Info")
+                Case Tone.Warning : tb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Warning")
+                Case Tone.Danger : tb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.RowText.Danger")
                 Case Else
                     ' Leave unset so TextElement.Foreground inherits SelectionInk when selected!
             End Select
@@ -634,14 +680,17 @@ Namespace Lists
 
         Private Shared Sub ApplyToneInk(glyph As KitGlyph, tone As Tone, isMarked As Boolean)
             If isMarked Then
-                glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Link")
+                glyph.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ToneGlyph.Marked")
                 Return
             End If
+            ' The keyed tone-glyph styles: on a selected row the trigger clears the ink so the glyph
+            ' follows the row's own selection ink (FMSWIN-0643) - the tone itself reads under the
+            ' ICON-RENDER rule 3 glyph floor on the selection fills.
             Select Case tone
-                Case Tone.Ok : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Success")
-                Case Tone.Info : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Info")
-                Case Tone.Warning : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Warning")
-                Case Tone.Danger : glyph.SetResourceReference(KitGlyph.InkProperty, "Theme.Danger")
+                Case Tone.Ok : glyph.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ToneGlyph.Ok")
+                Case Tone.Info : glyph.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ToneGlyph.Info")
+                Case Tone.Warning : glyph.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ToneGlyph.Warning")
+                Case Tone.Danger : glyph.SetResourceReference(FrameworkElement.StyleProperty, "Kit.ToneGlyph.Danger")
             End Select
         End Sub
 

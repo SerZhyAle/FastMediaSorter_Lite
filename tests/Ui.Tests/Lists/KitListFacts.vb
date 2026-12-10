@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports System.Reflection
+Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Input
@@ -8,6 +9,7 @@ Imports Sza.UiKit.Controls
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Lists
 Imports Sza.UiKit.Model
+Imports Sza.UiKit.Probe
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -218,6 +220,45 @@ Public NotInheritable Class KitListFacts
             Assert.True(KitPalette.Contrast(pal.ColorOf("TextPrimary"), alt) >= 4.5)
             Assert.True(KitPalette.Contrast(pal.ColorOf("TextMuted"), alt) >= 4.5)
         Next
+    End Sub
+
+    <Fact>
+    Public Sub Rtl_list_ltr_start_column_aligns_text_to_visual_right_under_header()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim items As IReadOnlyList(Of String) = New String() {"I:\MOV", "sftp://fms@192.168.1.10:2222/Photos"}
+                Dim spec As New ListSpec(Of String)(
+                    "rtl-ltr-col",
+                    Function(s) s,
+                    Function(ct) Task.FromResult(items)) With {
+                    .Columns = New ListColumn(Of String)() {
+                        New ListColumn(Of String)("path", "Folder", Function(s) s) With {
+                            .Required = True,
+                            .Weight = 1,
+                            .MinWidth = 240,
+                            .LtrValue = True
+                        }
+                    }
+                }
+                Dim list As New KitList(spec, New FixtureSession(), Nothing, host)
+                Dim win = ListTestHost.Show(list, 600, 260)
+                Try
+                    win.FlowDirection = FlowDirection.RightToLeft
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    ListTestHost.Pump(win.Dispatcher)
+                    win.UpdateLayout()
+
+                    Dim presenters = ProbeStage.FindAllVisuals(Of KitRowPresenter)(list)
+                    Assert.NotEmpty(presenters)
+                    Dim pathBlock = ProbeStage.FindAllVisuals(Of TextBlock)(presenters(0)).
+                        Single(Function(tb) String.Equals(tb.Text, "I:\MOV", StringComparison.Ordinal))
+                    Assert.Equal(FlowDirection.LeftToRight, pathBlock.FlowDirection)
+                    Assert.Equal(TextAlignment.Right, pathBlock.TextAlignment)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
     End Sub
 
 End Class

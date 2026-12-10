@@ -717,16 +717,32 @@ Friend NotInheritable Class AskSpecs
             .Id = questionId}
     End Function
 
-    ''' <summary>q.ocr-packs: offer to download missing OCR language packs.</summary>
+    ''' <summary>q.ocr-packs: offer to download missing OCR language packs. FMSWIN-0629
+    ''' (OCR-OVERLAY 1.5 A.3): the question names the per-language expected sizes and the
+    ''' source host, not only the missing languages.</summary>
     Friend Const OcrPacksDownload As Integer = 0
 
-    Friend Shared Function OcrPacks(codesDescription As String) As AskSpec
+    Friend Shared Function OcrPacks(missing As IReadOnlyList(Of String), preferBest As Boolean) As AskSpec
         Dim buttons As New List(Of AskButton) From {
             New AskButton(Localization.T("Скачать"), role:=ButtonGlyphRole.Affirmative, glyphId:="action.download"),
             New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
         Return New AskSpec(Localization.T("Языковые пакеты OCR"),
-                           Localization.TF("Для распознавания нужны языковые пакеты OCR: {0}. Скачать их сейчас?", codesDescription),
+                           Localization.TF("Для распознавания нужны языковые пакеты OCR: {0}. Источник: {1}. Скачать их сейчас?",
+                                           OcrPackDownload.MissingSizeList(missing, preferBest),
+                                           Localization.LtrValue(OcrPackDownload.SourceHost())),
                            AskIcon.Question, buttons, defaultIndex:=0, cancelIndex:=1) With {.Id = "q.ocr-packs"}
+    End Function
+
+    ''' <summary>q.ocr-pack-remove: confirm removing an installed recognition pack (FMSWIN-0629, A.1).</summary>
+    Friend Const OcrPackRemoveConfirmed As Integer = 0
+
+    Friend Shared Function OcrPackRemove(name As String) As AskSpec
+        Dim buttons As New List(Of AskButton) From {
+            New AskButton(Localization.T("Удалить"), role:=ButtonGlyphRole.Irreversible, glyphId:="action.delete"),
+            New AskButton(Localization.T("Отмена"), role:=ButtonGlyphRole.Dismissing, glyphId:="action.cancel")}
+        Return New AskSpec(Localization.T("Установленные пакеты распознавания"),
+                           Localization.TF("Удалить пакет распознавания {0}?", name),
+                           AskIcon.Question, buttons, defaultIndex:=1, cancelIndex:=1) With {.Id = "q.ocr-pack-remove"}
     End Function
 
     ''' <summary>q.streams-done: stream catalog created; offer to open its folder.</summary>
@@ -889,7 +905,7 @@ Friend NotInheritable Class AskSpecs
             ExternalResources(New String() {"https://cdn.example.org"}),
             BrowserTranslateInstall(),
             AssociationsDone(New String() {".jpg", ".png"}, "q.assoc-image-done"),
-            OcrPacks("eng, rus"),
+            OcrPacks(New String() {"eng", "rus"}, False),
             StreamsDone("Created."),
             TrustNewServer("nas.local", "SHA256:sample-fingerprint"),
             TrustCertificate("Certificate", "Trust this certificate?", "q.resource-cert"),

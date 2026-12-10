@@ -91,11 +91,12 @@ func (*SettingsStandardPayload) TypeName() string { return TypeSettingsStandardP
 
 // settingsAppIDs maps a registered `appId` to the `product` of the device that may use it (items EN and GY).
 var settingsAppIDs = map[string]string{
-	"fms_win":       "fms-windows",
-	"fms_a":         "fms-android",
-	"cyrflip":       "cyrflip-windows",
-	"streamsplayer": "streamsplayer-windows",
-	"fms_web":       "fms-web",
+	"fms_win":         "fms-windows",
+	"fms_a":           "fms-android",
+	"cyrflip":         "cyrflip-windows",
+	"streamsplayer":   "streamsplayer-windows",
+	"streamsplayer_a": "streamsplayer-android",
+	"fms_web":         "fms-web",
 }
 
 // SettingsAppIDFor is the `appId` a device's `product` maps to, or "" when the product holds none.
@@ -109,7 +110,9 @@ func SettingsAppIDFor(product string) string {
 }
 
 // SettingsAppIDs lists the registered `appId` values (items EN and GY), for the tests and the operator's view.
-func SettingsAppIDs() []string { return []string{"fms_win", "fms_a", "cyrflip", "streamsplayer", "fms_web"} }
+func SettingsAppIDs() []string {
+	return []string{"fms_win", "fms_a", "cyrflip", "streamsplayer", "fms_web", "streamsplayer_a"}
+}
 
 // SettingsPayloadFitsFrame reports whether the `settings_standard_payload` response frame delivering
 // this standard fits within MaxFrameAuth (262144 bytes, item T / item HA).

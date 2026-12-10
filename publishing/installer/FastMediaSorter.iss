@@ -261,11 +261,9 @@ Name: "share\exchange"; Description: "{cm:CompExchange}"; Flags: dontinheritchec
 ; excluded so an unchecked component is genuinely not written to disk. "exchange\*" is
 ; the exchange server's tree (specification 133): a local build deploys it into bin\Release
 ; for development, and nothing may install it from this wildcard - the optional `exchange`
-; component (ticket 141, behind the shipping gate above) is its only way in. "*.log" is
-; excluded too: the staging scripts already drop it, but a hand compile against a
-; tree the app has been RUN from would otherwise install our own current.log into
-; {app} and the user's log would start with our sessions and our paths.
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "libvlc\*,tessdata\*,tessdata-best\*,companion\*,filedo\*,exchange\*,FastMediaSorterCompanion.exe,pdfium.dll,*.log"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: core
+; component (ticket 141, behind the shipping gate above) is its only way in.
+; Exclude local runtime logs from hand compiles against a working directory too.
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "libvlc\*,tessdata\*,tessdata-best\*,companion\*,filedo\*,exchange\*,FastMediaSorterCompanion.exe,pdfium.dll,*.log,*.log.old"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: core
 Source: "{#SourceDir}\pdfium.dll"; DestDir: "{app}"; Flags: ignoreversion; Components: pdf; Check: UseModernExe
 ; The optional components below are NOT gated on an elevated install, and
 ; must not be gated on one again. They were (Check: OptionalPayloadAllowed =
@@ -468,8 +466,9 @@ const
 
 var
   InstallOptionsPage: TWizardPage;
-  DefaultViewerPromptLabel: TNewStaticText;
   RegisterAssociationsCheckBox: TNewCheckBox;
+  VideoAssociationsCheckBox: TNewCheckBox;
+  DocumentAssociationsCheckBox: TNewCheckBox;
   AssociationsHintLabel: TNewStaticText;
   ServerFeaturesTitleLabel: TNewStaticText;
   ServerFeaturesCheckBox: TNewCheckBox;
@@ -698,50 +697,67 @@ end;
 
 { Deliberately does not spell the product name: this text lands in the wizard's page
   description, whose treatment of an ampersand is not ours to rely on. The labels this
-  page builds itself use {#AppNameLabel} (doubled ampersand). }
+  page builds itself use {#AppNameLabel} (doubled ampersand). The question the three
+  association checkboxes answer lives here, not in a bold label of its own - that label
+  was folded into this line to keep the added video and document lines on the screen. }
 function OptionsPageDescriptionText: String;
 begin
   if IsLanguage('russian') then
-    Result := 'Выберите, нужно ли зарегистрировать программу для изображений и обратите внимание на рекомендуемый companion-проект.'
+    Result := 'Выберите типы файлов, которые программа должна открывать по умолчанию, и обратите внимание на рекомендуемый companion-проект.'
   else if IsLanguage('ukrainian') then
-    Result := 'Виберіть, чи потрібно зареєструвати програму для зображень, і зверніть увагу на рекомендований companion-проєкт.'
+    Result := 'Виберіть типи файлів, які програма має відкривати типово, і зверніть увагу на рекомендований companion-проєкт.'
   else
-    Result := 'Choose whether the program should register for image files, and see the recommended companion project.';
-end;
-
-function DefaultViewerPromptText: String;
-begin
-  if IsLanguage('russian') then
-    Result := 'Сделать {#AppNameLabel} просмотрщиком изображений по умолчанию?'
-  else if IsLanguage('ukrainian') then
-    Result := 'Зробити {#AppNameLabel} типовим переглядачем зображень?'
-  else
-    Result := 'Make {#AppNameLabel} the default viewer for common image formats?';
+    Result := 'Choose the file types the program should open by default, and see the recommended companion project.';
 end;
 
 { Names only what RegisterRequestedImageAssociations claims on THIS machine: HEIC,
   HEIF, AVIF and JXL need the x64 mainline's decoder, so the x86 fallback (Windows 7/8.1)
   does not get them, and SVG is claimed nowhere - neither viewer displays it. }
-function RegisterAssociationsText: String;
+function ImageAssociationsText: String;
 begin
   if UseModernExe then
   begin
     if IsLanguage('russian') then
-      Result := 'Да, зарегистрировать для JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF и JXL'
+      Result := 'Изображения - JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF и JXL'
     else if IsLanguage('ukrainian') then
-      Result := 'Так, зареєструвати для JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF і JXL'
+      Result := 'Зображення - JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF і JXL'
     else
-      Result := 'Yes, register FastMediaSorter for JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF, and JXL';
+      Result := 'Images - JPG, PNG, GIF, BMP, TIFF, WEBP, HEIC, HEIF, AVIF, and JXL';
   end
   else
   begin
     if IsLanguage('russian') then
-      Result := 'Да, зарегистрировать для JPG, PNG, GIF, BMP, TIFF и WEBP'
+      Result := 'Изображения - JPG, PNG, GIF, BMP, TIFF и WEBP'
     else if IsLanguage('ukrainian') then
-      Result := 'Так, зареєструвати для JPG, PNG, GIF, BMP, TIFF і WEBP'
+      Result := 'Зображення - JPG, PNG, GIF, BMP, TIFF і WEBP'
     else
-      Result := 'Yes, register FastMediaSorter for JPG, PNG, GIF, BMP, TIFF, and WEBP';
+      Result := 'Images - JPG, PNG, GIF, BMP, TIFF, and WEBP';
   end;
+end;
+
+{ The playback list both exes share (video_File_Extensions in Main_Form.vb); audio
+  extensions are part of it, so the line names video and audio together. }
+function VideoAssociationsText: String;
+begin
+  if IsLanguage('russian') then
+    Result := 'Видео и аудио - MP4, MKV, AVI, MOV, WEBM, MP3 и другие форматы'
+  else if IsLanguage('ukrainian') then
+    Result := 'Відео та аудіо - MP4, MKV, AVI, MOV, WEBM, MP3 та інші формати'
+  else
+    Result := 'Video and audio - MP4, MKV, AVI, MOV, WEBM, MP3, and other formats';
+end;
+
+{ "Previews" is the shipped capability's name (POSITIONING.md: the document previews
+  are named as previews, no promise markers). The checkbox exists only where the
+  x64 mainline runs - see RegisterRequestedDocumentAssociations. }
+function DocumentAssociationsText: String;
+begin
+  if IsLanguage('russian') then
+    Result := 'Документы - просмотр PDF и EPUB'
+  else if IsLanguage('ukrainian') then
+    Result := 'Документи - перегляд PDF та EPUB'
+  else
+    Result := 'Documents - PDF and EPUB previews';
 end;
 
 function AssociationsHintText: String;
@@ -904,14 +920,15 @@ begin
     Result := 'doc-html-translate: translate text in images, convert documents to HTML';
 end;
 
+{ Shared by all three association options (images, video and audio, documents). }
 function AssociationWriteErrorText: String;
 begin
   if IsLanguage('russian') then
-    Result := 'Не удалось полностью зарегистрировать {#AppName} для всех форматов изображений.'
+    Result := 'Не удалось полностью зарегистрировать {#AppName} для всех выбранных форматов.'
   else if IsLanguage('ukrainian') then
-    Result := 'Не вдалося повністю зареєструвати {#AppName} для всіх форматів зображень.'
+    Result := 'Не вдалося повністю зареєструвати {#AppName} для всіх вибраних форматів.'
   else
-    Result := '{#AppName} could not be fully registered for all image formats.';
+    Result := '{#AppName} could not be fully registered for all selected formats.';
 end;
 
 function BuildAppCommand: String;
@@ -966,9 +983,21 @@ begin
   ShellExec('open', ShareAppUrl, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
-function ShouldRegisterAssociations: Boolean;
+function ShouldRegisterImageAssociations: Boolean;
 begin
   Result := (RegisterAssociationsCheckBox <> nil) and RegisterAssociationsCheckBox.Checked;
+end;
+
+function ShouldRegisterVideoAssociations: Boolean;
+begin
+  Result := (VideoAssociationsCheckBox <> nil) and VideoAssociationsCheckBox.Checked;
+end;
+
+function ShouldRegisterDocumentAssociations: Boolean;
+begin
+  { UseModernExe again here, not only at checkbox creation: the checkbox exists only on
+    machines the mainline can run on, and the guard keeps any future call site honest. }
+  Result := (DocumentAssociationsCheckBox <> nil) and DocumentAssociationsCheckBox.Checked and UseModernExe;
 end;
 
 function ShouldInstallServerFeatures: Boolean;
@@ -1285,6 +1314,62 @@ begin
     SuppressibleMsgBox(AssociationWriteErrorText, mbError, MB_OK, IDOK);
 end;
 
+{ The 18 extensions of video_File_Extensions in Main_Form.vb - the viewer's playback
+  list, audio extensions included (.mp3/.wav/.wma/.m4a/.ogg open in it the same way).
+  Both exes play the whole list (LibVLC; the x86 fallback adds the IE WebBrowser route),
+  so unlike the document line this one is offered on every machine. The same ProgIDs
+  the viewer's own Settings -> "default video player" button writes
+  (AssociateAllVideoFormatsWithThisApp): keep this list in step with
+  video_File_Extensions and with the uninstall block below. }
+procedure RegisterRequestedVideoAssociations;
+var
+  FailedCount: Integer;
+begin
+  FailedCount := 0;
+
+  if not RegisterImageAssociation('.webm', 'FastMediaSorter.webm', 'WEBM Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.ogg', 'FastMediaSorter.ogg', 'OGG Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.3g2', 'FastMediaSorter.3g2', '3G2 Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mkv', 'FastMediaSorter.mkv', 'MKV Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.3gp', 'FastMediaSorter.3gp', '3GP Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mp4', 'FastMediaSorter.mp4', 'MP4 Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.m4v', 'FastMediaSorter.m4v', 'M4V Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.m4a', 'FastMediaSorter.m4a', 'M4A Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mov', 'FastMediaSorter.mov', 'MOV Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mp3', 'FastMediaSorter.mp3', 'MP3 Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.avi', 'FastMediaSorter.avi', 'AVI Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.wmv', 'FastMediaSorter.wmv', 'WMV Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.asf', 'FastMediaSorter.asf', 'ASF Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mpg', 'FastMediaSorter.mpg', 'MPG Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.mpeg', 'FastMediaSorter.mpeg', 'MPEG Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.flv', 'FastMediaSorter.flv', 'FLV Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.wav', 'FastMediaSorter.wav', 'WAV Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.wma', 'FastMediaSorter.wma', 'WMA Video - FastMediaSorter') then FailedCount := FailedCount + 1;
+
+  if FailedCount > 0 then
+    SuppressibleMsgBox(AssociationWriteErrorText, mbError, MB_OK, IDOK);
+end;
+
+{ PDF and EPUB only. The whole document area - the PDF/EPUB readers, the HTML view and
+  the text view - is mainline-only (it compiles out of the net48 fallback), so the
+  checkbox this answers is not even created on a machine that would point the
+  association at the x86 exe; a .pdf double-click there must not open a program that
+  cannot display it. Text and source-code extensions are deliberately NOT claimed
+  (browsers, editors and the shell own them), and .fd-sec/.fmsbcast are never
+  registered at install. "Previews" is the shipped capability's name (POSITIONING.md). }
+procedure RegisterRequestedDocumentAssociations;
+var
+  FailedCount: Integer;
+begin
+  FailedCount := 0;
+
+  if not RegisterImageAssociation('.pdf', 'FastMediaSorter.pdf', 'PDF Document - FastMediaSorter') then FailedCount := FailedCount + 1;
+  if not RegisterImageAssociation('.epub', 'FastMediaSorter.epub', 'EPUB Document - FastMediaSorter') then FailedCount := FailedCount + 1;
+
+  if FailedCount > 0 then
+    SuppressibleMsgBox(AssociationWriteErrorText, mbError, MB_OK, IDOK);
+end;
+
 procedure RemoveImageAssociation(const Ext, ProgId: String);
 var
   CurrentProgId: String;
@@ -1355,6 +1440,8 @@ begin
 end;
 
 procedure InitializeWizard;
+var
+  HintTop: Integer;
 begin
   InstallOptionsPage := CreateCustomPage(
     wpSelectTasks,
@@ -1362,22 +1449,53 @@ begin
     OptionsPageDescriptionText
   );
 
-  DefaultViewerPromptLabel := TNewStaticText.Create(WizardForm);
-  ConfigureWrappedLabel(DefaultViewerPromptLabel, 0, DefaultViewerPromptText, True);
-
+  { The three association lines this page offers (ticket FMSWIN-0635): images, video
+    and audio, documents. All default OFF, per-user, and each registers only what the
+    exe that runs HERE can display - see the Register functions. The question they
+    answer is the page description; there is no bold prompt label above them, so the
+    added lines still fit the screen at 100% scale. }
   RegisterAssociationsCheckBox := TNewCheckBox.Create(WizardForm);
   RegisterAssociationsCheckBox.Parent := InstallOptionsPage.Surface;
   RegisterAssociationsCheckBox.Left := 0;
-  RegisterAssociationsCheckBox.Top := DefaultViewerPromptLabel.Top + DefaultViewerPromptLabel.Height + ScaleY(4);
+  RegisterAssociationsCheckBox.Top := 0;
   RegisterAssociationsCheckBox.Width := InstallOptionsPage.SurfaceWidth;
   RegisterAssociationsCheckBox.Height := ScaleY(22);
   RegisterAssociationsCheckBox.Checked := False;
-  RegisterAssociationsCheckBox.Caption := RegisterAssociationsText;
+  RegisterAssociationsCheckBox.Caption := ImageAssociationsText;
 
+  VideoAssociationsCheckBox := TNewCheckBox.Create(WizardForm);
+  VideoAssociationsCheckBox.Parent := InstallOptionsPage.Surface;
+  VideoAssociationsCheckBox.Left := 0;
+  VideoAssociationsCheckBox.Top := RegisterAssociationsCheckBox.Top + RegisterAssociationsCheckBox.Height + ScaleY(4);
+  VideoAssociationsCheckBox.Width := InstallOptionsPage.SurfaceWidth;
+  VideoAssociationsCheckBox.Height := ScaleY(20);
+  VideoAssociationsCheckBox.Checked := False;
+  VideoAssociationsCheckBox.Caption := VideoAssociationsText;
+
+  { Created only where the x64 mainline runs: on Windows 7/8.1 the associations would
+    point at the x86 exe, which has no document area at all. }
+  if UseModernExe then
+  begin
+    DocumentAssociationsCheckBox := TNewCheckBox.Create(WizardForm);
+    DocumentAssociationsCheckBox.Parent := InstallOptionsPage.Surface;
+    DocumentAssociationsCheckBox.Left := 0;
+    DocumentAssociationsCheckBox.Top := VideoAssociationsCheckBox.Top + VideoAssociationsCheckBox.Height + ScaleY(4);
+    DocumentAssociationsCheckBox.Width := InstallOptionsPage.SurfaceWidth;
+    DocumentAssociationsCheckBox.Height := ScaleY(20);
+    DocumentAssociationsCheckBox.Checked := False;
+    DocumentAssociationsCheckBox.Caption := DocumentAssociationsText;
+  end;
+
+  HintTop := VideoAssociationsCheckBox.Top + VideoAssociationsCheckBox.Height + ScaleY(4);
+  if DocumentAssociationsCheckBox <> nil then
+    HintTop := DocumentAssociationsCheckBox.Top + DocumentAssociationsCheckBox.Height + ScaleY(4);
+
+  { One hint shared by all three lines - the Windows 10/11 confirmation note applies
+    to every association this page writes. }
   AssociationsHintLabel := TNewStaticText.Create(WizardForm);
   ConfigureWrappedLabel(
     AssociationsHintLabel,
-    RegisterAssociationsCheckBox.Top + RegisterAssociationsCheckBox.Height + ScaleY(4),
+    HintTop,
     AssociationsHintText,
     False
   );
@@ -1562,8 +1680,12 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
     WithdrawUndisplayableImageAssociations;
-  if (CurStep = ssPostInstall) and ShouldRegisterAssociations then
+  if (CurStep = ssPostInstall) and ShouldRegisterImageAssociations then
     RegisterRequestedImageAssociations;
+  if (CurStep = ssPostInstall) and ShouldRegisterVideoAssociations then
+    RegisterRequestedVideoAssociations;
+  if (CurStep = ssPostInstall) and ShouldRegisterDocumentAssociations then
+    RegisterRequestedDocumentAssociations;
   if CurStep = ssPostInstall then
     RestartShareServiceIfAutomatic;
   if (CurStep = ssPostInstall) and ShouldInstallServerFeatures then
@@ -1688,9 +1810,11 @@ begin
 
   { The video/audio formats the viewer's Settings -> "default video player" button
     claims at run time (Main_Form.FileAssociation.vb AssociateAllVideoFormatsWithThisApp,
-    the video_File_Extensions list in Main_Form.vb). Nothing in this installer wrote
-    them, so nothing removed them: .mp4 and friends kept pointing at a ProgID whose
-    command is the deleted exe. Keep this list in step with video_File_Extensions. }
+    the video_File_Extensions list in Main_Form.vb) - and, since FMSWIN-0635, also this
+    installer's video option writes (the same ProgIDs, the same 18 extensions), so an
+    uninstall must take back what either of them wrote: .mp4 and friends kept pointing
+    at a ProgID whose command is the deleted exe. Keep this list in step with
+    video_File_Extensions. }
   RemoveImageAssociation('.webm', 'FastMediaSorter.webm');
   RemoveImageAssociation('.ogg', 'FastMediaSorter.ogg');
   RemoveImageAssociation('.3g2', 'FastMediaSorter.3g2');
@@ -1709,6 +1833,13 @@ begin
   RemoveImageAssociation('.flv', 'FastMediaSorter.flv');
   RemoveImageAssociation('.wav', 'FastMediaSorter.wav');
   RemoveImageAssociation('.wma', 'FastMediaSorter.wma');
+
+  { The documents option's two formats (FMSWIN-0635). Registered only by this
+    installer's documents checkbox, and only on machines where the x64 mainline runs -
+    the same ProgID rule as above: the extension's default is cleared only while it
+    still names our ProgID. }
+  RemoveImageAssociation('.pdf', 'FastMediaSorter.pdf');
+  RemoveImageAssociation('.epub', 'FastMediaSorter.epub');
 
   { Live-broadcast descriptors (spec 023): the installer never registers .fmsbcast - the viewer's Settings does, by an
     explicit act - but what that act wrote must not outlive the program. Same rule as above: the extension's default is

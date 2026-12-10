@@ -4,6 +4,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
 Imports System.Windows.Input
 Imports System.Windows.Media
 Imports System.Windows.Threading
@@ -553,13 +554,38 @@ Namespace Rows
             Return Nothing
         End Function
 
-        Friend Shared Function FindFirstFocusableEditor(root As DependencyObject) As UIElement
+        Friend Shared Function FindFirstFocusableEditor(root As DependencyObject,
+                                                        Optional skipReadOnly As Boolean = False) As UIElement
             If root Is Nothing Then Return Nothing
             Dim editorPart As DependencyObject = TryCast(If(TypeOf root Is Control, DirectCast(root, Control).Template?.FindName("PART_Editor", DirectCast(root, FrameworkElement)), Nothing), DependencyObject)
             Dim searchRoot As DependencyObject = If(editorPart, root)
-            For Each fe As FrameworkElement In Descendants(Of FrameworkElement)(searchRoot)
-                If fe.Focusable AndAlso fe.IsEnabled AndAlso fe.Visibility = Visibility.Visible Then
-                    Return fe
+            For Each fe As FrameworkElement In VisibleDescendants(Of FrameworkElement)(searchRoot)
+                If Not (fe.Focusable AndAlso fe.IsEnabled AndAlso fe.Visibility = Visibility.Visible) Then Continue For
+                If skipReadOnly Then
+                    If TypeOf fe Is GroupHeaderBand Then Continue For
+                    Dim tbBase As TextBoxBase = TryCast(fe, TextBoxBase)
+                    If tbBase IsNot Nothing AndAlso tbBase.IsReadOnly Then Continue For
+                    If Not KeyboardNavigation.GetIsTabStop(fe) Then Continue For
+                    Dim radio As RadioButton = TryCast(fe, RadioButton)
+                    If radio IsNot Nothing AndAlso Not radio.IsChecked.GetValueOrDefault(False) Then
+                        Dim checkedSibling As RadioButton = FindCheckedRadioSibling(radio)
+                        If checkedSibling IsNot Nothing Then Return checkedSibling
+                    End If
+                End If
+                Return fe
+            Next
+            Return Nothing
+        End Function
+
+        Private Shared Function FindCheckedRadioSibling(radio As RadioButton) As RadioButton
+            Dim groupHost As ItemsControl = FindAncestor(Of ItemsControl)(radio)
+            If groupHost Is Nothing Then Return Nothing
+            For Each candidate As RadioButton In VisibleDescendants(Of RadioButton)(groupHost)
+                If candidate.IsChecked.GetValueOrDefault(False) AndAlso
+                   candidate.Focusable AndAlso candidate.IsEnabled AndAlso
+                   KeyboardNavigation.GetIsTabStop(candidate) AndAlso
+                   String.Equals(candidate.GroupName, radio.GroupName, StringComparison.Ordinal) Then
+                    Return candidate
                 End If
             Next
             Return Nothing
@@ -583,6 +609,21 @@ Namespace Rows
                 Dim match As T = TryCast(child, T)
                 If match IsNot Nothing Then Yield match
                 For Each nested As T In Descendants(Of T)(child)
+                    Yield nested
+                Next
+            Next
+        End Function
+
+        Private Shared Iterator Function VisibleDescendants(Of T As DependencyObject)(root As DependencyObject) As IEnumerable(Of T)
+            If root Is Nothing Then Return
+            Dim count As Integer = VisualTreeHelper.GetChildrenCount(root)
+            For i As Integer = 0 To count - 1
+                Dim child As DependencyObject = VisualTreeHelper.GetChild(root, i)
+                Dim ui As UIElement = TryCast(child, UIElement)
+                If ui IsNot Nothing AndAlso ui.Visibility <> Visibility.Visible Then Continue For
+                Dim match As T = TryCast(child, T)
+                If match IsNot Nothing Then Yield match
+                For Each nested As T In VisibleDescendants(Of T)(child)
                     Yield nested
                 Next
             Next

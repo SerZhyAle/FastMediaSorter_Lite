@@ -308,7 +308,8 @@ Namespace Dialogs
                 .TextWrapping = If(isChip, TextWrapping.NoWrap, TextWrapping.Wrap)
             }
             KitBidi.SetText(tb, If(spec.Text IsNot Nothing, spec.Text.Invoke(), ""))
-            tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+            ' The notice body is text on a status fill: the one status ink of APP-STYLE 0.13 (FMSWIN-0628).
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.StatusInk")
             AutomationProperties.SetLiveSetting(tb, AutomationLiveSetting.Polite)
             row.Children.Add(tb)
 
@@ -440,12 +441,15 @@ Namespace Dialogs
             End Select
         End Function
 
+        ' The glyph and the stripe are drawn on the notice's own status fill, so they take the readable
+        ' ink roles of their states - the mark tone of a warning on its light tint measured under the
+        ' 3:1 glyph floor before this (FMSWIN-0628).
         Private Shared Function InkKeyFor(tone As Tone) As String
             Select Case tone
-                Case Tone.Ok : Return "Theme.Success"
-                Case Tone.Info : Return "Theme.Info"
-                Case Tone.Warning : Return "Theme.Warning"
-                Case Tone.Danger : Return "Theme.Danger"
+                Case Tone.Ok : Return "Theme.SuccessInk"
+                Case Tone.Info : Return "Theme.InfoInk"
+                Case Tone.Warning : Return "Theme.WarningInk"
+                Case Tone.Danger : Return "Theme.DangerInk"
                 Case Else : Return "Theme.TextMuted"
             End Select
         End Function

@@ -23,13 +23,13 @@ Partial Public NotInheritable Class Localization
             "लाइव प्रसारण खोलें", "লাইভ সম্প্রচার খুলুন",
             "لائیو نشریات کھولیں", "打开实时直播")
 
-        Add("Вставьте код FMSBCAST1:, ссылку или URL потока:",
-            "Paste FMSBCAST1: code, link, or stream URL:", "Вставте код FMSBCAST1:, посилання або URL потоку:",
-            "FMSBCAST1:-Code, Link oder Stream-URL einfügen:", "Incolla il codice FMSBCAST1:, il link o l'URL dello streaming:",
-            "Pegue el código FMSBCAST1:, enlace o URL de transmisión:", "Collez le code FMSBCAST1:, le lien ou l'URL du flux :",
-            "Cole o código FMSBCAST1:, link ou URL do stream:", "الصق رمز FMSBCAST1: أو رابط أو عنوان بث:",
-            "FMSBCAST1: कोड, लिंक या स्ट्रीम URL चिपकाएँ:", "FMSBCAST1: কোড, লিঙ্ক বা স্ট্রিম URL পেস্ট করুন:",
-            "FMSBCAST1: کوڈ، لنک یا اسٹریم یو آر ایل چسپاں کریں:", "粘贴 FMSBCAST1: 代码、链接或流 URL：")
+        Add("Вставьте код FMSBCAST1:, ссылку или URL потока",
+            "Paste FMSBCAST1: code, link, or stream URL", "Вставте код FMSBCAST1:, посилання або URL потоку",
+            "FMSBCAST1:-Code, Link oder Stream-URL einfügen", "Incolla il codice FMSBCAST1:, il link o l'URL dello streaming",
+            "Pegue el código FMSBCAST1:, enlace o URL de transmisión", "Collez le code FMSBCAST1:, le lien ou l'URL du flux",
+            "Cole o código FMSBCAST1:, link ou URL do stream", "الصق رمز FMSBCAST1: أو رابط أو عنوان بث",
+            "FMSBCAST1: कोड, लिंक या स्ट्रीम URL चिपकाएँ", "FMSBCAST1: কোড, লিঙ্ক বা স্ট্রিম URL পেস্ট করুন",
+            "FMSBCAST1: کوڈ، لنک یا اسٹریم یو آر ایل چسپاں کریں", "粘贴 FMSBCAST1: 代码、链接或流 URL")
 
         Add("Файл .fmsbcast..",
             ".fmsbcast file..", "Файл .fmsbcast..",
@@ -61,13 +61,13 @@ Partial Public NotInheritable Class Localization
             "پی سی اور براڈکاسٹنگ ڈیوائس ایک ہی لوکل نیٹ ورک (وائی فائی / ایتھرنیٹ) پر ہونی چاہئیں۔",
             "电脑与广播设备必须处于同一个局域网内 (Wi-Fi / 以太网)。")
 
-        Add("Недавние трансляции:",
-            "Recent broadcasts:", "Нещодавні трансляції:",
-            "Kürzliche Übertragungen:", "Trasmissioni recenti:",
-            "Transmisiones recientes:", "Diffusions récentes :",
-            "Transmissões recentes:", "عمليات البث الأخيرة:",
-            "हाल के प्रसारण:", "সাম্প্রতিক সম্প্রচার:",
-            "حالیہ نشریات:", "最近的直播：")
+        Add("Недавние трансляции",
+            "Recent broadcasts", "Нещодавні трансляції",
+            "Kürzliche Übertragungen", "Trasmissioni recenti",
+            "Transmisiones recientes", "Diffusions récentes",
+            "Transmissões recentes", "عمليات البث الأخيرة",
+            "हाल के प्रसारण", "সাম্প্রতিক সম্প্রচার",
+            "حالیہ نشریات", "最近的直播")
 
         Add("Устройство / Название",
             "Device / Title", "Пристрій / Назва",

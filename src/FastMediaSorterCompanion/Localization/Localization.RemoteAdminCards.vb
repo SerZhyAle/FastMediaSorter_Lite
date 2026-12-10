@@ -48,7 +48,6 @@ Partial Public NotInheritable Class Localization
         Add("Выберите учётную запись, чтобы увидеть её доступы.", "Select an account to see its grants.", "Виберіть обліковий запис, щоб побачити його доступи.", "Wählen Sie ein Konto, um seine Freigaben zu sehen.", "Seleziona un account per vederne gli accessi.", "Selecciona una cuenta para ver sus accesos.", "Sélectionnez un compte pour voir ses accès.", "Selecione uma conta para ver seus acessos.", "اختر حسابًا لعرض صلاحياته.", "किसी खाते की पहुँचें देखने के लिए उसे चुनें।", "অ্যাক্সেস দেখতে একটি অ্যাকাউন্ট নির্বাচন করুন।", "رسائیاں دیکھنے کے لیے اکاؤنٹ منتخب کریں۔", "选择账户以查看其授权。")
 
         ' --- devices -----------------------------------------------------------------------------------------------
-        Add("Учётная запись:", "Account:", "Обліковий запис:", "Konto:", "Account:", "Cuenta:", "Compte :", "Conta:", "الحساب:", "खाता:", "অ্যাকাউন্ট:", "اکاؤنٹ:", "账户：")
         Add("Платформа", "Platform", "Платформа", "Plattform", "Piattaforma", "Plataforma", "Plateforme", "Plataforma", "النظام الأساسي", "प्लेटफ़ॉर्म", "প্ল্যাটফর্ম", "پلیٹ فارم", "平台")
         Add("Последняя активность", "Last seen", "Остання активність", "Zuletzt aktiv", "Ultima attività", "Última actividad", "Dernière activité", "Última atividade", "آخر نشاط", "अंतिम गतिविधि", "সর্বশেষ কার্যকলাপ", "آخری سرگرمی", "最后活动")
         Add("В сети", "Online", "У мережі", "Online", "Online", "En línea", "En ligne", "Online", "متصل", "ऑनलाइन", "অনলাইন", "آن لائن", "在线")

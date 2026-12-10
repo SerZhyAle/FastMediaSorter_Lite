@@ -1056,7 +1056,8 @@ Del 键优先删除至回收站；U 键支持撤销包括重命名在内的最�
 > characters** counted after the line breaks become CRLF, as Partner Center counts them. EN is the primary;
 > RU and UK are those listings' copies. Keep it short: the Store shows only the first lines on the product
 > page, so the biggest, most visible changes come first. The next release replaces this block and starts from
-> 26.12.4.1332, assuming this submission certifies; confirm that in Partner Center rather than assuming it.
+> 26.12.4.1332: that submission is published (package 26.1204.1332.0, `msstore submission get` read on
+> 2026-12-05).
 > `Build-ListingData.ps1` enforces the cap and refuses to regenerate the CSV over it.
 
 **EN**

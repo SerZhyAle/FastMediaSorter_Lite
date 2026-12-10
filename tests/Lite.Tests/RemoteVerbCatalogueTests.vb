@@ -16,11 +16,28 @@ Imports fmsl.AppCommands
 ''' manifest but not remote is unknown-verb, and <c>commands</c> asked remotely lists neither it nor a verb that is in no manifest),
 ''' R5 (an unknown args member is bad-argument), R12 (nothing a remote request may name changes the switch, a grant or a setting)
 ''' and R13 (a shipping build lists neither conformance verb). Pure: no window, no registry, no file.
+''' FMSWIN-0625 adds the Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 to both real tables, their risk classes (rule 21)
+''' and the rule 9 grant of the `device-power` class (R2's leg on a real verb: safe alone is not-permitted, the class granted always runs).
+''' FMSWIN-0630 adds REMOTE-CONTROL 0.12: the program's own normal verbs marked remote (rule 6 - the viewer's window verbs, the
+''' Share Manager's `schedule open`), `device screenshot` of `reads-user-data` (rule 26) and `device exec` of `runs-code`
+''' (rule 27), `open`'s `target` as the rule 6 path-as-data case and `--target-file` in the local-only set.
 ''' </summary>
 Public Class RemoteVerbCatalogueTests
 
     Private Shared ReadOnly ViewerFirstSlice As String() = {"commands", "version", "status", "show", "quit"}
-    Private Shared ReadOnly ManagerFirstSlice As String() = {"commands", "version", "status", "show", "quit", "broadcast open"}
+    ''' <summary>The Share Manager's remote verbs before the device rows, in manifest order: the first slice and, since
+    ''' FMSWIN-0630 (0.12 rule 6), its own normal verb `schedule open`.</summary>
+    Private Shared ReadOnly ManagerFirstSlice As String() = {"commands", "version", "status", "show", "quit", "schedule open", "broadcast open"}
+
+    ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (0.12 rule 6), in manifest order: `open` (the
+    ''' rule 6 path-as-data case), the six file moves and the two slideshow verbs.</summary>
+    Private Shared ReadOnly ViewerNormalVerbs As String() = {"open", "file current", "file next", "file previous", "file first", "file last", "file goto", "slideshow start", "slideshow stop"}
+
+    ''' <summary>The 17 Windows `device *` verbs of REMOTE-CONTROL rules 19, 26 and 27: no `flashlight`, no `dnd-set` (rule 20).</summary>
+    Private Shared ReadOnly WindowsDeviceVerbs As String() = DeviceVerbRows.Verbs
+
+    ''' <summary>The verbs of the risk class `device-power` (rule 21): they open the countdown of rule 22 on the target.</summary>
+    Private Shared ReadOnly DevicePowerVerbs As String() = {"device lock", "device screen-off", "device sleep", "device hibernate", "device restart", "device shutdown"}
 
     Private Shared Function Judged(catalogue As IRemoteControlVerbCatalogue, verb As String, Optional args As String = "{}") As RemoteControlDecision
         Return RemoteControlJudge.Judge(RemoteControlTestKit.Ticked(),
@@ -51,31 +68,85 @@ Public Class RemoteVerbCatalogueTests
     ' ---------------------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub The_viewer_catalogue_holds_exactly_the_first_slice_with_their_class_and_confirm()
+    Public Sub The_viewer_catalogue_holds_the_first_slice_and_the_device_verbs_with_their_class_and_confirm()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
         Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
-        Assert.Equal(ViewerFirstSlice.Length, catalogue.Count)
+        Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + WindowsDeviceVerbs.Length, catalogue.Count)
         For Each name As String In ViewerFirstSlice
             Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
             Assert.NotNull(info)
             Assert.Equal(RemoteControlRisk.Safe, info.Risk)
             Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
         Next
+        For Each name As String In ViewerNormalVerbs
+            Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
+            Assert.NotNull(info)
+            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+            ' `file current` answers the path of the person's shown file: reads-user-data. Every other window verb is safe
+            ' (0.12 rule 6; the class definitions turn on what reaches the response).
+            Dim expected As RemoteControlRisk = If(String.Equals(name, "file current", StringComparison.Ordinal),
+                                                   RemoteControlRisk.ReadsUserData, RemoteControlRisk.Safe)
+            Assert.Equal(expected, info.Risk)
+        Next
+        AssertDeviceVerbs(catalogue)
         Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
     End Sub
 
     <Fact>
-    Public Sub The_share_manager_catalogue_holds_exactly_the_first_slice_with_their_class_and_confirm()
+    Public Sub The_share_manager_catalogue_holds_the_first_slice_and_the_device_verbs_with_their_class_and_confirm()
         Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
         Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
-        Assert.Equal(ManagerFirstSlice.Length, catalogue.Count)
+        Assert.Equal(ManagerFirstSlice.Length + WindowsDeviceVerbs.Length, catalogue.Count)
         For Each name As String In ManagerFirstSlice
             Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
             Assert.NotNull(info)
             Assert.Equal(RemoteControlRisk.Safe, info.Risk)
             Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
         Next
+        AssertDeviceVerbs(catalogue)
         Assert.Empty(RemoteVerbCatalogue.Violations(manifest))
+    End Sub
+
+    ''' <summary>FMSWIN-0630 (0.12 rule 6): `open`'s `target` is the path-as-data case, admitted by its explicit RemoteData
+    ''' marker - and `--target-file`, which names a file of the target, never reaches a remote request.</summary>
+    <Fact>
+    Public Sub The_viewer_open_offers_its_target_as_remote_data_and_never_target_file()
+        Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(ViewerCommandTable.Build())
+        Dim [open] As RemoteControlVerbInfo = catalogue.TryGet("open")
+        Assert.NotNull([open])
+        Assert.Equal(RemoteControlRisk.Safe, [open].Risk)
+        Assert.Equal({"target", "no-back"}, [open].ArgNames.ToArray())
+        Assert.False([open].AllowsArg("target-file"))
+        Assert.False([open].AllowsArg("json"))
+        Dim scheduleOpen As RemoteControlVerbInfo = RemoteVerbCatalogue.Build(ShareManagerCommandTable.Build()).TryGet("schedule open")
+        Assert.NotNull(scheduleOpen)
+        Assert.Equal({"folder"}, scheduleOpen.ArgNames.ToArray())
+    End Sub
+
+    ''' <summary>FMSWIN-0625 (REMOTE-CONTROL 0.11 rules 19 and 21) and FMSWIN-0630 (0.12 rules 26 and 27): every `device *`
+    ''' verb of the shared table builder is remote with <c>confirm: grant</c>; the six power verbs are of the class
+    ''' `device-power`, `device screenshot` is `reads-user-data`, `device exec` is `runs-code`, every other one `safe`.</summary>
+    Private Shared Sub AssertDeviceVerbs(catalogue As RemoteControlVerbCatalogue)
+        For Each name As String In WindowsDeviceVerbs
+            Dim info As RemoteControlVerbInfo = catalogue.TryGet(name)
+            Assert.NotNull(info)
+            Assert.Equal(RemoteControlConfirm.Grant, info.Confirm)
+            Dim expected As RemoteControlRisk
+            Select Case name
+                Case "device screenshot" : expected = RemoteControlRisk.ReadsUserData
+                Case "device exec" : expected = RemoteControlRisk.RunsCode
+                Case Else : expected = If(Array.IndexOf(DevicePowerVerbs, name) >= 0,
+                                          RemoteControlRisk.DevicePower, RemoteControlRisk.Safe)
+            End Select
+            Assert.Equal(expected, info.Risk)
+        Next
+        ' Rule 26: the screenshot offers no arg; rule 27: exec offers --command and --timeout.
+        Assert.Equal({}, catalogue.TryGet("device screenshot").ArgNames.ToArray())
+        Assert.Equal({"command", "timeout"}, catalogue.TryGet("device exec").ArgNames.ToArray())
+        ' Rule 20: a verb the Windows platform cannot run is not in the manifest at all.
+        For Each omitted As String In New String() {"device flashlight", "device dnd-set"}
+            Assert.Null(catalogue.TryGet(omitted))
+        Next
     End Sub
 
     <Fact>
@@ -100,8 +171,10 @@ Public Class RemoteVerbCatalogueTests
 
     <Fact>
     Public Sub The_remote_commands_answer_lists_exactly_the_remote_entries_of_each_program()
+        Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(WindowsDeviceVerbs).ToArray()
+        Dim expectedManager As String() = ManagerFirstSlice.Concat(WindowsDeviceVerbs).ToArray()
         For Each pair As KeyValuePair(Of CommandManifest, String()) In New Dictionary(Of CommandManifest, String())() From {
-                {ViewerCommandTable.Build(), ViewerFirstSlice}, {ShareManagerCommandTable.Build(), ManagerFirstSlice}}
+                {ViewerCommandTable.Build(), expectedViewer}, {ShareManagerCommandTable.Build(), expectedManager}}
             Dim answer As RemoteControlAnswer = RemoteVerbCatalogue.CommandsAnswer(pair.Key)
             Assert.Equal(RemoteControlStatus.Done, answer.Status)
             Assert.Equal(0, answer.ExitCode)
@@ -172,6 +245,113 @@ Public Class RemoteVerbCatalogueTests
     End Sub
 
     ' ---------------------------------------------------------------------------------------------
+    ' FMSWIN-0625: the `device *` verbs of rule 19 and the `device-power` class of rule 21
+    ' ---------------------------------------------------------------------------------------------
+
+    Private Shared Function JudgedAs(settings As RemoteControlSettings, verb As String, Optional args As String = "{}") As RemoteControlDecision
+        Return RemoteControlJudge.Judge(settings,
+                                        RemoteControlTestKit.Inbound(RemoteControlTestKit.Json(verb, args)),
+                                        RemoteControlTestKit.Now0,
+                                        RemoteVerbCatalogue.Build(ViewerCommandTable.Build()), Nothing, False)
+    End Function
+
+    <Fact>
+    Public Sub A_power_verb_is_not_permitted_to_a_controller_granted_safe_alone_and_decides_by_the_class_grant()
+        ' Rule 21: a newly ticked controller has safe and nothing else, so the `device-power` class starts at No access (R2's power leg).
+        Dim tickedSafeOnly As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Dim refused As RemoteControlDecision = JudgedAs(tickedSafeOnly, "device lock")
+        Assert.Equal(RemoteControlDecisionKind.Refuse, refused.Kind)
+        Assert.Same(RemoteControlRefusal.NotPermitted, refused.Refusal)
+
+        ' Granted with consent always the verb runs unconfirmed: no power verb is confirm: device (rule 21), the countdown of
+        ' rule 22 stands instead and opens on the target after this decision.
+        Dim grant As RemoteControlGrant = tickedSafeOnly.Controller(RemoteTestKitEntry(), RemoteControlTestKit.ControllerId)
+        Dim grantedAlways As RemoteControlSettings = tickedSafeOnly.WithController(RemoteTestKitEntry(),
+            grant.WithClass(RemoteControlRisk.DevicePower, RemoteControlConsent.Always))
+        Assert.Equal(RemoteControlDecisionKind.Run, JudgedAs(grantedAlways, "device lock").Kind)
+
+        ' Consent ask (the default of every class but safe): the person confirms on the target first.
+        Dim grantedAsk As RemoteControlSettings = tickedSafeOnly.WithController(RemoteTestKitEntry(),
+            grant.WithClass(RemoteControlRisk.DevicePower, RemoteControlConsent.Ask))
+        Assert.Equal(RemoteControlDecisionKind.NeedConsent, JudgedAs(grantedAsk, "device lock").Kind)
+
+        ' A safe device verb runs on the safe grant alone, exactly as status does.
+        Assert.Equal(RemoteControlDecisionKind.Run, JudgedAs(tickedSafeOnly, "device status").Kind)
+    End Sub
+
+    <Fact>
+    Public Sub A_runs_code_verb_is_not_permitted_to_a_controller_granted_safe_alone_and_decides_by_the_class_grant()
+        ' FMSWIN-0630, rule 27: the sixth class starts at No access for every controller (rule 9's safe-only default).
+        Dim tickedSafeOnly As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Dim refused As RemoteControlDecision = JudgedAs(tickedSafeOnly, "device exec")
+        Assert.Equal(RemoteControlDecisionKind.Refuse, refused.Kind)
+        Assert.Same(RemoteControlRefusal.NotPermitted, refused.Refusal)
+
+        ' Granted with consent ask (the default of every class but safe) the person confirms on the target first; with
+        ' consent always it runs unconfirmed: no verb of the class is confirm: device (rule 27).
+        Dim grant As RemoteControlGrant = tickedSafeOnly.Controller(RemoteTestKitEntry(), RemoteControlTestKit.ControllerId)
+        Dim grantedAsk As RemoteControlSettings = tickedSafeOnly.WithController(RemoteTestKitEntry(),
+            grant.WithClass(RemoteControlRisk.RunsCode, RemoteControlConsent.Ask))
+        Assert.Equal(RemoteControlDecisionKind.NeedConsent, JudgedAs(grantedAsk, "device exec").Kind)
+        Dim grantedAlways As RemoteControlSettings = tickedSafeOnly.WithController(RemoteTestKitEntry(),
+            grant.WithClass(RemoteControlRisk.RunsCode, RemoteControlConsent.Always))
+        Assert.Equal(RemoteControlDecisionKind.Run, JudgedAs(grantedAlways, "device exec").Kind)
+
+        ' Rule 26: the screenshot is reads-user-data and decides by that class's grant, not runs-code.
+        Assert.Same(RemoteControlRefusal.NotPermitted, JudgedAs(tickedSafeOnly, "device screenshot").Refusal)
+        Dim grantedReads As RemoteControlSettings = tickedSafeOnly.WithController(RemoteTestKitEntry(),
+            grant.WithClass(RemoteControlRisk.ReadsUserData, RemoteControlConsent.Always))
+        Assert.Equal(RemoteControlDecisionKind.Run, JudgedAs(grantedReads, "device screenshot").Kind)
+    End Sub
+
+    Private Shared Function RemoteTestKitEntry() As String
+        Return RemoteControlTestKit.KitEntryId
+    End Function
+
+    <Fact>
+    Public Sub The_device_verb_rows_carry_the_contract_args_and_returns_of_rule_19()
+        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            ' Rule 19's arg shapes: volume-set takes exactly one of level, delta and mute; the power verbs take --delay-seconds
+            ' (rule 22); power-cancel answers the cancelled key of rule 20's table; the risk classes are rule 21's.
+            Dim volumeSet As CommandSpec = manifest.Find("device volume-set")
+            Assert.Single(volumeSet.OneOf)
+            Assert.Equal(New String() {"level", "delta", "mute"}, volumeSet.OneOf(0))
+            Assert.Equal(CommandRisk.DevicePower, manifest.Find("device sleep").Risk)
+            Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device sleep")))
+            Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device restart")))
+            Assert.Equal({"delay-seconds"}, ArgNamesOf(manifest.Find("device shutdown")))
+            Assert.Equal(CommandRisk.Safe, manifest.Find("device power-cancel").Risk)
+            Assert.Equal({"cancelled"}, ReturnNamesOf(manifest.Find("device power-cancel")))
+            Assert.Equal({"action"}, ArgNamesOf(manifest.Find("device media-control")))
+            ' The pins of the status answer (the assumption of FMSWIN-0625, judged on this product's own read).
+            Assert.Equal({"onBattery", "batteryPercent", "charging", "uptimeSeconds", "idleSeconds", "screenOn", "locked",
+                          "volumePercent", "muted", "keepAwake"}, ReturnNamesOf(manifest.Find("device status")))
+            ' FMSWIN-0630: the two 0.12 rows (rules 26 and 27) - the screenshot answers the path alone, exec answers the
+            ' command's exit and its combined output.
+            Assert.Equal({"path"}, ReturnNamesOf(manifest.Find("device screenshot")))
+            Assert.Equal({"command", "timeout"}, ArgNamesOf(manifest.Find("device exec")))
+            Assert.Equal({"exit", "output"}, ReturnNamesOf(manifest.Find("device exec")))
+            Assert.Equal(120, manifest.Find("device exec").Args(1).DefaultValue)
+        Next
+    End Sub
+
+    Private Shared Function ArgNamesOf(spec As CommandSpec) As String()
+        Dim names As New List(Of String)()
+        For Each arg As CommandArg In spec.Args
+            names.Add(arg.Name)
+        Next
+        Return names.ToArray()
+    End Function
+
+    Private Shared Function ReturnNamesOf(spec As CommandSpec) As String()
+        Dim names As New List(Of String)()
+        For Each ret As CommandReturn In spec.Returns
+            names.Add(ret.Name)
+        Next
+        Return names.ToArray()
+    End Function
+
+    ' ---------------------------------------------------------------------------------------------
     ' R4, R5, R12 through the real judge
     ' ---------------------------------------------------------------------------------------------
 
@@ -184,8 +364,13 @@ Public Class RemoteVerbCatalogueTests
                 If spec.Remote Is Nothing Then
                     Assert.Equal(RemoteControlDecisionKind.Refuse, decision.Kind)
                     Assert.Same(RemoteControlRefusal.UnknownVerb, decision.Refusal)
-                Else
+                ElseIf String.Equals(spec.Risk, CommandRisk.Safe, StringComparison.Ordinal) Then
                     Assert.Equal(RemoteControlDecisionKind.Run, decision.Kind)
+                Else
+                    ' FMSWIN-0625 rule 21 and FMSWIN-0630 rule 27: a class other than safe is granted to no controller by
+                    ' default (rule 9's safe-only default); the grant test above covers the granted path.
+                    Assert.Equal(RemoteControlDecisionKind.Refuse, decision.Kind)
+                    Assert.Same(RemoteControlRefusal.NotPermitted, decision.Refusal)
                 End If
             Next
             Dim absent As RemoteControlDecision = Judged(catalogue, "no-such-verb")
@@ -203,19 +388,26 @@ Public Class RemoteVerbCatalogueTests
         Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "quit", "{""stop-jobs"":true}").Refusal)
         Assert.Equal(RemoteControlDecisionKind.Run, Judged(catalogue, "quit", "{}").Kind)
         Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "quit", "{""stop"":true}").Refusal)
+        ' FMSWIN-0630 (0.12): --target-file names a file of the target and is never an arg of a remote request (R5);
+        ' `open`'s `target` is the rule 6 path-as-data case and runs.
+        Assert.Same(RemoteControlRefusal.BadArgument, Judged(catalogue, "open", "{""target-file"":""C:\\x.txt""}").Refusal)
+        Assert.Equal(RemoteControlDecisionKind.Run, Judged(catalogue, "open", "{""target"":""C:\\pictures""}").Kind)
     End Sub
 
     <Fact>
     Public Sub R12_no_remote_verb_can_name_the_switch_a_grant_or_the_setting_of_rule_13()
         ' The shipping tables carry no verb that changes the switch (rule 8), a grant (rule 9) or the setting of APP-COMMANDS rule 13: the
         ' setting is changed only in the settings window. So no remote verb or option may be spelled like one, and every remote verb is
-        ' one of the first slice (the exact set is pinned above).
+        ' one of the first slice or of the rule 19 device namespace (the exact sets are pinned above).
         Dim forbidden As String() = {"listen", "switch", "grant", "allow", "consent", "setting", "enable", "disable"}
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             For Each spec As CommandSpec In RemoteVerbCatalogue.RemoteEntries(manifest)
                 For Each word As String In forbidden
                     Assert.DoesNotContain(word, spec.Name.ToLowerInvariant())
                     For Each arg As CommandArg In spec.Args
+                        ' `device keep-awake --enabled` is rule 19's own arg (the OS keep-awake hold of the table), not the
+                        ' listening switch of rule 8; the contract fixes the name.
+                        If DeviceVerbRows.IsDeviceVerb(spec.Name) AndAlso String.Equals(arg.Name, "enabled", StringComparison.Ordinal) Then Continue For
                         Assert.DoesNotContain(word, arg.Name.ToLowerInvariant())
                     Next
                 Next

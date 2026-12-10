@@ -47,6 +47,7 @@ Friend NotInheritable Class ManagerSnapshotService
     Private _lastFileDoPresent As Boolean?
     Private _localRefreshInFlight As Boolean
     Private _localRefreshAgain As Boolean
+    Private _localRefreshTask As Task
     Private _fullRunActive As Boolean
     Private _fullRunCts As CancellationTokenSource
     Private _windowVisible As Boolean
@@ -168,16 +169,51 @@ Friend NotInheritable Class ManagerSnapshotService
 
     ''' <summary>Local reads only: no network, no internet probe, no local exchange binary inspect. One
     ''' <see cref="ShareController.GetStatusAsync"/> per refresh, skipped when the cached status is younger than 5 s.</summary>
-    Friend Async Function RefreshLocalAsync(ct As CancellationToken) As Task
-        If _isTestDouble Then Return
+    Friend Function RefreshLocalAsync(ct As CancellationToken) As Task
+        If _isTestDouble Then Return Task.CompletedTask
         SyncLock _gate
             If _localRefreshInFlight Then
                 _localRefreshAgain = True
-                Return
+                Return Task.CompletedTask
             End If
             _localRefreshInFlight = True
+            Dim run As Task = RunLocalLoopAsync(ct)
+            If Not run.IsCompleted Then _localRefreshTask = run
+            Return run
         End SyncLock
+    End Function
 
+    ''' <summary>Ensures a worker status has been read at least once when sharing is installed and enabled.
+    ''' Joins any in-flight local refresh instead of returning early while the snapshot is still empty.</summary>
+    Friend Async Function EnsureWorkerStatusAsync(ct As CancellationToken) As Task(Of WorkerStatus)
+        If _isTestDouble Then Return LastWorkerStatus
+        Dim existing As WorkerStatus = LastWorkerStatus
+        If existing IsNot Nothing Then Return existing
+
+        Dim sftpInstalled As Boolean = InstallComponentSelection.Current.Sharing AndAlso WorkerProcess.IsAvailable()
+        Dim featuresOn As Boolean = ServerFeatures.IsEnabled()
+        If Not (sftpInstalled AndAlso featuresOn) Then Return Nothing
+
+        Dim active As Task = StartOrJoinLocalRefresh()
+        If active IsNot Nothing Then
+            Await active.WaitAsync(ct).ConfigureAwait(False)
+        End If
+        Return LastWorkerStatus
+    End Function
+
+    Private Function StartOrJoinLocalRefresh() As Task
+        SyncLock _gate
+            If _localRefreshInFlight AndAlso _localRefreshTask IsNot Nothing Then
+                Return _localRefreshTask
+            End If
+            _localRefreshInFlight = True
+            Dim run As Task = RunLocalLoopAsync(CancellationToken.None)
+            If Not run.IsCompleted Then _localRefreshTask = run
+            Return run
+        End SyncLock
+    End Function
+
+    Private Async Function RunLocalLoopAsync(ct As CancellationToken) As Task
         Try
             Do
                 SyncLock _gate
@@ -192,6 +228,7 @@ Friend NotInheritable Class ManagerSnapshotService
         Finally
             SyncLock _gate
                 _localRefreshInFlight = False
+                _localRefreshTask = Nothing
             End SyncLock
             UpdateTickSchedule()
         End Try

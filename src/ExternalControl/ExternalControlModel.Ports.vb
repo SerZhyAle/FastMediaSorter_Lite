@@ -49,5 +49,46 @@ Partial Public NotInheritable Class ExternalControlModel
         Return entry.UpdateSettings.Invoke(Function(settings) ApplyChoice(settings, entry.Id, controller.DeviceId, risk, choice))
     End Function
 
+    ''' <summary>FMSWIN-0625 (WINDOW.md C1, REMOTE-CONTROL 0.11 rule 14): the header of a C1 device row - the device's own name
+    ''' (else its id cut to eight characters with <c>..</c>), its program name, its presence (online, or offline since the last
+    ''' time it was seen) and the transport that reaches it. The transport is always shown: it is the fact a person picks by.</summary>
+    Friend Shared Function TargetDeviceCaption(device As RemoteControlTargetDevice) As String
+        If device Is Nothing Then Return String.Empty
+        Dim parts As New List(Of String) From {
+            If(String.IsNullOrWhiteSpace(device.DeviceName), CutWithDots(device.DeviceId, 8), device.DeviceName)}
+        If device.ProgramName.Length > 0 Then parts.Add(device.ProgramName)
+        Dim presence As ExternalControlPresence = PresenceOf(device.IsOnline, device.LastSeen)
+        If presence.IsOnline Then
+            parts.Add(ExternalControlWords.Text(ExternalControlKeys.Online))
+        ElseIf presence.OfflineSince.HasValue Then
+            parts.Add(ExternalControlWords.TextF(ExternalControlKeys.OfflineSince,
+                presence.OfflineSince.Value.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)))
+        End If
+        parts.Add(ExternalControlWords.Text(If(device.Transport = RemoteControlTransportKind.Drive,
+                                               ExternalControlKeys.TransportViaGd, ExternalControlKeys.TransportServer)))
+        Return String.Join(CaptionSeparator, parts)
+    End Function
+
+    ''' <summary>The name of a C1 device row: its own name, else its id cut to eight characters with <c>..</c>.</summary>
+    Friend Shared Function TargetDeviceName(device As RemoteControlTargetDevice) As String
+        If device Is Nothing Then Return String.Empty
+        Return If(String.IsNullOrWhiteSpace(device.DeviceName), CutWithDots(device.DeviceId, 8), device.DeviceName)
+    End Function
+
+    ''' <summary>FMSWIN-0625 (WINDOW.md C2, REMOTE-CONTROL 0.11 rule 13): the line the window shows under a verb for the outcome of
+    ''' the last ask of the chosen device - the refusal sentence of the answer's DEVICE-EXCHANGE 1.18 item GE row with its next
+    ''' step, the data of a done answer as the one «key: value» line, else the outcome word of the answer's status. Never the
+    ''' answer's <c>message</c>.</summary>
+    Friend Shared Function AnswerText(outcome As RemoteControlSendOutcome) As String
+        If outcome Is Nothing OrElse outcome.Answer Is Nothing Then Return String.Empty
+        Dim refusal As String = ExternalControlWords.RefusalRowText(outcome.Row)
+        If Not String.IsNullOrEmpty(refusal) Then Return refusal
+        If outcome.Answer.Status = RemoteControlStatus.Done Then
+            Dim data As String = ExternalControlWords.DataLine(outcome.Answer.DataJson)
+            If data.Length > 0 Then Return data
+        End If
+        Return ExternalControlWords.OutcomeWord(outcome.Sent.OutcomeToken)
+    End Function
+
 End Class
 #End If

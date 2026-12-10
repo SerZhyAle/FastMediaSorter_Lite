@@ -255,13 +255,13 @@
                 <Setter TargetName="ChildIndent" Property="Visibility" Value="Visible" />
             </DataTrigger>
             <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Danger}">
-                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Warning}">
-                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.WarningInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Ok}">
-                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+                <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.SuccessInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding BadgeTone}" Value="{x:Static model:Tone.Info}">
                 <Setter TargetName="BadgeText" Property="Foreground" Value="{DynamicResource Theme.Info}" />
@@ -872,7 +872,7 @@
                             <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Info}" />
                         </Trigger>
                         <Trigger Property="Tone" Value="{x:Static model:Tone.Warning}">
-                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Warning}" />
+                            <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.WarningGlyph}" />
                         </Trigger>
                         <Trigger Property="Tone" Value="{x:Static model:Tone.Danger}">
                             <Setter TargetName="ToneGlyphControl" Property="Ink" Value="{DynamicResource Theme.Danger}" />
@@ -934,7 +934,7 @@
                         </Trigger>
                         <Trigger Property="Tag" Value="Danger">
                             <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.DangerFrame}" />
-                            <Setter Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="OuterBorder" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
@@ -1125,19 +1125,19 @@
                             <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
                         </Trigger>
                         <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Danger}">
-                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
                             <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Danger}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Warning}">
-                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.WarningInk}" />
                             <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Warning}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Ok}">
-                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.SuccessInk}" />
                             <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Success}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding StateTone}" Value="{x:Static model:Tone.Info}">
-                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.Info}" />
+                            <Setter TargetName="PART_StateLine" Property="Foreground" Value="{DynamicResource Theme.InfoInk}" />
                             <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Info}" />
                         </DataTrigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -1155,6 +1155,13 @@
                         <DataTrigger Binding="{Binding Model, RelativeSource={RelativeSource Self}, Converter={x:Static rows:RowKindConverter.DrawsOwnCaption}}" Value="True">
                             <Setter TargetName="PART_Caption" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <!-- An unlabeled row has no caption cell to reserve: let its editor span the full row width. -->
+                        <DataTrigger Binding="{Binding HasCaption}" Value="False">
+                            <Setter TargetName="PART_Caption" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_CaptionGap" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.Column" Value="0" />
+                            <Setter TargetName="PART_EditorLine" Property="Grid.ColumnSpan" Value="3" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1266,12 +1273,13 @@
                                 <controls:KitStateStrip x:Name="PART_GroupStrip"
                                                         State="{Binding State}" />
                                 <!-- 03-K end: GroupStrip -->
-                                <ItemsControl x:Name="PART_Rows"
-                                              Focusable="False"
-                                              Visibility="{Binding AreRowsDrawn, Converter={StaticResource Rows.BoolToVis}}">
+                                <rows:RowsItemsControl x:Name="PART_Rows"
+                                                       Focusable="False"
+                                                       Visibility="{Binding AreRowsDrawn, Converter={StaticResource Rows.BoolToVis}}">
                                     <ItemsControl.ItemContainerStyle>
                                         <Style TargetType="{x:Type ContentPresenter}">
                                             <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                            <Setter Property="Visibility" Value="{Binding IsShown, Converter={StaticResource Rows.BoolToVis}}" />
                                         </Style>
                                     </ItemsControl.ItemContainerStyle>
                                     <!-- 03-L begin: Flow -->
@@ -1286,7 +1294,7 @@
                                             <rows:SettingRow Model="{Binding}" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                </rows:RowsItemsControl>
                                 <!-- 03-J begin: DraftBars -->
                                 <ItemsControl x:Name="PART_DraftBars"
                                               Focusable="False"
@@ -2262,7 +2270,7 @@
                             <Border Grid.Row="1" Grid.Column="2" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
                             <TextBlock Grid.Row="1"
                                        Grid.Column="3"
-                                       Foreground="{DynamicResource Theme.TextPrimary}"
+                                       Foreground="{DynamicResource Theme.StatusInk}"
                                        FontWeight="SemiBold"
                                        VerticalAlignment="Center"
                                        Visibility="{TemplateBinding StateWord, Converter={StaticResource Rows.StrToVis}}">
@@ -2277,7 +2285,7 @@
                                     IsHitTestVisible="False" />
                             <TextBlock Grid.Row="1"
                                        Grid.Column="5"
-                                       Foreground="{DynamicResource Theme.TextPrimary}"
+                                       Foreground="{DynamicResource Theme.StatusInk}"
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center">
                                 <host:KitBidi.Text>

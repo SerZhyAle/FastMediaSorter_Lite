@@ -413,19 +413,19 @@ Partial Public NotInheritable Class Localization
 
         ' The QR zoom window title carries its whole contract - it is the only chrome that
         ' window has (SPECIFICATION_QR_SAVE_AND_COPY.md §3).
-        Add("QR-код - клик увеличивает, сохраняет и копирует; Esc закрывает",
-            "QR code - click to enlarge, save and copy; Esc closes",
-            "QR-код - клік збільшує, зберігає й копіює; Esc закриває",
-            "QR-Code - Klick vergrößert, speichert und kopiert; Esc schließt",
-            "Codice QR - il clic ingrandisce, salva e copia; Esc chiude",
-            "Código QR: el clic amplía, guarda y copia; Esc cierra",
-            "Code QR - le clic agrandit, enregistre et copie ; Échap ferme",
-            "Código QR - clique para ampliar, salvar e copiar; Esc fecha",
-            "رمز QR - النقر يكبّر ويحفظ وينسخ؛ Esc يغلق",
-            "QR कोड - क्लिक बड़ा करता है, सहेजता और कॉपी करता है; बंद करने के लिए Esc",
-            "QR কোড - ক্লিক বড় করে, সংরক্ষণ ও কপি করে; বন্ধ করতে Esc",
-            "QR کوڈ - کلک بڑا کرتا، محفوظ اور کاپی کرتا ہے؛ بند کرنے کے لیے Esc",
-            "二维码 - 点击可放大、保存并复制；Esc 关闭")
+        Add("QR-код - клик сохраняет и копирует; Esc закрывает",
+            "QR code - click to save and copy; Esc closes",
+            "QR-код - клік зберігає й копіює; Esc закриває",
+            "QR-Code - Klick speichert und kopiert; Esc schließt",
+            "Codice QR - il clic salva e copia; Esc chiude",
+            "Código QR: el clic guarda y copia; Esc cierra",
+            "Code QR - le clic enregistre et copie ; Échap ferme",
+            "Código QR - clique para salvar e copiar; Esc fecha",
+            "رمز QR - النقر يحفظ وينسخ؛ Esc يغلق",
+            "QR कोड - क्लिक सहेजता और कॉपी करता है; बंद करने के लिए Esc",
+            "QR কোড - ক্লিক সংরক্ষণ ও কপি করে; বন্ধ করতে Esc",
+            "QR کوڈ - کلک محفوظ اور کاپی کرتا ہے؛ بند کرنے کے لیے Esc",
+            "二维码 - 点击可保存并复制；Esc 关闭")
 
         Add("Скопировано в буфер обмена",
             "Copied to the clipboard", "Скопійовано в буфер обміну",

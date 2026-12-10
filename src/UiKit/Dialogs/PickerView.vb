@@ -247,7 +247,7 @@ Namespace Dialogs
                 .Margin = New Thickness(0, m.ToolbarGap, 0, 0),
                 .Visibility = Visibility.Collapsed
             }
-            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.DangerInk")
             stack.Children.Add(_errorText)
 
             Dim places = If(_spec.KnownPlaces IsNot Nothing, _spec.KnownPlaces.Invoke(), Nothing)
@@ -337,7 +337,7 @@ Namespace Dialogs
                 .Margin = New Thickness(0, m.ToolbarGap, 0, 0),
                 .Visibility = Visibility.Collapsed
             }
-            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.DangerInk")
             Grid.SetRow(_errorText, 2)
             Grid.SetColumnSpan(_errorText, 2)
             _candidatesGrid.Children.Add(_errorText)
@@ -501,12 +501,14 @@ Namespace Dialogs
             AutomationProperties.SetName(_liveImage, previewName)
 
             _liveFrame = New Border With {
-                .Background = Brushes.Black,
                 .MinHeight = Math.Round(240.0 * m.Factor),
                 .HorizontalAlignment = HorizontalAlignment.Stretch,
                 .VerticalAlignment = VerticalAlignment.Stretch,
                 .Child = _liveImage
             }
+            ' The letterbox of the live preview takes the photo-surround role - a content-coloured
+            ' surface (APP-STYLE section 5), never a black literal (FMSWIN-0628).
+            _liveFrame.SetResourceReference(Border.BackgroundProperty, "Theme.PhotoSurround")
             _liveFrame.SetResourceReference(Border.BorderThicknessProperty, "Metric.BorderThickness")
             _liveFrame.SetResourceReference(Border.BorderBrushProperty, "Theme.Border")
             AutomationProperties.SetAutomationId(_liveFrame, "picker-live-preview")
@@ -564,9 +566,9 @@ Namespace Dialogs
             KitBidi.SetText(_liveStatus, If(text, ""))
             Dim key As String
             Select Case tone
-                Case Tone.Ok : key = "Theme.Success"
-                Case Tone.Warning : key = "Theme.Warning"
-                Case Tone.Danger : key = "Theme.Danger"
+                Case Tone.Ok : key = "Theme.SuccessInk"
+                Case Tone.Warning : key = "Theme.WarningInk"
+                Case Tone.Danger : key = "Theme.DangerInk"
                 Case Else : key = "Theme.TextPrimary"
             End Select
             _liveStatus.SetResourceReference(TextBlock.ForegroundProperty, key)

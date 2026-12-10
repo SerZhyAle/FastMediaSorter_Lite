@@ -171,7 +171,8 @@ Friend NotInheritable Class GeneralPage
             .Read = Function() _exportPersonal,
             .Write = Sub(v) _exportPersonal = v}
 
-        Dim transfer As New ActionSetting("settings_transfer", "") With {
+        Dim transfer As New ActionSetting("settings_transfer", Localization.T("Дополнительные настройки")) With {
+            .Description = Localization.T("Получатели, язык, тема, звук, OCR и история сохранятся."),
             .Commands = New KitCommand() {ExportCommand(ctx), ImportCommand(ctx), DefaultsCommand(ctx)}}
 
         Dim resetCommand As New KitCommand("profile_reset_all", Localization.T("Сбросить настройки"),
@@ -300,7 +301,7 @@ Friend NotInheritable Class GeneralPage
                 Await Finish(ctx, c, SettingsTransfer.ApplyWithBackup(live, defaults,
                                                                    Function(p) ctx.Host.ReplacePreferences(p)))
             End Function) With {
-            .Glyph = "action.reset", .Rank = CommandRank.Destructive,
+            .Glyph = "action.revert", .Rank = CommandRank.Destructive, .StartsGroup = True,
             .Confirm = Function(c) DefaultsQuestion()}
     End Function
 

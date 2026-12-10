@@ -116,7 +116,7 @@ Namespace Lists
                 .TextWrapping = TextWrapping.Wrap,
                 .Visibility = Visibility.Collapsed
             }
-            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.DangerInk")
 
             Select Case editor.Kind
                 Case CellEditKind.Text

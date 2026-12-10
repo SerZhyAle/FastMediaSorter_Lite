@@ -59,7 +59,7 @@ Public NotInheritable Class OcrTranslatePagesTests
         Assert.Equal(String.Empty, group.Caption)
         Assert.False(group.Collapsible)
         Assert.True(group.InitiallyOpen)
-        Assert.Equal(New String() {"ocr_enabled", "ocr_auto", "ocr_source", "ocr_quality", "ocr_mode", "ocr_download"}, IdsOf(page, "basic"))
+        Assert.Equal(New String() {"ocr_enabled", "ocr_auto", "ocr_source", "ocr_quality", "ocr_mode", "ocr_download", "ocr_packs"}, IdsOf(page, "basic"))
         Assert.All(group.Rows, Sub(r) Assert.Equal(ApplyMode.AtOnce, r.Apply))
     End Sub
 
@@ -140,7 +140,8 @@ Public NotInheritable Class OcrTranslatePagesTests
         fixture.SettingsHost.MissingPacks.Add("rus")
         Await page.Refresh.Invoke(Nothing)
         Assert.Equal(PartState.Broken, row.State.Invoke().State)
-        Assert.Equal(Localization.TF("Не установлено: пакет {0}", tess), row.Text.Invoke())
+        ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): the sentence is followed by the missing sizes and the source host
+        Assert.StartsWith(Localization.TF("Не установлено: пакет {0}", tess) & " ", row.Text.Invoke())
         Assert.Equal(Tone.Warning, row.Tone.Invoke())
 
         fixture.SettingsHost.MissingPacks.Clear()
@@ -219,7 +220,7 @@ Public NotInheritable Class OcrTranslatePagesTests
         DirectCast(RowOf(page, "ocr_source"), ChoiceSetting).Write.Invoke("de")
         page.AfterCommit.Invoke("ocr_source")
         Assert.Equal(PartState.Broken, row.State.Invoke().State)
-        Assert.Equal(Localization.TF("Не установлено: пакет {0}", OcrTranslateSettings.TessLanguages("de")), row.Text.Invoke())
+        Assert.StartsWith(Localization.TF("Не установлено: пакет {0}", OcrTranslateSettings.TessLanguages("de")) & " ", row.Text.Invoke())
 
         fixture.SettingsHost.Calls.Clear()
         page.AfterCommit.Invoke("ocr_enabled")                          ' any other row: no disk read

@@ -1329,6 +1329,13 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             RouteCommandRequest(session, message)       ' FMSWIN-0373 P5 (ExchangeDeviceAgent.Command.vb): nothing answers while no runner is wired
             Return
         End If
+        ' FMSWIN-0625 (WINDOW.md C2, REMOTE-CONTROL rule 14): a `command-result` is the answer of an ask THIS program sent as a
+        ' controller - routed to the carrier that waits for it (nothing waits: the frame is dropped with no answer, item GC).
+        If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CommandResult) Then
+            Dim controllerCarrier As ExchangeSessionCommandCarrier = CommandCarrier()
+            If controllerCarrier IsNot Nothing Then controllerCarrier.HandleResult(message)
+            Return
+        End If
         ' `open` is either for the live broadcast tunnel or the resource producer's tunnel
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.Open) Then
             Dim broadcastId As String = message.Text("broadcastId")

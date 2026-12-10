@@ -74,7 +74,7 @@ Namespace Controls
                     Dim keyTb As New TextBlock With {
                         .Text = chip.Key,
                         .FontWeight = FontWeights.SemiBold,
-                        .Margin = New Thickness(0, 0, If(hasCaption, m.ToolbarGap, 0), 0),
+                        .Margin = New Thickness(0, 0, If(hasCaption, m.HeadingGap, 0), 0),
                         .VerticalAlignment = VerticalAlignment.Center
                     }
                     content.Children.Add(keyTb)
@@ -131,12 +131,14 @@ Namespace Controls
             again.Focus()
         End Sub
 
+        ' The chip mark is the state carrier of the chip and was graded with the text inks (FMSWIN-0628),
+        ' so it reads the readable ink roles, not the mark tones.
         Private Shared Function InkKeyFor(tone As Tone) As String
             Select Case tone
-                Case Tone.Ok : Return "Theme.Success"
-                Case Tone.Info : Return "Theme.Info"
-                Case Tone.Warning : Return "Theme.Warning"
-                Case Tone.Danger : Return "Theme.Danger"
+                Case Tone.Ok : Return "Theme.SuccessInk"
+                Case Tone.Info : Return "Theme.InfoInk"
+                Case Tone.Warning : Return "Theme.WarningInk"
+                Case Tone.Danger : Return "Theme.DangerInk"
                 Case Else : Return "Theme.TextMuted"
             End Select
         End Function

@@ -100,6 +100,7 @@ Friend NotInheritable Class EditorWindow
                                     model.Rotate(clockwise:=False)
                                     Return Task.CompletedTask
                                 End Function) With {
+            .Glyph = "action.rotate",
             .Shortcut = "Ctrl+[",
             .Hint = Localization.T("Повернуть влево (Ctrl+[); отразить - H / V"),
             .CanRun = Function(c) model.CanEdit,
@@ -110,6 +111,7 @@ Friend NotInheritable Class EditorWindow
                                     model.Rotate(clockwise:=True)
                                     Return Task.CompletedTask
                                 End Function) With {
+            .Glyph = "action.rotate",
             .Shortcut = "Ctrl+]",
             .Hint = Localization.T("Повернуть вправо (Ctrl+]); отразить - H / V"),
             .CanRun = Function(c) model.CanEdit,
@@ -120,6 +122,7 @@ Friend NotInheritable Class EditorWindow
                                     model.RotateHalf()
                                     Return Task.CompletedTask
                                 End Function) With {
+            .Glyph = "action.rotate",
             .Hint = Localization.T("Повернуть на 180°"),
             .CanRun = Function(c) model.CanEdit,
             .DisabledReason = Function(c) model.EditBlockedReason()
@@ -129,6 +132,7 @@ Friend NotInheritable Class EditorWindow
                                     model.Flip(horizontal:=True)
                                     Return Task.CompletedTask
                                 End Function) With {
+            .Glyph = "action.flip",
             .Shortcut = "H",
             .Hint = Localization.T("Отразить по горизонтали") & " (H)",
             .CanRun = Function(c) model.CanEdit,
@@ -139,6 +143,7 @@ Friend NotInheritable Class EditorWindow
                                     model.Flip(horizontal:=False)
                                     Return Task.CompletedTask
                                 End Function) With {
+            .Glyph = "action.flip",
             .Shortcut = "V",
             .Hint = Localization.T("Отразить по вертикали") & " (V)",
             .CanRun = Function(c) model.CanEdit,
@@ -349,11 +354,11 @@ Friend NotInheritable Class EditorWindow
     Friend Shared Function PlaceText(offeredSize As Integer, entry As EditorTextEntry) As EditorDialog
         If entry Is Nothing Then Throw New ArgumentNullException(NameOf(entry))
 
-        Dim words As New TextSetting("text", Localization.T("Текст:")) With {
+        Dim words As New TextSetting("text", Localization.T("Текст")) With {
             .MaxLength = Max_Text_Length,
             .Read = Function() ""
         }
-        Dim size As New NumberSetting("size", Localization.T("Размер в пикселях:")) With {
+        Dim size As New NumberSetting("size", Localization.T("Размер в пикселях")) With {
             .Minimum = EditorImageOps.Min_Text_Size,
             .Maximum = EditorImageOps.Max_Text_Size,
             .Increment = 1,

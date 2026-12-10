@@ -43,7 +43,7 @@ Friend NotInheritable Class LiveOpenDialogs
 
         Dim readInput As Func(Of String) = Function() If(draft.Get(Of String)("input"), String.Empty)
 
-        Dim input As New TextSetting("input", Localization.T("Вставьте код FMSBCAST1:, ссылку или URL потока:")) With {
+        Dim input As New TextSetting("input", Localization.T("Вставьте код FMSBCAST1:, ссылку или URL потока")) With {
             .LtrValue = True,
             .Read = Function() String.Empty,
             .Validate = Function(v) If(String.IsNullOrWhiteSpace(v), Localization.T("Введите адрес или код трансляции"), Nothing)}
@@ -125,7 +125,7 @@ Friend NotInheritable Class LiveOpenDialogs
                     .Weight = 2, .MinWidth = 160, .Sortable = False, .LtrValue = True,
                     .Tone = Function(r) If(r.IsRefused, Tone.Warning, Tone.Neutral)}}}
 
-        Dim recentSetting As New ListSetting("recent-list", Localization.T("Недавние трансляции:")) With {
+        Dim recentSetting As New ListSetting("recent-list", Localization.T("Недавние трансляции")) With {
             .List = recentListSpec,
             .MaxRows = 6}
         Dim noteSetting As New InfoSetting("recent-note", String.Empty) With {

@@ -96,7 +96,7 @@ Namespace Lists
         Private Shared Sub SetMarkedHeader(item As MenuItem, caption As String, host As IKitHost)
             Dim mark As FrameworkElement = KitCommandButton.CommandIcon(
                 New KitCommand("column-mark", caption, Nothing) With {.Glyph = "action.confirm"}, host)
-            KitMenus.BindMenuGlyphInk(mark)
+            KitMenus.BindMenuGlyphInk(mark, item)
             item.Icon = mark
             item.Header = New TextBlock With {.Text = caption, .VerticalAlignment = VerticalAlignment.Center}
             If mark Is Nothing Then Return

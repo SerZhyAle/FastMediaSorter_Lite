@@ -1,0 +1,9 @@
+{"path": "src/UiKit/Host/KitPalette.vb", "ticket": "FMSWIN-0628", "reason": "the palette: every derived-role literal (fallbacks, photo surround, crop overlays) is the extension of the one colour table"}
+{"path": "src/UiKit/Theme/KitThemes.vb", "ticket": "FMSWIN-0628", "reason": "the kit's named design-time themes: the single source a consumer reads the three accepted themes from, no base-role value is typed twice outside this class"}
+{"path": "src/UiKit/Dialogs/NoticeCard.vb", "ticket": "FMSWIN-0628", "reason": "a surface declared outside the theme (APP-STYLE section 5): the card lies over content of any colour and carries its own ink, reason written in the class doc"}
+{"path": "src/UiKit/Dialogs/QrPicture.vb", "ticket": "FMSWIN-0628", "reason": "a scanner needs a light ground whatever the theme, the reason written on the line"}
+{"path": "src/UiKit/Glyphs/GlyphCatalog.vb", "ticket": "FMSWIN-0628", "reason": "the black pen only widens glyph geometry (GetWidenedPathGeometry), its colour is never rendered"}
+{"path": "src/UiKit/Probe/GeometryRules.vb", "ticket": "FMSWIN-0628", "reason": "FormattedText is created for measurement only (probe scaffolding), its colour is never drawn"}
+{"path": "src/UiKit/Shell/PageHeader.vb", "ticket": "FMSWIN-0628", "reason": "fallback brushes that paint only when the theme resource dictionary itself is broken"}
+{"path": "src/UiKit/Lists/RubberBand.vb", "ticket": "FMSWIN-0628", "reason": "a fallback pen that paints only when the theme resource dictionary itself is broken"}
+{"path": "src/UiKitHost/KitHost.vb", "ticket": "FMSWIN-0628", "reason": "the GDI-to-WPF colour conversion (Color.FromArgb over the live palette values), no colour literal"}

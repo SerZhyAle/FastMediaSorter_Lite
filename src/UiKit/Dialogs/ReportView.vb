@@ -90,6 +90,7 @@ Namespace Dialogs
                 Dim unused = _table.RefreshAsync()
             ElseIf spec.Sections IsNot Nothing OrElse spec.Source IsNot Nothing Then
                 _sectionsPanel = New StackPanel With {.Orientation = Orientation.Vertical}
+                Grid.SetIsSharedSizeScope(_sectionsPanel, True)
                 _root.Children.Add(_sectionsPanel)
                 If spec.Sections IsNot Nothing Then
                     For Each sec As ReportSection In spec.Sections
@@ -208,29 +209,44 @@ Namespace Dialogs
             block.Children.Add(secCaption)
 
             If sec.Lines IsNot Nothing Then
+                Dim labelCap As Double = Math.Max(120.0, KitDialog.TargetWidth(_spec.Width, m) * 0.4)
                 For Each line As ReportLine In sec.Lines
                     If line Is Nothing Then Continue For
+                    Dim hasLabel As Boolean = Not String.IsNullOrWhiteSpace(line.Label)
                     Dim row As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
-                    row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                    row.ColumnDefinitions.Add(New ColumnDefinition With {
+                        .Width = GridLength.Auto,
+                        .SharedSizeGroup = "ReportLabel",
+                        .MaxWidth = labelCap
+                    })
                     row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
 
-                    Dim lbl As New TextBlock With {
-                        .Text = If(line.Label, ""),
-                        .Margin = New Thickness(0, 0, m.Gutter, 0),
-                        .VerticalAlignment = VerticalAlignment.Center
-                    }
-                    lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-                    Grid.SetColumn(lbl, 0)
-                    row.Children.Add(lbl)
+                    If hasLabel Then
+                        Dim lbl As New TextBlock With {
+                            .Text = line.Label,
+                            .MaxWidth = labelCap,
+                            .TextWrapping = TextWrapping.Wrap,
+                            .Margin = New Thickness(0, 0, m.Gutter, 0),
+                            .VerticalAlignment = VerticalAlignment.Center
+                        }
+                        lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                        Grid.SetColumn(lbl, 0)
+                        row.Children.Add(lbl)
+                    End If
 
                     Dim valBox As TextBoxBase = KitBidi.ValueBox(line.Value)
                     valBox.MinWidth = m.TargetMin
                     valBox.MinHeight = m.TargetMin
                     valBox.VerticalContentAlignment = VerticalAlignment.Center
                     valBox.VerticalAlignment = VerticalAlignment.Top
-                    valBox.SetResourceReference(Control.ForegroundProperty, QuestionView.SeverityRole(line.Tone))
-                    AutomationProperties.SetName(valBox, If(line.Label, ""))
-                    Grid.SetColumn(valBox, 1)
+                    valBox.SetResourceReference(Control.ForegroundProperty, QuestionView.SeverityTextRole(line.Tone))
+                    AutomationProperties.SetName(valBox, If(hasLabel, line.Label, KitBidi.Plain(line.Value)))
+                    If hasLabel Then
+                        Grid.SetColumn(valBox, 1)
+                    Else
+                        Grid.SetColumn(valBox, 0)
+                        Grid.SetColumnSpan(valBox, 2)
+                    End If
                     row.Children.Add(valBox)
                     block.Children.Add(row)
                 Next

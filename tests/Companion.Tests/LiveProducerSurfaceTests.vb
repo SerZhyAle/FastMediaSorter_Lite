@@ -74,4 +74,37 @@ Public Class LiveProducerSurfaceTests
         Assert.DoesNotContain("Живая трансляция", broadcasts)
     End Sub
 
+    <Fact>
+    Public Sub Wasapi_loopback_silence_pacer_computes_bounded_frame_counts()
+        ' FMSWIN-0680: idle WASAPI loopback (including RDP Remote Audio) delivers 0 packets;
+        ' silence keepalive paces at >= 20 ms and caps bursts at 200 ms.
+        Assert.Equal(0, WasapiAudioSource.ComputeSilenceFrames(0, 48000))
+        Assert.Equal(0, WasapiAudioSource.ComputeSilenceFrames(19, 48000))
+        Assert.Equal(0, WasapiAudioSource.ComputeSilenceFrames(20, 0))
+        Assert.Equal(960, WasapiAudioSource.ComputeSilenceFrames(20, 48000))
+        Assert.Equal(882, WasapiAudioSource.ComputeSilenceFrames(20, 44100))
+        Assert.Equal(9600, WasapiAudioSource.ComputeSilenceFrames(500, 48000))
+    End Sub
+
+    <Fact>
+    Public Sub Wasapi_loopback_silent_chunk_is_zeroed_pcm_with_zero_peak()
+        Assert.Null(WasapiAudioSource.CreateSilentChunk(0, 2))
+        Assert.Null(WasapiAudioSource.CreateSilentChunk(960, 0))
+        Dim chunk As LivePcmChunk = WasapiAudioSource.CreateSilentChunk(960, 2)
+        Assert.NotNull(chunk)
+        Assert.Equal(960, chunk.Frames)
+        Assert.Equal(0.0, chunk.Peak)
+        Assert.Equal(960 * 2 * 2, chunk.Data.Length)
+        Assert.All(chunk.Data, Sub(b) Assert.Equal(CByte(0), b))
+    End Sub
+
+    <Fact>
+    Public Sub Wasapi_capture_client_passes_frame_count_to_ReleaseBuffer()
+        ' FMSWIN-0680: IAudioCaptureClient::ReleaseBuffer requires UINT32 NumFramesRead.
+        Dim source As String = Read(Path.Combine("src", "FastMediaSorterCompanion", "Core", "WasapiAudioSource.vb"))
+        Assert.Contains("Function ReleaseBuffer(numFramesRead As Integer) As Integer", source)
+        Assert.Contains("_capture.ReleaseBuffer(frames)", source)
+        Assert.DoesNotContain("_capture.ReleaseBuffer()", source)
+    End Sub
+
 End Class

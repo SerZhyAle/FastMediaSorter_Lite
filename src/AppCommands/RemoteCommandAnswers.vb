@@ -17,12 +17,14 @@ Namespace AppCommands
 
         Friend Const FailedMessage As String = "The verb failed."
 
-        ''' <summary>done/0 with the reply's data, accepted/0, busy/11, a refusal by its reason, a failure by its reason. The local message is dropped.</summary>
+        ''' <summary>done/0 with the reply's data, accepted/0, busy/11, a refusal by its reason, a failure by its reason. The local
+        ''' message is dropped. REMOTE-CONTROL 0.12 rule 27 (FMSWIN-0630): a reply that cut its data to the payload bound
+        ''' (`device exec`'s combined output) carries <c>truncated: true</c>.</summary>
         Friend Shared Function FromResponse(response As CommandResponse) As RemoteControlAnswer
             If response Is Nothing Then Return RemoteControlAnswer.Failed(Nothing, FailedMessage)
             Select Case response.Status
                 Case CommandStatus.Done
-                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data)))
+                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data)), response.Truncated)
                 Case CommandStatus.Accepted
                     Return RemoteControlAnswer.Accepted()
                 Case CommandStatus.Busy
@@ -48,6 +50,9 @@ Namespace AppCommands
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.Schema)
                 Case CommandReasons.SwitchOff, CommandReasons.Elevation
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.NotPermitted)
+                Case CommandReasons.PowerCancelled
+                    ' REMOTE-CONTROL 0.11 rule 22: the countdown was cancelled, nothing ran (FMSWIN-0625)
+                    Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.PowerCancelled)
                 Case Else
                     Return RemoteControlAnswer.Failed(reason, FailedMessage, CommandReasons.ExitOf(reason))
             End Select

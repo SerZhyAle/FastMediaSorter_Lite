@@ -4,6 +4,7 @@ Imports System.Diagnostics
 Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
 Imports Sza.UiKit.Controls
@@ -301,6 +302,122 @@ Public NotInheritable Class PageBodyFacts
                 changed.Invoke()
                 Sta.PumpDispatcher()
                 Assert.Equal(2, liveReads)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub SettingsPageBody_draws_an_initially_hidden_action_row_when_refresh_shows_it()
+        Sta.Run(
+            Sub()
+                Dim showGrant As Boolean = False
+                Dim nextShowGrant As Boolean = True
+
+                Dim stopRow As New ActionSetting("stopService", "Stop service") With {
+                    .Commands = New KitCommand() {
+                        New KitCommand("hosting.stop", "Stop", Function(ctx) Task.CompletedTask)
+                    }
+                }
+                Dim grantRowSetting As New ActionSetting("grantRoots", "Grant roots") With {
+                    .VisibleWhen = Function() showGrant,
+                    .Commands = New KitCommand() {
+                        New KitCommand("hosting.grant", "Grant", Function(ctx) Task.CompletedTask)
+                    }
+                }
+
+                Dim sp As New SettingsPage With {
+                    .Groups = New SettingGroup() {
+                        New SettingGroup("service", "Service") With {
+                            .InitiallyOpen = True,
+                            .Rows = New SettingBase() {stopRow, grantRowSetting}
+                        }
+                    },
+                    .Refresh = Function(token)
+                                   showGrant = nextShowGrant
+                                   Return Task.CompletedTask
+                               End Function
+                }
+                Dim page As New PageNode("hosting", "Hosting", "system.service") With {
+                    .Purpose = "Hosting",
+                    .Content = Function() sp
+                }
+                Dim win As New WindowSpec("share-main", Function() "Share", Function() NavTree.Single(page))
+
+                Dim bench As RowBench = RowBench.ShowPage(win, "hosting", 744.0, 600.0, New ShellFixtureHost(), New FakeSession())
+                Dim body As IPageBody = bench.Body
+                Dim buttonById As Func(Of String, Button) =
+                    Function(id) RowBench.Descendants(Of Button)(body.Root).
+                        FirstOrDefault(Function(b) String.Equals(AutomationProperties.GetAutomationId(b), id, StringComparison.Ordinal))
+                Dim peerById As Func(Of String, AutomationPeer) =
+                    Function(id)
+                        Dim gb As GroupBlock = RowBench.Descendants(Of GroupBlock)(body.Root).FirstOrDefault()
+                        If gb Is Nothing Then Return Nothing
+                        Dim rootPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(gb)
+                        If rootPeer Is Nothing Then Return Nothing
+                        Dim stack As New Stack(Of AutomationPeer)()
+                        stack.Push(rootPeer)
+                        While stack.Count > 0
+                            Dim cur As AutomationPeer = stack.Pop()
+                            If String.Equals(cur.GetAutomationId(), id, StringComparison.Ordinal) Then Return cur
+                            Dim children As List(Of AutomationPeer) = cur.GetChildren()
+                            If children IsNot Nothing Then
+                                For Each child As AutomationPeer In children
+                                    stack.Push(child)
+                                Next
+                            End If
+                        End While
+                        Return Nothing
+                    End Function
+
+                Assert.False(bench.Groups(0).Find("grantRoots").IsShown)
+                Assert.NotNull(buttonById("hosting.stop"))
+                Assert.Null(buttonById("hosting.grant"))
+                ' Query the UIA peer tree while grantRoots is still hidden (mirrors live Window.Show).
+                Assert.NotNull(peerById("hosting.stop"))
+                Assert.Null(peerById("hosting.grant"))
+
+                nextShowGrant = True
+                body.RefreshInPlace().GetAwaiter().GetResult()
+                Sta.PumpDispatcher()
+                body.Root.UpdateLayout()
+                Sta.PumpDispatcher()
+
+                Assert.True(bench.Groups(0).Find("grantRoots").IsShown)
+                Dim grantBtn As Button = buttonById("hosting.grant")
+                Assert.NotNull(grantBtn)
+                Assert.Equal(Visibility.Visible, grantBtn.Visibility)
+                Assert.True(grantBtn.ActualHeight > 0.0)
+                Assert.NotNull(peerById("hosting.grant"))
+
+                nextShowGrant = False
+                body.RefreshInPlace().GetAwaiter().GetResult()
+                Sta.PumpDispatcher()
+                body.Root.UpdateLayout()
+                Sta.PumpDispatcher()
+
+                Assert.False(bench.Groups(0).Find("grantRoots").IsShown)
+                Dim grantRow As SettingRow = bench.FindSettingRow("grantRoots")
+                Assert.NotNull(grantRow)
+                Assert.Equal(Visibility.Collapsed, grantRow.Visibility)
+                Dim container As ContentPresenter = TryCast(System.Windows.Media.VisualTreeHelper.GetParent(grantRow), ContentPresenter)
+                Assert.NotNull(container)
+                Assert.Equal(Visibility.Collapsed, container.Visibility)
+                Assert.Null(peerById("hosting.grant"))
+
+                nextShowGrant = True
+                body.RefreshInPlace().GetAwaiter().GetResult()
+                Sta.PumpDispatcher()
+                body.Root.UpdateLayout()
+                Sta.PumpDispatcher()
+
+                Assert.True(bench.Groups(0).Find("grantRoots").IsShown)
+                Assert.Equal(Visibility.Visible, container.Visibility)
+                grantBtn = buttonById("hosting.grant")
+                Assert.NotNull(grantBtn)
+                Assert.Equal(Visibility.Visible, grantBtn.Visibility)
+                Assert.True(grantBtn.ActualHeight > 0.0)
+                Assert.NotNull(peerById("hosting.grant"))
+
+                body.Close()
             End Sub)
     End Sub
 

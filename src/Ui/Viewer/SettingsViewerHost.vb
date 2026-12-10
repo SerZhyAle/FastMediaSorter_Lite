@@ -70,6 +70,15 @@ Friend Interface ISettingsViewerHost
     Function DownloadOcrPackAsync(owner As IntPtr, tessLangs As String, preferBest As Boolean) As Task(Of Boolean)
     ''' <summary>20-F1: the Tesseract language codes of <paramref name="tessLangs"/> that are not on disk (reads the disk).</summary>
     Function MissingOcrPacks(tessLangs As String, preferBest As Boolean) As IReadOnlyList(Of String)
+    ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): whether a recognition run is in flight
+    ''' (<c>Main_Form.OcrRecognitionRunning</c>) - the removal control refuses while one runs, so a
+    ''' pack is never removed mid-run.</summary>
+    Function OcrRecognitionRunning() As Boolean
+    ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): removes one installed downloaded pack - the
+    ''' <paramref name="code"/>.traineddata file of the tier's per-user directory - and returns the
+    ''' verdict to show. Refuses while a recognition runs; the language preference, the captured
+    ''' files, the recognized text, the translations and the OCR cache are untouched.</summary>
+    Function RemoveOcrPack(code As String, preferBest As Boolean) As CommandResult
     ''' <summary>20-F1: the Ollama install flow of <c>Table_Form.Ocr.vb</c> :700-765; Nothing when the person declined or
     ''' cancelled (a cancel has its own note).</summary>
     Function InstallOllamaAsync(owner As IntPtr) As Task(Of CommandResult)

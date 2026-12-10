@@ -51,11 +51,23 @@ Friend NotInheritable Class DriveChannelHost
     Private ReadOnly _createService As Func(Of String, String, ExchangeDriveService)
     Private ReadOnly _createPublisher As Func(Of ExchangeDriveService, String, IDriveChannelPublisher)
     Private ReadOnly _createProducer As Func(Of ExchangeDriveService, IDriveChannelPublisher, DriveRequestProducer)
+    ''' <summary>FMSWIN-0625 P4: builds the target half of the Drive command carrier for a service (DEVICE-EXCHANGE 1.30 items HH to HJ).
+    ''' Nothing: no command of the queue is answered (the packets stay for their expiry).</summary>
+    Private ReadOnly _createCommandTarget As Func(Of ExchangeDriveService, String, ExchangeDriveCommandTargetHost)
+    ''' <summary>FMSWIN-0625 P6: builds the CONTROLLER half of the Drive command carrier for a service (REMOTE-CONTROL 0.11 rule 23,
+    ''' the Share Manager's own asks to other devices over the packet queue). Nothing: no ask is carried over Drive (the runtime's
+    ''' ask then ends in the controller's own timeout verdict).</summary>
+    Private ReadOnly _createCommandController As Func(Of ExchangeDriveService, String, ExchangeDriveCommandController)
     Private ReadOnly _lock As New Object()
 
     Private _service As ExchangeDriveService
     Private _publisher As IDriveChannelPublisher
     Private _producer As DriveRequestProducer
+    Private _commandTarget As ExchangeDriveCommandTargetHost
+    ''' <summary>FMSWIN-0625 P6: the controller half of the Drive command carrier of the running service, and the C1 facts of its
+    ''' last Drive directory (item HI). Guarded by <c>_lock</c>.</summary>
+    Private _commandController As ExchangeDriveCommandController
+    Private _commandFacts As IReadOnlyList(Of RemoteControlTargetFact)
     Private _deviceId As String = ""
     Private _signingIn As Boolean
     Private _signingOut As Boolean
@@ -85,11 +97,15 @@ Friend NotInheritable Class DriveChannelHost
     ''' Nothing: nothing is listed (a test of the sign-in alone).</param>
     ''' <param name="createProducer">Builds what answers the REQUEST packets for the listed folders (ticket 269 P3.1). Nothing, or
     ''' no publisher: no request is answered.</param>
+    ''' <param name="createCommandTarget">FMSWIN-0625: builds what answers the COMMAND_REQUEST packets of the queue through the account's
+    ''' command target. Nothing: no remote command over Drive is answered.</param>
     Public Sub New(http As HttpClient, store As ExchangeDriveTokenStore, config As ExchangeDriveClientConfig, ids As DriveDeviceId, deviceName As String,
                    openBrowser As Func(Of String, Boolean), landing As Func(Of String),
                    Optional createService As Func(Of String, String, ExchangeDriveService) = Nothing,
                    Optional createPublisher As Func(Of ExchangeDriveService, String, IDriveChannelPublisher) = Nothing,
-                   Optional createProducer As Func(Of ExchangeDriveService, IDriveChannelPublisher, DriveRequestProducer) = Nothing)
+                   Optional createProducer As Func(Of ExchangeDriveService, IDriveChannelPublisher, DriveRequestProducer) = Nothing,
+                   Optional createCommandTarget As Func(Of ExchangeDriveService, String, ExchangeDriveCommandTargetHost) = Nothing,
+                   Optional createCommandController As Func(Of ExchangeDriveService, String, ExchangeDriveCommandController) = Nothing)
         If http Is Nothing Then Throw New ArgumentNullException(NameOf(http))
         If store Is Nothing Then Throw New ArgumentNullException(NameOf(store))
         If config Is Nothing Then Throw New ArgumentNullException(NameOf(config))
@@ -104,16 +120,57 @@ Friend NotInheritable Class DriveChannelHost
         _createService = If(createService, Function(id As String, name As String) ExchangeDriveService.Create(_http, _store, _config, id, name))
         _createPublisher = createPublisher
         _createProducer = createProducer
+        _createCommandTarget = createCommandTarget
+        _createCommandController = createCommandController
     End Sub
 
     ''' <summary>The channel on the real stack: the shared HTTP client, the per-user token folder, the build's OAuth client, the
-    ''' machine name and the system browser.</summary>
+    ''' machine name and the system browser. FMSWIN-0625: the Drive command carrier's target half is wired here - the account agent's
+    ''' command target (lazily, at packet time), the process's key store and sealed-trust store, the machine's own key.</summary>
     Public Shared Function CreateDefault() As DriveChannelHost
         Return New DriveChannelHost(ExchangeDriveClient.CreateHttpClient(), ExchangeDriveTokenStore.CreateDefault(), ExchangeDriveClientConfig.Resolve(),
                                     DriveDeviceId.CreateDefault(), Environment.MachineName,
                                     Function(url As String) NetworkInfo.OpenInBrowser(url), Function() DriveChannelText.LandingPage(),
                                     Nothing, Function(service As ExchangeDriveService, id As String) DriveChannelPublisher.CreateFor(service, id, Environment.MachineName),
-                                    Function(service As ExchangeDriveService, publisher As IDriveChannelPublisher) New DriveRequestProducer(service.Packets, AddressOf publisher.ServedRoot))
+                                    Function(service As ExchangeDriveService, publisher As IDriveChannelPublisher) New DriveRequestProducer(service.Packets, AddressOf publisher.ServedRoot),
+                                    Function(service As ExchangeDriveService, id As String) New ExchangeDriveCommandTargetHost(
+                                        service.Packets, id,
+                                        Function() CommandKeyStore().TryLoad(id),
+                                        AddressOf CommandTrustStore,
+                                        AddressOf CommandHandle,
+                                        Sub(line As String) AppFileLogger.WriteLine(line)),
+                                    Function(service As ExchangeDriveService, id As String) New ExchangeDriveCommandController(
+                                        service.Packets, id,
+                                        Function() CommandKeyStore().TryLoad(id),
+                                        AddressOf CommandTrustStore,
+                                        Sub(line As String) AppFileLogger.WriteLine(line)))
+    End Function
+
+    ' ------------------------------------------------------------------------------------------ FMSWIN-0625: the Drive command carrier's target half
+
+    ''' <summary>The process's ONE device key store - the account agent's own (the same store the enrollment uses, so the key files have
+    ''' one creator), or a fresh store over the same folder when no agent was started (the gate shut): nothing competes with it.</summary>
+    Friend Shared Function CommandKeyStore() As IExchangeDeviceKeyStore
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then Return agent.CommandDeviceKeys()
+        Return New ExchangeDeviceKeyStore(ExchangeCredentialStore.DefaultDirectory(), Nothing)
+    End Function
+
+    ''' <summary>The process's ONE store of first-seen keys (spec 234 item DG) - the account agent's own, so a key kept over the exchange
+    ''' server is the key trusted over Drive and back; or a fresh store over the same folder when no agent was started.</summary>
+    Friend Shared Function CommandTrustStore() As IExchangeSealedTrustStore
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then Return agent.CommandSealedTrust()
+        Return New ExchangeSealedTrustStore(ExchangeCredentialStore.DefaultDirectory())
+    End Function
+
+    ''' <summary>One COMMAND_REQUEST of the Drive queue, handed to the account agent's command target (the judge, the ring, the consent and
+    ''' the sealed answer are the target's; the channel is the Drive way out). With no agent, or one wired to no verb runner, nothing answers
+    ''' and the packet stays for its expiry - exactly what a target that cannot run anything should say.</summary>
+    Friend Shared Async Function CommandHandle(channel As ExchangeDriveCommandChannel, message As ExchangeEnvelope, ct As CancellationToken) As Task
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing OrElse Not agent.TakesRemoteCommands() Then Return
+        Await agent.HandleCommandRequestAsync(channel, message, ct).ConfigureAwait(False)
     End Function
 
     ' ------------------------------------------------------------------------------------------ reading
@@ -242,6 +299,29 @@ Friend NotInheritable Class DriveChannelHost
         End Get
     End Property
 
+    ''' <summary>FMSWIN-0625 P6 (REMOTE-CONTROL 0.11 rule 23, WINDOW.md C2): the CONTROLLER half of the Drive command carrier of the
+    ''' running service - the carrier the Share Manager's External control window sends its own asks through when no exchange server
+    ''' reaches the device. Nothing while no service polls (signed out, or the gate shut): an ask then ends in the controller's own
+    ''' timeout verdict, the outcome not proven.</summary>
+    Public ReadOnly Property CommandCarrier As IRemoteCommandCarrier
+        Get
+            SyncLock _lock
+                Return _commandController
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>FMSWIN-0625 P6 (WINDOW.md C1, DEVICE-EXCHANGE 1.30 item HI): the C1 facts of the last Drive directory the polling
+    ''' service read - every device record of the account's Drive folder, this PC's own included for the caller to exclude. Nothing
+    ''' until the first update of a polling service arrived; a pure read.</summary>
+    Public ReadOnly Property CommandFacts As IReadOnlyList(Of RemoteControlTargetFact)
+        Get
+            SyncLock _lock
+                Return _commandFacts
+            End SyncLock
+        End Get
+    End Property
+
     ''' <summary>The person deleted a packet from the queue screen (item CS). What went wrong, or None; a packet already gone is None.
     ''' Throws <see cref="OperationCanceledException"/> when <paramref name="cancellation"/> ends it.</summary>
     Public Async Function DeleteQueuedPacketAsync(packet As ExchangeDrivePacket, cancellation As CancellationToken) As Task(Of ExchangeDriveFailure)
@@ -345,9 +425,15 @@ Friend NotInheritable Class DriveChannelHost
         Dim freshPublisher As IDriveChannelPublisher = If(start AndAlso _createPublisher IsNot Nothing, _createPublisher(fresh, id), Nothing)
         ' only a PC that lists folders answers requests for them (item CO)
         Dim freshProducer As DriveRequestProducer = If(freshPublisher IsNot Nothing AndAlso _createProducer IsNot Nothing, _createProducer(fresh, freshPublisher), Nothing)
+        ' FMSWIN-0625: only a service that polls answers the queue's commands (items HH to HJ)
+        Dim freshCommandTarget As ExchangeDriveCommandTargetHost = If(start AndAlso _createCommandTarget IsNot Nothing, _createCommandTarget(fresh, id), Nothing)
+        ' FMSWIN-0625 P6: only a service that polls carries this program's own asks over Drive (REMOTE-CONTROL rule 23)
+        Dim freshCommandController As ExchangeDriveCommandController = If(start AndAlso _createCommandController IsNot Nothing, _createCommandController(fresh, id), Nothing)
         Dim old As ExchangeDriveService = Nothing
         Dim oldPublisher As IDriveChannelPublisher = Nothing
         Dim oldProducer As DriveRequestProducer = Nothing
+        Dim oldCommandTarget As ExchangeDriveCommandTargetHost = Nothing
+        Dim oldCommandController As ExchangeDriveCommandController = Nothing
         Dim kept As Boolean
         SyncLock _lock
             ' a consent that completed at the very moment the host was disposed must not start a poller nobody will stop
@@ -356,20 +442,29 @@ Friend NotInheritable Class DriveChannelHost
                 old = _service
                 oldPublisher = _publisher
                 oldProducer = _producer
+                oldCommandTarget = _commandTarget
+                oldCommandController = _commandController
                 _service = fresh
                 _publisher = freshPublisher
                 _producer = freshProducer
+                _commandTarget = freshCommandTarget
+                _commandController = freshCommandController
+                _commandFacts = Nothing
                 _deviceId = id
                 _queueView = Nothing
                 _deletedPackets.Clear()
             End If
         End SyncLock
         If Not kept Then
+            If freshCommandController IsNot Nothing Then freshCommandController.Dispose()
+            If freshCommandTarget IsNot Nothing Then freshCommandTarget.Dispose()
             If freshProducer IsNot Nothing Then freshProducer.Dispose()
             If freshPublisher IsNot Nothing Then freshPublisher.Dispose()
             fresh.Dispose()
             Return
         End If
+        If oldCommandTarget IsNot Nothing Then oldCommandTarget.Dispose()
+        If oldCommandController IsNot Nothing Then oldCommandController.Dispose()
         If oldProducer IsNot Nothing Then oldProducer.Dispose()
         If oldPublisher IsNot Nothing Then oldPublisher.Dispose()
         If old IsNot Nothing Then Detach(old)
@@ -391,11 +486,14 @@ Friend NotInheritable Class DriveChannelHost
     Private Async Function StopPublisherAsync() As Task
         Dim publisher As IDriveChannelPublisher
         Dim producer As DriveRequestProducer
+        Dim commandTarget As ExchangeDriveCommandTargetHost
         SyncLock _lock
             publisher = _publisher
             producer = _producer
+            commandTarget = _commandTarget
         End SyncLock
-        ' a reply in flight is a write too
+        ' a reply in flight is a write too, and so is a command answer
+        If commandTarget IsNot Nothing Then Await commandTarget.StopAsync().ConfigureAwait(False)
         If producer IsNot Nothing Then Await producer.StopAsync().ConfigureAwait(False)
         If publisher IsNot Nothing Then Await publisher.StopAsync().ConfigureAwait(False)
     End Function
@@ -406,10 +504,24 @@ Friend NotInheritable Class DriveChannelHost
 
     Private Sub OnServiceUpdated(sender As Object, e As ExchangeDriveUpdate)
         Dim producer As DriveRequestProducer
+        Dim commandTarget As ExchangeDriveCommandTargetHost
+        Dim commandController As ExchangeDriveCommandController
         SyncLock _lock
             producer = _producer
+            commandTarget = _commandTarget
+            commandController = _commandController
         End SyncLock
         If producer IsNot Nothing Then producer.OnUpdated(e)
+        If commandTarget IsNot Nothing Then commandTarget.OnUpdated(e)
+        If commandController IsNot Nothing Then commandController.OnUpdated(e)
+        ' FMSWIN-0625 P6 (WINDOW.md C1, DEVICE-EXCHANGE 1.30 item HI): the C1 facts of the last Drive directory - the controller
+        ' half reads them when the window lists the devices the Share Manager can ask.
+        Dim facts As IReadOnlyList(Of RemoteControlTargetFact) = ExchangeDriveCommandController.TargetFactsOf(e)
+        If facts IsNot Nothing Then
+            SyncLock _lock
+                _commandFacts = facts
+            End SyncLock
+        End If
         RememberQueue(TryCast(sender, ExchangeDriveService), e)
         RaiseChanged()
     End Sub
@@ -561,16 +673,20 @@ Friend NotInheritable Class DriveChannelHost
             Dim old As ExchangeDriveService
             Dim oldPublisher As IDriveChannelPublisher
             Dim oldProducer As DriveRequestProducer
+            Dim oldCommandTarget As ExchangeDriveCommandTargetHost
             SyncLock _lock
                 old = _service
                 oldPublisher = _publisher
                 oldProducer = _producer
+                oldCommandTarget = _commandTarget
                 _service = Nothing
                 _publisher = Nothing
                 _producer = Nothing
+                _commandTarget = Nothing
                 _signingOut = False
                 _signOutResult = result
             End SyncLock
+            If oldCommandTarget IsNot Nothing Then oldCommandTarget.Dispose()
             If oldProducer IsNot Nothing Then oldProducer.Dispose()
             If oldPublisher IsNot Nothing Then oldPublisher.Dispose()
             If old IsNot Nothing Then Detach(old)
@@ -586,6 +702,7 @@ Friend NotInheritable Class DriveChannelHost
         Dim service As ExchangeDriveService
         Dim publisher As IDriveChannelPublisher
         Dim producer As DriveRequestProducer
+        Dim commandTarget As ExchangeDriveCommandTargetHost
         Dim source As CancellationTokenSource
         SyncLock _lock
             If _disposed Then Return
@@ -593,15 +710,18 @@ Friend NotInheritable Class DriveChannelHost
             service = _service
             publisher = _publisher
             producer = _producer
+            commandTarget = _commandTarget
             _service = Nothing
             _publisher = Nothing
             _producer = Nothing
+            _commandTarget = Nothing
             source = _consent
         End SyncLock
         Try
             If source IsNot Nothing Then source.Cancel()
         Catch ex As ObjectDisposedException
         End Try
+        If commandTarget IsNot Nothing Then commandTarget.Dispose()
         If producer IsNot Nothing Then producer.Dispose()
         If publisher IsNot Nothing Then publisher.Dispose()
         If service IsNot Nothing Then Detach(service)

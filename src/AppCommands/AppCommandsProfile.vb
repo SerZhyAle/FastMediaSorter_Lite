@@ -343,6 +343,8 @@ Namespace AppCommands
         Friend Const TargetMissing As String = "target-missing"
         Friend Const Timeout As String = "timeout"
         Friend Const Cancelled As String = "cancelled"
+        ''' <summary>REMOTE-CONTROL 0.11 rule 22: a person at the device stopped a granted power action (FMSWIN-0625).</summary>
+        Friend Const PowerCancelled As String = "power-cancelled"
         ''' <summary>Item M: the command ran and the operation failed with no more exact token (<c>failed</c>, exit 1).
         ''' The wire word is <c>error</c>; the name avoids the VB keyword.</summary>
         Friend Const OperationFailed As String = "error"
@@ -405,12 +407,15 @@ Namespace AppCommands
         Friend Const Developer As String = "developer"
     End Module
 
-    ''' <summary>Risk classes of rule 13.</summary>
+    ''' <summary>Risk classes of rule 13; the fifth class <c>device-power</c> is REMOTE-CONTROL 0.11 rule 21's (FMSWIN-0625)
+    ''' and the sixth <c>runs-code</c> is 0.12 rule 27's (FMSWIN-0630).</summary>
     Friend Module CommandRisk
         Friend Const Safe As String = "safe"
         Friend Const ReadsUserData As String = "reads-user-data"
         Friend Const WritesUserData As String = "writes-user-data"
         Friend Const LeavesMachine As String = "leaves-machine"
+        Friend Const DevicePower As String = "device-power"
+        Friend Const RunsCode As String = "runs-code"
     End Module
 
     ''' <summary>Where a request comes from (rule 7 <c>origin</c>). Informational only: a window message cannot prove
@@ -459,6 +464,12 @@ Namespace AppCommands
         ''' <summary>Item H.2: the value may carry a credential - never written to a log line, an event, a
         ''' <c>data</c> member or the <c>message</c>; written to the manifest only when true.</summary>
         Friend Property Sensitive As Boolean
+        ''' <summary>REMOTE-CONTROL 0.12 rule 6 (FMSWIN-0630): the value is data to a verb that opens a resource in the
+        ''' program itself, so a remote request may carry it although the argument is <see cref="Sensitive"/>. An explicit
+        ''' per-argument marker, never a widening of the credential rule: every other sensitive argument still keeps its
+        ''' verb out of the remote catalogue, the value is still never written to a log line, an event or an answer, and
+        ''' the local-only strips still apply. Written to the manifest only when true.</summary>
+        Friend Property RemoteData As Boolean
 
         Friend Function ToJson() As JsonObject
             Dim o As New JsonObject()
@@ -468,6 +479,7 @@ Namespace AppCommands
             If DefaultValue IsNot Nothing Then o.Add("default", DefaultValue)
             If Values IsNot Nothing AndAlso Values.Length > 0 Then o.Add("values", ToObjects(Values))
             If Sensitive Then o.Add("sensitive", True)
+            If RemoteData Then o.Add("remoteData", True)
             o.Add("description", Description)
             Return o
         End Function
@@ -1180,6 +1192,11 @@ Namespace AppCommands
         Friend Property Reason As String
         Friend Property Message As String
         Friend Property Data As JsonObject
+        ''' <summary>REMOTE-CONTROL 0.12 rule 27 (FMSWIN-0630): the verb cut the answer to the payload bound
+        ''' (<c>device exec</c> combines the shell's stdout and stderr and cuts them to rule 5's 65536-byte bound), so
+        ''' the remote answer carries <c>truncated: true</c>. The local command line prints it only through the data it
+        ''' already carries.</summary>
+        Friend Property Truncated As Boolean
 
         Friend Shared Function Done(requestId As String, message As String, Optional data As JsonObject = Nothing) As CommandResponse
             Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Done, .ExitCode = CommandExit.Done,

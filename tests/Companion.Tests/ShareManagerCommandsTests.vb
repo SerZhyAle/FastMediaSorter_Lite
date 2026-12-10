@@ -50,11 +50,12 @@ Public Class ShareManagerCommandsTests
     ' --- the table ---------------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub The_table_holds_the_nineteen_verbs_and_names_this_program()
+    Public Sub The_table_holds_the_thirty_four_verbs_and_names_this_program()
         Dim m As CommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal("FastMediaSorterCompanion.exe", m.Exe)
-        ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6); 1.5 added show --page (FMSWIN-0393 30-A).
-        Assert.Equal("1.5", ShareManagerCommandTable.CliVersion)
+        ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6); 1.5 added show --page (FMSWIN-0393 30-A);
+        ' 1.6 added the 15 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 (FMSWIN-0625).
+        Assert.Equal("1.6", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
@@ -62,7 +63,11 @@ Public Class ShareManagerCommandsTests
         Assert.Equal(New String() {"commands", "version", "status", "show", "quit", "start", "share add", "resource add",
                                    "schedule open", "broadcast open", "clipboard send", "clipboard get",
                                    "share list", "schedule list", "exchange status",
-                                   "schedule add", "schedule remove", "schedule run", "schedule history"}, names.ToArray())
+                                   "schedule add", "schedule remove", "schedule run", "schedule history",
+                                   "device status", "device volume-get", "device volume-set", "device media-control",
+                                   "device lock", "device screen-off", "device keep-awake", "device brightness-set",
+                                   "device notify", "device ring", "device sleep", "device hibernate",
+                                   "device power-cancel", "device restart", "device shutdown"}, names.ToArray())
     End Sub
 
     <Theory>
@@ -98,7 +103,9 @@ Public Class ShareManagerCommandsTests
         Assert.Equal(New String() {"share add:leaves-machine", "clipboard send:leaves-machine", "clipboard get:writes-user-data",
                                    "share list:reads-user-data", "schedule list:reads-user-data",
                                    "schedule add:writes-user-data", "schedule remove:writes-user-data",
-                                   "schedule run:writes-user-data", "schedule history:reads-user-data"},
+                                   "schedule run:writes-user-data", "schedule history:reads-user-data",
+                                   "device lock:device-power", "device screen-off:device-power", "device sleep:device-power",
+                                   "device hibernate:device-power", "device restart:device-power", "device shutdown:device-power"},
                      restricted.ToArray())
     End Sub
 

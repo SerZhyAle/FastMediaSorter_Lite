@@ -90,9 +90,16 @@ Friend MustInherit Class KitHost
             base(role.ToString()) = System.Windows.Media.Color.FromArgb(c.A, c.R, c.G, c.B)
         Next
 
-        If Not src.IsDark AndAlso Not hc Then
-            base("SurfaceSelected") = System.Windows.Media.Color.FromRgb(&HCC, &HE4, &HF7)
-            base("Warning") = System.Windows.Media.Color.FromRgb(&HC7, &H5B, &H0)
+        If hc Then
+            ' A Windows contrast theme never sees the product status literals (APP-STYLE 0.13): the four
+            ' state roles resolve to the system window-text role the table already carries, and the state
+            ' is told by glyph and accessible word.
+            Return New KitPalette(src.IsDark, hc, KitPalette.HighContrastBase(base))
+        End If
+        If Not src.IsDark Then
+            ' The kit's light selected surface, declared once in KitPalette and read here (FMSWIN-0628):
+            ' no themed colour is declared a second time outside the one table.
+            base("SurfaceSelected") = KitPalette.LightSelectedSurface
         End If
 
         Return New KitPalette(src.IsDark, hc, base)

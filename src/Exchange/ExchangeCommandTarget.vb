@@ -384,9 +384,6 @@ Friend NotInheritable Class ExchangeCommandTarget
             End Try
 
             Dim controllerId As String = box.FromDeviceId
-            Dim controller As New RemoteControlControllerRef(controllerId, trustedKey)
-            Dim inbound As New RemoteControlInbound(_entryId, controller, requestId, parsed)
-
             Dim settings As RemoteControlSettings = Snapshot()
             Dim grant As RemoteControlGrant = settings.Controller(_entryId, controllerId)
             Dim controllerName As String = If(grant Is Nothing, String.Empty, grant.DeviceName)
@@ -399,6 +396,9 @@ Friend NotInheritable Class ExchangeCommandTarget
                     End If
                 Next
             End If
+
+            Dim controller As New RemoteControlControllerRef(controllerId, trustedKey, controllerName)
+            Dim inbound As New RemoteControlInbound(_entryId, controller, requestId, parsed)
 
             EnsureRingLoaded()
             Dim answer As RemoteControlAnswer = Await DecideAsync(item, inbound, settings, controllerName, ct).ConfigureAwait(False)

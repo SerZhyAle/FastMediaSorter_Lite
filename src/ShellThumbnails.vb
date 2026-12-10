@@ -257,6 +257,9 @@ Friend NotInheritable Class ThumbnailService
 
         found = ShellThumbnails.TryGet(path, px, cachedOnly:=False)
         If found Is Nothing AndAlso kind = MediaKind.Image Then found = DecodeFit(path, px)
+        ' The last rung for a video the shell answered nothing for (FMSWIN-0637): a frame of
+        ' the file itself, headless through the LibVLC the viewer already plays it with.
+        If found Is Nothing AndAlso kind = MediaKind.Video Then found = VideoThumbnailGrabber.TryGrab(path, px)
         If found IsNot Nothing Then store.Put(key, found)
         Return found
     End Function

@@ -232,9 +232,9 @@ Partial Public NotInheritable Class Localization
             "Scelta rapida del colore", "Selección rápida de color",
             "Choix rapide de couleur", "Escolha rápida de cor", "اختيار سريع للون",
             "त्वरित रंग चयन", "দ্রুত রঙ নির্বাচন", "رنگ کا فوری انتخاب", "快速选色")
-        Add("Толщина:",
-            "Thickness:", "Товщина:", "Stärke:", "Spessore:", "Grosor:", "Épaisseur :",
-            "Espessura:", "السماكة:", "मोटाई:", "পুরুত্ব:", "موٹائی:", "粗细：")
+        Add("Толщина",
+            "Thickness", "Товщина", "Stärke", "Spessore", "Grosor", "Épaisseur",
+            "Espessura", "السماكة", "मोटाई", "পুরুত্ব", "موٹائی", "粗细")
         ' In IMAGE pixels, not screen ones - the canvas is fitted, so the two differ by a
         ' factor of five on a 24-megapixel photo and the setting would otherwise puzzle.
         Add("Толщина линии в пикселях картинки",
@@ -446,18 +446,18 @@ Partial Public NotInheritable Class Localization
             "Primeiro aplique ou cancele os ajustes", "طبّق الضبط أو ألغِه أولاً",
             "पहले समायोजन लागू करें या रद्द करें", "আগে সমন্বয় প্রয়োগ করুন বা বাতিল করুন",
             "پہلے ایڈجسٹمنٹ لاگو کریں یا منسوخ کریں", "请先应用或取消调整")
-        Add("Яркость:",
-            "Brightness:", "Яскравість:", "Helligkeit:", "Luminosità:", "Brillo:", "Luminosité :",
-            "Brilho:", "السطوع:", "चमक:", "উজ্জ্বলতা:", "چمک:", "亮度：")
-        Add("Контраст:",
-            "Contrast:", "Контраст:", "Kontrast:", "Contrasto:", "Contraste:", "Contraste :",
-            "Contraste:", "التباين:", "कंट्रास्ट:", "কনট্রাস্ট:", "کنٹراسٹ:", "对比度：")
-        Add("Насыщенность:",
-            "Saturation:", "Насиченість:", "Sättigung:", "Saturazione:", "Saturación:", "Saturation :",
-            "Saturação:", "التشبع:", "संतृप्ति:", "স্যাচুরেশন:", "سیچوریشن:", "饱和度：")
-        Add("Фильтр:",
-            "Filter:", "Фільтр:", "Filter:", "Filtro:", "Filtro:", "Filtre :", "Filtro:",
-            "عامل التصفية:", "फ़िल्टर:", "ফিল্টার:", "فلٹر:", "滤镜：")
+        Add("Яркость",
+            "Brightness", "Яскравість", "Helligkeit", "Luminosità", "Brillo", "Luminosité",
+            "Brilho", "السطوع", "चमक", "উজ্জ্বলতা", "چمک", "亮度")
+        Add("Контраст",
+            "Contrast", "Контраст", "Kontrast", "Contrasto", "Contraste", "Contraste",
+            "Contraste", "التباين", "कंट्रास्ट", "কনট্রাস্ট", "کنٹراسٹ", "对比度")
+        Add("Насыщенность",
+            "Saturation", "Насиченість", "Sättigung", "Saturazione", "Saturación", "Saturation",
+            "Saturação", "التشبع", "संतृप्ति", "স্যাচুরেশন", "سیچوریشن", "饱和度")
+        AddC("editor", "Фильтр",
+            "Filter", "Фільтр", "Filter", "Filtro", "Filtro", "Filtre", "Filtro",
+            "عامل التصفية", "फ़िल्टर", "ফিল্টার", "فلٹر", "滤镜")
         Add("Без фильтра",
             "No filter", "Без фільтра", "Kein Filter", "Nessun filtro", "Sin filtro", "Aucun filtre",
             "Sem filtro", "بدون تصفية", "कोई फ़िल्टर नहीं", "কোনো ফিল্টার নেই", "کوئی فلٹر نہیں", "无滤镜")
@@ -503,13 +503,10 @@ Partial Public NotInheritable Class Localization
             "O apagador não está disponível: {0}", "الممحاة غير متاحة: {0}",
             "रबड़ उपलब्ध नहीं है: {0}", "ইরেজার পাওয়া যাচ্ছে না: {0}",
             "صاف کرنے والا دستیاب نہیں: {0}", "橡皮擦不可用：{0}")
-        Add("Текст:",
-            "Text:", "Текст:", "Text:", "Testo:", "Texto:", "Texte :", "Texto:",
-            "النص:", "पाठ:", "লেখা:", "متن:", "文字：")
-        Add("Размер в пикселях:",
-            "Size in pixels:", "Розмір у пікселях:", "Größe in Pixeln:", "Dimensione in pixel:",
-            "Tamaño en píxeles:", "Taille en pixels :", "Tamanho em pixels:",
-            "الحجم بوحدات البكسل:", "पिक्सेल में आकार:", "পিক্সেলে আকার:", "پکسل میں سائز:", "大小（像素）：")
+        Add("Размер в пикселях",
+            "Size in pixels", "Розмір у пікселях", "Größe in Pixeln", "Dimensione in pixel",
+            "Tamaño en píxeles", "Taille en pixels", "Tamanho em pixels",
+            "الحجم بوحدات البكسل", "पिक्सेल में आकार", "পিক্সেলে আকার", "پکسل میں سائز", "大小（像素）")
         Add("Добавить текст",
             "Add text", "Додати текст", "Text hinzufügen", "Aggiungi testo", "Añadir texto",
             "Ajouter du texte", "Adicionar texto", "إضافة نص", "पाठ जोड़ें", "লেখা যোগ করুন",

@@ -35,6 +35,9 @@ Friend NotInheritable Class OcrPage
         Friend RuntimePresent As Boolean = True
         Friend Missing As IReadOnlyList(Of String) = Array.Empty(Of String)()
         Friend TessLangs As String = String.Empty
+        ''' <summary>Whether the current quality setting is `best` - the tier whose sizes the state line names
+        ''' (FMSWIN-0629, OCR-OVERLAY 1.5 A.3).</summary>
+        Friend PreferBest As Boolean
         Friend Measured As Boolean
         Friend Busy As Boolean
 
@@ -46,6 +49,7 @@ Friend NotInheritable Class OcrPage
             Dim present As Boolean = RuntimeProbe.Invoke()
             Dim found As IReadOnlyList(Of String) = If(present, ctx.Host.MissingOcrPacks(tess, best), Array.Empty(Of String)())
             TessLangs = tess
+            PreferBest = best
             RuntimePresent = present
             Missing = found
             Measured = True
@@ -54,7 +58,9 @@ Friend NotInheritable Class OcrPage
         Friend Function Words() As String
             If Not Measured Then Return String.Empty
             If Not RuntimePresent Then Return Localization.T("OCR-движок не установлен.")
-            Return OcrPackStatus.MissingText(Missing, TessLangs)
+            ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): the row answers the question the dialog asks -
+            ' the per-language expected sizes and the source host, not only the codes.
+            Return OcrPackStatus.MissingDetailText(Missing, PreferBest, TessLangs)
         End Function
 
         Friend Function IsBroken() As Boolean
@@ -144,7 +150,7 @@ Friend NotInheritable Class OcrPage
         Return New SettingGroup("basic", String.Empty) With {
             .InitiallyOpen = True,
             .Collapsible = False,
-            .Rows = New SettingBase() {enabled, autoRun, source, quality, mode, DownloadRow(ctx, editor, state)}}
+            .Rows = New SettingBase() {enabled, autoRun, source, quality, mode, DownloadRow(ctx, editor, state), PacksRow(ctx, state)}}
     End Function
 
     Private Shared Function ModeOf(stored As String) As String
@@ -214,6 +220,76 @@ Friend NotInheritable Class OcrPage
             Dim done As CommandResult = OcrPackStatus.DoneText(True, tess)
             c.Session.Notify(done.Text, PageRows.ToneOf(done.Tone))
         End If
+        Await c.Session.RefreshAsync()
+    End Function
+
+    ' ---- row 7 ocr_packs: the per-pack removal list (FMSWIN-0629, OCR-OVERLAY 1.5 A.1) --------------------------
+
+    ''' <summary>The installed downloaded packs of the two per-user tessdata directories, one removable row each
+    ''' (FMSWIN-0629, OCR-OVERLAY 1.5 A.1): endonym, tier, recorded size. Removal confirms first, then goes through
+    ''' <c>ctx.Host.RemoveOcrPack</c>, which refuses while a recognition runs; the row re-measures and refreshes, so
+    ''' the readiness state and the list are recomputed from the disk after every removal.</summary>
+    Private Shared Function PacksRow(ctx As ViewerPageContext, state As PackState) As ListSetting
+        Dim list As New ListSpec(Of InstalledPack)(
+            "ocr_packs",
+            Function(p) If(p.PreferBest, "best:", "fast:") & p.Code,
+            Function(ct) Task.Run(Function() CType(TesseractOcrEngine.InstalledDownloadedPacks(), IReadOnlyList(Of InstalledPack)))) With {
+            .Same = Function(a, b) String.Equals(a.Code, b.Code, StringComparison.Ordinal) AndAlso a.PreferBest = b.PreferBest,
+            .MultiSelect = False,
+            .Filter = False,
+            .RowRule = False,
+            .Sizing = ColumnSizing.Computed,
+            .DefaultCommand = "ocr_pack_remove",
+            .Empty = Function() New EmptyState(Localization.T("Установленных пакетов распознавания нет.")),
+            .Columns = New ListColumn(Of InstalledPack)() {
+                New ListColumn(Of InstalledPack)("language", Localization.T("Язык"),
+                    Function(p) OcrLanguageCatalog.NameFor(p.Code)) With {
+                    .MinWidth = 120, .Weight = 1, .Required = True, .Priority = 0, .Sortable = False},
+                New ListColumn(Of InstalledPack)("tier", Localization.T("Качество"),
+                    Function(p) If(p.PreferBest, Localization.T("Лучшая (best, медленнее)"), Localization.T("Быстрая (fast)"))) With {
+                    .MinWidth = 100, .Weight = 0, .Required = True, .Priority = 0, .Sortable = False},
+                New ListColumn(Of InstalledPack)("size", Localization.T("Размер"),
+                    Function(p) If(p.SizeBytes >= 0, Localization.TF("{0} МБ",
+                        OcrPackDownload.SizeMbRounded(p.SizeBytes).ToString(Globalization.CultureInfo.InvariantCulture)),
+                        String.Empty)) With {
+                    .MinWidth = 60, .Weight = 0, .Required = True, .Priority = 0, .Sortable = False}},
+            .Commands = New KitCommand() {
+                New KitCommand("ocr_pack_remove", Localization.T("Удалить"),
+                    Function(c) RemovePackAsync(ctx, state, c)) With {
+                    .Rank = CommandRank.Destructive,
+                    .Place = CommandPlace.Bar Or CommandPlace.RowMenu,
+                    .Glyph = "action.delete",
+                    .NeedsSelection = True, .SingleSelection = True,
+                    .Confirm = Function(c) PageRows.ToQuestion(AskSpecs.OcrPackRemove(SelectedPackName(c)))}}}
+
+        Return New ListSetting("ocr_packs", Localization.T("Установленные пакеты распознавания")) With {
+            .MaxRows = 8,
+            .List = list}
+    End Function
+
+    Private Shared Function SelectedPack(c As CommandContext) As InstalledPack
+        If c Is Nothing OrElse c.SelectedRows Is Nothing OrElse c.SelectedRows.Count = 0 Then Return Nothing
+        Return TryCast(c.SelectedRows(0), InstalledPack)
+    End Function
+
+    Private Shared Function SelectedPackName(c As CommandContext) As String
+        Dim pack As InstalledPack = SelectedPack(c)
+        If pack Is Nothing Then Return String.Empty
+        Return OcrLanguageCatalog.NameFor(pack.Code)
+    End Function
+
+    ''' <summary>Removes one installed pack after the kit's confirm (FMSWIN-0629, OCR-OVERLAY 1.5 A.1): the host
+    ''' refuses while a recognition runs; the language preference, the captured files, the recognized text, the
+    ''' translations and the OCR cache are untouched. Re-measures and refreshes, so the readiness state and the
+    ''' list are recomputed after the removal.</summary>
+    Private Shared Async Function RemovePackAsync(ctx As ViewerPageContext, state As PackState, c As CommandContext) As Task
+        Dim pack As InstalledPack = SelectedPack(c)
+        If pack Is Nothing OrElse c.Session Is Nothing Then Return
+        Dim verdict As CommandResult = ctx.Host.RemoveOcrPack(pack.Code, pack.PreferBest)
+        If verdict IsNot Nothing AndAlso Not String.IsNullOrEmpty(verdict.Text) Then
+            c.Session.Notify(verdict.Text, PageRows.ToneOf(verdict.Tone))
+        End If
+        Await Task.Run(Sub() state.Measure(ctx))
         Await c.Session.RefreshAsync()
     End Function
 End Class

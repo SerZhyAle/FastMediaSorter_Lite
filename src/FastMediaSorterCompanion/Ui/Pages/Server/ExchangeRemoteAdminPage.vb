@@ -161,13 +161,13 @@ Friend NotInheritable Class ExchangeRemoteAdminPage
                         End Function,
             .Description = ExchangeAdminText.BrowserTrustNotice(browserFp()),
             .Rows = New SettingBase() {
-                New InfoSetting("exchange.radmin.url", Localization.T("Ссылка на страницу администрирования:")) With {
+                New InfoSetting("exchange.radmin.url", Localization.T("Ссылка на страницу администрирования")) With {
                     .IsData = True,
                     .LtrValue = True,
                     .HelpAnchor = "exchange-admin-browser",
                     .Value = Function() If(browserReady(), Localization.LtrValue(browserUrl()), browserReason()),
                     .Availability = Function() s.Row("exchange.radmin.url")},
-                New InfoSetting("exchange.radmin.fp", Localization.T("Отпечаток сертификата сервера (SHA-256):")) With {
+                New InfoSetting("exchange.radmin.fp", Localization.T("Отпечаток сертификата сервера (SHA-256)")) With {
                     .IsData = True,
                     .LtrValue = True,
                     .HelpAnchor = "exchange-admin-browser",

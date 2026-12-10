@@ -26,7 +26,11 @@ Partial Friend NotInheritable Class TrayContext
     Private _serverDelegatesSet As Boolean
     Private _disposed As Boolean
     Private ReadOnly _freshProfile As Boolean
-    Private _pendingStartupLanding As Landing
+    Private _pendingStartupRequest As LandingRequest
+    Private _pendingStartupFolder As String = ""
+    Private _pendingStartupWelcomeDue As Boolean
+    Private _lastRailBroadcastsOffered As Boolean
+    Private _lastRailDiskSharingSupported As Boolean
     ''' <summary>Spec 230: the clipboard functions' one coordinator, shared with the main window - one operation at a time holds
     ''' across the window's buttons, these tray items and a desktop shortcut's wake.</summary>
     Private ReadOnly _clipboard As ClipboardCoordinator = ClipboardCoordinator.Current
@@ -121,8 +125,9 @@ Partial Friend NotInheritable Class TrayContext
             .PageId = If(pageId, ""),
             .ExchangeServerRequested = exchangeServerRequested
         }
-        Dim startupRequest As LandingRequest = ShareLanding.ColdStartRequest(startupPlan)
-        _pendingStartupLanding = ShareLanding.Resolve(startupRequest, LandingFactsNow(folder:=startupFolder, firstStartDueOverride:=welcomeDue))
+        _pendingStartupRequest = ShareLanding.ColdStartRequest(startupPlan)
+        _pendingStartupFolder = startupFolder
+        _pendingStartupWelcomeDue = welcomeDue
 
         AddHandler LiveOnAirState.Current.Changed, AddressOf OnLiveOnAirChanged
         LiveOnAirState.Current.Attach()
@@ -485,13 +490,42 @@ Partial Friend NotInheritable Class TrayContext
             LandOn(LandingIntent.Settings, LandingSource.Window)
         Else
             Dim req As New LandingRequest(LandingIntent.Page, LandingSource.Window) With {.PageId = page}
-            ApplyLanding(ShareLanding.Resolve(req, LandingFactsNow()))
+            LandAsync(req)
         End If
     End Sub
 
     Private Sub LandOn(intent As LandingIntent, source As LandingSource)
-        ApplyLanding(ShareLanding.Resolve(New LandingRequest(intent, source), LandingFactsNow()))
+        LandAsync(New LandingRequest(intent, source))
     End Sub
+
+    Private Async Sub LandAsync(req As LandingRequest, Optional folder As String = "")
+        If _disposed OrElse req Is Nothing Then Return
+        Try
+            If NeedsWorkerStatusForLanding(req) AndAlso ManagerSnapshotService.Instance.LastWorkerStatus Is Nothing Then
+                Await ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(CancellationToken.None)
+            End If
+            If _disposed Then Return
+            ApplyLanding(ShareLanding.Resolve(req, LandingFactsNow(folder:=folder)))
+        Catch ex As Exception
+            AppFileLogger.LogException("Companion landing", ex)
+        End Try
+    End Sub
+
+    ''' <summary>True when resolving or rendering <paramref name="req"/> depends on live worker status
+    ''' (broadcasts/disks availability, sharing pages on W1).</summary>
+    Friend Shared Function NeedsWorkerStatusForLanding(req As LandingRequest) As Boolean
+        If req Is Nothing Then Return False
+        Select Case req.Intent
+            Case LandingIntent.Broadcasts, LandingIntent.BroadcastPath,
+                 LandingIntent.Share, LandingIntent.Folder, LandingIntent.AddResource,
+                 LandingIntent.Settings, LandingIntent.Overview
+                Return True
+            Case LandingIntent.Page
+                Return ShareLanding.WindowOf(req.PageId) = LandingWindow.W1
+            Case Else
+                Return False
+        End Select
+    End Function
 
     Private Sub OnServerFeaturesEnabledFromShell()
         If _disposed OrElse _proposals.PendingCount = 0 Then Return
@@ -610,10 +644,22 @@ Partial Friend NotInheritable Class TrayContext
             ApplyTrayIcon(_lightTaskbar, snap.Tray)
         Catch
         End Try
+        Dim broadcastsNow As Boolean = snap.BroadcastsOffered
+        Dim disksNow As Boolean = DiskSharing.Supported(ManagerSnapshotService.Instance.LastWorkerStatus)
+        Dim railChanged As Boolean = (broadcastsNow <> _lastRailBroadcastsOffered) OrElse
+                                     (disksNow <> _lastRailDiskSharingSupported)
+        _lastRailBroadcastsOffered = broadcastsNow
+        _lastRailDiskSharingSupported = disksNow
         Try
             Dim shell As Sza.UiKit.Shell.KitWindow = KitWindows.Find("share-main")
             If shell IsNot Nothing AndAlso shell.IsVisible Then
-                shell.Dispatcher.BeginInvoke(New Action(Sub() shell.RefreshStatus()))
+                If railChanged AndAlso shell.Session IsNot Nothing Then
+                    shell.Dispatcher.BeginInvoke(New Action(Sub()
+                                                                Dim ignoredRefresh As Task = shell.Session.RefreshAsync()
+                                                            End Sub))
+                Else
+                    shell.Dispatcher.BeginInvoke(New Action(Sub() shell.RefreshStatus()))
+                End If
             End If
         Catch
         End Try
@@ -863,7 +909,7 @@ Partial Friend NotInheritable Class TrayContext
         End Select
         Dim folder As String = If(command.Kind = CompanionCommandKind.ShareFolder, command.Folder, "")
         Dim req As LandingRequest = ShareLanding.FromCompanionCommand(command, LandingSource.Marker)
-        ApplyLanding(ShareLanding.Resolve(req, LandingFactsNow(folder:=folder)))
+        LandAsync(req, folder)
     End Sub
 
     ' --- spec 230: the clipboard through the server --------------------------------------------------------
@@ -939,12 +985,25 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    ''' <summary>The message loop is running: apply the resolved cold-start landing now, never inside the constructor.</summary>
-    Private Sub OnFirstIdle(sender As Object, e As EventArgs)
+    ''' <summary>The message loop is running: ensure worker status when needed, then resolve and apply the cold-start landing.</summary>
+    Private Async Sub OnFirstIdle(sender As Object, e As EventArgs)
         RemoveHandler Application.Idle, AddressOf OnFirstIdle
-        Dim pending As Landing = _pendingStartupLanding
-        _pendingStartupLanding = Nothing
-        If pending IsNot Nothing Then ApplyLanding(pending)
+        Dim req As LandingRequest = _pendingStartupRequest
+        Dim folder As String = _pendingStartupFolder
+        Dim welcomeDue As Boolean = _pendingStartupWelcomeDue
+        _pendingStartupRequest = Nothing
+        _pendingStartupFolder = ""
+        If req Is Nothing OrElse _disposed Then Return
+        Try
+            If NeedsWorkerStatusForLanding(req) Then
+                Await ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(CancellationToken.None)
+            End If
+            If _disposed Then Return
+            Dim pending As Landing = ShareLanding.Resolve(req, LandingFactsNow(folder:=folder, firstStartDueOverride:=welcomeDue))
+            If pending IsNot Nothing Then ApplyLanding(pending)
+        Catch ex As Exception
+            AppFileLogger.LogException("Companion startup landing", ex)
+        End Try
     End Sub
     ''' <summary>The receiver's decision for a validated folder request, taken synchronously so
     ''' that the acknowledgement reflects it: queued/duplicate/already-shared = accepted.</summary>

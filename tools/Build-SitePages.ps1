@@ -1648,7 +1648,7 @@ function Complete-ChildFooter([string]$html, [string]$pageCode = '') {
 $registryPath = Join-Path $Root 'docs/DOCUMENT_REGISTRY.jsonl'
 $sourceHtmlPaths = if (Test-Path -LiteralPath $registryPath -PathType Leaf) {
     $registry = Get-Content -LiteralPath $registryPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }
-    @($registry | Where-Object { $_.role -eq 'source' -and $_.path -match '\.html$' -and $_.path -notmatch '^docs/help/' } | ForEach-Object { [string]$_.path })
+    @($registry | Where-Object { $_.role -eq 'source' -and $_.path -match '\.html$' -and $_.path -notmatch '^docs/help/' -and $_.path -notmatch '^src/UiKitWeb/' } | ForEach-Object { [string]$_.path })
 } else {
     $fallback = [Collections.Generic.List[string]]::new()
     foreach ($fixed in @('index.html', 'docs/index.html', 'docs/publish-folders-android.html', 'assets/help/port-forward.html', 'tools/ui-gallery.template.html')) {
@@ -2122,10 +2122,12 @@ if ($Check) {
         'https://serzhyale.github.io/doc-html-translate/',
         'https://serzhyale.github.io/FileDO/',
         'https://serzhyale.github.io/StreamsPlayer/',
+        'https://serzhyale.github.io/StreamsPlayer_Android/',
         'https://serzhyale.github.io/OneClickRunner/',
         'https://serzhyale.github.io/universal-agent-kit/',
         'https://serzhyale.github.io/DeviceInfo_Android/',
         'https://serzhyale.github.io/Tourist_Android/',
+        'https://serzhyale.github.io/Filler_Android/',
         'https://sza.od.ua/'
     )
     $actualFamilyUrls = @($copy._family.members | ForEach-Object { $_.url })

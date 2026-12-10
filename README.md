@@ -22,7 +22,7 @@ It supports a wide range of media formats and provides features such as:
 - **A password-protected `.fd-sec` container opens like any picture or video (64-bit program).** These secure containers are made by FileDO. The program asks for the password once per sorting run, decodes the contents straight from memory and writes nothing to disk on the way
 - **Scheduled file operations (64-bit program).** The Share Manager copies, moves, deletes or archives the files of a folder on a timetable - a daily time, a repeat interval or by hand - while it runs in your signed-in session, with nothing shared and no server. The operations have their own window, which manages the whole queue and its settings - opened from the Share Manager's tray, from the viewer's folder menu ("Scheduled operations.."), with a viewer command you can give a key in the hotkey settings, or through the "Scheduled file operations" page of the Share Manager settings, which shows the state and opens the same window; the folder menu's "Schedule an operation for this folder.." opens the editor with that folder as the source. They are installed together with the Share Manager: no separate download and no Windows service
 - **An exchange account (64-bit program).** The Share Manager joins this PC to an account on a Media Exchange Server - a server you run yourself, through which your devices reach each other when they cannot connect directly. The account's devices show up as places in the file manager, and the account has a clipboard of its own. Delete the account from its page in Share Manager with the account password. If you cannot sign in, use the portal instructions or contact the server operator.
-- **Commands from my other devices.** In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.
+- **Commands from my other devices.** In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC. The same window sends commands the other way: pick a device of your account and run one of its commands, over the exchange server or, in the Share Manager, via Google Drive.
 - Settings keep your last page, expanded groups and approximate scroll position. Language and theme are in General; use Search settings or `Ctrl+F` to find a caption, explanation or choice, and Expand all / Collapse all for the current page (64-bit program).
 - Storage owns the cache budgets and cleanup actions. Thumbnail size uses four real pixel tiers; General offers a backed-up reset of additional preferences.
 - Fast navigation through large folders of images and videos (even the embarrassingly large ones)
@@ -200,7 +200,10 @@ automatically picking the ones matching its own bitness.
   switched off.
 - **External control**: choose, for each device of your exchange account, whether its
   commands to this PC are refused, asked about each time or always allowed.
-  Listening is off until you enable it.
+  Listening is off until you enable it. The same window controls your other
+  devices: pick a device of your account and run one of its commands; a power
+  command (sleep, restart, shut down) runs on this PC only after a 15-second
+  countdown you can cancel.
 - **Animated WEBP now opens everywhere.** The app decodes WEBP itself instead of
   depending on the Windows "WebP Image Extensions" codec, which server editions of
   Windows don't ship - animated WEBP used to simply fail there.

@@ -214,6 +214,16 @@ jobs:
         'kit-side project missing'
         'Test-UiKitConsumption: COULD NOT VERIFY'
     ) $noTokens
+
+    # 6. Pruned build/scratch/output folders with stray project files are skipped without failing.
+    $pruned = $clean.Clone()
+    $pruned['temp/scratch/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
+    $pruned['dist/pkg/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
+    $pruned['bin/Debug/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
+    $pruned['obj/Debug/Fake.vbproj'] = "<Project>`n  $kitRef`n</Project>`n"
+    Invoke-Case 'pruned scratch and build folders are skipped' 0 @(
+        'Test-UiKitConsumption: PASS (3 consumers pin Sza.UiKit 0.1.0 from the local feed'
+    ) $pruned
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

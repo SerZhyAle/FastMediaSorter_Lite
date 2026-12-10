@@ -199,6 +199,37 @@ Public Class ExternalControlModelTests
         Assert.Null(ExternalControlModel.ApplyChoice(Nothing, Entry1, Device1, RemoteControlRisk.Safe, ExternalControlChoice.Ask))
     End Sub
 
+    <Fact>
+    Public Sub AllowAll_GrantsEveryNamedClassAlways_InOneWrite()
+        Dim risks As RemoteControlRisk() = {RemoteControlRisk.Safe, RemoteControlRisk.ReadsUserData, RemoteControlRisk.LeavesMachine}
+        Dim after As RemoteControlSettings = ExternalControlModel.AllowAll(RemoteControlTestKit.Ticked(), Entry1, Device1, risks)
+        Dim grant As RemoteControlGrant = ExternalControlModel.GrantOf(after, Entry1, Device1, Key1)
+        For Each risk As RemoteControlRisk In risks
+            Assert.Equal(ExternalControlChoice.Always, ExternalControlModel.ChoiceOf(grant, risk))
+            Assert.Equal(RemoteControlConsent.Always, grant.ConsentFor(risk))
+        Next
+        Assert.True(ExternalControlModel.AllAlways(grant, risks))
+    End Sub
+
+    <Fact>
+    Public Sub AllowAll_ChangesNothingForNothingSettings_AnUntickedDevice_OrAnEmptyRiskList()
+        Dim ticked As RemoteControlSettings = RemoteControlTestKit.Ticked()
+        Assert.Null(ExternalControlModel.AllowAll(Nothing, Entry1, Device1, {RemoteControlRisk.Safe}))
+        Assert.Same(ticked, ExternalControlModel.AllowAll(ticked, Entry1, "dev-never-ticked", {RemoteControlRisk.Safe}))
+        Assert.Same(ticked, ExternalControlModel.AllowAll(ticked, Entry1, Device1, New RemoteControlRisk() {}))
+        Assert.Same(ticked, ExternalControlModel.AllowAll(ticked, Entry1, Device1, Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub AllAlways_IsTrueOnlyWhenEveryNamedClassIsAlreadyAlways()
+        Dim grant As RemoteControlGrant = ExternalControlModel.GrantOf(RemoteControlTestKit.Ticked(), Entry1, Device1, Key1)
+        Assert.False(ExternalControlModel.AllAlways(Nothing, {RemoteControlRisk.Safe}))
+        Assert.False(ExternalControlModel.AllAlways(grant, {RemoteControlRisk.Safe, RemoteControlRisk.LeavesMachine}))
+        Assert.False(ExternalControlModel.AllAlways(grant, New RemoteControlRisk() {}))
+        Dim widened As RemoteControlGrant = ExternalControlModel.WithChoice(ExternalControlModel.WithChoice(grant, RemoteControlRisk.LeavesMachine, ExternalControlChoice.Always), RemoteControlRisk.Safe, ExternalControlChoice.Always)
+        Assert.True(ExternalControlModel.AllAlways(widened, {RemoteControlRisk.Safe, RemoteControlRisk.LeavesMachine}))
+    End Sub
+
     <Theory>
     <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Always, False)>
     <InlineData(RemoteControlRisk.Safe, ExternalControlChoice.Ask, False)>
@@ -309,6 +340,7 @@ Public Class ExternalControlModelTests
     <InlineData("refused", "expired", "expired")>
     <InlineData("refused", "unknown-verb", "unknown-verb")>
     <InlineData("refused", "bad-argument", "bad-argument")>
+    <InlineData("refused", "power-cancelled", "power-cancelled")>
     <InlineData("refused", "too-large", "not-permitted")>
     <InlineData("refused", "", "not-permitted")>
     <InlineData("sealed-failed", "", "sealed-failed")>

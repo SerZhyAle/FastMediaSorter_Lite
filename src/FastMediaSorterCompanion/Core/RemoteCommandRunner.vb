@@ -12,8 +12,11 @@ Imports FastMediaSorterCompanion.AppCommands
 ' FMSWIN-0373 P5 (REMOTE-CONTROL 0.6 rules 6, 7, 10, 13). The Share Manager's verb runner: what a request from another device of the account
 ' does AFTER the decision core let it through (judge, ring, consent are ExchangeCommandTarget's).
 '
-'   * The first-slice verbs only: commands, version, status, show, quit and broadcast open (no path remotely). The catalogue the judge reads is built
-'     from the manifest ONCE (ShareManagerRemoteTable); a verb it does not list never gets here, and the runner refuses anything outside Verbs again.
+'   * The first-slice verbs and the Windows `device *` verbs (FMSWIN-0625, REMOTE-CONTROL 0.11 rule 19): commands, version, status, show, quit, broadcast
+'     open, the Share Manager's own normal verb `schedule open` (FMSWIN-0630, 0.12 rule 6) and the 17 device verbs. The catalogue the judge reads is built from the manifest ONCE (ShareManagerRemoteTable); a verb it does not list
+'     never gets here, and the runner refuses anything outside its sets again. A device verb runs through the shared runner
+'     (src\AppCommands\DeviceVerbs.vb) off the UI thread - a power verb waits out its countdown there - with the program's DeviceVerbHost bound by the
+'     tray context (the notice surface and the power guard); the rest goes to the executor of TrayContext.AppCommands.vb.
 '   * The SAME code as the local command line. `commands` and `version` answer as the one-shot client does; every other verb goes to the executor of
 '     TrayContext.AppCommands.vb (ExecuteAppCommandAsync) through IRemoteCommandHost, which runs it on the UI thread. The arguments of the request are
 '     turned into command-line words and parsed by the strict shared parser, so an option the verb does not have is bad-argument here too.
@@ -101,8 +104,10 @@ Friend NotInheritable Class RemoteCommandRunner
     Implements IRemoteControlVerbRunner
     Implements IRemoteControlAfterAnswer
 
-    ''' <summary>The remote verbs of the first slice, exactly the manifest entries that carry <c>remote</c>.</summary>
-    Friend Shared ReadOnly Verbs As String() = {"commands", "version", "status", "show", "quit", "broadcast open"}
+    ''' <summary>The remote verbs of the first slice, exactly the manifest entries that carry <c>remote</c> - and, since
+    ''' FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6), the Share Manager's own normal verb <c>schedule open</c>; the Windows
+    ''' <c>device *</c> verbs (FMSWIN-0625) are judged by <see cref="DeviceVerbRows.IsDeviceVerb"/> beside this list.</summary>
+    Friend Shared ReadOnly Verbs As String() = {"commands", "version", "status", "show", "quit", "broadcast open", "schedule open"}
 
     Private ReadOnly _hostSource As Func(Of IRemoteCommandHost)
     Private ReadOnly _manifest As CommandManifest
@@ -120,7 +125,7 @@ Friend NotInheritable Class RemoteCommandRunner
         Dim conformance As RemoteControlAnswer = Nothing
         If RemoteConformanceVerbs.TryAnswer(verb, conformance) Then Return conformance
 #End If
-        If String.IsNullOrEmpty(verb) OrElse Array.IndexOf(Verbs, verb) < 0 Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
+        If String.IsNullOrEmpty(verb) OrElse (Array.IndexOf(Verbs, verb) < 0 AndAlso Not DeviceVerbRows.IsDeviceVerb(verb)) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
         Dim manifest As CommandManifest = If(_manifest, ShareManagerRemoteTable.Manifest)
         Dim words As New List(Of String)(verb.Split(" "c))
         If Not RemoteCommandAnswers.TryArgWords(argsJson, words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
@@ -136,6 +141,13 @@ Friend NotInheritable Class RemoteCommandRunner
                 data.Add("version", System.Windows.Forms.Application.ProductVersion)
                 data.Add("cliVersion", manifest.CliVersion)
                 Return RemoteControlAnswer.Done(CommandJson.ToLine(data))
+            Case Else
+                ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner off the UI
+                ' thread (a power verb waits out its rule 22 countdown there); the controller's name asks the power title.
+                If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+                    Dim deviceResponse As CommandResponse = Await DeviceVerbs.RunAsync(parsed, controller.DeviceName, ct).ConfigureAwait(False)
+                    Return RemoteCommandAnswers.FromResponse(deviceResponse)
+                End If
         End Select
 
         Dim host As IRemoteCommandHost = If(_hostSource Is Nothing, Nothing, _hostSource.Invoke())

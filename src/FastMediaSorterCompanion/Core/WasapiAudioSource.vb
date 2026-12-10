@@ -324,21 +324,28 @@ Friend NotInheritable Class WasapiAudioSource
         End Try
     End Sub
 
+    Private Const SilenceStepMs As Long = 20
+    Private Const MaxSilenceBurstMs As Long = 200
+
     ''' <summary>Pumps capture packets until the stop event is set. Event mode waits on the stop and
     ''' data events together (a data signal or a timeout both drain); poll mode waits 20 ms on the
-    ''' stop event and drains - the whole-device loopback has no event to wait on.</summary>
+    ''' stop event and drains - the whole-device loopback has no event to wait on. Loopback capture
+    ''' emits paced silence when WASAPI delivers no packets (idle render endpoint or RDP Remote Audio
+    ''' pauses) so the encoder keeps producing valid ADTS frames instead of a 0-byte stream.</summary>
     Private Sub PumpPackets()
+        Dim silenceClock As Stopwatch = Stopwatch.StartNew()
         While True
             If _eventMode Then
                 Dim waitHandles(1) As IntPtr
                 waitHandles(0) = _stopEvent
                 waitHandles(1) = _dataEvent
-                Dim signaled As Integer = WaitForMultipleObjects(2, waitHandles, 0, 200)
+                Dim signaled As Integer = WaitForMultipleObjects(2, waitHandles, 0, If(_loopback, 20, 200))
                 If signaled = 0 Then Return                 ' the stop event (manual-reset)
             Else
                 If WaitForSingleObject(_stopEvent, 20) = 0 Then Return
             End If
 
+            Dim drainedAny As Boolean = False
             Dim packetFrames As Integer = 0
             While _capture.GetNextPacketSize(packetFrames) = 0 AndAlso packetFrames > 0
                 Dim data As IntPtr = IntPtr.Zero
@@ -350,13 +357,43 @@ Friend NotInheritable Class WasapiAudioSource
                 If hr <> 0 Then Exit While
 
                 Dim chunk As LivePcmChunk = ConvertToPcm(data, frames, flags)
-                _capture.ReleaseBuffer()
-                If chunk IsNot Nothing Then _sink(chunk)
+                _capture.ReleaseBuffer(frames)
+                If chunk IsNot Nothing Then
+                    drainedAny = True
+                    _sink(chunk)
+                End If
 
                 If WaitForSingleObject(_stopEvent, 0) = 0 Then Return
             End While
+
+            If drainedAny Then
+                silenceClock.Restart()
+            ElseIf _loopback Then
+                Dim silentFrames As Integer = ComputeSilenceFrames(silenceClock.ElapsedMilliseconds, _sampleRate)
+                If silentFrames > 0 Then
+                    silenceClock.Restart()
+                    Dim silentChunk As LivePcmChunk = CreateSilentChunk(silentFrames, _channels)
+                    If silentChunk IsNot Nothing Then _sink(silentChunk)
+                End If
+            End If
         End While
     End Sub
+
+    ''' <summary>Number of silent PCM frames to emit when loopback capture has produced no packets
+    ''' for <paramref name="elapsedMs"/> ms. Returns 0 below the 20 ms pacing step and caps bursts
+    ''' at 200 ms so a scheduler stall never floods the encoder.</summary>
+    Friend Shared Function ComputeSilenceFrames(elapsedMs As Long, sampleRate As Integer) As Integer
+        If elapsedMs < SilenceStepMs OrElse sampleRate <= 0 Then Return 0
+        Dim clampedMs As Long = Math.Min(elapsedMs, MaxSilenceBurstMs)
+        Return CInt((clampedMs * CLng(sampleRate)) \ 1000L)
+    End Function
+
+    ''' <summary>Builds a 16-bit interleaved silent PCM chunk (Peak = 0) of the given shape.</summary>
+    Friend Shared Function CreateSilentChunk(frames As Integer, channels As Integer) As LivePcmChunk
+        If frames <= 0 OrElse channels <= 0 Then Return Nothing
+        Dim data(frames * channels * 2 - 1) As Byte
+        Return New LivePcmChunk With {.Data = data, .Frames = frames, .Peak = 0.0}
+    End Function
 
     ''' <summary>One packet to a 16-bit chunk: float or 16-bit source, the gain applied by the producer,
     ''' the peak of the result for the meter, mute pushing silence while the meter keeps the real level.</summary>
@@ -426,6 +463,9 @@ Friend NotInheritable Class WasapiAudioSource
             Marshal.WriteInt32(paramsPtr, 4, targetPid)
             Marshal.WriteInt32(paramsPtr, 8, 1)
             propPtr = Marshal.AllocHGlobal(24)
+            For i As Integer = 0 To 23
+                Marshal.WriteByte(propPtr, i, 0)
+            Next
             Marshal.WriteInt16(propPtr, 0, &H41)                 ' VT_BLOB
             Marshal.WriteInt32(propPtr, 8, 12)
             Marshal.WriteIntPtr(propPtr, 16, paramsPtr)
@@ -622,7 +662,7 @@ Friend NotInheritable Class WasapiAudioSource
     <ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)>
     Private Interface IAudioCaptureClient
         <PreserveSig> Function GetBuffer(<Out> ByRef data As IntPtr, ByRef frames As Integer, ByRef flags As Integer, ByRef devicePosition As Long, ByRef qpcPosition As Long) As Integer
-        <PreserveSig> Function ReleaseBuffer() As Integer
+        <PreserveSig> Function ReleaseBuffer(numFramesRead As Integer) As Integer
         <PreserveSig> Function GetNextPacketSize(ByRef frames As Integer) As Integer
     End Interface
 

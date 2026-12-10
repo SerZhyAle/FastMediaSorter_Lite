@@ -588,4 +588,107 @@ Public NotInheritable Class ChoiceTextSliderFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Choice_uia_select_with_empty_id_and_mutating_choices_commits_once_without_recursion()
+        Sta.Run(
+            Sub()
+                ' Reproduces FMSWIN-0678: Live window list leads with an empty-id choice ("", "None, whole screen")
+                ' and selects a window item via UIA SelectionItemPattern.Select.
+                Dim currentWindow As String = ""
+                Dim windowWrites As Integer = 0
+                Dim dynamicVal As String = "a"
+                Dim dynamicWrites As Integer = 0
+                Dim generation As Integer = 0
+
+                Dim grp As New SettingGroup("g_live", "Source") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New ChoiceSetting("source_window", "Window") With {
+                            .Choices = Function() New ChoiceItem() {
+                                New ChoiceItem("", "None, whole screen"),
+                                New ChoiceItem("0", "Window A"),
+                                New ChoiceItem("1", "Window B")
+                            },
+                            .Read = Function() currentWindow,
+                            .Write = Sub(v)
+                                         windowWrites += 1
+                                         currentWindow = v
+                                     End Sub
+                        },
+                        New ChoiceSetting("source_dynamic", "Dynamic") With {
+                            .Choices = Function()
+                                           generation += 1
+                                           Return New ChoiceItem() {
+                                               New ChoiceItem("gen_" & generation.ToString(CultureInfo.InvariantCulture), "Transient " & generation.ToString(CultureInfo.InvariantCulture)),
+                                               New ChoiceItem("a", "Alpha"),
+                                               New ChoiceItem("b", "Beta")
+                                           }
+                                       End Function,
+                            .Read = Function() dynamicVal,
+                            .Write = Sub(v)
+                                         dynamicWrites += 1
+                                         dynamicVal = v
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim winModel As ChoiceRowModel = DirectCast(bench.Groups(0).Find("source_window"), ChoiceRowModel)
+                Dim winCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_window"))
+                Dim noneItemBefore As ChoiceItem = winModel.Items(0)
+
+                Assert.Equal("", winModel.SelectedId)
+                Assert.Equal(0, winCombo.SelectedIndex)
+
+                Dim winPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(winCombo)
+                Dim expand As IExpandCollapseProvider = TryCast(winPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                Assert.NotNull(expand)
+                expand.Expand()
+                ListTestHost.Pump(winCombo.Dispatcher)
+
+                Dim winChildren = winPeer.GetChildren()
+                Assert.True(winChildren IsNot Nothing AndAlso winChildren.Count = 3)
+                Dim selectWinA As ISelectionItemProvider = TryCast(winChildren(1).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                Assert.NotNull(selectWinA)
+                selectWinA.Select()
+                ListTestHost.Pump(winCombo.Dispatcher)
+
+                Assert.Equal("0", currentWindow)
+                Assert.Equal(1, windowWrites)
+                Assert.Equal("0", winModel.SelectedId)
+                Assert.Same(noneItemBefore, winModel.Items(0))
+
+                ' Selecting the empty-id choice back commits "" cleanly.
+                expand.Expand()
+                ListTestHost.Pump(winCombo.Dispatcher)
+                winChildren = winPeer.GetChildren()
+                Dim selectNone As ISelectionItemProvider = TryCast(winChildren(0).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                Assert.NotNull(selectNone)
+                selectNone.Select()
+                ListTestHost.Pump(winCombo.Dispatcher)
+
+                Assert.Equal("", currentWindow)
+                Assert.Equal(2, windowWrites)
+                Assert.Equal("", winModel.SelectedId)
+
+                ' Even when Choices() mutates Items on every ReadValue(), UIA Select must not recurse.
+                Dim dynCombo As ComboBox = Assert.IsType(Of ComboBox)(bench.Editor("source_dynamic"))
+                Dim dynPeer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(dynCombo)
+                Dim dynExpand As IExpandCollapseProvider = TryCast(dynPeer.GetPattern(PatternInterface.ExpandCollapse), IExpandCollapseProvider)
+                Assert.NotNull(dynExpand)
+                dynExpand.Expand()
+                ListTestHost.Pump(dynCombo.Dispatcher)
+                Dim dynChildren = dynPeer.GetChildren()
+                Assert.True(dynChildren IsNot Nothing AndAlso dynChildren.Count = 3)
+                Dim selectBeta As ISelectionItemProvider = TryCast(dynChildren(2).GetPattern(PatternInterface.SelectionItem), ISelectionItemProvider)
+                Assert.NotNull(selectBeta)
+                selectBeta.Select()
+                ListTestHost.Pump(dynCombo.Dispatcher)
+
+                Assert.Equal("b", dynamicVal)
+                Assert.Equal(1, dynamicWrites)
+            End Sub)
+    End Sub
+
 End Class

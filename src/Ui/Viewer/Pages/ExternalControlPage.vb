@@ -41,7 +41,7 @@ Friend NotInheritable Class ExternalControlPage
         Friend Pending As IReadOnlyList(Of ExternalControlPendingRequest) = Array.Empty(Of ExternalControlPendingRequest)()
     End Class
 
-    Friend Shared Function Build(ctx As ViewerPageContext, ports As ExternalControlPorts) As ListPage
+    Friend Shared Function Build(ctx As ViewerPageContext, ports As ExternalControlPorts) As SettingsPage
         Dim whoOpen As Boolean = False
         Dim snap As PageSnapshot = CaptureSnapshot(ports)
 
@@ -67,12 +67,25 @@ Friend NotInheritable Class ExternalControlPage
         Dim controllersGroup As SettingGroup = BuildControllersGroup(ports, readSnap, Function() whoOpen, Sub() whoOpen = True, Sub() snap = CaptureSnapshot(ports))
         Dim logList As ListSpec(Of ExternalControlLogRow) = BuildLogList(ports)
 
-        Return New ListPage With {
+        ' FMSWIN-0625 P6 (WINDOW.md section 4): a product that is both shows the target sections T1 to T5 and then the
+        ' controller sections C1 to C3 - nothing between them, no other order. The page became a settings page so the
+        ' sections keep that order: the log of T5 is a group like the others, not the page's own list below everything.
+        Dim groups As New List(Of SettingGroup) From {
+            deviceGroup,
+            controllersGroup,
+            RecentGroup(ports, logList)}
+        If ports.Controller IsNot Nothing Then
+            Dim c2Open As Boolean = False
+            groups.Add(DevicesToControlGroup(ports, Sub() c2Open = True))
+            groups.Add(ChosenDeviceGroup(ports, Function() c2Open))
+            groups.Add(SentGroup(ports))
+        End If
+
+        Return New SettingsPage With {
             .Refresh = refreshSnap,
             .RefreshEvery = TimeSpan.FromSeconds(3),
             .Subscribe = Function(changed) Subscribe(ports, changed),
-            .Above = New SettingGroup() {deviceGroup, controllersGroup},
-            .List = logList}
+            .Groups = groups.ToArray()}
     End Function
 
     Private Shared Function CaptureSnapshot(ports As ExternalControlPorts) As PageSnapshot
@@ -102,11 +115,14 @@ Friend NotInheritable Class ExternalControlPage
                              End Sub
         Dim onSwitch As EventHandler = Sub(s, e) post()
         Dim onPending As EventHandler = Sub(s, e) post()
+        Dim onController As EventHandler = Sub(s, e) post()
         If ports.Switch IsNot Nothing Then AddHandler ports.Switch.Changed, onSwitch
         If ports.Pending IsNot Nothing Then AddHandler ports.Pending.Changed, onPending
+        If ports.Controller IsNot Nothing Then AddHandler ports.Controller.Changed, onController
         Return New Unsubscribe(Sub()
                                    If ports.Switch IsNot Nothing Then RemoveHandler ports.Switch.Changed, onSwitch
                                    If ports.Pending IsNot Nothing Then RemoveHandler ports.Pending.Changed, onPending
+                                   If ports.Controller IsNot Nothing Then RemoveHandler ports.Controller.Changed, onController
                                End Sub)
     End Function
 
@@ -321,11 +337,27 @@ Friend NotInheritable Class ExternalControlPage
             captionText &= " - " & e.DisplayName
         End If
 
+        ' FMSWIN-0626: the per-device "allow all" of T3 - always for every class in one write, with the contract's
+        ' always-confirmation once when a non-safe class is among them (the per-class rule of WINDOW.md T3).
+        Dim risks As RemoteControlRisk() = classes.Select(Function(c) c.Risk).ToArray()
+        Dim confirmAllowAll As Func(Of CommandContext, QuestionDialog) = Nothing
+        If risks.Any(Function(r) ExternalControlModel.NeedsAlwaysConfirmation(r, ExternalControlChoice.Always)) Then
+            confirmAllowAll = Function(c) AlwaysQuestion(displayName)
+        End If
+
         Dim result As New List(Of SettingBase) From {
             New InfoSetting("ecd-" & k & "-head", displayName) With {
                 .IsData = True,
                 .Value = Function() captionText,
-                .Tone = Function() If(d.IsOnline, Tone.Ok, Tone.Neutral)},
+                .Tone = Function() If(d.IsOnline, Tone.Ok, Tone.Neutral),
+                .Command = New KitCommand("ecd-" & k & "-allow-all", Localization.T("Разрешить всё.."),
+                    Function(c)
+                        write(Function(s) ExternalControlModel.AllowAll(s, e.Id, d.DeviceId, risks))
+                        Return c.Session.RefreshAsync()
+                    End Function) With {
+                    .Glyph = "action.confirm",
+                    .Availability = Function() If(grant() Is Nothing OrElse ExternalControlModel.AllAlways(grant(), risks), Availability.Absent, Availability.Ready),
+                    .Confirm = confirmAllowAll}},
             New BoolSetting("ecd-" & k & "-tick", W(ExternalControlKeys.AllowDevice)) With {
                 .Description = displayName,
                 .Read = Function() grant() IsNot Nothing,
@@ -355,8 +387,8 @@ Friend NotInheritable Class ExternalControlPage
         Dim id As String = "ecd-" & k & "-c" & CInt(risk).ToString(CultureInfo.InvariantCulture)
         Dim apply As Action(Of ExternalControlChoice) =
             Sub(choice) write(Function(s) ExternalControlModel.ApplyChoice(s, e.Id, d.DeviceId, risk, choice))
+        ' FMSWIN-0626: the dropdown of the "Совпадение имён" kind, not radio rows - the level choice takes one line.
         Return New ChoiceSetting(id, ExternalControlWords.ClassName(risk)) With {
-            .Style = ChoiceStyle.Radio,
             .Description = cls.SummaryLine(SummaryCut),
             .Availability = Function() If(grant() IsNot Nothing, Availability.Ready, Availability.Absent),
             .VisibleWhen = Function() grant() IsNot Nothing,
@@ -467,6 +499,217 @@ Friend NotInheritable Class ExternalControlPage
             Case ExternalControlKeys.OutcomeDone, ExternalControlKeys.OutcomeAccepted : Return Tone.Ok
             Case ExternalControlKeys.OutcomeFailed, ExternalControlKeys.OutcomeSealedFailed : Return Tone.Danger
             Case ExternalControlKeys.OutcomeDeclined : Return Tone.Neutral
+            Case Else : Return Tone.Warning
+        End Select
+    End Function
+
+    ' ---- Group: ec-recent (T5) -----------------------------------------------------------------------------
+
+    ''' <summary>T5 as a group of the settings page (FMSWIN-0625 P6): the recent log embedded, `open-log` shows the whole log in
+    ''' the report dialog (WINDOW.md section 4: the product's log view on Windows).</summary>
+    Private Shared Function RecentGroup(ports As ExternalControlPorts, list As ListSpec(Of ExternalControlLogRow)) As SettingGroup
+        Return New SettingGroup("ec-recent", W(ExternalControlKeys.T5)) With {
+            .InitiallyOpen = True,
+            .Description = Localization.T("Что просили другие устройства и что программа ответила. Здесь последние записи; журнал целиком открывается кнопкой ниже."),
+            .Rows = New SettingBase() {
+                New ListSetting("ec-log-list", W(ExternalControlKeys.T5)) With {.List = list, .MaxRows = 10}},
+            .Commands = New KitCommand() {
+                New KitCommand("ec-open-log", W(ExternalControlKeys.OpenLog),
+                    Function(c) c.Session.ShowAsync(LogDialog(ports))) With {.Glyph = "nav.forward"}}}
+    End Function
+
+    ''' <summary>The whole log, newest first, as the report dialog `open-log` shows it (its own list instance of the same columns).</summary>
+    Friend Shared Function LogDialog(ports As ExternalControlPorts) As ReportDialog
+        Dim spec As ListSpec(Of ExternalControlLogRow) = BuildLogList(ports)
+        Return New ReportDialog("dlg-ec-log", W(ExternalControlKeys.T5),
+                                Localization.T("Каждый запрос от другого устройства и то, чем он закончился. Новые сверху.")) With {
+            .Width = DialogWidth.Wide,
+            .HelpSurface = "viewer-external-control-log",
+            .Table = spec,
+            .CopyText = Function() String.Join(Environment.NewLine,
+                ExternalControlModel.RecentLines(ports.ReadLog(FullLogTail),
+                                                 ExternalControlWords.LineWords(ports.VerbSummary), Integer.MaxValue))}
+    End Function
+
+    ' ---- C1 to C3 (FMSWIN-0625, WINDOW.md 0.11 section 4) -------------------------------------------------
+
+    ''' <summary>C1: the devices of the account that declare `command-v1`, each with the transport that reaches it; picking a row
+    ''' opens C2 for it and asks its `commands` (rule 14). No device: `c1-empty`.</summary>
+    Private Shared Function DevicesToControlGroup(ports As ExternalControlPorts, openC2 As Action) As SettingGroup
+        Dim runtime As ExternalControlControllerHost = ports.Controller
+        Dim readDevices As Func(Of IReadOnlyList(Of RemoteControlTargetDevice)) = Function() runtime.DevicesNow()
+        Return New SettingGroup("ec-c1", W(ExternalControlKeys.C1)) With {
+            .InitiallyOpen = True,
+            .Summary = Function() ChosenSummary(runtime),
+            .Rows = New SettingBase() {
+                New InfoSetting("ec-c1-empty", Localization.T("Устройства")) With {
+                    .Value = Function() W(ExternalControlKeys.C1Empty),
+                    .VisibleWhen = Function() readDevices().Count = 0}},
+            .DynamicRows = Function() TargetDeviceRows(runtime, readDevices(), openC2).ToArray()}
+    End Function
+
+    Private Shared Function TargetDeviceRows(runtime As ExternalControlControllerHost,
+                                            devices As IReadOnlyList(Of RemoteControlTargetDevice),
+                                            openC2 As Action) As IEnumerable(Of SettingBase)
+        Dim rows As New List(Of SettingBase)()
+        For Each d As RemoteControlTargetDevice In devices
+            If d Is Nothing Then Continue For
+            Dim k As String = ExternalControlRowIds.Device("c1", d.DeviceId)
+            rows.Add(New InfoSetting("ecc-" & k, ExternalControlModel.TargetDeviceName(d)) With {
+                .IsData = True,
+                .Value = Function() ExternalControlModel.TargetDeviceCaption(d),
+                .Tone = Function() If(d.IsOnline, Tone.Ok, Tone.Neutral),
+                .Command = New KitCommand("ecc-" & k & "-pick", Localization.T("Выбрать"),
+                    Function(c)
+                        ' the pick also re-asks the chosen device's `commands` after a failed ask (the fields reset with it)
+                        If runtime.Pick(d.DeviceId) Then
+                            openC2()
+                            runtime.LoadCommandsAsync(CancellationToken.None)
+                        End If
+                        Return c.Session.RefreshAsync()
+                    End Function) With {
+                    .Glyph = "nav.forward"}})
+            rows.Add(New InfoSetting("ecc-" & k & "-status", ExternalControlModel.TargetDeviceName(d)) With {
+                .Value = Function() If(runtime.StatusLine(d.DeviceId), String.Empty),
+                .VisibleWhen = Function() runtime.StatusLine(d.DeviceId) IsNot Nothing})
+        Next
+        Return rows
+    End Function
+
+    ''' <summary>C2: the chosen device's remote verbs with their arguments as fields, `send` with the waiting line (the Drive delay
+    ''' for a device reached `via GD`, rule 24), the send-title confirmation for the classes that may change the target (rule 14)
+    ''' and the answer shown under the verb - its data, or the refusal row of item GE, never the answer's message. The viewer
+    ''' sends over the exchange server alone (it never holds the Drive OAuth pair), so no device shows the Drive delay.</summary>
+    Private Shared Function ChosenDeviceGroup(ports As ExternalControlPorts, isOpen As Func(Of Boolean)) As SettingGroup
+        Dim runtime As ExternalControlControllerHost = ports.Controller
+        Return New SettingGroup("ec-c2", W(ExternalControlKeys.C2)) With {
+            .InitiallyOpen = False,
+            .OpenWhen = Function() If(isOpen(), CType(True, Boolean?), Nothing),
+            .VisibleWhen = Function() runtime.ChosenDevice() IsNot Nothing,
+            .Summary = Function() ChosenSummary(runtime),
+            .Rows = New SettingBase() {
+                New InfoSetting("ec-c2-waiting", Localization.T("Ответ")) With {
+                    .Value = Function() WaitingText(runtime),
+                    .Tone = Function() Tone.Neutral,
+                    .VisibleWhen = Function() runtime.AsksRunning > 0}},
+            .DynamicRows = Function() OfferedVerbRows(runtime).ToArray()}
+    End Function
+
+    Private Shared Function OfferedVerbRows(runtime As ExternalControlControllerHost) As IEnumerable(Of SettingBase)
+        Dim chosen As RemoteControlTargetDevice = runtime.ChosenDevice()
+        Dim rows As New List(Of SettingBase)()
+        If chosen Is Nothing Then Return rows
+        If Not chosen.CanSeal Then
+            ' item GD: the device declares command-v1 but holds no key - it is listed and never asked
+            rows.Add(New InfoSetting("ec-c2-nokey", Localization.T("Ответ")) With {
+                .Value = Function() ConnectionDiagnosisLocalization.GetMessageText("e2e-missing"),
+                .Tone = Function() Tone.Warning})
+            Return rows
+        End If
+        Dim manifest As RemoteControlOfferedManifest = runtime.OfferedManifest()
+        If manifest Is Nothing Then Return rows
+        For Each verb As RemoteControlOfferedVerb In manifest.Verbs
+            If verb Is Nothing Then Continue For
+            rows.AddRange(VerbRows(runtime, verb))
+        Next
+        Return rows
+    End Function
+
+    Private Shared Function VerbRows(runtime As ExternalControlControllerHost,
+                                     verb As RemoteControlOfferedVerb) As IEnumerable(Of SettingBase)
+        Dim k As String = ExternalControlRowIds.Device("c2", verb.Name)
+        Dim caption As String = If(String.IsNullOrEmpty(verb.Summary), verb.Name, verb.Summary)
+        ' 0.12 (FMSWIN-0630) asks send-title for writes-user-data, leaves-machine, device-power and runs-code; safe and
+        ' reads-user-data verbs send at once (rule 14; the one place the ask set is decided is the vocabulary)
+        Dim asks As Boolean = RemoteControlRisks.AsksBeforeSend(verb.Risk)
+        Dim confirmSend As Func(Of CommandContext, QuestionDialog) = Nothing
+        If asks Then confirmSend = Function(c) ExternalControlDialogs.SendQuestion(ExternalControlWords.ClassName(verb.Risk))
+        Dim rows As New List(Of SettingBase) From {
+            New ActionSetting("ecv-" & k, caption) With {
+                .Description = ExternalControlWords.ClassName(verb.Risk),
+                .Commands = New KitCommand() {
+                    New KitCommand("ecv-" & k & "-send", W(ExternalControlKeys.Send),
+                        Function(c)
+                            ' fire-and-forget: the waiting line shows while it runs, the Changed event refreshes the answer
+                            runtime.SendAsync(verb, CancellationToken.None)
+                            Return c.Session.RefreshAsync()
+                        End Function) With {
+                        .Glyph = "action.confirm",
+                        .Confirm = confirmSend}}}}
+        For Each argName As String In verb.ArgNames
+            rows.Add(New TextSetting("ecv-" & ExternalControlRowIds.Device("c2", verb.Name & "|" & argName), argName) With {
+                .Read = Function() runtime.ArgText(verb.Name, argName),
+                .Write = Sub(text) runtime.SetArgText(verb.Name, argName, text),
+                .LtrValue = True,
+                .MaxLength = 500})
+        Next
+        Dim answer As Func(Of RemoteControlSendOutcome) = Function() runtime.AnswerOf(verb.Name)
+        rows.Add(New InfoSetting("ecv-" & k & "-answer", Localization.T("Ответ")) With {
+            .Value = Function() ExternalControlModel.AnswerText(answer()),
+            .Tone = Function() AnswerTone(answer()),
+            .VisibleWhen = Function() answer() IsNot Nothing})
+        Return rows
+    End Function
+
+    ''' <summary>C3: the controller's own record of what it sent, newest first, in the line shape of T5 with the target's
+    ''' deviceName (WINDOW.md section 4). No line: `c3-empty`.</summary>
+    Private Shared Function SentGroup(ports As ExternalControlPorts) As SettingGroup
+        Dim runtime As ExternalControlControllerHost = ports.Controller
+        Dim list As New ListSpec(Of RemoteControlSentCommand)("ec-c3-list-spec",
+            Function(r) r.Time.UtcTicks.ToString(CultureInfo.InvariantCulture) & "-" & ExternalControlRowIds.Device("c3", r.TargetDeviceId & "|" & r.Verb),
+            Function(ct) Task.FromResult(Of IReadOnlyList(Of RemoteControlSentCommand))(runtime.SentNewestFirst())) With {
+            .Columns = New ListColumn(Of RemoteControlSentCommand)() {
+                New ListColumn(Of RemoteControlSentCommand)("time", Localization.T("Время"),
+                    Function(r) r.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)) With {
+                    .LtrValue = True, .MinWidth = 130, .Weight = 1},
+                New ListColumn(Of RemoteControlSentCommand)("device", Localization.T("Устройство"),
+                    Function(r) If(String.IsNullOrEmpty(r.TargetDeviceName), ExternalControlModel.CutWithDots(r.TargetDeviceId, 8), r.TargetDeviceName)) With {
+                    .Weight = 2, .MinWidth = 130},
+                New ListColumn(Of RemoteControlSentCommand)("request", Localization.T("Запрос"),
+                    Function(r) VerbText(runtime, r.Verb)) With {
+                    .Weight = 3, .MinWidth = 160},
+                New ListColumn(Of RemoteControlSentCommand)("result", Localization.T("Результат"),
+                    Function(r) ExternalControlWords.OutcomeWord(r.OutcomeToken)) With {
+                    .Weight = 1, .MinWidth = 110, .Tone = Function(r) OutcomeTone(r.OutcomeToken)}},
+            .Empty = Function() New EmptyState(W(ExternalControlKeys.C3Empty))}
+        Return New SettingGroup("ec-c3", W(ExternalControlKeys.C3)) With {
+            .InitiallyOpen = False,
+            .Rows = New SettingBase() {New ListSetting("ec-c3-list", W(ExternalControlKeys.C3)) With {.List = list, .MaxRows = 10}}}
+    End Function
+
+    Private Shared Function ChosenSummary(runtime As ExternalControlControllerHost) As String
+        Dim chosen As RemoteControlTargetDevice = runtime.ChosenDevice()
+        Return If(chosen Is Nothing, String.Empty, ExternalControlModel.TargetDeviceName(chosen))
+    End Function
+
+    Private Shared Function WaitingText(runtime As ExternalControlControllerHost) As String
+        Dim chosen As RemoteControlTargetDevice = runtime.ChosenDevice()
+        Dim readDelay As Func(Of RemoteControlTargetDevice, Integer?) = runtime.DriveDelayMinutes
+        If chosen IsNot Nothing AndAlso readDelay IsNot Nothing Then
+            Dim minutes As Integer? = readDelay.Invoke(chosen)
+            If minutes.HasValue Then Return ExternalControlWords.TextF(ExternalControlKeys.WaitingGd, minutes.Value)
+        End If
+        Return W(ExternalControlKeys.Waiting)
+    End Function
+
+    ''' <summary>The summary of a sent verb for a C3 line: the offered manifest's summary, else the verb name (the manifest is the
+    ''' only place the target's own words reached this window).</summary>
+    Private Shared Function VerbText(runtime As ExternalControlControllerHost, verbName As String) As String
+        Dim manifest As RemoteControlOfferedManifest = runtime.OfferedManifest()
+        If manifest IsNot Nothing Then
+            For Each verb As RemoteControlOfferedVerb In manifest.Verbs
+                If verb IsNot Nothing AndAlso String.Equals(verb.Name, verbName, StringComparison.Ordinal) AndAlso
+                   verb.Summary.Length > 0 Then Return verb.Summary
+            Next
+        End If
+        Return If(String.IsNullOrEmpty(verbName), "-", verbName)
+    End Function
+
+    Private Shared Function AnswerTone(outcome As RemoteControlSendOutcome) As Tone
+        If outcome Is Nothing OrElse outcome.Answer Is Nothing Then Return Tone.Neutral
+        Select Case outcome.Answer.Status
+            Case RemoteControlStatus.Done, RemoteControlStatus.Accepted : Return Tone.Ok
+            Case RemoteControlStatus.Failed, RemoteControlStatus.Refused : Return Tone.Danger
             Case Else : Return Tone.Warning
         End Select
     End Function

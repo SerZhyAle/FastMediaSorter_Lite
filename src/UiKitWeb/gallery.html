@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sza.UiKit.Web 0.1.0 - reference gallery</title>
+<!-- Sza.UiKit.Web reference gallery (FMSWIN-0578, stage C-3). Opens from a local
+     file: classic script entry, no module loading, no fetch, no external
+     request. Full device width (canon site rule: no max-width caps).
+     The Windows captures beside the components come from the accepted
+     reference gallery of FMSWIN-0572 (temp/FMSWIN-0572/gallery2, deliberately
+     not kept in the repository): when that folder is absent the caption keeps
+     naming the file, and the alt text stands in. -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="glyphs.css">
+<link rel="stylesheet" href="sza-uikit.css">
+<style>
+  /* page chrome of the gallery itself: full width, no max-width cap */
+  body { margin: 0; background: var(--uk-surface-window); color: var(--uk-text-primary);
+         font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: var(--uk-m-text); }
+  a { color: var(--uk-link); }
+  h1 { font-size: calc(var(--uk-m-title-text) * 1.4); margin: 0 }
+  h2 { font-size: var(--uk-m-title-text); margin: 0 0 var(--uk-m-sp4) }
+  .gbar { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
+          gap: var(--uk-m-sp4); padding: var(--uk-m-sp2) var(--uk-m-gutter);
+          background: var(--uk-surface-raised); border-bottom: var(--uk-m-border) solid var(--uk-border) }
+  .gbar label { color: var(--uk-text-muted); font-size: var(--uk-m-text-small) }
+  .ghead { padding: var(--uk-m-sp6) var(--uk-m-gutter) var(--uk-m-sp4) }
+  .ghead p { color: var(--uk-text-muted); max-width: none }
+  main { padding: 0 var(--uk-m-gutter) var(--uk-m-sp7) }
+  section.family { margin-block-end: var(--uk-m-sp7) }
+  .row-demo { border: var(--uk-m-border) solid var(--uk-border-dim); border-radius: var(--uk-m-radius);
+              padding: var(--uk-m-sp4); margin-block-end: var(--uk-m-sp5); background: var(--uk-surface-raised) }
+  .row-head { display: flex; align-items: baseline; gap: var(--uk-m-sp3); margin-block-end: var(--uk-m-sp3) }
+  .row-head .id { color: var(--uk-text-muted); font-family: ui-monospace, Consolas, monospace }
+  .row-note { color: var(--uk-text-muted); font-size: var(--uk-m-text-small) }
+  figure.capture { margin: var(--uk-m-sp5) 0 0; }
+  figure.capture img { max-width: 100%; height: auto; border: var(--uk-m-border) solid var(--uk-border-dim) }
+  figure.capture figcaption { color: var(--uk-text-muted); font-size: var(--uk-m-text-small) }
+  .demo-grid { display: flex; flex-wrap: wrap; gap: var(--uk-m-sp5); align-items: center }
+  .demo-grid > * { flex: none }
+  .glyph-grid { display: flex; flex-wrap: wrap; gap: var(--uk-m-sp4) }
+  .glyph-cell { display: flex; flex-direction: column; align-items: center; gap: var(--uk-m-sp1);
+                width: calc(var(--uk-m-sp6) * 5); font-size: var(--uk-m-text-small); color: var(--uk-text-muted) }
+  .glyph-cell .gi { width: var(--uk-m-header-glyph); height: var(--uk-m-header-glyph); color: var(--uk-text-primary) }
+  .shell-demo { border: var(--uk-m-border) solid var(--uk-border-dim); border-radius: var(--uk-m-radius);
+                overflow: hidden; height: calc(var(--uk-m-sp7) * 10); display: flex }
+  .shell-demo .uk-rail { width: var(--uk-m-rail-default-width); }
+  .na { color: var(--uk-text-muted); font-style: italic }
+</style>
+</head>
+<body>
+
+<div class="gbar">
+  <strong>Sza.UiKit.Web 0.1.0</strong>
+  <label>Тема
+    <select id="g-theme" class="uk-select" style="min-width:0">
+      <option value="dark">Тёмная</option>
+      <option value="light">Светлая</option>
+      <option value="contrast">Контраст</option>
+    </select>
+  </label>
+  <label>Язык
+    <select id="g-lang" class="uk-select" style="min-width:0">
+      <option value="ru">RU</option>
+      <option value="en">EN</option>
+      <option value="ar">AR (RTL)</option>
+    </select>
+  </label>
+  <label>Масштаб
+    <select id="g-scale" class="uk-select" style="min-width:0">
+      <option value="1">100%</option>
+      <option value="1.75">175%</option>
+    </select>
+  </label>
+  <label>Профиль
+    <select id="g-profile" class="uk-select" style="min-width:0">
+      <option value="compact">Компактный</option>
+      <option value="ordinary">Обычный</option>
+    </select>
+  </label>
+  <label>Буфер обмена
+    <select id="g-clip" class="uk-select" style="min-width:0">
+      <option value="allow">Разрешён</option>
+      <option value="deny">Запрещён</option>
+    </select>
+  </label>
+  <a class="uk-link" href="?smoke=1">Проверка (?smoke=1)</a>
+</div>
+
+<div class="ghead">
+  <h1>Sza.UiKit.Web 0.1.0</h1>
+  <p>Reference gallery of the web component library: every family of the accepted interface standard
+     (UI-01..UI-54, owner acceptance 2026-12-04) as its web form, beside the Windows captures of the
+     accepted gallery (FMSWIN-0572). The library extends the vendored catalog kit stylesheet additively
+     and reads the same hooks under PAGE-STYLE 3.15.</p>
+</div>
+
+<main>
+
+<!-- ============ 1. Window and navigation ============ -->
+<section class="family" id="f1">
+  <h2>1. Окно и навигация</h2>
+
+  <div class="row-demo" id="ui-01">
+    <div class="row-head"><span class="id">UI-01</span><strong>Window shell</strong>
+      <span class="row-note">web form: rail + page + status line; the caption bar belongs to the browser</span></div>
+    <div class="shell-demo uk-shell">
+      <nav class="uk-rail">
+        <div class="uk-nav-search"><input class="uk-input" placeholder="Поиск (Ctrl+F)" style="width:100%" aria-label="Поиск"></div>
+        <details open class="uk-group" style="background:none">
+          <summary><span class="uk-tri"></span><span class="uk-group-title">Основные</span></summary>
+          <a class="uk-nav-row uk-nav-indent" aria-current="page"><span class="gi gi-app-settings" aria-hidden="true"></span><span class="uk-nav-caption">Общие</span></a>
+          <a class="uk-nav-row uk-nav-indent"><span class="gi gi-app-theme" aria-hidden="true"></span><span class="uk-nav-caption">Оформление</span></a>
+        </details>
+      </nav>
+      <div class="uk-page">
+        <header class="uk-page-header">
+          <span class="uk-page-glyph"><span class="gi gi-app-settings" aria-hidden="true"></span></span>
+          <span class="uk-title">Общие</span>
+          <span class="uk-purpose">Общие настройки программы</span>
+          <span class="uk-page-commands">
+            <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Поиск по странице (Ctrl+F)" aria-label="Поиск по странице"><span class="gi gi-action-search" aria-hidden="true"></span></button>
+            <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Справка по странице (F1)" aria-label="Справка по странице"><span class="gi gi-app-help" aria-hidden="true"></span></button>
+          </span>
+        </header>
+        <div class="uk-page-body"><p class="row-note">Тело страницы...</p></div>
+        <footer class="uk-status-line"><span>Готово</span><span>26.12.4.1332</span></footer>
+      </div>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-02">
+    <div class="row-head"><span class="id">UI-02</span><strong>Left menu tree</strong>
+      <span class="row-note">raised surface, search band, glyph rows, open page marked by selection ink and weight 600, count at the reading end</span></div>
+    <nav class="uk-rail" style="max-width:var(--uk-m-rail-default-width)">
+      <div class="uk-nav-search"><input class="uk-input" placeholder="Поиск настроек (Ctrl+F)" style="width:100%" aria-label="Поиск настроек"></div>
+      <div class="uk-nav-heading">Основные</div>
+      <a class="uk-nav-row" aria-current="page"><span class="gi gi-app-settings" aria-hidden="true"></span><span class="uk-nav-caption">Общие</span></a>
+      <a class="uk-nav-row"><span class="gi gi-app-theme" aria-hidden="true"></span><span class="uk-nav-caption">Оформление</span></a>
+      <div class="uk-nav-heading">Обмен</div>
+      <a class="uk-nav-row"><span class="gi gi-feature-transfer-queue" aria-hidden="true"></span><span class="uk-nav-caption">Очередь</span><span class="uk-nav-count">3</span></a>
+    </nav>
+  </div>
+
+  <div class="row-demo" id="ui-03">
+    <div class="row-head"><span class="id">UI-03</span><strong>Menu groups</strong>
+      <span class="row-note">every named group folds; click, Enter or Space toggles; a rotating triangle; state kept by the page</span></div>
+    <div style="max-width:var(--uk-m-rail-default-width)">
+      <details class="uk-group" open><summary><span class="uk-tri"></span><span class="uk-group-title">Основные</span><span class="uk-group-count">4</span></summary>
+        <a class="uk-nav-row uk-nav-indent"><span class="gi gi-app-settings" aria-hidden="true"></span><span class="uk-nav-caption">Общие</span></a>
+      </details>
+      <details class="uk-group"><summary><span class="uk-tri"></span><span class="uk-group-title">Обмен</span><span class="uk-group-count">5</span><span class="uk-group-summary"> - папки и сервер</span></summary></details>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-04">
+    <div class="row-head"><span class="id">UI-04</span><strong>Jump row</strong>
+      <span class="row-note">opens another window, never the open page; the nav.open-external mark; tooltip names the target</span></div>
+    <a class="uk-nav-row" data-uk-tip="Открывает окно «Обмен»" style="max-width:var(--uk-m-rail-default-width)"><span class="gi gi-action-send-to" aria-hidden="true"></span><span class="uk-nav-caption">Открыть «Обмен»</span><span class="gi gi-nav-open-external" aria-hidden="true"></span></a>
+  </div>
+
+  <div class="row-demo" id="ui-05">
+    <div class="row-head"><span class="id">UI-05</span><strong>Data tree (places)</strong>
+      <span class="row-note">expander slot (hit area 20 x 20), lazy children, a state per node, a node menu that does not select</span></div>
+    <div style="max-width:var(--uk-m-rail-default-width)">
+      <div class="uk-nav-row"><button type="button" class="uk-btn uk-btn-flat uk-btn-icon" aria-label="Развернуть" style="width:var(--uk-m-target-min);min-height:var(--uk-m-target-min)"><span class="gi gi-nav-expand" aria-hidden="true"></span></button><span class="gi gi-content-folder" aria-hidden="true"></span><span class="uk-nav-caption">Загрузки</span><span class="gi gi-status-ok uk-part" data-part="off" aria-hidden="true"></span></div>
+      <div class="uk-nav-row uk-nav-indent"><span class="gi gi-content-folder" aria-hidden="true"></span><span class="uk-nav-caption">Фото 2026</span></div>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-06">
+    <div class="row-head"><span class="id">UI-06</span><strong>Page header</strong>
+      <span class="row-note">shown inside UI-01: 32-unit band, glyph in identity ink, title, purpose, page commands in fixed order</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-07">
+    <div class="row-head"><span class="id">UI-07</span><strong>Search boxes</strong>
+      <span class="row-note">tree search on top of the tree (UI-02), page search in the page header (UI-01)</span></div>
+    <div class="demo-grid"><input class="uk-input" placeholder="Поиск настроек (Ctrl+F)" aria-label="Поиск настроек"></div>
+  </div>
+
+  <div class="row-demo" id="ui-08">
+    <div class="row-head"><span class="id">UI-08</span><strong>Status line</strong>
+      <span class="row-note">24 units, hairline above, first cell takes the free width; not a place for an error that needs an answer</span></div>
+    <footer class="uk-status-line"><span>Обмен: 3 операции</span><span>Сеть: есть</span></footer>
+  </div>
+
+  <div class="row-demo" id="ui-09">
+    <div class="row-head"><span class="id">UI-09</span><strong>Sparse-page flow</strong>
+      <span class="row-note">fold first, then flow columns; top and reading-start aligned; nothing centred or stretched</span></div>
+    <div class="uk-flow">
+      <details class="uk-group" open><summary><span class="uk-tri"></span><span class="uk-group-title">Группа 1</span></summary><div class="uk-group-body"><p class="row-note">...</p></div></details>
+      <details class="uk-group" open><summary><span class="uk-tri"></span><span class="uk-group-title">Группа 2</span></summary><div class="uk-group-body"><p class="row-note">...</p></div></details>
+    </div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__general__default__live__ru__light__100__compact.png" alt="Windows capture: settings window, general page, light theme, 100%, compact"><figcaption>Windows capture (FMSWIN-0572): settings__general, light, 100%, compact</figcaption></figure>
+</section>
+
+<!-- ============ 2. Groups and rows ============ -->
+<section class="family" id="f2">
+  <h2>2. Группы и строки</h2>
+
+  <div class="row-demo" id="ui-10">
+    <div class="row-head"><span class="id">UI-10</span><strong>Collapsible group</strong>
+      <span class="row-note">24-unit header band: triangle, title, row count, summary while collapsed; body 12 gutter; group commands in one wrapping row</span></div>
+    <details class="uk-group" open>
+      <summary><span class="uk-tri"></span><span class="uk-group-title">Общие</span><span class="uk-group-count">2</span>
+        <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Развернуть все" aria-label="Развернуть все"><span class="gi gi-nav-expand" aria-hidden="true"></span></button>
+      </summary>
+      <div class="uk-group-body">
+        <div class="uk-row"><span class="uk-row-caption">Язык интерфейса</span><span class="uk-row-editor"><input class="uk-input" value="Русский" aria-label="Язык интерфейса"></span><p class="uk-row-desc">Язык меню, сообщений и справки.</p></div>
+        <div class="uk-group-commands">
+          <button type="button" class="uk-btn uk-btn-flat">Сбросить</button>
+          <span class="uk-group-commands-desc">Возвращает значения этой группы к сохранённым.</span>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="row-demo" id="ui-11">
+    <div class="row-head"><span class="id">UI-11</span><strong>Setting row, description and hint</strong>
+      <span class="row-note">caption column, editor beside it, description always visible in muted ink; state line for a refused value; a disabled row keeps its place and says why</span></div>
+    <div class="uk-row"><span class="uk-row-caption">Имя сервера</span><span class="uk-row-editor"><input class="uk-input" value="exchange.local" aria-label="Имя сервера"></span><p class="uk-row-desc">Адрес, по которому устройства находят сервер обмена.</p></div>
+    <div class="uk-row" data-state="error"><span class="uk-row-caption">Порт</span><span class="uk-row-editor"><input class="uk-input" data-state="error" value="7000O" aria-label="Порт"></span><p class="uk-row-desc">Порт TCP сервера обмена.</p><p class="uk-row-state"><span class="gi gi-status-error" aria-hidden="true"></span>Введите число от 1 до 65535.</p></div>
+    <div class="uk-row" data-disabled><span class="uk-row-caption">Сжатие</span><span class="uk-row-editor"><input class="uk-input" value="zstd" disabled aria-label="Сжатие"></span><p class="uk-row-desc">Недоступно, пока не выбран сервер.</p></div>
+    <div class="uk-row uk-row-wide"><span class="uk-row-caption">Заметки</span><span class="uk-row-editor"><textarea class="uk-textarea" aria-label="Заметки">...</textarea></span><p class="uk-row-desc">Свободный текст о ресурсе.</p></div>
+  </div>
+
+  <div class="row-demo" id="ui-12">
+    <div class="row-head"><span class="id">UI-12</span><strong>Apply modes and validation</strong>
+      <span class="row-note">a row writes at once or holds a draft until Apply; a refused value shows the frame, the mark and the line, and nothing is written</span></div>
+    <div class="uk-row"><span class="uk-row-caption">Порог (МБ)</span><span class="uk-row-editor"><input class="uk-input" data-state="error" value="2.5" aria-label="Порог"><button type="button" class="uk-btn">Применить</button></span><p class="uk-row-state"><span class="gi gi-status-error" aria-hidden="true"></span>Только целое число; значение не записано.</p></div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__general__default__live__ru__light__100__compact.png" alt="Windows capture: settings groups and rows"><figcaption>Windows capture (FMSWIN-0572): settings__general, rows and groups</figcaption></figure>
+</section>
+
+<!-- ============ 3. Editors ============ -->
+<section class="family" id="f3">
+  <h2>3. Редакторы</h2>
+
+  <div class="row-demo" id="ui-13">
+    <div class="row-head"><span class="id">UI-13</span><strong>Check box and other on/off options</strong>
+      <span class="row-note">14-unit square box first, tick, mixed state; radio set heads with a caption, round boxes; a dependent row is indented</span></div>
+    <label class="uk-check"><input type="checkbox" class="uk-checkbox" checked><span>Автозапуск</span></label>
+    <label class="uk-check"><input type="checkbox" class="uk-checkbox"><span>Проверять обновления<span class="uk-check-desc"> - раз в день</span></span></label>
+    <label class="uk-check"><input type="checkbox" class="uk-checkbox" aria-label="Частично"><span>Частично (mixed)</span></label>
+    <fieldset class="uk-radio-set">
+      <span class="uk-radio-set-caption">Режим окна</span>
+      <label class="uk-check"><input type="radio" name="g13" class="uk-radio" checked><span>Обычный</span></label>
+      <label class="uk-check"><input type="radio" name="g13" class="uk-radio"><span>Компактный</span></label>
+    </fieldset>
+    <div class="uk-row uk-row-dependent"><span class="uk-row-caption">Задержка (с)</span><span class="uk-row-editor"><input type="number" class="uk-number" value="5" aria-label="Задержка"></span></div>
+  </div>
+
+  <div class="row-demo" id="ui-14">
+    <div class="row-head"><span class="id">UI-14</span><strong>Choice editor</strong>
+      <span class="row-note">drop-down 24 high, caret in a 20-unit end slot</span></div>
+    <select class="uk-select" aria-label="Язык интерфейса"><option>Русский</option><option>English</option></select>
+  </div>
+
+  <div class="row-demo" id="ui-15">
+    <div class="row-head"><span class="id">UI-15</span><strong>Text editor, read-only text, path</strong>
+      <span class="row-note">placeholder in muted ink; read-only text is selectable; a path is a left-to-right edit plus a browse button</span></div>
+    <div class="demo-grid">
+      <input class="uk-input" placeholder="Имя профиля" aria-label="Имя профиля">
+      <textarea class="uk-textarea" aria-label="Описание">Многострочное описание...</textarea>
+      <span class="uk-readonly">Только для чтения - можно выделить</span>
+      <span class="uk-path-row"><input class="uk-input uk-path" value="C:\Users\serzh\Pictures" aria-label="Путь"><button type="button" class="uk-btn"><span class="gi gi-action-choose-folder" aria-hidden="true"></span>Обзор..</button></span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-16">
+    <div class="row-head"><span class="id">UI-16</span><strong>Number editor</strong>
+      <span class="row-note">72 x 24, tabular figures, spin column of two halves, unit outside and muted; slider is the other number form</span></div>
+    <div class="demo-grid">
+      <span class="uk-number-wrap"><input type="number" class="uk-number" value="72" aria-label="Качество"><span class="uk-spin"><button type="button" aria-label="Больше">+</button><button type="button" aria-label="Меньше">-</button></span></span><span class="uk-unit">% - качество JPEG</span>
+      <input type="range" class="uk-slider" min="0" max="100" value="40" aria-label="Масштаб предпросмотра">
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-17">
+    <div class="row-head"><span class="id">UI-17</span><strong>Shortcut editor</strong>
+      <span class="row-note">key caps joined by plus; the chord always reads left to right</span></div>
+    <div class="demo-grid">
+      <span class="uk-keycaps"><span class="uk-keycap">Ctrl</span><span class="uk-plus">+</span><span class="uk-keycap">Shift</span><span class="uk-plus">+</span><span class="uk-keycap">S</span></span>
+      <button type="button" class="uk-btn">Изменить..</button><button type="button" class="uk-btn uk-btn-flat">Сбросить</button>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-18">
+    <div class="row-head"><span class="id">UI-18</span><strong>Secret editor (PIN, password)</strong>
+      <span class="row-note">masked dots only, never the value; a stored secret is shown as the status.ok mark with the word «задан»</span></div>
+    <div class="demo-grid">
+      <input type="password" class="uk-password" value="secret" aria-label="Пароль">
+      <span class="uk-part"><span class="gi gi-status-ok" aria-hidden="true"></span>задан</span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-19">
+    <div class="row-head"><span class="id">UI-19</span><strong>Editor states</strong>
+      <span class="row-note">focus is a frame with an inner line in the accent ring (tab through); refused value - the same frame in danger; disabled has its own fill, frame and ink</span></div>
+    <div class="demo-grid">
+      <input class="uk-input" value="Фокус - нажмите Tab" aria-label="Фокус">
+      <input class="uk-input" data-state="error" value="отказ" aria-label="Отказ">
+      <input class="uk-input" value="недоступен" disabled aria-label="Недоступен">
+    </div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__documents-converter__default__live__ru__light__100__compact.png" alt="Windows capture: settings editors"><figcaption>Windows capture (FMSWIN-0572): settings__documents-converter, editors</figcaption></figure>
+</section>
+
+<!-- ============ 4. Buttons and commands ============ -->
+<section class="family" id="f4">
+  <h2>4. Кнопки и команды</h2>
+
+  <div class="row-demo" id="ui-20">
+    <div class="row-head"><span class="id">UI-20</span><strong>Buttons</strong>
+      <span class="row-note">24 high, optional leading glyph or swatch; default carries the accent ring (one per bar); destructive is danger ink and frame on the neutral face; answers at least 72 wide</span></div>
+    <div class="demo-grid">
+      <button type="button" class="uk-btn"><span class="gi gi-action-save" aria-hidden="true"></span>Сохранить</button>
+      <button type="button" class="uk-btn uk-btn-primary">ОК</button>
+      <button type="button" class="uk-btn uk-btn-destructive"><span class="gi gi-action-delete" aria-hidden="true"></span>Удалить</button>
+      <button type="button" class="uk-btn uk-btn-swatch" data-uk-tip="Цвет рамки" aria-label="Цвет рамки">Рамка</button>
+      <button type="button" class="uk-btn uk-btn-answer">Отмена</button>
+      <button type="button" class="uk-btn uk-btn-flat">Файл</button>
+      <button type="button" class="uk-btn uk-btn-flat uk-btn-toggle" aria-pressed="true">Только чтение</button>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-21">
+    <div class="row-head"><span class="id">UI-21</span><strong>Glyph-only controls and their names</strong>
+      <span class="row-note">a control with no caption owes a tooltip and an accessible name</span></div>
+    <div class="demo-grid">
+      <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Справка по странице (F1)" aria-label="Справка по странице"><span class="gi gi-app-help" aria-hidden="true"></span></button>
+      <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Обновить (F5)" aria-label="Обновить"><span class="gi gi-action-refresh" aria-hidden="true"></span></button>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-22">
+    <div class="row-head"><span class="id">UI-22</span><strong>Command bar</strong>
+      <span class="row-note">28 high: the primary command first as the ringed button, flat buttons, «Ещё» for the rest, the destructive set apart, the count and refresh at the reading end</span></div>
+    <div class="uk-command-bar">
+      <button type="button" class="uk-btn uk-btn-primary">Добавить</button>
+      <button type="button" class="uk-btn uk-btn-flat">Изменить</button>
+      <button type="button" class="uk-btn uk-btn-flat uk-btn-toggle" aria-pressed="false">Только активные</button>
+      <sza-menu>
+        <button type="button" class="uk-btn uk-btn-flat" data-menu-open>Ещё<span class="gi gi-nav-dropdown" aria-hidden="true"></span></button>
+        <ul class="uk-menu-list">
+          <li><button type="button"><span class="gi gi-action-export" aria-hidden="true"></span>Экспорт<span class="uk-menu-key">Ctrl+E</span></button></li>
+          <li data-separator></li>
+          <li><button type="button"><span class="gi gi-action-confirm" aria-hidden="true"></span>Проверить</button></li>
+        </ul>
+      </sza-menu>
+      <button type="button" class="uk-btn uk-btn-flat uk-cmd-destructive">Удалить</button>
+      <span class="uk-cmd-count">3 выбрано</span>
+      <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-uk-tip="Обновить (F5)" aria-label="Обновить"><span class="gi gi-action-refresh" aria-hidden="true"></span></button>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-23">
+    <div class="row-head"><span class="id">UI-23</span><strong>Menus and context menus</strong>
+      <span class="row-note">rows 24 (min 176, square corners), glyph slot, muted shortcut at the reading end, current row in SelectionFill, destructive item, 1-unit separator; arrows move, Esc closes</span></div>
+    <sza-menu>
+      <button type="button" class="uk-btn" data-menu-open>Меню<span class="gi gi-nav-dropdown" aria-hidden="true"></span></button>
+      <ul class="uk-menu-list">
+        <li><button type="button"><span class="gi gi-action-confirm" aria-hidden="true"></span>Включить</button></li>
+        <li><button type="button"><span class="gi gi-action-rename" aria-hidden="true"></span>Переименовать<span class="uk-menu-key">F2</span></button></li>
+        <li data-separator></li>
+        <li data-destructive><button type="button"><span class="gi gi-action-delete" aria-hidden="true"></span>Удалить<span class="uk-menu-key">Del</span></button></li>
+      </ul>
+    </sza-menu>
+  </div>
+
+  <div class="row-demo" id="ui-24">
+    <div class="row-head"><span class="id">UI-24</span><strong>Link, shortcut text, rule</strong></div>
+    <div class="demo-grid">
+      <a class="uk-link" href="#f1">Ссылка на раздел</a>
+      <span class="uk-keycaps"><span class="uk-keycap">Ctrl</span><span class="uk-plus">+</span><span class="uk-keycap">F</span></span>
+    </div>
+    <hr class="uk-rule">
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__resources__default__live__ru__light__100__compact.png" alt="Windows capture: command bar and lists"><figcaption>Windows capture (FMSWIN-0572): settings__resources, commands</figcaption></figure>
+</section>
+
+<!-- ============ 5. Lists and details ============ -->
+<section class="family" id="f5">
+  <h2>5. Списки и детали</h2>
+
+  <div class="row-demo" id="ui-25">
+    <div class="row-head"><span class="id">UI-25</span><strong>List with columns</strong>
+      <span class="row-note">header 24 with sort triangle; rows 20 with zebra and no grid lines; leading state glyph; numbers end-aligned in tabular figures; user data may ellipsize</span></div>
+    <div class="uk-list-frame"><table class="uk-list">
+      <thead><tr><th class="uk-cell-state" aria-label="Состояние"></th><th>Имя</th><th data-sort="asc">Изменён</th><th class="uk-num">Размер</th></tr></thead>
+      <tbody>
+        <tr data-selected data-focused><td class="uk-cell-state"><span class="gi gi-status-ok" aria-hidden="true"></span></td><td>Отчёт.docx</td><td>02.12.2026</td><td class="uk-num">24 576</td></tr>
+        <tr><td class="uk-cell-state"><span class="gi gi-status-warning" aria-hidden="true"></span></td><td>Скан.png</td><td>01.12.2026</td><td class="uk-num">1 048 576</td></tr>
+        <tr><td class="uk-cell-state"><span class="gi gi-status-locked" aria-hidden="true"></span></td><td>Архив.7z - очень длинное имя файла будет обрезано, полное значение в подсказке</td><td>28.11.2026</td><td class="uk-num">8 388 608</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+
+  <div class="row-demo" id="ui-26">
+    <div class="row-head"><span class="id">UI-26</span><strong>Selection</strong>
+      <span class="row-note">a selected row focused and not, a hovered row; the open page is marked by more than colour (weight 600 in the rail)</span></div>
+    <div class="uk-list-frame"><table class="uk-list"><tbody>
+      <tr data-selected><td>Выбранная строка (фокуса нет)</td></tr>
+      <tr data-selected data-focused><td>Выбранная и в фокусе</td></tr>
+      <tr><td>Обычная строка</td></tr>
+    </tbody></table></div>
+  </div>
+
+  <div class="row-demo" id="ui-27">
+    <div class="row-head"><span class="id">UI-27</span><strong>Details pane</strong>
+      <span class="row-note">directly under the list: selected name in weight 600, muted key and selectable value; one muted line when nothing is selected</span></div>
+    <div class="uk-details">
+      <span class="uk-details-name">Отчёт.docx</span>
+      <div class="uk-details-pair"><span class="uk-details-key">Изменён</span><span class="uk-details-value">02.12.2026 14:03</span></div>
+      <div class="uk-details-pair"><span class="uk-details-key">Размер</span><span class="uk-details-value">24 576</span></div>
+    </div>
+    <div class="uk-details"><span class="uk-details-empty">Ничего не выбрано</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-28">
+    <div class="row-head"><span class="id">UI-28</span><strong>Placeholder, empty, loading, error</strong>
+      <span class="row-note">a muted line that says why the place is empty, with the one command that fills it; loading - an indeterminate bar and words; an error is a bar with its one command</span></div>
+    <div class="uk-empty">Пока нет операций.<button type="button" class="uk-btn uk-btn-flat">Добавить</button></div>
+    <div class="uk-empty"><span class="uk-loading-bar" aria-hidden="true"></span>Загружается список...</div>
+    <div class="uk-notice uk-notice-error"><span class="gi gi-status-error" aria-hidden="true"></span><span class="uk-notice-text">Список не загрузился: сервер недоступен.</span><button type="button" class="uk-btn uk-btn-flat">Повторить</button></div>
+  </div>
+
+  <div class="row-demo" id="ui-29">
+    <div class="row-head"><span class="id">UI-29</span><strong>Controls of a hand-written body</strong>
+      <span class="row-note">web meaning: the library's public controls compose a page body - list, command bar, bar surface, text box, tree, chip, rows, glyph, state strip, empty state</span></div>
+    <div class="uk-notice uk-notice-info"><span class="gi gi-app-info" aria-hidden="true"></span><span class="uk-notice-text">Страница собирается только из публичных элементов библиотеки.</span></div>
+    <div class="uk-copy" style="margin-block-start:var(--uk-m-sp4)"><span class="uk-copy-value">compose(body).from(publicControls)</span></div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__hotkeys__default__live__ru__light__100__compact.png" alt="Windows capture: list with columns"><figcaption>Windows capture (FMSWIN-0572): settings__hotkeys, the column list</figcaption></figure>
+</section>
+
+<!-- ============ 6. Feedback and status ============ -->
+<section class="family" id="f6">
+  <h2>6. Обратная связь и состояние</h2>
+
+  <div class="row-demo" id="ui-30">
+    <div class="row-head"><span class="id">UI-30</span><strong>Information, success, warning, error and lock bars</strong>
+      <span class="row-note">2-unit line at the reading start in the status ink, a tint, the glyph, the text, at most one button and one link</span></div>
+    <div class="uk-notice uk-notice-info"><span class="gi gi-app-info" aria-hidden="true"></span><span class="uk-notice-text">Обмен работает в локальном режиме.</span><a class="uk-link" href="#f6">Подробнее</a></div>
+    <div class="uk-notice uk-notice-success"><span class="gi gi-status-ok" aria-hidden="true"></span><span class="uk-notice-text">Проверка завершена: ошибок нет.</span><button type="button" class="uk-btn uk-btn-flat">Отчёт</button></div>
+    <div class="uk-notice uk-notice-warning"><span class="gi gi-status-warning" aria-hidden="true"></span><span class="uk-notice-text">Свободно 5% места.</span></div>
+    <div class="uk-notice uk-notice-error"><span class="gi gi-status-error" aria-hidden="true"></span><span class="uk-notice-text">Не удалось подключиться.</span><button type="button" class="uk-btn uk-btn-flat">Повторить</button></div>
+    <div class="uk-notice uk-notice-lock"><span class="gi gi-status-locked" aria-hidden="true"></span><span class="uk-notice-text">Раздел заблокирован администратором.</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-31">
+    <div class="row-head"><span class="id">UI-31</span><strong>The four part states</strong>
+      <span class="row-note">absent shows nothing and says nothing; a state is never colour alone - the shape and a word say the same</span></div>
+    <div class="demo-grid">
+      <span class="uk-part" data-part="off"><span class="gi gi-status-locked" aria-hidden="true"></span>выключено</span>
+      <span class="uk-part" data-part="broken"><span class="gi gi-status-error" aria-hidden="true"></span>неисправно</span>
+      <span class="uk-part" data-part="restricted"><span class="gi gi-status-warning" aria-hidden="true"></span>ограничено</span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-32">
+    <div class="row-head"><span class="id">UI-32</span><strong>Progress</strong>
+      <span class="row-note">120 x 8, always with its count in words; indeterminate when the total is unknown</span></div>
+    <div class="demo-grid">
+      <span class="uk-progress-row"><span class="uk-progress"><span class="uk-progress-fill" style="width:40%"></span></span><span class="uk-progress-words">Обработано 4 из 10</span></span>
+      <span class="uk-progress-row"><span class="uk-progress" data-indeterminate><span class="uk-progress-fill"></span></span><span class="uk-progress-words">Выполняется...</span></span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-33">
+    <div class="row-head"><span class="id">UI-33</span><strong>Tooltips</strong>
+      <span class="row-note">one or two lines, raised surface, 1-unit border, 6 x 2 padding, up to 480 wide, wrapping</span></div>
+    <button type="button" class="uk-btn" data-uk-tip="Проверяет целостность архива перед извлечением">Наведите для подсказки</button>
+  </div>
+
+  <div class="row-demo" id="ui-34">
+    <div class="row-head"><span class="id">UI-34</span><strong class="na">Tabs - no component, by the owner's confirmation</strong>
+      <span class="row-note">UI-34 has no user among the seven windows and was confirmed N/A at the acceptance of 2026-12-04; the library names it the same way and ships no tab control</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-35">
+    <div class="row-head"><span class="id">UI-35</span><strong class="na">Scroll bars - native, by the accepted form</strong>
+      <span class="row-note">the accepted form is the system bar; on the web the browser owns the scroll bar, so the library draws none of its own</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-36">
+    <div class="row-head"><span class="id">UI-36</span><strong>Floating notice and on-air chip</strong>
+      <span class="row-note">glyph, words, elapsed time and one button; a transient notice dismisses itself</span></div>
+    <button type="button" class="uk-btn" id="g-chip-btn">Показать уведомление</button>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/share-main__overview__default__live__ru__light__100__compact.png" alt="Windows capture: floating notice and on-air chip"><figcaption>Windows capture (FMSWIN-0572): share-main__overview, notice chip and bars</figcaption></figure>
+</section>
+
+<!-- ============ 7. Dialogs ============ -->
+<section class="family" id="f7">
+  <h2>7. Диалоги</h2>
+
+  <div class="row-demo" id="ui-37">
+    <div class="row-head"><span class="id">UI-37</span><strong>Dialog frame</strong>
+      <span class="row-note">caption bar with the close button only; body 12 padding; answer row 40 with a hairline; answers at the reading end in the order Cancel, Apply, OK; the default carries the ring</span></div>
+    <button type="button" class="uk-btn uk-btn-primary" id="g-dialog-btn">Открыть диалог</button>
+  </div>
+
+  <div class="row-demo" id="ui-38">
+    <div class="row-head"><span class="id">UI-38</span><strong>The nine dialog frames</strong>
+      <span class="row-note">D1 question shown; D2 progress, D3 report, D4 secret, D5 item editor, D6 picker, D7 wizard, D8 hand-over, D9 floating notice all build on the same frame below - the page-level dialog patterns of the library</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-39">
+    <div class="row-head"><span class="id">UI-39</span><strong>Message inside a dialog</strong>
+      <span class="row-note">status glyph, a heading in weight 600 that is the question itself, the consequences in the detail ink</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-40">
+    <div class="row-head"><span class="id">UI-40</span><strong>Opening a window</strong>
+      <span class="row-note">web meaning: one opener per dialog, the overlay owns the z-order, Esc and the overlay click close, focus stays inside</span></div>
+  </div>
+
+  <sza-dialog id="g-dialog">
+    <div class="uk-dialog" data-width="medium" role="dialog" aria-modal="true" aria-label="Удалить ресурс?">
+      <div class="uk-dialog-caption"><span class="uk-dialog-title">Удалить ресурс?</span>
+        <button type="button" class="uk-btn uk-btn-flat uk-btn-icon" data-close aria-label="Закрыть"><span class="gi gi-nav-close" aria-hidden="true"></span></button>
+      </div>
+      <div class="uk-dialog-body">
+        <div class="uk-dialog-message">
+          <span class="gi gi-status-warning" aria-hidden="true"></span>
+          <div>
+            <div class="uk-dialog-heading">Удалить ресурс «Общий диск»?</div>
+            <div class="uk-dialog-detail">Устройства потеряют доступ к файлам ресурса. Действие нельзя отменить.</div>
+          </div>
+        </div>
+      </div>
+      <div class="uk-answer-row">
+        <button type="button" class="uk-btn uk-btn-answer-secondary" data-answer>Не удалять</button>
+        <button type="button" class="uk-btn uk-btn-answer uk-btn-destructive" data-answer>Удалить</button>
+      </div>
+    </div>
+  </sza-dialog>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__res_Edit__default__live__ru__light__100__compact.png" alt="Windows capture: dialog frame"><figcaption>Windows capture (FMSWIN-0572): settings__res_Edit, the dialog frame</figcaption></figure>
+</section>
+
+<!-- ============ 8. Icons ============ -->
+<section class="family" id="f8">
+  <h2>8. Иконки</h2>
+
+  <div class="row-demo" id="ui-41">
+    <div class="row-head"><span class="id">UI-41</span><strong>Glyph set</strong>
+      <span class="row-note">the vendored glyph set as generated CSS masks (136 meanings, one single-colour silhouette each, currentColor); a meaning the set lacks is never drawn as a stand-in</span></div>
+    <div class="glyph-grid">
+      <span class="glyph-cell"><span class="gi gi-action-save" aria-hidden="true"></span>action.save</span>
+      <span class="glyph-cell"><span class="gi gi-action-delete" aria-hidden="true"></span>action.delete</span>
+      <span class="glyph-cell"><span class="gi gi-action-copy" aria-hidden="true"></span>action.copy</span>
+      <span class="glyph-cell"><span class="gi gi-action-search" aria-hidden="true"></span>action.search</span>
+      <span class="glyph-cell"><span class="gi gi-action-refresh" aria-hidden="true"></span>action.refresh</span>
+      <span class="glyph-cell"><span class="gi gi-app-settings" aria-hidden="true"></span>app.settings</span>
+      <span class="glyph-cell"><span class="gi gi-app-help" aria-hidden="true"></span>app.help</span>
+      <span class="glyph-cell"><span class="gi gi-content-folder" aria-hidden="true"></span>content.folder</span>
+      <span class="glyph-cell"><span class="gi gi-status-ok" aria-hidden="true"></span>status.ok</span>
+      <span class="glyph-cell"><span class="gi gi-status-warning" aria-hidden="true"></span>status.warning</span>
+      <span class="glyph-cell"><span class="gi gi-status-error" aria-hidden="true"></span>status.error</span>
+      <span class="glyph-cell"><span class="gi gi-status-locked" aria-hidden="true"></span>status.locked</span>
+      <span class="glyph-cell"><span class="gi gi-status-unknown" aria-hidden="true"></span>status.unknown</span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-42">
+    <div class="row-head"><span class="id">UI-42</span><strong>Glyphs in the tree</strong>
+      <span class="row-note">16 units, monochrome in the row's text ink (selection ink on the open row); shown in UI-02</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-43">
+    <div class="row-head"><span class="id">UI-43</span><strong>Glyph in a page header</strong>
+      <span class="row-note">the same glyph at 20 units in the identity ink of the page; shown in UI-01</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-44">
+    <div class="row-head"><span class="id">UI-44</span><strong>Status glyphs and tones</strong>
+      <span class="row-note">a tone never stands alone - the shape and a word say the same</span></div>
+    <div class="demo-grid">
+      <span class="uk-part" data-part="off"><span class="gi gi-status-ok" aria-hidden="true"></span>успех</span>
+      <span class="uk-part" data-part="restricted"><span class="gi gi-status-warning" aria-hidden="true"></span>предупреждение</span>
+      <span class="uk-part" data-part="broken"><span class="gi gi-status-error" aria-hidden="true"></span>ошибка</span>
+      <span class="uk-part" data-part="off"><span class="gi gi-status-locked" aria-hidden="true"></span>заблокировано</span>
+      <span class="uk-part" data-part="off"><span class="gi gi-app-info" aria-hidden="true"></span>сведения</span>
+    </div>
+  </div>
+
+  <div class="row-demo" id="ui-45">
+    <div class="row-head"><span class="id">UI-45</span><strong>Glyph direction</strong>
+      <span class="row-note">the mirrored meanings (nav.back and its kin) flip in right-to-left; switch the language to AR above - the generated mirror rule follows IconMap.RtlMirroredGlyphIds</span></div>
+    <div class="demo-grid">
+      <span class="glyph-cell"><span class="gi gi-nav-back" aria-hidden="true"></span>nav.back</span>
+      <span class="glyph-cell"><span class="gi gi-nav-forward" aria-hidden="true"></span>nav.forward</span>
+      <span class="glyph-cell"><span class="gi gi-nav-open-external" aria-hidden="true"></span>nav.open-external</span>
+    </div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__general__default__live__ru__light__100__compact.png" alt="Windows capture: glyphs in the tree and header"><figcaption>Windows capture (FMSWIN-0572): settings__general, glyphs</figcaption></figure>
+</section>
+
+<!-- ============ 9. Cross-cutting approaches ============ -->
+<section class="family" id="f9">
+  <h2>9. Сквозные подходы</h2>
+
+  <div class="row-demo" id="ui-46">
+    <div class="row-head"><span class="id">UI-46</span><strong>Colour roles and themes</strong>
+      <span class="row-note">one palette of generated roles in dark (default), light and contrast; switch the theme above - the same attribute the catalog kit stylesheet reads</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-47">
+    <div class="row-head"><span class="id">UI-47</span><strong>Sizes, type and spacing</strong>
+      <span class="row-note">every size, type and spacing value is a generated custom property; the profile switch above selects compact (default) or ordinary metrics</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-48">
+    <div class="row-head"><span class="id">UI-48</span><strong>Scale</strong>
+      <span class="row-note">the scale switch above (100% / 175%) multiplies the generated metrics through --uk-scale</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-49">
+    <div class="row-head"><span class="id">UI-49</span><strong>Right-to-left</strong>
+      <span class="row-note">logical edges: switch the language to AR above - the layout mirrors as a whole; paths, addresses and key chords stay left to right</span></div>
+    <div class="demo-grid"><span class="uk-path-row"><input class="uk-input uk-path" value="C:\path\stays\ltr" aria-label="Путь"></span></div>
+  </div>
+
+  <div class="row-demo" id="ui-50">
+    <div class="row-head"><span class="id">UI-50</span><strong>Keyboard and focus</strong>
+      <span class="row-note">focus is always visible as a 1-unit dotted rectangle (inset on buttons) or a frame; keyboard order follows the reading order</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-51">
+    <div class="row-head"><span class="id">UI-51</span><strong>Screen-reader names</strong>
+      <span class="row-note">every glyph-only control carries aria-label and a tooltip; the dialog is aria-modal with an accessible name</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-52">
+    <div class="row-head"><span class="id">UI-52</span><strong>Strings and languages</strong>
+      <span class="row-note">library strings are keyed by the Russian source string; the consumer extends or replaces the table through SzaUiKit.strings - the language switch above demonstrates the hook</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-53">
+    <div class="row-head"><span class="id">UI-53</span><strong class="na">Window placement - no web meaning</strong>
+      <span class="row-note">a browser page owns no window placement: the browser decides size, position and monitors. The library names the row and ships nothing for it.</span></div>
+  </div>
+
+  <div class="row-demo" id="ui-54">
+    <div class="row-head"><span class="id">UI-54</span><strong>Help route</strong>
+      <span class="row-note">web meaning: the help mark of the page header links the page's help surface; shown in UI-01 (F1 opens it on Windows, the link opens it on the web)</span></div>
+    <a class="uk-link" href="#f1"><span class="gi gi-app-help" aria-hidden="true"></span> Справка по странице</a>
+  </div>
+
+  <div class="row-demo" id="f9-copy">
+    <div class="row-head"><span class="id">FileDO</span><strong>Copy box and disclosure</strong>
+      <span class="row-note">the drop-in patterns of the FileDO input (FMSWIN-0620): a copy box with the clipboard fallback, and a disclosure; deny the clipboard above to see the fallback</span></div>
+    <sza-copy value="npm i nothing - vendor the folder" aria-label="Копировать команду"></sza-copy>
+    <div class="demo-grid" style="margin-block-start:var(--uk-m-sp4)">
+      <details class="uk-disclosure"><summary><span class="uk-tri"></span>Как встроить библиотеку</summary>
+        <div class="uk-disclosure-body"><p class="row-note">Скопируйте папку целиком, запишите версию в свой журнал вендоринга и подключите три файла стилей и один скрипт.</p></div>
+      </details>
+    </div>
+  </div>
+
+  <figure class="capture"><img loading="lazy" src="../../temp/FMSWIN-0572/gallery2/settings__general__default__live__ru__dark__175__compact.png" alt="Windows capture: dark theme, 175 percent scale"><figcaption>Windows capture (FMSWIN-0572): settings__general, dark, 175%, compact - the theme, scale and RTL switches beside the same captures</figcaption></figure>
+</section>
+
+</main>
+
+<script src="sza-uikit.js"></script>
+<script>
+/* gallery-local wiring: the switches drive the library's hooks */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function apply() {
+    var t = $('g-theme').value, l = $('g-lang').value, s = $('g-scale').value,
+        p = $('g-profile').value, c = $('g-clip').value;
+    if (window.SzaUiKit) { window.SzaUiKit.setTheme(t); window.SzaUiKit.setLang(l); }
+    document.documentElement.setAttribute('data-uk-profile', p);
+    document.documentElement.style.setProperty('--uk-scale', s);
+    document.querySelectorAll('sza-copy').forEach(function (el) {
+      if (c === 'deny') { el.setAttribute('data-deny', ''); } else { el.removeAttribute('data-deny'); }
+    });
+  }
+  ['g-theme', 'g-lang', 'g-scale', 'g-profile', 'g-clip'].forEach(function (id) {
+    $(id).addEventListener('change', apply);
+  });
+  apply();
+  var dlg = $('g-dialog');
+  $('g-dialog-btn').addEventListener('click', function () { dlg.open(); });
+  $('g-chip-btn').addEventListener('click', function () {
+    if (window.SzaUiKit) { window.SzaUiKit.notice('Идёт передача: 2 из 5', { glyph: 'feature-transfer-queue', elapsed: '00:12' }); }
+  });
+})();
+</script>
+</body>
+</html>

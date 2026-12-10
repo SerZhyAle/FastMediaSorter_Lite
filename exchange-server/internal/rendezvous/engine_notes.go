@@ -74,6 +74,12 @@ func (e *Engine) handleNotesPut(cs *ControlStream, sess *Session, m *wire.NotesP
 	if e.cfg.Accounts.IsGuest(acct) {
 		return refuse(wire.ReasonNotPermitted, "guest")
 	}
+	if e.cfg.Faults != nil {
+		if handled, keep := e.cfg.Faults.BeforeNotesPut(cs, sess, m); handled {
+			status = logx.AuditRefusal("fault-injected")
+			return keep
+		}
+	}
 
 	// A tombstone has no box: one that came along is dropped. A box is kept as compact JSON, the form the store
 	// holds and the answers carry, so it is measured in that form (items FG and T: a server never accepts what it
@@ -229,10 +235,19 @@ func (e *Engine) handleNotesList(cs *ControlStream, sess *Session, m *wire.Notes
 		}
 	}
 
-	page, more, err := notesPage(recs)
+	pageCap := 0
+	if e.cfg.Faults != nil {
+		pageCap = e.cfg.Faults.NotesListPageCap(acct)
+	}
+	page, more, err := notesPageCap(recs, pageCap)
 	if err != nil {
 		e.cfg.Log.Error("notes-list-failed", logx.Device(dev), logx.Login(acct), logx.Text("why", "encode"))
 		return false
+	}
+	if e.cfg.Faults != nil {
+		if handled, keep := e.cfg.Faults.BeforeNotesList(cs, sess, m, page, more, full, revision, horizon); handled {
+			return keep
+		}
 	}
 	return cs.Send(&wire.NotesChanges{NotesRevision: revision, NotesHorizon: horizon, Records: page, More: more, Full: full}) == nil
 }
@@ -251,6 +266,10 @@ func notesFrameLen(recs []wire.NoteRecord) (int, error) {
 // FG (a server never accepts what it could not deliver) makes one record fit alone. The size of each record is
 // measured with the codec itself, so the page cannot disagree with the frame it is sent in.
 func notesPage(recs []notes.Record) (page []wire.NoteRecord, more bool, err error) {
+	return notesPageCap(recs, 0)
+}
+
+func notesPageCap(recs []notes.Record, maxRecords int) (page []wire.NoteRecord, more bool, err error) {
 	base, err := notesFrameBase()
 	if err != nil {
 		return nil, false, err
@@ -258,6 +277,9 @@ func notesPage(recs []notes.Record) (page []wire.NoteRecord, more bool, err erro
 	page = make([]wire.NoteRecord, 0, min(len(recs), 64))
 	used := base
 	for i, r := range recs {
+		if maxRecords > 0 && i > 0 && len(page) >= maxRecords {
+			return page, true, nil
+		}
 		nr := noteRecord(r)
 		one, err := notesFrameLen([]wire.NoteRecord{nr})
 		if err != nil {

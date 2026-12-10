@@ -143,12 +143,20 @@ Public Class AppCommandsTests
                                             CommandRisk.WritesUserData, CommandRisk.Safe)
             ' L0318: reading what the window holds or shows is a rule-13 class above safe.
             If o.GetString("name") = "file current" OrElse o.GetString("name") = "screenshot window" Then expectedRisk = CommandRisk.ReadsUserData
+            ' FMSWIN-0625: the six Windows power verbs carry REMOTE-CONTROL 0.11 rule 21's class.
+            If o.GetString("name") = "device lock" OrElse o.GetString("name") = "device screen-off" OrElse
+               o.GetString("name") = "device sleep" OrElse o.GetString("name") = "device hibernate" OrElse
+               o.GetString("name") = "device restart" OrElse o.GetString("name") = "device shutdown" Then expectedRisk = CommandRisk.DevicePower
             Assert.Equal(expectedRisk, o.GetString("risk"))
         Next
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
                       "stream-catalog build", "stream-catalog check",
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
-                      "slideshow start", "slideshow stop", "screenshot window", "settings open"}, names.ToArray())
+                      "slideshow start", "slideshow stop", "screenshot window", "settings open",
+                      "device status", "device volume-get", "device volume-set", "device media-control",
+                      "device lock", "device screen-off", "device keep-awake", "device brightness-set",
+                      "device notify", "device ring", "device sleep", "device hibernate",
+                      "device power-cancel", "device restart", "device shutdown"}, names.ToArray())
     End Sub
 
     <Fact>
@@ -1009,9 +1017,10 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_nine_drive_verbs_are_new_in_1_1_and_refuse_a_cold_start()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6), 1.3 added `commands --developer` (FMSWIN-0421) and
-        ' 1.4 added `settings open` (FMSWIN-0393 30-B2); the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.4", ViewerCommandTable.CliVersion)
+        ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6), 1.3 added `commands --developer` (FMSWIN-0421),
+        ' 1.4 added `settings open` (FMSWIN-0393 30-B2), 1.5 added the 15 `device *` verbs (FMSWIN-0625) and
+        ' 1.6 marked the viewer's own window verbs remote (FMSWIN-0630); the drive verbs still say they are new in 1.1.
+        Assert.Equal("1.6", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)

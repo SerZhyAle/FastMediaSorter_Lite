@@ -53,7 +53,7 @@
 
     <Style x:Key="Dialog.DestructiveAnswer" TargetType="{x:Type Button}" BasedOn="{StaticResource Dialog.AnswerButton}">
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
-        <Setter Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
     </Style>
     <!-- 04-O end: DialogFrame -->
 

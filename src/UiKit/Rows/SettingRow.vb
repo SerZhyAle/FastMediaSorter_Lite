@@ -107,7 +107,7 @@ Namespace Rows
 
         Protected Overrides Function MeasureOverride(constraint As Size) As Size
             Dim m As RowModel = Model
-            If m IsNot Nothing AndAlso m.Arrangement = RowArrangement.Stacked AndAlso Not Double.IsInfinity(constraint.Width) Then
+            If m IsNot Nothing AndAlso m.Arrangement = RowArrangement.Stacked AndAlso m.HasCaption AndAlso Not Double.IsInfinity(constraint.Width) Then
                 If Double.IsNaN(_lastWidth) OrElse Math.Abs(constraint.Width - _lastWidth) > 0.5 Then
                     _lastWidth = constraint.Width
                     Dim capLimit As Double = GetCaptionLimit(Me)

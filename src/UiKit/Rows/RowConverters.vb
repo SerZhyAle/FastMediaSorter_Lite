@@ -380,7 +380,9 @@ Namespace Rows
             Dim row As RowModel = TryCast(value, RowModel)
             If row IsNot Nothing Then
                 If row.FrameCommand Is Nothing Then Return Nothing
-                Return New RowCommandStrip(New KitCommand() {row.FrameCommand}, row.Scope.CommandContext, row.Scope.Host.Parts)
+                Dim strip As New RowCommandStrip(New KitCommand() {row.FrameCommand}, row.Scope.CommandContext, row.Scope.Host.Parts)
+                row.AttachFrameCommandStrip(strip)
+                Return strip
             End If
             Dim cmd As KitCommand = TryCast(value, KitCommand)
             If cmd IsNot Nothing Then

@@ -134,7 +134,7 @@ Friend NotInheritable Class ResourceParamsDialog
                      Localization.T("Телефон видит любые файлы папки, а не только изображения, видео и другие медиа."), _initial.AllFiles),
                 New NumberSetting("resource.slide", Localization.T("Слайд-шоу, секунд")) With {
                     .Description = Localization.T("Как часто листать фото в слайд-шоу на телефоне."),
-                    .Unit = Localization.T("с"), .Minimum = 1, .Maximum = 3600,
+                    .Minimum = 1, .Maximum = 3600,
                     .Read = Function() Math.Max(1, Math.Min(3600, _initial.SlideshowInterval)),
                     .Write = Sub(v)
                              End Sub}}}
@@ -261,7 +261,7 @@ Friend NotInheritable Class ResourceParamsDialog
     ' In the order of ResourceParamsDraft.ProfileTokens.
     Private Shared Function ProfileChoices() As ChoiceItem()
         Dim captions As String() = {
-            Localization.T("Обычная папка (по умолчанию)"), Localization.T("Аудиотека"), Localization.T("Видеотека"),
+            Localization.T("Обычная папка"), Localization.T("Аудиотека"), Localization.T("Видеотека"),
             Localization.T("Фотохранилище"), Localization.T("Документы"), Localization.T("Все файлы")}
         Return ResourceParamsDraft.ProfileTokens.Select(Function(token, i) New ChoiceItem(token, captions(i))).ToArray()
     End Function

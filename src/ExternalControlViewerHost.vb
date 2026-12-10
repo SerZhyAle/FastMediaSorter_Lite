@@ -6,6 +6,8 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports fmsl.AppCommands
 
@@ -49,7 +51,8 @@ Friend NotInheritable Class ExternalControlViewerHost
             .LoadBounds = Function() GetSetting(App_name, Second_App_Name, BoundsKey, String.Empty),
             .SaveBounds = Sub(text) SaveSetting(App_name, Second_App_Name, BoundsKey, text),
             .Ask = Function(parent, spec) AskDialogs.Choose(parent, spec),
-            .ShowWindow = Sub(window, parent) DialogLayer.ShowViewerWindow(window, parent)}
+            .ShowWindow = Sub(window, parent) DialogLayer.ShowViewerWindow(window, parent),
+            .Controller = ExternalControlViewerController.Current().Runtime}
     End Function
 
     ''' <summary>One <see cref="ExternalControlEntry"/> per entry the host lists. Every member is a call into the host, run on a worker thread.</summary>
@@ -90,6 +93,137 @@ Friend NotInheritable Class ExternalControlViewerHost
         If viewer Is Nothing OrElse viewer.IsDisposed OrElse Not viewer.IsHandleCreated Then Return
         viewer.BeginInvoke(New MethodInvoker(Sub() viewer.ShowSettingsWindowAtResources()))
     End Sub
+
+End Class
+
+''' <summary>FMSWIN-0625 (WINDOW.md C1 to C3, REMOTE-CONTROL 0.11 rules 14, 23 and 25): the viewer's controller half. The viewer
+''' sends over the exchange server ALONE - it never holds the Drive OAuth pair (the area rule: only the Share Manager signs into
+''' Drive), so its C1 lists the server directory's devices alone and no device shows the Drive delay. One object for the run: it
+''' keeps the server carrier of every entry's live session (a result is matched by requestId inside the carrier that sent, so one
+''' carrier per live session, replaced when a session reconnects), reads the C1 facts from the sessions' mirrored directories and
+''' hands the shared run-time (<see cref="ExternalControlControllerHost"/>) its seams. The session hooks it installs wrap the
+''' command host's own (<see cref="ExchangeViewerCommands.HooksFor"/>), so a `command-result` reaches the carrier and every other
+''' frame is routed exactly as before.</summary>
+Friend NotInheritable Class ExternalControlViewerController
+
+    Private Shared ReadOnly Gate As New Object()
+    Private Shared _current As ExternalControlViewerController
+
+    Private ReadOnly _lock As New Object()
+    Private ReadOnly _sessions As New Dictionary(Of String, ExchangeControlSession)(StringComparer.Ordinal)
+    Private ReadOnly _carriers As New Dictionary(Of String, ExchangeSessionCommandCarrier)(StringComparer.Ordinal)
+
+    ''' <summary>The shared run-time of the controller half; the viewer's ports carry it to the window's C1 to C3.</summary>
+    Friend ReadOnly Runtime As New ExternalControlControllerHost()
+
+    Private Sub New()
+        Runtime.Devices = Function() Devices()
+        Runtime.CarrierOf = Function(device) CarrierFor(device)
+        Runtime.Log = Sub(line As String) AppFileLogger.WriteLine(line)
+    End Sub
+
+    ''' <summary>The one controller of this run; creating it opens nothing (no session, no stream, no file).</summary>
+    Friend Shared Function [Current]() As ExternalControlViewerController
+        SyncLock Gate
+            If _current Is Nothing Then _current = New ExternalControlViewerController()
+            Return _current
+        End SyncLock
+    End Function
+
+    ''' <summary>Wraps one entry's session hooks with the controller half: the carrier is made when a session is known (its
+    ''' welcome), a `command-result` reaches it, and every other frame goes to the hooks the entry already has.</summary>
+    Friend Shared Function Wire(entry As ExchangeEntry, inner As IExchangeSessionHooks) As IExchangeSessionHooks
+        Return New ControllerHooks([Current](), If(entry Is Nothing, String.Empty, entry.Id), inner)
+    End Function
+
+    ''' <summary>The welcome of one entry's session: the carrier of THIS live session (the old one of a reconnect is disposed -
+    ''' its waits end with no answer, the core's timeout verdict). Nothing when no session came (the hooks then pass frames on).</summary>
+    Private Function NoteSession(entryId As String, session As ExchangeControlSession) As ExchangeSessionCommandCarrier
+        If session Is Nothing Then Return Nothing
+        Dim carrier As New ExchangeSessionCommandCarrier(session)
+        SyncLock _lock
+            Dim old As ExchangeSessionCommandCarrier = Nothing
+            If _carriers.TryGetValue(entryId, old) Then old.Dispose()
+            _sessions(entryId) = session
+            _carriers(entryId) = carrier
+        End SyncLock
+        Return carrier
+    End Function
+
+    ''' <summary>The C1 rows (rule 14): the facts of every live session's mirrored directory, this device excluded (a person does
+    ''' not ask their own machine through the account's server), merged by the pure core - the server's order first.</summary>
+    Private Function Devices() As IReadOnlyList(Of RemoteControlTargetDevice)
+        Dim facts As New List(Of RemoteControlTargetFact)()
+        SyncLock _lock
+            For Each pair As KeyValuePair(Of String, ExchangeControlSession) In _sessions
+                Dim session As ExchangeControlSession = pair.Value
+                Dim ofSession As IReadOnlyList(Of RemoteControlTargetFact) = ExchangeSessionCommandCarrier.TargetFactsOf(session)
+                If ofSession Is Nothing Then Continue For
+                Dim ownId As String = If(session.Sealed Is Nothing, String.Empty, session.Sealed.OwnDeviceId)
+                For Each fact As RemoteControlTargetFact In ofSession
+                    If String.Equals(fact.DeviceId, ownId, StringComparison.Ordinal) Then Continue For
+                    facts.Add(fact)
+                Next
+            Next
+        End SyncLock
+        Return RemoteControlControllerDevices.List(facts, Nothing)
+    End Function
+
+    ''' <summary>The carrier that reaches one device: the carrier of the live session whose directory lists it (rule 25: the
+    ''' server carries the ask when both parties hold one). Nothing while no live session lists the device.</summary>
+    Private Function CarrierFor(device As RemoteControlTargetDevice) As IRemoteCommandCarrier
+        If device Is Nothing Then Return Nothing
+        SyncLock _lock
+            For Each pair As KeyValuePair(Of String, ExchangeControlSession) In _sessions
+                Dim facts As IReadOnlyList(Of RemoteControlTargetFact) = ExchangeSessionCommandCarrier.TargetFactsOf(pair.Value)
+                If facts Is Nothing Then Continue For
+                For Each fact As RemoteControlTargetFact In facts
+                    If Not String.Equals(fact.DeviceId, device.DeviceId, StringComparison.Ordinal) Then Continue For
+                    Dim carrier As ExchangeSessionCommandCarrier = Nothing
+                    If _carriers.TryGetValue(pair.Key, carrier) Then Return carrier
+                    Return Nothing
+                Next
+            Next
+        End SyncLock
+        Return Nothing
+    End Function
+
+    ''' <summary>The controller half of one entry's session hooks: makes the carrier at the session's welcome and delegates to
+    ''' <see cref="ExchangeCommandControllerHooks"/> (a `command-result` to the carrier, every other frame to the hooks the entry
+    ''' already has). A session with no welcome passes every frame on unchanged.</summary>
+    Private NotInheritable Class ControllerHooks
+        Implements IExchangeSessionHooks
+
+        Private ReadOnly _owner As ExternalControlViewerController
+        Private ReadOnly _entryId As String
+        Private ReadOnly _inner As IExchangeSessionHooks
+        Private _wired As ExchangeCommandControllerHooks
+
+        Public Sub New(owner As ExternalControlViewerController, entryId As String, inner As IExchangeSessionHooks)
+            _owner = owner
+            _entryId = If(entryId, String.Empty)
+            _inner = inner
+        End Sub
+
+        Public Function OnWelcomeAsync(session As ExchangeControlSession, ct As CancellationToken) As Task Implements IExchangeSessionHooks.OnWelcomeAsync
+            Dim carrier As ExchangeSessionCommandCarrier = _owner.NoteSession(_entryId, session)
+            If carrier IsNot Nothing Then _wired = New ExchangeCommandControllerHooks(carrier, _inner)
+            Dim wired As ExchangeCommandControllerHooks = _wired
+            If wired IsNot Nothing Then Return wired.OnWelcomeAsync(session, ct)
+            If _inner IsNot Nothing Then Return _inner.OnWelcomeAsync(session, ct)
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub OnMessage(session As ExchangeControlSession, message As ExchangeEnvelope) Implements IExchangeSessionHooks.OnMessage
+            Dim wired As ExchangeCommandControllerHooks = _wired
+            If wired IsNot Nothing Then
+                wired.OnMessage(session, message)
+            ElseIf _inner IsNot Nothing Then
+                _inner.OnMessage(session, message)
+            End If
+        End Sub
+
+    End Class
 
 End Class
 #End If

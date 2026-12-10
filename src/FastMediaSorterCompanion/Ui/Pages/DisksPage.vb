@@ -33,7 +33,7 @@ Friend NotInheritable Class DisksPage
             Function(c) If(c.SelectedKeys.Count = 0, Nothing, src.Row(c.SelectedKeys(0)))
         Dim ready As Func(Of Boolean) = Function() ctx.DiskSharingSupported() AndAlso Not src.IsBusy
 
-        Dim list As New ListSpec(Of SharedDisk)("disks.list", Function(d) d.ContainerId, Function(ct) src.Load(ct)) With {
+        Dim list As New ListSpec(Of SharedDisk)("disks.list", Function(d) d.ContainerId, Function(ct) ctx.LoadDisksAsync(ct)) With {
             .DefaultCommand = "disks.open",
             .MultiSelect = False,
             .Filter = False,

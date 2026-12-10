@@ -87,7 +87,14 @@ Namespace Rows
         End Function
 
         Protected Overrides Function MeasureOverride(available As Size) As Size
-            Dim rows As List(Of UIElement) = ShownChildren()
+            Dim hidden As List(Of UIElement) = Nothing
+            Dim rows As List(Of UIElement) = PartitionChildren(hidden)
+            If hidden IsNot Nothing Then
+                Dim zero As New Size(0.0, 0.0)
+                For Each child As UIElement In hidden
+                    child.Measure(zero)
+                Next
+            End If
             _columns = 1
             _gap = Metric("Metric.FlowGap", 24.0)
 
@@ -115,7 +122,14 @@ Namespace Rows
         End Function
 
         Protected Overrides Function ArrangeOverride(finalSize As Size) As Size
-            Dim rows As List(Of UIElement) = ShownChildren()
+            Dim hidden As List(Of UIElement) = Nothing
+            Dim rows As List(Of UIElement) = PartitionChildren(hidden)
+            If hidden IsNot Nothing Then
+                Dim emptyRect As New Rect(0.0, 0.0, 0.0, 0.0)
+                For Each child As UIElement In hidden
+                    child.Arrange(emptyRect)
+                Next
+            End If
             If rows.Count = 0 Then Return finalSize
 
             Dim perCol As Integer() = FlowRule.Split(rows.Count, _columns)
@@ -186,11 +200,21 @@ Namespace Rows
         End Function
 
         Private Function ShownChildren() As List(Of UIElement)
+            Dim unused As List(Of UIElement) = Nothing
+            Return PartitionChildren(unused)
+        End Function
+
+        Private Function PartitionChildren(ByRef hidden As List(Of UIElement)) As List(Of UIElement)
             Dim list As New List(Of UIElement)()
+            hidden = Nothing
             For Each child As UIElement In InternalChildren
                 If child Is Nothing OrElse child.Visibility = Visibility.Collapsed Then Continue For
                 Dim sr As SettingRow = UnwrapSettingRow(child)
-                If sr IsNot Nothing AndAlso sr.Model IsNot Nothing AndAlso Not sr.Model.IsShown Then Continue For
+                If sr IsNot Nothing AndAlso sr.Model IsNot Nothing AndAlso Not sr.Model.IsShown Then
+                    If hidden Is Nothing Then hidden = New List(Of UIElement)()
+                    hidden.Add(child)
+                    Continue For
+                End If
                 list.Add(child)
             Next
             Return list

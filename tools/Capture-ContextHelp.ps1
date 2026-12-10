@@ -15,10 +15,11 @@
     manifest.
 #>
 [CmdletBinding()]
-param([string]$OutDir = '', [string[]]$Topics = @())
+param([string]$OutDir = '', [string[]]$Topics = @(), [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib/Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib/UiCapture.ps1')
 trap { Write-Host $_.Exception.Message; Exit-Verdict 'Capture-ContextHelp' 2 'capture could not complete' }
 if (!$OutDir) { $OutDir = Join-Path $root 'docs/help' }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
@@ -32,9 +33,41 @@ $declared = (Get-Content -LiteralPath (Join-Path $root "docs/help/$evidenceName"
 $declaredTopics = @($declared | ForEach-Object topic)
 $windowRows = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help -and $_.PSObject.Properties['window'] })
 $windowTopics = @($windowRows | ForEach-Object help | Sort-Object -Unique)
-$kitTopics = @($windowTopics | Where-Object { $_ -cnotin $declaredTopics -and ($Topics.Count -eq 0 -or $_ -cin $Topics) })
-$harnessTopics = @($Topics | Where-Object { $_ -cnotin $windowTopics })
-foreach ($skipped in @($Topics | Where-Object { $_ -cin $windowTopics -and $_ -cin $declaredTopics })) {
+$kitCaptureTargets = [ordered]@{
+    'settings'                       = @{ Window = 'settings';          Kind = 'page';   Entry = 'general' }
+    'hotkeys'                        = @{ Window = 'settings';          Kind = 'page';   Entry = 'hotkeys' }
+    'resource-manager'               = @{ Window = 'settings';          Kind = 'page';   Entry = 'resources' }
+    'image-editor'                   = @{ Window = 'editor';            Kind = 'page';   Entry = 'editor-body' }
+    'thumbnail-panel'                = @{ Window = 'files';             Kind = 'page';   Entry = 'files-body' }
+    'welcome'                        = @{ Window = 'ask';               Kind = 'dialog'; Entry = 'welcome' }
+    'file-details'                   = @{ Window = 'ask';               Kind = 'dialog'; Entry = 'file-details' }
+    'resource-edit'                  = @{ Window = 'settings';          Kind = 'dialog'; Entry = 'res_Edit' }
+    'exchange-connect'               = @{ Window = 'ask';               Kind = 'dialog'; Entry = 'exchange-connect' }
+    'share-main'                     = @{ Window = 'share-main';        Kind = 'page';   Entry = 'folders' }
+    'share-overview'                 = @{ Window = 'share-main';        Kind = 'page';   Entry = 'overview' }
+    'share-settings'                 = @{ Window = 'share-main';        Kind = 'page';   Entry = 'startup' }
+    'sftp-settings'                  = @{ Window = 'share-main';        Kind = 'page';   Entry = 'network' }
+    'share-settings-drive'           = @{ Window = 'share-main';        Kind = 'page';   Entry = 'drive' }
+    'scheduled-history'              = @{ Window = 'scheduled-history'; Kind = 'page';   Entry = 'scheduled-history' }
+    'exchange-server-settings'       = @{ Window = 'exchange-server';   Kind = 'page';   Entry = 'exchange' }
+    'share-disks'                    = @{ Window = 'share-main';        Kind = 'page';   Entry = 'disks' }
+    'internet-access'                = @{ Window = 'share-main';        Kind = 'page';   Entry = 'internet' }
+    'exchange-account'               = @{ Window = 'share-main';        Kind = 'page';   Entry = 'exchange-account' }
+    'share-live-broadcast'           = @{ Window = 'share-main';        Kind = 'page';   Entry = 'live' }
+    'share-broadcasts'               = @{ Window = 'share-main';        Kind = 'page';   Entry = 'broadcasts' }
+    'scheduled-operation'            = @{ Window = 'scheduled-manager'; Kind = 'dialog'; Entry = 'scheduled-operation' }
+    'share-root-params'              = @{ Window = 'share-main';        Kind = 'dialog'; Entry = 'resource-params'; State = 'edit' }
+    'share-resource-add'             = @{ Window = 'share-main';        Kind = 'dialog'; Entry = 'resource-params'; State = 'add' }
+    'share-exchange-password-change' = @{ Window = 'share-main';        Kind = 'dialog'; Entry = 'dlg-password-change' }
+    'exchange-account-admin'         = @{ Window = 'exchange-server';   Kind = 'dialog'; Entry = 'exchange.account.add' }
+    'exchange-account-limits'        = @{ Window = 'exchange-server';   Kind = 'dialog'; Entry = 'exchange.account.limits' }
+    'exchange-invitation-create'     = @{ Window = 'exchange-server';   Kind = 'dialog'; Entry = 'exchange.inv.create.dialog' }
+    'exchange-shared-invitation'     = @{ Window = 'exchange-server';   Kind = 'dialog'; Entry = 'exchange.reg.shared.dialog' }
+}
+$allKitTopics = @((@($windowTopics) + @($kitCaptureTargets.Keys)) | Sort-Object -Unique)
+$kitTopics = @($allKitTopics | Where-Object { $_ -cnotin $declaredTopics -and ($Topics.Count -eq 0 -or $_ -cin $Topics) })
+$harnessTopics = @($Topics | Where-Object { $_ -cnotin $allKitTopics })
+foreach ($skipped in @($Topics | Where-Object { $_ -cin $allKitTopics -and $_ -cin $declaredTopics })) {
     Write-Host "  $skipped is a declared topic; it is not captured"
 }
 
@@ -42,11 +75,19 @@ foreach ($skipped in @($Topics | Where-Object { $_ -cin $windowTopics -and $_ -c
 function Find-KitPage($row) {
     $pages = foreach ($file in (Get-ChildItem (Join-Path $root 'src/Ui'), (Join-Path $root 'src/FastMediaSorterCompanion/Ui') -Filter '*.vb' -Recurse)) {
         $text = [IO.File]::ReadAllText($file.FullName)
-        $nodes = @([regex]::Matches($text, 'New PageNode\(\s*"([^"]+)"'))
+        $nodes = @([regex]::Matches($text, 'New PageNode\(\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*)\b)'))
         for ($i = 0; $i -lt $nodes.Count; $i++) {
+            $nodeId = if ($nodes[$i].Groups[1].Success) {
+                $nodes[$i].Groups[1].Value
+            } else {
+                $constName = [regex]::Escape($nodes[$i].Groups[2].Value)
+                $constMatch = [regex]::Match($text, "\bConst\s+$constName\s+As\s+String\s*=\s*""([^""]+)""")
+                if ($constMatch.Success) { $constMatch.Groups[1].Value } else { '' }
+            }
+            if (-not $nodeId) { continue }
             $end = if ($i + 1 -lt $nodes.Count) { $nodes[$i + 1].Index } else { $text.Length }
             $helpId = [regex]::Match($text.Substring($nodes[$i].Index, $end - $nodes[$i].Index), '\.HelpId\s*=\s*"([^"]+)"')
-            [pscustomobject]@{ Id = $nodes[$i].Groups[1].Value; HelpId = $helpId.Groups[1].Value }
+            [pscustomobject]@{ Id = $nodeId; HelpId = $helpId.Groups[1].Value }
         }
     }
     $keySets = @(, @($row.help, $row.id))
@@ -71,64 +112,101 @@ function Write-KitEvidence([string]$topic, [object[]]$records) {
     [IO.File]::WriteAllText($file, ($evidence | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 }
 
-if ($Topics.Count -eq 0 -or $harnessTopics.Count -gt 0) {
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Tests.ps1') -Build modern
-    if ($LASTEXITCODE -ne 0) { Exit-Verdict 'Capture-ContextHelp' $LASTEXITCODE 'viewer build did not pass' }
-    $harnessArgs = @($OutDir)
-    if ($harnessTopics.Count -gt 0) { $harnessArgs += @('--topics', ($harnessTopics -join ',')) }
-    & dotnet run --project (Join-Path $root 'tests/Integration/ContextHelpCaptures/ContextHelpCaptures.csproj') -- @harnessArgs
+if ($harnessTopics.Count -gt 0) {
+    $harnessDir = Join-Path $root 'tests/Integration/ContextHelpCaptures'
+    $harnessSources = @(Get-ChildItem -LiteralPath $harnessDir -Filter '*.cs' -Recurse -ErrorAction SilentlyContinue)
+    if ($harnessSources.Count -eq 0) {
+        Exit-Verdict 'Capture-ContextHelp' 2 "WinForms capture harness sources were retired; no kit capture target is declared for: $($harnessTopics -join ', ')"
+    }
+    if (-not $NoBuild) {
+        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Invoke-Tests.ps1') -Build modern
+        if ($LASTEXITCODE -ne 0) { Exit-Verdict 'Capture-ContextHelp' $LASTEXITCODE 'viewer build did not pass' }
+    }
+    $harnessArgs = @($OutDir, '--topics', ($harnessTopics -join ','))
+    & dotnet run --project (Join-Path $harnessDir 'ContextHelpCaptures.csproj') -- @harnessArgs
     $captureCode = $LASTEXITCODE
     if ($captureCode -notin @(0, 1, 2)) { $captureCode = 2 }
     if ($captureCode -ne 0) { Exit-Verdict 'Capture-ContextHelp' $captureCode 'see capture diagnostics above; no complete capture set accepted' }
 }
 
+$locales = @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
+$themes = @('light', 'dark')
 $scratch = Join-Path $root "temp/scratch/context-help-kit/$([Guid]::NewGuid().ToString('N'))"
-$built = $false
+$built = [bool]$NoBuild
 foreach ($topic in $kitTopics) {
-    $row = $windowRows | Where-Object { $_.help -ceq $topic } | Select-Object -First 1
-    $page = Find-KitPage $row
-    # A window without a page tree has none to name; a window with pages then yields several pictures and is refused below.
-    if (-not $page -and $row.pages) { Exit-Verdict 'Capture-ContextHelp' 2 "no page of window '$($row.window)' answers topic '$topic'" }
+    if ($kitCaptureTargets.Contains($topic)) {
+        $target = $kitCaptureTargets[$topic]
+        $targetWindow = $target.Window
+        $targetKind = $target.Kind
+        $targetEntry = $target.Entry
+        $targetState = if ($target.ContainsKey('State') -and $target.State) { [string]$target.State } else { 'default' }
+    } else {
+        $row = $windowRows | Where-Object { $_.help -ceq $topic } | Select-Object -First 1
+        $targetWindow = $row.window
+        $targetKind = 'page'
+        $targetEntry = Find-KitPage $row
+        $targetState = 'default'
+        # A window without a page tree has none to name; a window with pages then yields several pictures and is refused below.
+        if (-not $targetEntry -and $row.pages) { Exit-Verdict 'Capture-ContextHelp' 2 "no page of window '$targetWindow' answers topic '$topic'" }
+    }
+    $dir = Join-Path $scratch $topic
+    $captureArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Capture-UiWindow.ps1'),
+        '-Window', $targetWindow,
+        '-Theme', ($themes -join ','),
+        '-Scale', '100',
+        '-Language', ($locales -join ','),
+        '-Set', 'live', '-Shown', '-OutDir', $dir)
+    if ($targetState -cne 'default') { $captureArgs += @('-State', $targetState) }
+    if ($targetKind -eq 'dialog') { $captureArgs += @('-Dialog', $targetEntry) }
+    elseif ($targetEntry) { $captureArgs += @('-Page', $targetEntry) }
+    if ($built) { $captureArgs += '-NoBuild' }
+    & pwsh @captureArgs
+    $code = $LASTEXITCODE
+    $built = $true
+    if ($code -ne 0) {
+        $verdict = if ($code -eq 1) { 1 } else { 2 }
+        Exit-Verdict 'Capture-ContextHelp' $verdict "capture failed for $topic (exit $code); nothing was written for this topic"
+    }
     $shots = [Collections.Generic.List[object]]::new()
-    foreach ($locale in @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')) {
-        foreach ($theme in @('light', 'dark')) {
-            $dir = Join-Path $scratch "$topic/$locale-$theme"
-            $captureArgs = @('-NoProfile', '-File', (Join-Path $PSScriptRoot 'Capture-UiWindow.ps1'), '-Window', $row.window,
-                '-Theme', $theme, '-Scale', '100', '-Language', $locale, '-Set', 'live', '-Shown', '-OutDir', $dir)
-            if ($page) { $captureArgs += @('-Page', $page) }
-            if ($built) { $captureArgs += '-NoBuild' }
-            & pwsh @captureArgs
-            $code = $LASTEXITCODE
-            $built = $true
-            $png = @(Get-ChildItem -LiteralPath $dir -Filter '*.png' -ErrorAction SilentlyContinue)
-            if ($code -ne 0 -or $png.Count -ne 1) {
-                $verdict = if ($code -eq 1) { 1 } else { 2 }
-                Exit-Verdict 'Capture-ContextHelp' $verdict "no capture of $topic ($locale, $theme); nothing was written for this topic"
+    foreach ($locale in $locales) {
+        foreach ($theme in $themes) {
+            $pngPath = $null
+            if ($targetEntry) {
+                $pngPath = Join-Path $dir (Get-UiCaptureName -Window $targetWindow -Entry $targetEntry -State $targetState -Set 'live' -Language $locale -Theme $theme -Scale 100 -UiProfile 'compact')
+            } else {
+                $matched = @(Get-ChildItem -LiteralPath $dir -Filter "*__live__${locale}__${theme}__100__compact.png" -ErrorAction SilentlyContinue)
+                if ($matched.Count -eq 1) { $pngPath = $matched[0].FullName }
             }
-            $sidecar = Get-Content -LiteralPath ([IO.Path]::ChangeExtension($png[0].FullName, '.json')) -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($sidecar.method -cne $kitMethod -or $sidecar.host -cne 'product-exe') {
-                Exit-Verdict 'Capture-ContextHelp' 2 "the capture of $topic ($locale, $theme) is not one of the built program"
+            if (-not $pngPath -or -not (Test-Path -LiteralPath $pngPath) -or (Get-Item -LiteralPath $pngPath).Length -le 0) {
+                Exit-Verdict 'Capture-ContextHelp' 2 "no capture of $topic ($locale, $theme); nothing was written for this topic"
             }
-            if ($sidecar.language -cne $locale -or $sidecar.theme -cne $theme) {
-                Exit-Verdict 'Capture-ContextHelp' 2 "the built program did not verify the capture language and theme for $topic ($locale, $theme)"
+            $sidecarPath = [IO.Path]::ChangeExtension($pngPath, '.json')
+            if (-not (Test-Path -LiteralPath $sidecarPath)) {
+                Exit-Verdict 'Capture-ContextHelp' 2 "missing capture sidecar for $topic ($locale, $theme); nothing was written for this topic"
             }
-            $shots.Add([pscustomobject]@{ Locale = $locale; Theme = $theme; File = $png[0].FullName; Sidecar = $sidecar })
+            $sidecar = Get-Content -LiteralPath $sidecarPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($sidecar.method -cne $kitMethod -or $sidecar.host -cne 'product-exe' -or
+                $sidecar.language -cne $locale -or $sidecar.theme -cne $theme -or
+                [int]$sidecar.scale -ne 100 -or [string]::IsNullOrWhiteSpace($sidecar.isolatedProfile)) {
+                Exit-Verdict 'Capture-ContextHelp' 2 "invalid capture attestation for $topic ($locale, $theme); nothing was written for this topic"
+            }
+            $shots.Add([pscustomobject]@{ Locale = $locale; Theme = $theme; File = $pngPath; Sidecar = $sidecar })
         }
     }
     $records = foreach ($shot in $shots) {
         $relative = "$($shot.Locale)/$topic-$($shot.Theme).png"
-        $target = Join-Path $OutDir $relative
-        New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
-        Copy-Item -LiteralPath $shot.File -Destination $target -Force
+        $targetPath = Join-Path $OutDir $relative
+        New-Item -ItemType Directory -Force (Split-Path $targetPath -Parent) | Out-Null
+        Copy-Item -LiteralPath $shot.File -Destination $targetPath -Force
         [pscustomobject][ordered]@{
             locale = $shot.Locale; theme = $shot.Theme; topic = $topic; path = $relative
-            sha256 = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+            sha256 = (Get-FileHash -LiteralPath $targetPath -Algorithm SHA256).Hash.ToLowerInvariant()
             width = $shot.Sidecar.pixelWidth; height = $shot.Sidecar.pixelHeight; dpi = 96
             os = [Environment]::OSVersion.VersionString
             architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
             capturedUtc = [DateTime]::UtcNow.ToString('o'); method = $kitMethod
             isolatedProfile = $shot.Sidecar.isolatedProfile
-            state = "built program, window $($row.window)$(if ($page) { ", page $page" })"
+            state = "built program, window $targetWindow$(if ($targetEntry) { ", $targetKind $targetEntry" })$(if ($targetState -cne 'default') { " ($targetState)" })"
         }
     }
     Write-KitEvidence $topic @($records)

@@ -42,8 +42,21 @@ Friend NotInheritable Class MsaaButton
             Sub()
                 Try
                     Dim found As New List(Of (Owner As IAccessible, Child As Object))()
-                    Dim root As IAccessible = RootOf(hwnd)
-                    If root IsNot Nothing Then Collect(root, 0, name, found)
+                    ' The drawn toolbar surface answers MSAA from its own window: the panel window's
+                    ' client object lists the surface only as a plain window proxy, so a walk that starts
+                    ' at the panel alone never reaches the items (FMSWIN-0486). Each child window of the
+                    ' panel is probed first; the panel itself stays the fallback for a window whose items
+                    ' hang directly off its own client object.
+                    For Each childHwnd As IntPtr In ChildWindowsOf(hwnd)
+                        Collect(RootOf(childHwnd), 0, name, found, useDescription:=False)
+                    Next
+                    If found.Count = 0 Then Collect(RootOf(hwnd), 0, name, found, useDescription:=False)
+                    If found.Count = 0 Then
+                        For Each childHwnd As IntPtr In ChildWindowsOf(hwnd)
+                            Collect(RootOf(childHwnd), 0, name, found, useDescription:=True)
+                        Next
+                        If found.Count = 0 Then Collect(RootOf(hwnd), 0, name, found, useDescription:=True)
+                    End If
                     If found.Count <> 1 Then Return
                     pressing = True
                     decided.Set()
@@ -59,6 +72,23 @@ Friend NotInheritable Class MsaaButton
         Return decided.Wait(ShownCapture.StepTimeoutMs) AndAlso pressing
     End Function
 
+    Private Delegate Function EnumChildProc(hwnd As IntPtr, lParam As IntPtr) As Boolean
+
+    <DllImport("user32.dll")>
+    Private Shared Function EnumChildWindows(hwndParent As IntPtr, lpEnumFunc As EnumChildProc, lParam As IntPtr) As Boolean
+    End Function
+
+    ''' <summary>The direct child windows of <paramref name="parent"/>, in enumeration order.</summary>
+    Private Shared Function ChildWindowsOf(parent As IntPtr) As List(Of IntPtr)
+        Dim children As New List(Of IntPtr)()
+        EnumChildWindows(parent,
+            Function(childHwnd, lParam)
+                children.Add(childHwnd)
+                Return True
+            End Function, IntPtr.Zero)
+        Return children
+    End Function
+
     Private Shared Function RootOf(hwnd As IntPtr) As IAccessible
         Dim iid As New Guid("618736E0-3C3D-11CF-810C-00AA00389B71")
         Dim root As Object = Nothing
@@ -67,7 +97,9 @@ Friend NotInheritable Class MsaaButton
     End Function
 
     Private Shared Sub Collect(owner As IAccessible, depth As Integer, name As String,
-                               found As List(Of (Owner As IAccessible, Child As Object)))
+                               found As List(Of (Owner As IAccessible, Child As Object)),
+                               Optional useDescription As Boolean = False)
+        If owner Is Nothing Then Return
         If depth > MaxDepth Then Return
         Dim count As Integer = owner.accChildCount
         If count <= 0 Then Return
@@ -80,14 +112,16 @@ Friend NotInheritable Class MsaaButton
             Dim child As IAccessible = TryCast(children(i), IAccessible)
             Dim target As IAccessible = If(child, owner)
             Dim id As Object = If(child Is Nothing, children(i), CObj(0))
-            If IsPressableButton(target, id, name) Then found.Add((target, id))
-            If child IsNot Nothing Then Collect(child, depth + 1, name, found)
+            If IsPressableButton(target, id, name, useDescription) Then found.Add((target, id))
+            If child IsNot Nothing Then Collect(child, depth + 1, name, found, useDescription)
         Next
     End Sub
 
-    Private Shared Function IsPressableButton(target As IAccessible, id As Object, name As String) As Boolean
+    Private Shared Function IsPressableButton(target As IAccessible, id As Object, name As String,
+                                              Optional useDescription As Boolean = False) As Boolean
         Try
-            If Not String.Equals(target.accName(id), name, StringComparison.Ordinal) Then Return False
+            Dim candidate As String = If(useDescription, target.accDescription(id), target.accName(id))
+            If Not String.Equals(candidate, name, StringComparison.Ordinal) Then Return False
             Dim role As Object = target.accRole(id)
             If Not TypeOf role Is Integer OrElse CInt(role) <> RolePushButton Then Return False
             Dim state As Object = target.accState(id)

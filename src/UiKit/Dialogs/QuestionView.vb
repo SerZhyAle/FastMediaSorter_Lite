@@ -175,6 +175,18 @@ Namespace Dialogs
             End Select
         End Function
 
+        ''' <summary>The readable text ink of a severity (FMSWIN-0628): a value line is text and takes the
+        ''' ink roles, while the question and report glyphs keep the mark tones of SeverityRole.</summary>
+        Friend Shared Function SeverityTextRole(tone As Tone) As String
+            Select Case tone
+                Case Tone.Info : Return "Theme.InfoInk"
+                Case Tone.Warning : Return "Theme.WarningInk"
+                Case Tone.Danger : Return "Theme.DangerInk"
+                Case Tone.Ok : Return "Theme.SuccessInk"
+                Case Else : Return "Theme.TextPrimary"
+            End Select
+        End Function
+
     End Class
 
 End Namespace

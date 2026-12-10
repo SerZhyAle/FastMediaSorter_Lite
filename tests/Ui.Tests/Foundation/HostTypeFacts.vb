@@ -66,7 +66,7 @@ Public NotInheritable Class HostTypeFacts
             {"Link", Color.FromRgb(&H0, &H66, &HCC)},
             {"Info", Color.FromRgb(&H0, &H66, &HCC)},
             {"Success", Color.FromRgb(&H22, &H8B, &H22)},
-            {"Warning", Color.FromRgb(&HC7, &H5B, &H0)},
+            {"Warning", Color.FromRgb(&HEF, &H6C, &H0)},
             {"Danger", Color.FromRgb(&HB2, &H22, &H22)}
         }
     End Function
@@ -186,7 +186,7 @@ Public NotInheritable Class HostTypeFacts
         Dim dict As ResourceDictionary = ThemeResources.Build(pal)
         Dim allRoles As New List(Of String)(KitPalette.BaseRoles)
         allRoles.AddRange(KitPalette.DerivedRoles)
-        Assert.Equal(38, allRoles.Count)
+        Assert.Equal(45, allRoles.Count)
 
         For Each role As String In allRoles
             Dim key As String = ThemeResources.Key(role)

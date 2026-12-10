@@ -12,6 +12,10 @@ Option Strict On
 ' catalog's ("Спрашивать каждый раз", "Разрешать всегда" - another Ukrainian wording) or that one program already holds under plain
 ' cells ("В сети", the Share Manager's remote administration cards) is registered in the context "ExternalControl" and read with
 ' TC("ExternalControl", ..), so no other feature's wording moves and no key is registered twice in the Share Manager.
+' Since 0.11 (FMSWIN-0625) the same reuse reads `send` ("Отправить" - Send, Надіслати) and `transport-server` ("Сервер обмена" -
+' Exchange server, Сервер обміну) from the rows the product already holds, and two more words live in the context block:
+' `power-cancel` "Отменить" (the viewer's plain row of that key is Undo) and `power-title`, whose Russian and Ukrainian cells
+' equal prompt-title's while its English cell is "{0} asks to {1}".
 ' The English and Ukrainian cells never use the typographic double quote; the apostrophe of the catalog is the plain one.
 Partial Public NotInheritable Class Localization
     Private Shared Sub AddExternalControlStrings()
@@ -75,6 +79,17 @@ Partial Public NotInheritable Class Localization
         Add("Команды, которые отправляют ваши данные с этого устройства", "Commands that send your data off this device", "Команди, що надсилають ваші дані з цього пристрою", "Befehle, die Ihre Daten von diesem Gerät senden",
             "Comandi che inviano i tuoi dati fuori da questo dispositivo", "Comandos que envían tus datos fuera de este dispositivo", "Commandes qui envoient vos données hors de cet appareil", "Comandos que enviam seus dados para fora deste dispositivo",
             "أوامر ترسل بياناتك خارج هذا الجهاز", "कमांड जो आपका डेटा इस डिवाइस से बाहर भेजते हैं", "যেসব কমান্ড আপনার ডেটা এই ডিভাইসের বাইরে পাঠায়", "وہ کمانڈز جو آپ کا ڈیٹا اس آلے سے باہر بھیجتی ہیں", "将您的数据发送到此设备之外的命令")
+        ' The 0.11 rows (FMSWIN-0625, WINDOW.md 0.11 section 6): the fifth class after leaves-machine, the transports of C1,
+        ' the power countdown of rule 22 and the controller sections C1 to C3. `send`, `transport-server`, and `transport-via-gd`
+        ' ("через GD", in Localization.DeviceVocabulary.vb) are read from the rows the product already holds; `power-cancel` and
+        ' `power-title` live in the context block below.
+        Add("Команды, которые управляют питанием и экраном этого устройства", "Commands that control this device's power and screen", "Команди, що керують живленням і екраном цього пристрою", "Befehle, die Energie und Bildschirm dieses Geräts steuern",
+            "Comandi che controllano alimentazione e schermo di questo dispositivo", "Comandos que controlan la energía y la pantalla de este dispositivo", "Commandes qui contrôlent l’alimentation et l’écran de cet appareil", "Comandos que controlam a energia e a tela deste dispositivo",
+            "أوامر تتحكم في طاقة هذا الجهاز وشاشته", "इस डिवाइस की पावर और स्क्रीन को नियंत्रित करने वाली कमांड", "এই ডিভাইসের পাওয়ার ও স্ক্রিন নিয়ন্ত্রণ করা কমান্ড", "اس آلے کی بجلی اور اسکرین کو کنٹرول کرنے والی کمانڈز", "控制此设备电源和屏幕的命令")
+        Add("Команды, которые выполняют ваш текст терминала на этом устройстве", "Commands that run your terminal text on this device", "Команди, що виконують ваш текст терміналу на цьому пристрої", "Befehle, die Ihren Terminaltext auf diesem Gerät ausführen",
+            "Comandi che eseguono il testo del tuo terminale su questo dispositivo", "Comandos que ejecutan el texto de tu terminal en este dispositivo", "Commandes qui exécutent le texte de votre terminal sur cet appareil", "Comandos que executam o texto do seu terminal neste dispositivo",
+            "أوامر تنفّذ نص الطرفية الخاص بك على هذا الجهاز", "जो कमांड आपका टर्मिनल टेक्स्ट इस डिवाइस पर चलाती हैं", "যেসব কমান্ড আপনার টার্মিনাল টেক্সট এই ডিভাইসে চালায়", "وہ کمانڈز جو آپ کا ٹرمینل متن اس آلے پر چلاتی ہیں", "在此设备上运行您的终端文本的命令")
+        ' "через GD" is registered in Localization.DeviceVocabulary.vb.
         ' The catalog's `no-access` has its own Russian cell; the English and Ukrainian cells equal the row "Доступ закрыт" of the retired
         ' per-device dialog (deleted with it), and its ten translations were carried over unchanged.
         Add("Нет доступа", "No access", "Немає доступу", "Kein Zugriff",
@@ -117,6 +132,107 @@ Partial Public NotInheritable Class Localization
             "Rifiuta", "Rechazar", "Refuser", "Recusar",
             "رفض", "अस्वीकार करें", "প্রত্যাখ্যান করুন", "مسترد کریں", "拒绝")
 
+        Add("Выполнится через {0} с. Отмените, чтобы остановить.", "Runs in {0} s. Cancel to stop it.", "Виконається через {0} с. Скасуйте, щоб зупинити.", "Wird in {0} s ausgeführt. Zum Stoppen abbrechen.",
+            "Verrà eseguito tra {0} s. Annulla per fermarlo.", "Se ejecutará en {0} s. Cancela para detenerlo.", "S’exécutera dans {0} s. Annulez pour l’arrêter.", "Será executado em {0} s. Cancele para parar.",
+            "سيُنفَّذ خلال {0} ث. ألغِ لإيقافه.", "{0} सेकंड में चलेगा। रोकने के लिए रद्द करें।", "{0} সেকেন্ডে চলবে। বন্ধ করতে বাতিল করুন।", "{0} سیکنڈ میں چلے گا۔ روکنے کے لیے منسوخ کریں۔", "将在 {0} 秒后运行。取消可停止。")
+        Add("Устройства, которыми можно управлять", "Devices you can control", "Пристрої, якими можна керувати", "Geräte, die Sie steuern können",
+            "Dispositivi che puoi controllare", "Dispositivos que puedes controlar", "Appareils que vous pouvez contrôler", "Dispositivos que você pode controlar",
+            "الأجهزة التي يمكنك التحكم فيها", "डिवाइस जिन्हें आप नियंत्रित कर सकते हैं", "যেসব ডিভাইস আপনি নিয়ন্ত্রণ করতে পারেন", "وہ آلات جنہیں آپ کنٹرول کر سکتے ہیں", "您可以控制的设备")
+        Add("Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Поки жоден пристрій вашого акаунту не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд.", "Noch kein Gerät Ihres Kontos akzeptiert Befehle. Öffnen Sie auf dem Gerät die externe Steuerung und aktivieren Sie den Empfang.",
+            "Nessun dispositivo del tuo account accetta ancora comandi. Apri il controllo esterno su quel dispositivo e attiva la ricezione.", "Todavía ningún dispositivo de tu cuenta acepta comandos. Abre el control externo en ese dispositivo y activa la recepción.", "Aucun appareil de votre compte n’accepte encore de commandes. Ouvrez le contrôle externe sur cet appareil et activez la réception.", "Nenhum dispositivo da sua conta aceita comandos ainda. Abra o controle externo nele e ative o recebimento.",
+            "لا يقبل أي جهاز في حسابك الأوامر بعد. افتح التحكم الخارجي على ذلك الجهاز وفعّل استقبال الأوامر.", "आपके खाते का कोई डिवाइस अभी कमांड स्वीकार नहीं करता। उस डिवाइस पर बाहरी नियंत्रण खोलें और कमांड स्वीकार करना चालू करें।", "আপনার অ্যাকাউন্টের কোনো ডিভাইস এখনও কমান্ড গ্রহণ করে না। সেই ডিভাইসে বাহ্যিক নিয়ন্ত্রণ খুলুন এবং কমান্ড গ্রহণ চালু করুন।", "آپ کے اکاؤنٹ کا کوئی آلہ ابھی کمانڈز قبول نہیں کرتا۔ اس آلے پر بیرونی کنٹرول کھولیں اور کمانڈز وصول کرنا فعال کریں۔", "您的账户中还没有设备接受命令。请在该设备上打开外部控制并开启接收命令。")
+        Add("Команды", "Commands", "Команди", "Befehle",
+            "Comandi", "Comandos", "Commandes", "Comandos",
+            "الأوامر", "कमांड", "কমান্ড", "کمانڈز", "命令")
+        Add("Ждём ответа..", "Waiting for the answer..", "Чекаємо на відповідь..", "Warten auf die Antwort..",
+            "In attesa della risposta..", "Esperando la respuesta..", "En attente de la réponse..", "Aguardando a resposta..",
+            "بانتظار الردّ..", "उत्तर की प्रतीक्षा..", "উত্তরের অপেক্ষায়..", "جواب کا انتظار..", "等待回应..")
+        Add("Ждём ответа через GD, до {0} мин..", "Waiting for the answer via GD, up to {0} min..", "Чекаємо на відповідь через GD, до {0} хв..", "Warten auf die Antwort über GD, bis zu {0} Min..",
+            "In attesa della risposta via GD, fino a {0} min..", "Esperando la respuesta a través de GD, hasta {0} min..", "En attente de la réponse via GD, jusqu’à {0} min..", "Aguardando a resposta via GD, até {0} min..",
+            "بانتظار الردّ عبر GD، حتى {0} د..", "GD के माध्यम से उत्तर की प्रतीक्षा, {0} मिनट तक..", "GD-এর মাধ্যমে উত্তরের অপেক্ষা, {0} মিনিট পর্যন্ত..", "GD کے ذریعے جواب کا انتظار، {0} منٹ تک..", "等待通过 GD 的回应，最长 {0} 分钟..")
+        Add("Отправить эту команду?", "Send this command?", "Надіслати цю команду?", "Diesen Befehl senden?",
+            "Inviare questo comando?", "¿Enviar este comando?", "Envoyer cette commande ?", "Enviar este comando?",
+            "إرسال هذا الأمر؟", "यह कमांड भेजें?", "এই কমান্ড পাঠাবেন?", "یہ کمانڈ بھیجیں؟", "发送此命令？")
+        Add("Отправленные команды", "Sent commands", "Надіслані команди", "Gesendete Befehle",
+            "Comandi inviati", "Comandos enviados", "Commandes envoyées", "Comandos enviados",
+            "الأوامر المُرسلة", "भेजी गई कमांड", "পাঠানো কমান্ড", "بھیجی گئی کمانڈز", "已发送的命令")
+        Add("Команды ещё не отправлялись.", "No commands sent yet.", "Команди ще не надсилалися.", "Es wurden noch keine Befehle gesendet.",
+            "Nessun comando inviato ancora.", "Todavía no se han enviado comandos.", "Aucune commande envoyée pour le moment.", "Nenhum comando enviado ainda.",
+            "لم تُرسل أي أوامر بعد.", "अभी तक कोई कमांड नहीं भेजी गई।", "এখনও কোনো কমান্ড পাঠানো হয়নি।", "ابھی تک کوئی کمانڈ نہیں بھیجی گئی۔", "尚未发送命令。")
+        ' FMSWIN-0625 P6 (WINDOW.md C2): the product's own caption of the line a controller shows under a verb - the answer of the
+        ' last ask, or the waiting line while it runs.
+        Add("Ответ", "Answer", "Відповідь", "Antwort",
+            "Risposta", "Respuesta", "Réponse", "Resposta",
+            "الجواب", "उत्तर", "উত্তর", "جواب", "回答")
+        ' The item GE refusal rows (FMSWIN-0625 P5, DEVICE-EXCHANGE 1.18 item GE via REMOTE-CONTROL 0.11 rule 13): what a controller
+        ' shows instead of an answer - the three clear reasons of the server, the target's sealed not-permitted, declined and expired,
+        ' and the controller's own timeout, each with its next step. The Russian, English and Ukrainian cells are the contract's
+        ' verbatim; the other ten translate the English. A clear `not-permitted` (a guest account) is item CZ's guest row and is not
+        ' here; a token of APP-COMMANDS rule 12 and a verb's own answer have no row yet (item GE) and stay with the generic refusal.
+        Add("Другое устройство сейчас недоступно. Программу можно попросить, только пока она запущена и в сети.",
+            "The other device is not available right now. A program can be asked only while it is running and online.",
+            "Інший пристрій зараз недоступний. Програму можна попросити, лише поки вона запущена й у мережі.",
+            "Das andere Gerät ist gerade nicht verfügbar. Ein Programm kann nur gebeten werden, solange es läuft und online ist.",
+            "L’altro dispositivo non è disponibile in questo momento. Un programma può essere chiesto solo mentre è in esecuzione e online.",
+            "El otro dispositivo no está disponible ahora mismo. A un programa solo se le puede pedir algo mientras está en ejecución y en línea.",
+            "L’autre appareil n’est pas disponible pour le moment. On ne peut demander quelque chose à un programme que lorsqu’il est en cours d’exécution et en ligne.",
+            "O outro dispositivo não está disponível agora. Um programa só pode ser solicitado enquanto estiver em execução e online.",
+            "الجهاز الآخر غير متاح الآن. يمكن طلب أمر من البرنامج فقط أثناء تشغيله واتصاله بالإنترنت.",
+            "दूसरा डिवाइस फ़िलहाल उपलब्ध नहीं है। प्रोग्राम से अनुरोध तभी किया जा सकता है, जब वह चल रहा हो और ऑनलाइन हो।",
+            "অন্য ডিভাইসটি এখন উপলব্ধ নয়। প্রোগ্রাম চালু এবং অনলাইন থাকা অবস্থায় তবেই তাকে অনুরোধ করা যায়।",
+            "دوسرا آلہ ابھی دستیاب نہیں۔ پروگرام سے صرف اُسی وقت درخواست کی جا سکتی ہے جب وہ چل رہا ہو اور آن لائن ہو۔",
+            "另一台设备当前不可用。只有程序正在运行并联网时才能向它发送请求。")
+        Add("Эта программа не принимает команды с других устройств.", "This program does not take commands from other devices.",
+            "Ця програма не приймає команди з інших пристроїв.", "Dieses Programm nimmt keine Befehle von anderen Geräten an.",
+            "Questo programma non accetta comandi da altri dispositivi.", "Este programa no acepta comandos de otros dispositivos.",
+            "Ce programme n’accepte pas de commandes d’autres appareils.", "Este programa não aceita comandos de outros dispositivos.",
+            "هذا البرنامج لا يقبل أوامر من الأجهزة الأخرى.", "यह प्रोग्राम अन्य डिवाइसों से कमांड स्वीकार नहीं करता।",
+            "এই প্রোগ্রাম অন্য ডিভাইস থেকে কমান্ড গ্রহণ করে না।", "یہ پروگرام دوسرے آلات سے کمانڈز قبول نہیں کرتا۔", "此程序不接受来自其他设备的命令。")
+        Add("Эта программа не принимает эту команду с этого устройства. Включите приём команд и разрешите это устройство в настройках той программы.",
+            "This program does not accept this command from this device. Turn on listening and allow this device in that program's settings.",
+            "Ця програма не приймає цю команду з цього пристрою. Увімкніть приймання команд і дозвольте цей пристрій у налаштуваннях тієї програми.",
+            "Dieses Programm akzeptiert diesen Befehl von diesem Gerät nicht. Aktivieren Sie den Empfang von Befehlen und erlauben Sie dieses Gerät in den Einstellungen dieses Programms.",
+            "Questo programma non accetta questo comando da questo dispositivo. Attiva la ricezione dei comandi e consenti questo dispositivo nelle impostazioni di quel programma.",
+            "Este programa no acepta este comando de este dispositivo. Activa la recepción de comandos y permite este dispositivo en los ajustes de ese programa.",
+            "Ce programme n’accepte pas cette commande de cet appareil. Activez la réception des commandes et autorisez cet appareil dans les paramètres de ce programme.",
+            "Este programa não aceita este comando deste dispositivo. Ative o recebimento de comandos e permita este dispositivo nas configurações desse programa.",
+            "هذا البرنامج لا يقبل هذا الأمر من هذا الجهاز. فعِّل استقبال الأوامر واسمح بهذا الجهاز في إعدادات ذلك البرنامج.",
+            "यह प्रोग्राम इस डिवाइस से यह कमांड स्वीकार नहीं करता। उस प्रोग्राम की सेटिंग में कमांड स्वीकार करना चालू करें और इस डिवाइस को अनुमति दें।",
+            "এই প্রোগ্রাম এই ডিভাইস থেকে এই কমান্ড গ্রহণ করে না। সেই প্রোগ্রামের সেটিংসে কমান্ড গ্রহণ চালু করে এই ডিভাইসকে অনুমতি দিন।",
+            "یہ پروگرام اس آلے سے یہ کمانڈ قبول نہیں کرتا۔ اس پروگرام کی ترتیبات میں کمانڈز وصول کرنا فعال کریں اور اس آلے کو اجازت دیں۔",
+            "此程序不接受来自此设备的这条命令。请在该程序的设置中开启接收命令并允许此设备。")
+        Add("Другое устройство не приняло эту команду.", "The other device did not accept this command.",
+            "Інший пристрій не прийняв цю команду.", "Das andere Gerät hat diesen Befehl nicht angenommen.",
+            "L’altro dispositivo non ha accettato questo comando.", "El otro dispositivo no aceptó este comando.",
+            "L’autre appareil n’a pas accepté cette commande.", "O outro dispositivo não aceitou este comando.",
+            "لم يقبل الجهاز الآخر هذا الأمر.", "दूसरे डिवाइस ने यह कमांड स्वीकार नहीं की।",
+            "অন্য ডিভাইস এই কমান্ড গ্রহণ করেনি।", "دوسرے آلے نے یہ کمانڈ قبول نہیں کی۔", "另一台设备未接受此命令。")
+        Add("Команда пришла слишком поздно и не выполнена. Проверьте часы на обоих устройствах и отправьте её снова.",
+            "The command arrived too late and was not run. Check the clock on both devices and send it again.",
+            "Команда надійшла надто пізно й не виконана. Перевірте годинник на обох пристроях і надішліть її знову.",
+            "Der Befehl kam zu spät an und wurde nicht ausgeführt. Prüfen Sie die Uhr auf beiden Geräten und senden Sie ihn erneut.",
+            "Il comando è arrivato troppo tardi e non è stato eseguito. Controlla l’orologio su entrambi i dispositivi e invialo di nuovo.",
+            "El comando llegó demasiado tarde y no se ejecutó. Comprueba el reloj en ambos dispositivos y envíalo de nuevo.",
+            "La commande est arrivée trop tard et n’a pas été exécutée. Vérifiez l’heure sur les deux appareils et envoyez-la à nouveau.",
+            "O comando chegou tarde demais e não foi executado. Verifique o relógio nos dois dispositivos e envie-o novamente.",
+            "وصل الأمر متأخرًا جدًا ولم يُنفَّذ. تحقق من الساعة على الجهازين وأرسله مرة أخرى.",
+            "कमांड बहुत देर से पहुँची और नहीं चलाई गई। दोनों डिवाइस पर घड़ी जाँचें और इसे फिर से भेजें।",
+            "কমান্ডটি অনেক দেরিতে এসেছে এবং চালানো হয়নি। দুটি ডিভাইসেই ঘড়ি পরীক্ষা করে আবার পাঠান।",
+            "کمانڈ بہت دیر سے پہنچی اور نہیں چلائی گئی۔ دونوں آلات پر گھڑی جانچیں اور اسے دوبارہ بھیجیں۔",
+            "命令到达得太晚，未运行。请检查两台设备上的时钟，然后重新发送。")
+        Add("Другое устройство не ответило вовремя. Если оно ждёт подтверждения, подтвердите на том устройстве.",
+            "The other device did not answer in time. If it is waiting for a confirmation, confirm it on that device.",
+            "Інший пристрій не відповів вчасно. Якщо він чекає підтвердження, підтвердіть на тому пристрої.",
+            "Das andere Gerät hat nicht rechtzeitig geantwortet. Wenn es auf eine Bestätigung wartet, bestätigen Sie es auf dem Gerät.",
+            "L’altro dispositivo non ha risposto in tempo. Se sta attendendo una conferma, conferma su quel dispositivo.",
+            "El otro dispositivo no respondió a tiempo. Si está esperando una confirmación, confírmalo en ese dispositivo.",
+            "L’autre appareil n’a pas répondu à temps. S’il attend une confirmation, confirmez-la sur cet appareil.",
+            "O outro dispositivo não respondeu a tempo. Se ele estiver aguardando uma confirmação, confirme nesse dispositivo.",
+            "لم يُجب الجهاز الآخر في الوقت المحدد. إذا كان ينتظر تأكيدًا، فأكِّد على ذلك الجهاز.",
+            "दूसरे डिवाइस ने समय पर उत्तर नहीं दिया। अगर वह पुष्टि का इंतज़ार कर रहा है, तो उस डिवाइस पर पुष्टि करें।",
+            "অন্য ডিভাইস সময়মতো উত্তর দেয়নি। যদি সে নিশ্চিতকরণের অপেক্ষায় থাকে, তবে সেই ডিভাইসে নিশ্চিত করুন।",
+            "دوسرے آلے نے وقت پر جواب نہیں دیا۔ اگر وہ تصدیق کا انتظار کر رہا ہے تو اُس آلے پر تصدیق کریں۔",
+            "另一台设备未及时回复。如果它正在等待确认，请在该设备上确认。")
         ' The words in the context "ExternalControl": the catalog's Ukrainian cell differs from the older plain row (ask, always), or the
         ' Share Manager already holds the same Russian key under plain cells (online).
         AddC("ExternalControl", "В сети", "Online", "У мережі", "Online",
@@ -129,8 +245,16 @@ Partial Public NotInheritable Class Localization
              "Consenti sempre", "Permitir siempre", "Toujours autoriser", "Permitir sempre",
              "السماح دائمًا", "हमेशा अनुमति दें", "সর্বদা অনুমতি দিন", "ہمیشہ اجازت دیں", "始终允许")
 
+        ' The 0.11 context rows (FMSWIN-0625): `power-cancel` (the viewer's plain "Отменить" is Undo) and `power-title` (its Russian and
+        ' Ukrainian cells equal prompt-title's plain row; only the English cell, "{0} asks to {1}", differs).
+        AddC("ExternalControl", "Отменить", "Cancel", "Скасувати", "Abbrechen",
+             "Annulla", "Cancelar", "Annuler", "Cancelar",
+             "إلغاء", "रद्द करें", "বাতিল করুন", "منسوخ کریں", "取消")
+        AddC("ExternalControl", "{0} просит {1}", "{0} asks to {1}", "{0} просить {1}", "{0} möchte {1}",
+             "{0} chiede di {1}", "{0} pide {1}", "{0} demande de {1}", "{0} pede para {1}",
+             "{0} يطلب {1}", "{0} {1} करने का अनुरोध करता है", "{0} {1} করতে বলছে", "{0} {1} کرنے کی درخواست کرتا ہے", "{0} 请求{1}")
         ' The outcome words of a log line (WINDOW.md section 6, "The outcome words"): lower case, the log's own tokens as their meaning.
-        ' `timeout` is the controller's word (C3) and is not here.
+        ' `timeout` is the controller's word (C3) and is read only through ExternalControlWords.OutcomeWord, never by a target.
         Add("выполнено", "done", "виконано", "erledigt",
             "eseguito", "hecho", "terminé", "concluído",
             "تم", "पूरा हुआ", "সম্পন্ন", "مکمل", "已完成")
@@ -161,6 +285,15 @@ Partial Public NotInheritable Class Localization
         Add("не удалось открыть", "could not be opened", "не вдалося відкрити", "konnte nicht geöffnet werden",
             "non è stato possibile aprirlo", "no se pudo abrir", "n’a pas pu être ouvert", "não foi possível abrir",
             "تعذّر فتحه", "खोला नहीं जा सका", "খোলা যায়নি", "کھولا نہیں جا سکا", "无法打开")
+        ' The 0.11 outcome word (FMSWIN-0625, rule 22): the answer of a power action a person at the device stopped.
+        Add("отменено на устройстве", "cancelled on the device", "скасовано на пристрої", "auf dem Gerät abgebrochen",
+            "annullato sul dispositivo", "cancelado en el dispositivo", "annulé sur l’appareil", "cancelado no dispositivo",
+            "أُلغي على الجهاز", "डिवाइस पर रद्द किया गया", "ডিভাইসে বাতিল করা হয়েছে", "آلے پر منسوخ کیا گیا", "已在设备上取消")
+        ' The controller's own outcome word (FMSWIN-0625 P5, WINDOW.md section 6 "The outcome words"): `timeout` is C3 only - the
+        ' wait budget of rule 13 (server) or rule 24 (Drive) passed with no answer; a target's log has no such line.
+        Add("нет ответа вовремя", "no answer in time", "немає відповіді вчасно", "keine Antwort rechtzeitig",
+            "nessuna risposta in tempo", "sin respuesta a tiempo", "pas de réponse à temps", "sem resposta a tempo",
+            "لا جواب في الوقت", "समय पर उत्तर नहीं", "সময়মতো উত্তর নেই", "وقت پر جواب نہیں", "未及时回复")
     End Sub
 End Class
 #End If

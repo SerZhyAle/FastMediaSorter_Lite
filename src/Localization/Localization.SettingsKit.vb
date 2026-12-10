@@ -274,6 +274,35 @@ Partial Public NotInheritable Class Localization
             "আপনার অ্যাকাউন্টের যে ডিভাইসগুলো কমান্ড পাঠাতে পারবে সেগুলো চিহ্নিত করুন এবং তাদের কী অনুমতি থাকবে তা বেছে নিন।",
             "اپنے اکاؤنٹ کے ان آلات کو نشان زد کریں جو احکام بھیج سکتے ہیں، اور طے کریں کہ انہیں کس چیز کی اجازت ہے۔",
             "勾选您账户中允许发送命令的设备，并选择它们具体可以执行的操作。")
+        ' FMSWIN-0625 P6 (WINDOW.md C2/C3): the sentences of the dual-role page's controller half and of the full-log dialog it
+        ' opens - the same authored cells the Share Manager's table holds (Localization.KitAccount.vb there; this table is the
+        ' viewer's own, so the key is registered once per program).
+        Add("Что просили другие устройства и что программа ответила. Здесь последние записи; журнал целиком открывается кнопкой ниже.",
+            "What other devices asked for and what the program answered. Recent entries are shown here; open the full log with the button below.",
+            "Що просили інші пристрої й що програма відповіла. Тут останні записи; повний журнал відкривається кнопкою нижче.",
+            "Was andere Geräte angefordert haben und wie das Programm geantwortet hat. Hier stehen die letzten Einträge; das vollständige Protokoll öffnet die Schaltfläche unten.",
+            "Che cosa hanno chiesto gli altri dispositivi e che cosa ha risposto il programma. Qui ci sono le voci recenti; il registro completo si apre con il pulsante sotto.",
+            "Qué pidieron otros dispositivos y qué respondió el programa. Aquí aparecen las últimas entradas; el registro completo se abre con el botón de abajo.",
+            "Ce que les autres appareils ont demandé et ce que le programme a répondu. Voici les dernières entrées ; le journal complet s'ouvre avec le bouton ci-dessous.",
+            "O que outros dispositivos pediram e o que o programa respondeu. Aqui aparecem os registros recentes; o histórico completo abre no botão abaixo.",
+            "ما طلبته الأجهزة الأخرى وما أجاب به البرنامج. تظهر هنا أحدث السجلات؛ ويُفتح السجل الكامل بالزر أدناه.",
+            "दूसरे डिवाइसों ने क्या माँगा और प्रोग्राम ने क्या जवाब दिया। यहाँ हाल की प्रविष्टियाँ हैं; पूरा लॉग नीचे के बटन से खुलता है।",
+            "অন্য ডিভাইস কী অনুরোধ করেছে এবং প্রোগ্রাম কী উত্তর দিয়েছে। এখানে সাম্প্রতিক এন্ট্রি রয়েছে; সম্পূর্ণ লগ নিচের বোতামে খুলবে।",
+            "دوسرے آلات نے کیا مانگا اور پروگرام نے کیا جواب دیا۔ یہاں حالیہ اندراجات ہیں؛ پورا لاگ نیچے کے بٹن سے کھلتا ہے۔",
+            "其他设备发出的请求及本程序的回复。此处显示最近记录；完整日志可通过下方按钮打开。")
+        Add("Каждый запрос от другого устройства и то, чем он закончился. Новые сверху.",
+            "Every request from another device and how it ended. Newest first.",
+            "Кожен запит від іншого пристрою й те, чим він закінчився. Нові зверху.",
+            "Jede Anfrage eines anderen Geräts und ihr Ergebnis. Neueste zuerst.",
+            "Ogni richiesta di un altro dispositivo e come si è conclusa. Le più recenti in alto.",
+            "Cada solicitud de otro dispositivo y cómo terminó. Las más recientes arriba.",
+            "Chaque demande d'un autre appareil et son issue. Les plus récentes en haut.",
+            "Cada solicitação de outro dispositivo e como terminou. Mais recentes primeiro.",
+            "كل طلب من جهاز آخر ونتيجته. الأحدث أولاً.",
+            "दूसरे डिवाइस का हर अनुरोध और उसका परिणाम। सबसे नए ऊपर।",
+            "অন্য ডিভাইসের প্রতিটি অনুরোধ এবং তার ফলাফল। নতুনগুলো উপরে।",
+            "دوسرے آلے کی ہر درخواست اور اس کا نتیجہ۔ نئے اوپر۔",
+            "来自其他设备的每条请求及其结果。最新在前。")
         Add("Запрос",
             "Request", "Запит", "Anfrage", "Richiesta",
             "Solicitud", "Demande", "Solicitação", "طلب",
@@ -297,6 +326,11 @@ Partial Public NotInheritable Class Localization
             "Always allow..", "Дозволяти завжди..", "Immer erlauben..", "Consenti sempre..",
             "Permitir siempre..", "Toujours autoriser..", "Permitir sempre..", "السماح دائماً..",
             "हमेशा अनुमति दें..", "সবসময় অনুমতি দিন..", "ہمیشہ اجازت دیں..", "始终允许..")
+
+        Add("Разрешить всё..",
+            "Allow everything..", "Дозволити все..", "Alles erlauben..", "Consenti tutto..",
+            "Permitir todo..", "Tout autoriser..", "Permitir tudo..", "السماح بالكل..",
+            "सब अनुमति दें..", "সব অনুমতি দিন..", "سب کی اجازت دیں..", "全部允许..")
 
         ' --- storage: thumb_cache_limit distinct description (M11) ---
         Add("Ускоряет повторное открытие панели F3; значение 0 отключает кэш миниатюр.",

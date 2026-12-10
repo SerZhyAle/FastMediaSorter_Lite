@@ -107,11 +107,27 @@ Namespace Rows
             If _closed Then Return
             If _info.Compute Is Nothing Then
                 If _info.Value IsNot Nothing Then Show(_info.Value.Invoke())
+                Dim toneVal As Tone = If(_info.Tone Is Nothing, Model.Tone.Neutral, _info.Tone.Invoke())
+                If toneVal <> _tone Then
+                    _tone = toneVal
+                    RaiseChanged(NameOf(Me.Tone))
+                End If
+                If IsShown AndAlso IsBlankNote() Then
+                    IsShown = False
+                End If
                 Return
             End If
             _timer.Stop()
             _timer.Start()
         End Sub
+
+        Private Function IsBlankNote() As Boolean
+            Return Not HasCaption AndAlso
+                   String.IsNullOrEmpty(_text) AndAlso
+                   String.IsNullOrEmpty(Description) AndAlso
+                   String.IsNullOrEmpty(StateText) AndAlso
+                   Command Is Nothing
+        End Function
 
         Friend Overrides Sub Close()
             _closed = True
@@ -395,6 +411,7 @@ Namespace Rows
 
         Private ReadOnly _action As ActionSetting
         Private ReadOnly _commands As IReadOnlyList(Of KitCommand)
+        Private _strip As RowCommandStrip
 
         Public Sub New(setting As ActionSetting, scope As RowScope)
             MyBase.New(setting, scope)
@@ -426,11 +443,15 @@ Namespace Rows
 
         Public ReadOnly Property CommandBarHost As Object
             Get
-                Return New RowCommandStrip(_commands, Scope.CommandContext, Scope.Host.Parts)
+                If _strip Is Nothing OrElse System.Windows.Media.VisualTreeHelper.GetParent(_strip) IsNot Nothing Then
+                    _strip = New RowCommandStrip(_commands, Scope.CommandContext, Scope.Host.Parts)
+                End If
+                Return _strip
             End Get
         End Property
 
         Protected Overrides Sub ReadValue()
+            _strip?.RefreshEnabled()
         End Sub
 
     End Class

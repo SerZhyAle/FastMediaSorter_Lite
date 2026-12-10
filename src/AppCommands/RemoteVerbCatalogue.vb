@@ -28,7 +28,9 @@ Imports System.Collections.Generic
 ' on THIS machine that the local process writes the answer to: a controller must not be able to make a target write a file at a path
 ' it names (rule 6), and the answer already travels as data. They are left out of the catalogue's option names (a remote args
 ' member that names one is bad-argument, R5) and out of the entries the remote "commands" answer lists, so what a controller is
-' offered is what the judge accepts.
+' offered is what the judge accepts. REMOTE-CONTROL 0.12 (FMSWIN-0630) adds --target-file to that set: it names a file of the
+' TARGET that the target reads to build its own argument, which gives a controller nothing the direct value does not - the rule 6
+' path-as-data case is `open`'s `target`, admitted by its explicit RemoteData marker, never by weakening the credential filter.
 '
 ' Pure: no window, no registry, no file. A binding builds the catalogue ONCE per program (the table is immutable) and hands it to
 ' RemoteControlJudge; this file knows neither program's table, so it links into the Share Manager, which does not compile the
@@ -39,12 +41,13 @@ Namespace AppCommands
     Friend Module RemoteVerbCatalogue
 
         ''' <summary>The options of the local command line that no remote request carries (see the header).</summary>
-        Friend ReadOnly LocalOnlyArgs As String() = {"json", "result", "stop-jobs", "path", "developer"}
+        Friend ReadOnly LocalOnlyArgs As String() = {"json", "result", "stop-jobs", "path", "developer", "target-file"}
 
         ''' <summary>False for the options that stay on the local command line: <c>json</c>, <c>result</c> and <c>developer</c>
         ''' shape or redirect the local process's output, <c>stop-jobs</c> ends running file operations (rule 7: work with data loss is never asked for
-        ''' under a grant - a remote quit answers busy while they run, which is the clean quit rule 10 wants), and <c>path</c>
-        ''' names a location on this machine (rule 6: the controller never names a path of the target).</summary>
+        ''' under a grant - a remote quit answers busy while they run, which is the clean quit rule 10 wants), <c>path</c>
+        ''' names a location on this machine (rule 6: the controller never names a path of the target), and <c>target-file</c>
+        ''' names a file of the target the target reads to build its own argument (0.12, FMSWIN-0630).</summary>
         Friend Function IsRemoteArg(argName As String) As Boolean
             If String.IsNullOrEmpty(argName) Then Return False
             For Each local As String In LocalOnlyArgs
@@ -119,7 +122,7 @@ Namespace AppCommands
             Return copy
         End Function
 
-        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path|developer)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        Private ReadOnly LocalOptionTokens As New System.Text.RegularExpressions.Regex("\s*\[--(json|result|stop-jobs|path|developer|target-file)(\s+<[^>]*>)?\]", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
         ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
         ''' <c>commands</c> request.</summary>
@@ -184,10 +187,12 @@ Namespace AppCommands
             Dim argNames As New List(Of String)()
             For Each arg As CommandArg In spec.Args
                 If arg Is Nothing Then Continue For
-                If arg.Sensitive Then
+                If arg.Sensitive AndAlso Not arg.RemoteData Then
                     problem = name & ": takes a credential (--" & If(arg.Name, String.Empty) & ") and is never remote (rule 7)"
                     Return False
                 End If
+                ' 0.12 rule 6: a Sensitive argument that carries the explicit RemoteData marker (`open`'s target) is the
+                ' path-as-data case - the one credential-shaped argument a remote request may carry.
                 If IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
             Next
             info = New RemoteControlVerbInfo(name, risk, confirm, argNames)

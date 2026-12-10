@@ -33,6 +33,14 @@ Public Module RemoteControlLimits
     ''' <summary>Rule 10: under ask the person has 60 seconds, then the answer is declined.</summary>
     Public Const ConsentWindowSeconds As Integer = 60
 
+    ''' <summary>Rule 22 (0.11): a power verb that passed the grants and the consent opens a cancellable countdown of
+    ''' 15 seconds on the target before it runs; the countdown is the last 15 seconds of a --delay-seconds wait.</summary>
+    Public Const PowerCountdownSeconds As Integer = 15
+
+    ''' <summary>Rule 22 (0.11): --delay-seconds lengthens the wait before a power action, 0 to 600.</summary>
+    Public Const DelaySecondsMin As Integer = 0
+    Public Const DelaySecondsMax As Integer = 600
+
     ''' <summary>Rule 12: the ring is bounded; a full ring answers busy and never drops a live entry.</summary>
     Public Const DefaultRingCapacity As Integer = 1024
 
@@ -47,12 +55,16 @@ Public Module RemoteControlLimits
 
 End Module
 
-''' <summary>The four risk classes of APP-COMMANDS rule 13 (rule 9 here grants them per controller).</summary>
+''' <summary>The risk classes rule 9 grants per controller: the four classes of APP-COMMANDS rule 13, then the fifth
+''' class `device-power` this contract adds after `leaves-machine` (0.11 rule 21) and the sixth class `runs-code` after
+''' it (0.12 rule 27, FMSWIN-0630).</summary>
 Public Enum RemoteControlRisk
     Safe = 0
     ReadsUserData = 1
     WritesUserData = 2
     LeavesMachine = 3
+    DevicePower = 4
+    RunsCode = 5
 End Enum
 
 ''' <summary>How a granted class is confirmed (rule 10).</summary>
@@ -83,15 +95,18 @@ End Enum
 Public Module RemoteControlRisks
 
     Public ReadOnly All As IReadOnlyList(Of RemoteControlRisk) = New List(Of RemoteControlRisk)(
-        {RemoteControlRisk.Safe, RemoteControlRisk.ReadsUserData, RemoteControlRisk.WritesUserData, RemoteControlRisk.LeavesMachine}).AsReadOnly()
+        {RemoteControlRisk.Safe, RemoteControlRisk.ReadsUserData, RemoteControlRisk.WritesUserData, RemoteControlRisk.LeavesMachine,
+         RemoteControlRisk.DevicePower, RemoteControlRisk.RunsCode}).AsReadOnly()
 
-    ''' <summary>The manifest token of a class (APP-COMMANDS rule 13).</summary>
+    ''' <summary>The manifest token of a class (APP-COMMANDS rule 13; rule 21 adds `device-power`, rule 27 `runs-code`).</summary>
     Public Function Token(risk As RemoteControlRisk) As String
         Select Case risk
             Case RemoteControlRisk.Safe : Return "safe"
             Case RemoteControlRisk.ReadsUserData : Return "reads-user-data"
             Case RemoteControlRisk.WritesUserData : Return "writes-user-data"
             Case RemoteControlRisk.LeavesMachine : Return "leaves-machine"
+            Case RemoteControlRisk.DevicePower : Return "device-power"
+            Case RemoteControlRisk.RunsCode : Return "runs-code"
             Case Else : Return "unknown"
         End Select
     End Function
@@ -109,6 +124,14 @@ Public Module RemoteControlRisks
     ''' <summary>Rule 10: always for safe, ask for every other class.</summary>
     Public Function DefaultConsent(risk As RemoteControlRisk) As RemoteControlConsent
         Return If(risk = RemoteControlRisk.Safe, RemoteControlConsent.Always, RemoteControlConsent.Ask)
+    End Function
+
+    ''' <summary>Rule 14 (0.12 extends it): the classes a controller asks its own person about before the request
+    ''' leaves - <c>writes-user-data</c>, <c>leaves-machine</c>, <c>device-power</c> and <c>runs-code</c> - with the
+    ''' class name in the <c>send-title</c> question (WINDOW.md C2). A <c>safe</c> or <c>reads-user-data</c> verb sends
+    ''' at once. The one place both programs' controller pages read (FMSWIN-0630).</summary>
+    Public Function AsksBeforeSend(risk As RemoteControlRisk) As Boolean
+        Return risk <> RemoteControlRisk.Safe AndAlso risk <> RemoteControlRisk.ReadsUserData
     End Function
 
 End Module
@@ -139,10 +162,10 @@ End Module
 
 ''' <summary>
 ''' The refusals the target itself gives, inside the box (rule 13), as ONE closed set. Each carries the status and
-''' exit code of APP-COMMANDS rules 11 and 12: not-permitted is refused/12, declined refused/16, expired refused/2,
-''' unknown-verb, bad-argument and too-large refused/10, schema refused/2, busy busy/11. The three clear reasons of
-''' the server (not-permitted, unavailable, unsupported) and the controller's own timeout are not the target's and
-''' are not here.
+''' exit code of APP-COMMANDS rules 11 and 12: not-permitted is refused/12, declined refused/16, power-cancelled refused/16
+''' (rule 22: a person at the device stopped it, the declined pair), expired refused/2, unknown-verb, bad-argument and
+''' too-large refused/10, schema refused/2, busy busy/11. The three clear reasons of the server (not-permitted,
+''' unavailable, unsupported) and the controller's own timeout are not the target's and are not here.
 ''' </summary>
 Public NotInheritable Class RemoteControlRefusal
 
@@ -184,8 +207,12 @@ Public NotInheritable Class RemoteControlRefusal
     ''' <summary>The ring is full (rule 12), or the verb is still running.</summary>
     Public Shared ReadOnly Busy As New RemoteControlRefusal("busy", RemoteControlStatus.Busy, 11, "This device cannot take the request now.")
 
+    ''' <summary>Rule 22 (0.11): a person present at the device stopped a granted power action - the countdown's Cancel,
+    ''' a `device power-cancel` request, or local input. The answer is refused and nothing ran.</summary>
+    Public Shared ReadOnly PowerCancelled As New RemoteControlRefusal("power-cancelled", RemoteControlStatus.Refused, 16, "The person on this device stopped the power action.")
+
     Public Shared ReadOnly All As IReadOnlyList(Of RemoteControlRefusal) = New List(Of RemoteControlRefusal)(
-        {NotPermitted, Declined, Expired, UnknownVerb, BadArgument, TooLarge, Schema, Busy}).AsReadOnly()
+        {NotPermitted, Declined, Expired, UnknownVerb, BadArgument, TooLarge, Schema, Busy, PowerCancelled}).AsReadOnly()
 
     Public Shared Function FromToken(token As String) As RemoteControlRefusal
         For Each candidate As RemoteControlRefusal In All

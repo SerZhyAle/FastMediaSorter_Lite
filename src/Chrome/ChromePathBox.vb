@@ -46,6 +46,7 @@ Friend NotInheritable Class ChromePathBox
         TabStop = False
         AccessibleRole = AccessibleRole.ComboBox
         input.Name = "cmbox_Media_Folder_Editor"
+        input.Visible = False
         Controls.Add(input)
         ChromeToolTip.Attach(tooltip,
                              Function() If(textFont, input.Font),
@@ -112,6 +113,7 @@ Friend NotInheritable Class ChromePathBox
                 updating = False
             End Try
             ' The text is the ink layer's while the box is not being edited: it repaints the panel.
+            If Not editing Then Invalidate()
             If inkExternal AndAlso Parent IsNot Nothing Then Parent.Invalidate()
         End Set
     End Property
@@ -156,6 +158,7 @@ Friend NotInheritable Class ChromePathBox
                 format.Alignment = StringAlignment.Near
                 format.LineAlignment = StringAlignment.Center
                 format.HotkeyPrefix = Drawing.Text.HotkeyPrefix.None
+                format.Trimming = StringTrimming.EllipsisPath
                 Dim area As New RectangleF(input.Left, 0, input.Width, Height)
                 Dim state As GraphicsState = g.Save()
                 g.IntersectClip(area)
@@ -208,6 +211,7 @@ Friend NotInheritable Class ChromePathBox
     Public Sub BeginEditing()
         If editing Then Return
         editing = True
+        input.Visible = True
         ApplyInputInk()
         savedText = Text
         RaiseEvent EditingStarted(Me, EventArgs.Empty)
@@ -226,8 +230,10 @@ Friend NotInheritable Class ChromePathBox
         If ChromeMenu.SuggestionListVisible Then ChromeMenu.DismissPopup()
         If cancel Then Text = savedText
         editing = False
+        input.Visible = False
         ApplyInputInk()
         RaiseEvent EditingEnded(Me, EventArgs.Empty)
+        Invalidate()
         If inkExternal AndAlso Parent IsNot Nothing Then Parent.Invalidate()
     End Sub
     Private Sub InputKeyDown(sender As Object, args As KeyEventArgs)
@@ -289,11 +295,17 @@ Friend NotInheritable Class ChromePathBox
         ChromeMenu.ShowPopup(If(host.Owner, host), PointToScreen(New Point(0, Height)), entries, menu, scaleFactor, rtl, input.Font, symbols,
                              focusFirstRow:=False, isSuggestionList:=isSuggestionList)
     End Sub
+    Protected Overrides Sub OnMouseDown(args As MouseEventArgs)
+        MyBase.OnMouseDown(args)
+        If args.Button = MouseButtons.Left AndAlso Not editing AndAlso input.Bounds.Contains(args.Location) Then
+            BeginEditing()
+        End If
+    End Sub
     Protected Overrides Sub OnMouseUp(args As MouseEventArgs)
         MyBase.OnMouseUp(args)
         If args.Button = MouseButtons.Right Then
             RaiseEvent ContextRequested(Me, EventArgs.Empty)
-        ElseIf args.Button = MouseButtons.Left Then
+        ElseIf args.Button = MouseButtons.Left AndAlso Not editing AndAlso Not input.Bounds.Contains(args.Location) Then
             ShowPaths(recent, True)
         End If
     End Sub
@@ -319,6 +331,13 @@ Friend NotInheritable Class ChromePathBox
         End If
         args.Graphics.SmoothingMode = SmoothingMode.AntiAlias
         ChromeSurface.PaintSecondaryMark(args.Graphics, New Rectangle(0, 0, Width, Height), theme.Foreground, scaleFactor, rtl)
+        If Not editing AndAlso Not String.IsNullOrEmpty(input.Text) Then
+            Dim flags As TextFormatFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or
+                                           TextFormatFlags.NoPrefix Or TextFormatFlags.PathEllipsis Or
+                                           TextFormatFlags.NoPadding
+            flags = flags Or If(rtl, TextFormatFlags.Right Or TextFormatFlags.RightToLeft, TextFormatFlags.Left)
+            TextRenderer.DrawText(args.Graphics, input.Text, input.Font, input.Bounds, theme.Foreground, flags)
+        End If
     End Sub
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing Then

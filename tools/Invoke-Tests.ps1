@@ -85,10 +85,11 @@ if ($Fast) {
         Stop-Run 2 'fast checks require -Area engineering or -Area ui alone; other areas have no measured fast check'
     }
     if ($Area -eq 'ui') {
-        Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8), kit theme resource keys and kit package consumption; $(Get-TreeLabel $root)"
+        Write-Subject 'Invoke-Tests' "fast ui standard source scan (W2/W3/W8), kit theme resource keys, kit colour literals and kit package consumption; $(Get-TreeLabel $root)"
         $checks = @(
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-UiStandard.ps1')
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-KitThemeKeys.ps1')
+            Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-KitColourLiterals.ps1')
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-UiKitConsumption.ps1')
         )
     } else {

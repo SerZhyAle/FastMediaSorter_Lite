@@ -74,6 +74,8 @@ type EngineConfig struct {
 	// listed only when Features.Sealed is listed too (a packet is a sealed box): a store without it is as good as
 	// no store.
 	Tickets *tickets.Store
+	// Faults is an opt-in fault-injection seam for developer conformance tools. Production servers keep it nil.
+	Faults FaultHooks
 }
 
 // Engine is the real Backend: accounts and enrollment (162), the directory and presence (163),

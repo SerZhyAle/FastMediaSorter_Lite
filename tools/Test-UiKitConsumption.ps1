@@ -160,11 +160,39 @@ $allowed = @(
     'src\UiKitGallery\UiKitGallery.vbproj'
     'src\UiKitTokens\UiKitTokens.vbproj'
 )
-$projectFiles = @(Get-ChildItem -LiteralPath $Root -Recurse -Include *.vbproj, *.csproj, *.sln -File |
-    Where-Object { $_.FullName -notmatch '\\(bin|obj|\.git|packages|node_modules|TestResults)\\' })
+$prunedDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($d in @('bin', 'obj', '.git', 'packages', 'node_modules', 'TestResults', 'temp', 'dist', 'stage', '.vs')) {
+    [void]$prunedDirs.Add($d)
+}
+
+function Find-ProjectFiles([string]$rootDir, [Collections.Generic.HashSet[string]]$skipDirs) {
+    $found = [Collections.Generic.List[string]]::new()
+    $stack = [Collections.Generic.Stack[string]]::new()
+    $stack.Push($rootDir)
+    while ($stack.Count -gt 0) {
+        $dir = $stack.Pop()
+        $di = [IO.DirectoryInfo]::new($dir)
+        foreach ($entry in $di.EnumerateFileSystemInfos()) {
+            $attrs = $entry.Attributes
+            if (($attrs -band [IO.FileAttributes]::Directory) -ne 0) {
+                if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                if ($skipDirs.Contains($entry.Name)) { continue }
+                $stack.Push($entry.FullName)
+            } else {
+                $ext = $entry.Extension
+                if ($ext -eq '.vbproj' -or $ext -eq '.csproj' -or $ext -eq '.sln') {
+                    $found.Add($entry.FullName)
+                }
+            }
+        }
+    }
+    return $found
+}
+
+$projectFiles = @(Find-ProjectFiles $Root $prunedDirs)
 foreach ($f in $projectFiles) {
-    $rel = $f.FullName.Substring($Root.Length + 1)
-    $text = [IO.File]::ReadAllText($f.FullName)
+    $rel = $f.Substring($Root.Length + 1)
+    $text = [IO.File]::ReadAllText($f)
     if ($text.Contains('Sza.UiKit.vbproj') -and $allowed -cnotcontains $rel) {
         $problems.Add("${rel}: references the kit's source project - only the kit's own side (the solution, the gallery, the token generator) may do that")
     }

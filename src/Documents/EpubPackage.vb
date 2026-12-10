@@ -259,8 +259,8 @@ Public NotInheritable Class EpubPackage
     Private Shared Function ReadNav(parent As XElement, key As String, depth As Integer) As List(Of EpubTocItem)
         Dim result As New List(Of EpubTocItem)()
         If depth >= 32 Then Return result
-        For Each list In parent.Elements().Where(Function(node) node.Name.LocalName = "ol")
-            For Each li In list.Elements().Where(Function(node) node.Name.LocalName = "li")
+        For Each ol In parent.Elements().Where(Function(node) node.Name.LocalName = "ol")
+            For Each li In ol.Elements().Where(Function(node) node.Name.LocalName = "li")
                 Dim anchor = li.Elements().FirstOrDefault(Function(node) node.Name.LocalName = "a" AndAlso node.Attribute("href") IsNot Nothing)
                 Dim item = If(anchor Is Nothing, New EpubTocItem With {.Label = li.Elements().FirstOrDefault()?.Value}, Location(anchor.Value, key, CStr(anchor.Attribute("href"))))
                 item.Children = ReadNav(li, key, depth + 1)

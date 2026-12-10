@@ -4,6 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Linq
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Sza.UiKit.Model
@@ -110,23 +111,17 @@ Public Class OldWindowFallbackTests
     End Function
 
     <Fact>
-    Public Async Function Outside_access_opens_the_old_dialog_while_the_publishing_page_is_not_declared() As Task
+    Public Async Function Outside_access_navigates_to_the_publishing_page() As Task
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default")
-            Dim declared As Boolean = ManagerUiCatalog.HasShareMainPage(ctx, "exchange-publishing")
-            Dim opened As New List(Of String)()
-            ctx.OpenOldOutsideAccess = Sub(owner, row) opened.Add(row.Name)
+            Assert.True(ManagerUiCatalog.HasShareMainPage(ctx, "exchange-publishing"))
             Assert.Equal(Availability.Ready, ctx.PublishingAvailability())
 
             Dim session As New FixtureSession()
             Await ctx.OpenOutsideAccessAsync(session, New FolderRow With {.Name = "Photos", .HostPath = "C:\Photos"})
 
-            If declared Then
-                Assert.Equal("exchange-publishing", session.Navigations.Single().PageId)
-            Else
-                Assert.Equal({"Photos"}, opened.ToArray())
-                Assert.Empty(session.Navigations)
-            End If
+            Assert.Equal("exchange-publishing", session.Navigations.Single().PageId)
+            Assert.Equal("outside", session.Navigations.Single().RowId)
         End Using
     End Function
 
@@ -145,6 +140,217 @@ Public Class OldWindowFallbackTests
             End Try
             Assert.Equal(1, calls)
             Assert.Empty(session.Windows)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Phone_page_refresh_loads_folder_status_before_access_check_and_enables_code_command() As Task
+        Using SceneLanguage.Apply("ru")
+            Dim folders As New FolderPageSource()
+            Dim servedRow As New FolderRow With {.HostPath = "D:\Photos", .Name = "Photos", .Served = True}
+            folders.Reload = Function(ct)
+                                 folders.Status = New WorkerStatus With {.Running = True, .ListenPort = 2222}
+                                 Return Task.FromResult(Of IReadOnlyList(Of FolderRow))(New FolderRow() {servedRow})
+                             End Function
+            Dim ctx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() True,
+                .ReadWorkerAvailable = Function() True,
+                .Folders = folders,
+                .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
+            }
+            Dim page = DirectCast(PhonePage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim createCode As KitCommand = page.Groups.Single(Function(g) g.Id = "code").Commands.
+                Single(Function(item) item.Id = "phone.code.create")
+            Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New FixtureSession())
+
+            Assert.False(createCode.CanRun.Invoke(cmdCtx))
+            Assert.Equal(ShareServing.WaitText(), createCode.DisabledReason.Invoke(cmdCtx))
+
+            Await ManagerPageContext.RefreshPhoneCoreAsync(ctx, Function() False, CancellationToken.None)
+
+            Assert.True(folders.StatusRead)
+            Assert.True(ctx.ServerRuns)
+            Assert.True(ctx.Folders.AnyServed)
+            Assert.True(createCode.CanRun.Invoke(cmdCtx))
+            Assert.Null(createCode.DisabledReason.Invoke(cmdCtx))
+
+            Dim gateOffReloaded As Boolean = False
+            Dim gateOffFolders As New FolderPageSource With {
+                .Reload = Function(ct)
+                              gateOffReloaded = True
+                              Return Task.FromResult(Of IReadOnlyList(Of FolderRow))(Array.Empty(Of FolderRow)())
+                          End Function
+            }
+            Dim gateOffCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() False,
+                .ReadWorkerAvailable = Function() True,
+                .Folders = gateOffFolders,
+                .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
+            }
+            Await ManagerPageContext.RefreshPhoneCoreAsync(gateOffCtx, Function() False, CancellationToken.None)
+            Assert.False(gateOffReloaded)
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Phone_code_create_disabled_reason_explains_each_blocked_state()
+        Using SceneLanguage.Apply("ru")
+            Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New FixtureSession())
+            Dim servedRow As New FolderRow With {.HostPath = "D:\Photos", .Name = "Photos", .Served = True}
+
+            Dim noFoldersCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .Folders = New FolderPageSource With {.StatusRead = True, .Status = New WorkerStatus With {.Running = True}},
+                .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
+            }
+            Dim noFoldersCmd = DirectCast(PhonePage.Node(noFoldersCtx).Content.Invoke(), SettingsPage).Groups.
+                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Assert.False(noFoldersCmd.CanRun.Invoke(cmdCtx))
+            Assert.Equal(Localization.T("Нет раздаваемых папок."), noFoldersCmd.DisabledReason.Invoke(cmdCtx))
+
+            Dim stoppedCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .Folders = New FolderPageSource With {
+                    .StatusRead = True,
+                    .Status = New WorkerStatus With {.Running = False},
+                    .Rows = New FolderRow() {servedRow}
+                },
+                .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
+            }
+            Dim stoppedCmd = DirectCast(PhonePage.Node(stoppedCtx).Content.Invoke(), SettingsPage).Groups.
+                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Assert.False(stoppedCmd.CanRun.Invoke(cmdCtx))
+            Assert.Equal(Localization.T("Раздача выключена"), stoppedCmd.DisabledReason.Invoke(cmdCtx))
+
+            Dim checkUnfinishedCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .Folders = New FolderPageSource With {
+                    .StatusRead = True,
+                    .Status = New WorkerStatus With {.Running = True},
+                    .Rows = New FolderRow() {servedRow}
+                },
+                .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = False}
+            }
+            Dim checkUnfinishedCmd = DirectCast(PhonePage.Node(checkUnfinishedCtx).Content.Invoke(), SettingsPage).Groups.
+                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Assert.False(checkUnfinishedCmd.CanRun.Invoke(cmdCtx))
+            Assert.Equal(Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова»."),
+                         checkUnfinishedCmd.DisabledReason.Invoke(cmdCtx))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Async Function Disks_page_load_hydrates_worker_status_and_enables_add_command() As Task
+        Using SceneLanguage.Apply("ru")
+            Dim statusReads As Integer = 0
+            Dim liveStatus As New WorkerStatus With {
+                .Running = True,
+                .BroadcastSupported = True,
+                .Capabilities = New Dictionary(Of String, Boolean)(StringComparer.Ordinal) From {
+                    {"disk-sharing", True},
+                    {"disk-autostart", True}
+                }
+            }
+            Dim ctx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() True,
+                .ReadWorkerAvailable = Function() True,
+                .ReadWorkerStatus = Function(ct)
+                                        statusReads += 1
+                                        Return Task.FromResult(liveStatus)
+                                    End Function,
+                .Disks = New DiskListSource(
+                    Function() Task.FromResult(New WorkerResponse With {.Ok = True, .SchemaVersion = 2, .Disks = New List(Of SharedDisk)()}),
+                    Sub(d)
+                    End Sub)
+            }
+            Dim disksNode As PageNode = DisksPage.Node(ctx)
+            Dim broadcastsNode As PageNode = BroadcastsPage.Node(ctx)
+            Dim page = DirectCast(disksNode.Content.Invoke(), ListPage)
+            Dim listSpec = DirectCast(page.List, ListSpec(Of SharedDisk))
+            Dim addCmd As KitCommand = listSpec.Commands.Single(Function(c) c.Id = "disks.add")
+            Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New FixtureSession())
+
+            Assert.Equal(PartState.Broken, disksNode.Availability.Invoke().State)
+            Assert.Equal(PartState.Absent, broadcastsNode.Availability.Invoke().State)
+            Assert.False(addCmd.CanRun.Invoke(cmdCtx))
+
+            Await listSpec.Load.Invoke(CancellationToken.None)
+
+            Assert.Equal(1, statusReads)
+            Assert.True(ctx.DiskSharingSupported())
+            Assert.True(ctx.DiskSharingSupported("disk-autostart"))
+            Assert.Equal(PartState.Ready, disksNode.Availability.Invoke().State)
+            Assert.Equal(PartState.Ready, broadcastsNode.Availability.Invoke().State)
+            Assert.True(addCmd.CanRun.Invoke(cmdCtx))
+
+            Dim gateOffReads As Integer = 0
+            Dim gateOffCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() False,
+                .ReadWorkerAvailable = Function() True,
+                .ReadWorkerStatus = Function(ct)
+                                        gateOffReads += 1
+                                        Return Task.FromResult(liveStatus)
+                                    End Function
+            }
+            Await gateOffCtx.EnsureWorkerStatusAsync(CancellationToken.None)
+            Assert.Equal(0, gateOffReads)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Help_and_network_refresh_hydrate_status_and_landing_classifier_covers_w1_pages() As Task
+        Using SceneLanguage.Apply("ru")
+            Dim liveStatus As New WorkerStatus With {.Running = True, .BroadcastSupported = True}
+            Dim helpReads As Integer = 0
+            Dim helpCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() True,
+                .ReadWorkerAvailable = Function() True,
+                .ReadWorkerStatus = Function(ct)
+                                        helpReads += 1
+                                        Return Task.FromResult(liveStatus)
+                                    End Function
+            }
+            Dim helpPageSpec = DirectCast(HelpPage.Node(helpCtx).Content.Invoke(), SettingsPage)
+            Dim routerRow As SettingBase = helpPageSpec.Groups.SelectMany(Function(g) g.Rows).
+                Single(Function(r) r.Id = "routerGuide")
+
+            Assert.False(routerRow.EnabledWhen.Invoke())
+            Assert.Equal(PartState.Absent, BroadcastsPage.Node(helpCtx).Availability.Invoke().State)
+
+            Await helpPageSpec.Refresh.Invoke(CancellationToken.None)
+
+            Assert.Equal(1, helpReads)
+            Assert.True(routerRow.EnabledWhen.Invoke())
+            Assert.Equal(PartState.Ready, BroadcastsPage.Node(helpCtx).Availability.Invoke().State)
+
+            Dim netReads As Integer = 0
+            Dim netCtx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() True,
+                .ReadWorkerAvailable = Function() True,
+                .ReadWorkerStatus = Function(ct)
+                                        netReads += 1
+                                        Return Task.FromResult(liveStatus)
+                                    End Function
+            }
+            Dim netPageSpec = DirectCast(NetworkPage.Node(netCtx).Content.Invoke(), SettingsPage)
+            Await netPageSpec.Refresh.Invoke(CancellationToken.None)
+            Assert.Equal(1, netReads)
+            Assert.Same(liveStatus, netCtx.LastStatus)
+
+            Assert.True(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = "disks"}))
+            Assert.True(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = "broadcasts"}))
+            Assert.True(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.Broadcasts, LandingSource.Tray)))
+            Assert.True(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.BroadcastPath, LandingSource.Marker) With {.Path = "D:\Clip.mp4"}))
+            Assert.False(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = "scheduled"}))
+            Assert.False(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = "exchange"}))
+            Assert.False(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.PlainStart, LandingSource.ColdStart) With {.Silent = True}))
+            Assert.False(TrayContext.NeedsWorkerStatusForLanding(New LandingRequest(LandingIntent.NoWindow, LandingSource.ColdStart)))
         End Using
     End Function
 

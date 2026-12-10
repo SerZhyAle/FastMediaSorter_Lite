@@ -323,10 +323,6 @@ Partial Public NotInheritable Class Localization
             "بیک وقت کتنے آلات جڑے رہ سکتے ہیں۔ پہلے سے طے شدہ 10؛ 1 سے 99999 تک۔ 2 سے کم پر فون کا دوبارہ کنکشن مختصر وقت کے لیے مسترد ہو سکتا ہے۔",
             "可同时连接的设备数量。默认 10；可设 1 至 99999。小于 2 时，手机重新连接可能被短暂拒绝。")
 
-        Add("Порт:",
-            "Port:", "Порт:", "Port:", "Porta:", "Puerto:", "Port :", "Porta:",
-            "المنفذ:", "पोर्ट:", "পোর্ট:", "پورٹ:", "端口：")
-
         Add("Подобрать свободный",
             "Find a free one", "Підібрати вільний", "Freien suchen", "Trova una libera",
             "Buscar uno libre", "En trouver un libre", "Encontrar uma livre",
@@ -778,17 +774,17 @@ Partial Public NotInheritable Class Localization
 
         Add("Аудиотека",
             "Audio library", "Аудіотека", "Audiothek", "Libreria audio", "Biblioteca de audio",
-            "Bibliothèque audio", "Biblioteca de áudio", "مكتبة صوتية", "ऑडियो लाइब्रेरी",
+            "Bibliothèque audio", "Audioteca", "مكتبة صوتية", "ऑडियो लाइब्रेरी",
             "অডিও লাইব্রেরি", "آڈیو لائبریری", "音频库")
 
         Add("Видеотека",
             "Video library", "Відеотека", "Videothek", "Videoteca", "Videoteca",
-            "Vidéothèque", "Biblioteca de vídeo", "مكتبة فيديو", "वीडियो लाइब्रेरी",
+            "Vidéothèque", "Videoteca", "مكتبة فيديو", "वीडियो लाइब्रेरी",
             "ভিডিও লাইব্রেরি", "ویڈیو لائبریری", "视频库")
 
         Add("Фотохранилище",
             "Photo storage", "Фотосховище", "Fotospeicher", "Archivio foto", "Almacén de fotos",
-            "Stockage photo", "Armazenamento de fotos", "مخزن الصور", "फ़ोटो संग्रह",
+            "Stockage photo", "Fototeca", "مخزن الصور", "फ़ोटो संग्रह",
             "ফটো সংগ্রহ", "تصاویر کا ذخیرہ", "照片存储")
 
         Add("Документы",

@@ -25,10 +25,11 @@ never the protocol core).
 | `cmd/fms-exchange-server` | the program: `serve` (console, or `--service` under the SCM), `stop`, `account add/passwd/remove/list`, `device list/revoke`, `set-listen`, `set-endpoint`, `connection-string`, `inspect`, `--version` |
 | `cmd/exchange-fakeproducer` | **manual-proof tool, its own module** (enrolls into an account, publishes a share and serves a real SFTP subsystem through the bridge); see `testdata/manual-winscp.md`. Kept for the one thing the probe cannot do - serve a real SFTP subsystem for WinSCP or FileZilla (that needs `pkg/sftp`, which stays out of this module) |
 | `cmd/exchange-vectors` | the conformance vector generator (ticket 205 T-1): runs the real server against a scripted client with an injected clock, seeded ids and tokens, and writes `testdata/vectors/frames-v2.json`, `records-v1.json` and `PROVENANCE.txt`. `go run ./cmd/exchange-vectors -out testdata/vectors` writes, `-check` regenerates and compares (one verdict line); `-settings-sealed` prints the separate 1.28 sealed settings-standard rung 2 transcript; `-notes` prints the separate transcripts of the notes sync (`DEVICE-EXCHANGE` 1.13, clear and sealed samples) and the four 1.17 limit vectors of item GB (ticket L0322) to standard output and writes nothing else, never part of `frames-v2.json`. Developer tool, never installed |
+| `cmd/exchange-fault-fixture` | the disposable fault-injection server and peer tool (ticket FMSWIN-0691): runs an isolated server on a throw-away data directory with opt-in `FaultHooks`, an enrolled `e2e-v1` peer device, built-in HTTP ADTS AAC / RTSP responders, and a loopback HTTP JSON control API for Android conformance checks. Developer tool, never installed |
 | `cmd/exchange-probe` | the self-test client (ticket 205 T-2): `exchange-probe --server host:port --fingerprint SHA256:.. --login x --password-stdin` runs enroll, hello, publish, list, pairing, subscribe, tunnels by resourceId and shareId, relay upload and listen, cast and revoke, leaves the account as it found it and prints one verdict line. Developer and joint-test tool, never installed |
 | `internal/wire` | the typed envelopes of `schemaVersion` 2, the codec, the 4-byte length framing (`MaxFrame` 16384 before `welcome`, `MaxFrameAuth` 262144 after), the verbatim records, the nine reasons, the HTTP-opening reader - the only place that builds or parses a wire byte |
 | `internal/accounts` | accounts, enrolled devices, token hashes, tombstones (`accounts.json`, `devices.json`) and the in-memory pairing codes |
-| `internal/settings` | the application settings standards of `DEVICE-EXCHANGE` 1.12 (items EN to ER, ticket L0296) and 1.28 (section 52, items GY to HC, ticket FMSWIN-0519): one JSON document per account and `appId`, `settings.json`, written at the first accepted save; `formatVersion` 2 sealed standards are opaque to the operator (`fms_web` requires `formatVersion` 2), and all stored standards are erased on account deletion (item AU) and downgrade to guest (item AO) |
+| `internal/settings` | the application settings standards of `DEVICE-EXCHANGE` 1.12 (items EN to ER, ticket L0296) and 1.28 (section 52, items GY to HC, ticket FMSWIN-0519): one JSON document per account and `appId`, `settings.json`, written at the first accepted save; DEVICE-EXCHANGE 1.31 registers `streamsplayer_a` for `streamsplayer-android`; `formatVersion` 2 sealed standards are opaque to the operator (`fms_web` requires `formatVersion` 2), and all stored standards are erased on account deletion (item AU) and downgrade to guest (item AO) |
 | `internal/notes` | the notes of every `member` account, `DEVICE-EXCHANGE` 1.13 (items FG to FM, ticket L0321): one sealed record per note (the server never opens a box), one revision counter per account, `notes.json`, written at the first accepted put, readable by the operator, tombstones purged by the sweep, erased with the account |
 | `internal/directory` | the per-account directory: presence, `list`/`changed` with a revision per transaction, resources (on disk without `access`, `shareId`, `publicPort`) and broadcasts (memory only), `directory.json` |
 | `internal/tunnel` | the table of pending and bridged tunnels, the per-resource and per-broadcast caps, abort by resource, broadcast or device |
@@ -187,6 +188,23 @@ largest accepted record, listed at 16383 bytes while its device is online and at
 with the artifacts in the contract catalog.
 No joint rung is claimed: phone/WinSCP or FileZilla runs, Drive parity, relay latency and cross-product cast
 remain pending. Developer tools are not installed; the feature gates remain shut.
+
+## Conformance fault fixture (FMSWIN-0691)
+
+The production `fms-exchange-server` leaves `Faults` nil and carries no fault-injection flags. For Android emulator and cross-client acceptance sweeps (`fms-a:S4891`), start the separate disposable fixture tool:
+
+```powershell
+pwsh -NoProfile -File .\tools\Start-ExchangeFaultFixture.ps1
+```
+
+It prints one startup JSON object (connection string, fingerprint, generated account and admin passwords, `10.0.2.2` emulator endpoint, peer device id, and built-in media ports) and serves a loopback-only HTTP JSON control plane (`http://127.0.0.1:22023` by default):
+
+* `GET /info`, `GET /devices`, `GET /events`, `POST /events/clear` - inspect connection details, enrolled devices, and protocol/media hits.
+* `POST /notes/seed`, `POST /notes/purge`, `POST /notes/vanish`, `POST /faults`, `POST /faults/clear` - seed multi-page notes, purge records raising `notesHorizon`, arm mid-listing faults (`disconnect`, `stalled-empty`, `stalled-repeat`, `hang`, `malformed`, `refused`), or arm put faults (`capacity`, `vanish`, `conflict-malformed-current`).
+* `GET /admin/limits`, `POST /admin/limits` - set and read back own `notesPerAccount` and `notesMaxBytes` (including `0`) via a separate real remote-admin TLS client.
+* `POST /command/send` - send `valid`, `bad-seal`, `bad-wk`, `wrong-context`, `corrupt-box`, or `pair` (`bad-seal` + `valid`) sealed remote commands from the fixture peer.
+* `POST /broadcast/publish`, `POST /broadcast/end` - publish the 4-entry unlabelled HTTPS / sealed HTTP / RTSP / HTTP AAC descriptor pointing at `10.0.2.2` (or custom endpoints) and end it afterwards.
+* `POST /reset`, `POST /shutdown` - restore faults, notes, limits, broadcasts, and events cleanly or stop the fixture and remove its temporary directory.
 
 ## Settled behaviour worth knowing before changing it
 

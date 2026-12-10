@@ -138,7 +138,7 @@ Namespace Dialogs
             Get
                 If _currentRows Is Nothing Then Return Nothing
                 _currentRows.UpdateLayout()
-                Return SettingsPageBody.FindFirstFocusableEditor(_currentRows)
+                Return SettingsPageBody.FindFirstFocusableEditor(_currentRows, skipReadOnly:=True)
             End Get
         End Property
 

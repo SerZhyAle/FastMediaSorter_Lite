@@ -61,7 +61,7 @@ Friend NotInheritable Class LimitsDialog
         Else
             If isServerPolicy Then
                 Dim maxInit As Integer? = currentMaxAccounts
-                rows.Add(New OptionalNumberSetting("limits.maxaccounts", Localization.T("Максимум аккаунтов на сервере:")) With {
+                rows.Add(New OptionalNumberSetting("limits.maxaccounts", Localization.T("Максимум аккаунтов на сервере")) With {
                     .Minimum = 1,
                     .Maximum = Math.Max(10000, If(maxInit.HasValue, maxInit.Value, 10)),
                     .Increment = 1,

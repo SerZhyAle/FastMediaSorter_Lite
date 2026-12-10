@@ -23,6 +23,19 @@ Partial Public Class Main_Form
     Private ocr_Overlay_Visible As Boolean = True
     Private ocr_Job_Cts As CancellationTokenSource
 
+    ''' <summary>Recognition pipelines in flight right now (FMSWIN-0629, OCR-OVERLAY 1.5 A.1): the
+    ''' counter wraps RunOcrPipeline itself, entry to Finally. The honest in-use signal the pack
+    ''' removal control gates on - the CTS is not one, it stays live after a job ended.</summary>
+    Private ocr_Recognition_InFlight As Integer
+
+    ''' <summary>True while a recognition pipeline is running; a pack held by it is not removed
+    ''' mid-run (the settings host refuses with its own words).</summary>
+    Friend ReadOnly Property OcrRecognitionRunning As Boolean
+        Get
+            Return Thread.VolatileRead(ocr_Recognition_InFlight) > 0
+        End Get
+    End Property
+
     ''' <summary>Quarter turns applied on screen (R / Shift+R) since the current picture was
     ''' displayed, clockwise positive, 0..3. Part of the cache key: the file does not change
     ''' when the picture is turned, but the grid the boxes are measured in does (audit 051
@@ -282,8 +295,8 @@ Partial Public Class Main_Form
             Return False
         End If
 
-        Dim codesDesc As String = OcrLanguageCatalog.DescribeTesseractCodes(wanted)
-        If AskDialogs.Choose(Me, AskSpecs.OcrPacks(codesDesc)) = AskSpecs.OcrPacksDownload Then
+        ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): the ask names the per-language sizes and the source.
+        If AskDialogs.Choose(Me, AskSpecs.OcrPacks(wanted, preferBest)) = AskSpecs.OcrPacksDownload Then
             Dim toFetch As List(Of String) = wanted
             If Await OptionalRuntimeManager.DownloadWithDialogAsync(
                     Me, Localization.T("Языковые пакеты OCR"),
@@ -405,6 +418,7 @@ Partial Public Class Main_Form
     End Sub
 
     Private Async Function RunOcrPipeline(job As OcrJob, token As CancellationToken) As Task
+        Interlocked.Increment(ocr_Recognition_InFlight)
         Try
             ' Engine/translator identity in the cache key includes the model,
             ' OCR quality and OCR mode, so changing any of them invalidates results.
@@ -611,6 +625,7 @@ Partial Public Class Main_Form
                 job.Bitmap.Dispose()
             Catch
             End Try
+            Interlocked.Decrement(ocr_Recognition_InFlight)
         End Try
     End Function
 

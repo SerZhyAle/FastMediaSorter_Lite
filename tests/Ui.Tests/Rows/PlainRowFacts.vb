@@ -370,6 +370,99 @@ Public NotInheritable Class PlainRowFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Row_frame_command_refreshes_enabled_state_on_row_refresh()
+        Sta.Run(
+            Sub()
+                Dim canZoom As Boolean = False
+                Dim zoomCmd As New KitCommand("qr.zoom", "Zoom", Function(c) Task.CompletedTask) With {
+                    .CanRun = Function(c) canZoom}
+                Dim grp As New SettingGroup("g_qr", "QR") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New CustomValueSetting(Of String)("qr.row", "QR code") With {
+                            .Read = Function() If(canZoom, "ready", ""),
+                            .Create = Function(slot) New TextBlock With {.Text = "QR"},
+                            .Command = zoomCmd}
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Sta.PumpDispatcher()
+
+                Dim row As SettingRow = bench.FindSettingRow("qr.row")
+                Dim host As ContentPresenter = TryCast(row.Template.FindName("PART_RowCommand", row), ContentPresenter)
+                Assert.NotNull(host)
+                Dim strip As RowCommandStrip = TryCast(host.Content, RowCommandStrip)
+                Assert.NotNull(strip)
+                Dim btn As Button = Assert.Single(strip.Buttons)
+                Assert.False(btn.IsEnabled)
+
+                canZoom = True
+                bench.Stack.Refresh()
+                Assert.True(btn.IsEnabled)
+
+                canZoom = False
+                bench.Stack.Refresh()
+                Assert.False(btn.IsEnabled)
+            End Sub)
+    End Sub
+
+    <Theory>
+    <InlineData(False, "en")>
+    <InlineData(True, "ar")>
+    Public Sub Unlabeled_info_row_spans_full_width_and_collapses_caption_column(rtl As Boolean, cultureName As String)
+        Sta.Run(
+            Sub()
+                Dim grp As New SettingGroup("g_unlabeled", "Server") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("intro", String.Empty) With {
+                            .Value = Function() "Paste the connection string the server's operator gave you, or type the server's address."
+                        },
+                        New TextSetting("addr", "Connection string or server address") With {
+                            .Read = Function() String.Empty
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 520.0, rtl:=rtl, cultureName:=cultureName)
+                Dim screenAxes As New Grid With {.FlowDirection = FlowDirection.LeftToRight}
+                screenAxes.Children.Add(bench.Root)
+                RowBench.LayoutElement(screenAxes, 520.0, 600.0)
+
+                Dim introRow As SettingRow = bench.FindSettingRow("intro")
+                Dim addrRow As SettingRow = bench.FindSettingRow("addr")
+                Assert.False(introRow.Model.HasCaption)
+                Assert.True(addrRow.Model.HasCaption)
+
+                Dim introCap = TryCast(introRow.Template.FindName("PART_Caption", introRow), TextBlock)
+                Dim introGap = TryCast(introRow.Template.FindName("PART_CaptionGap", introRow), Border)
+                Dim introLine = TryCast(introRow.Template.FindName("PART_EditorLine", introRow), UIElement)
+                Assert.NotNull(introCap)
+                Assert.NotNull(introGap)
+                Assert.NotNull(introLine)
+                Assert.Equal(Visibility.Collapsed, introCap.Visibility)
+                Assert.Equal(Visibility.Collapsed, introGap.Visibility)
+                Assert.Equal(0, Grid.GetColumn(introLine))
+                Assert.Equal(3, Grid.GetColumnSpan(introLine))
+
+                Dim addrCap = TryCast(addrRow.Template.FindName("PART_Caption", addrRow), TextBlock)
+                Dim addrLine = TryCast(addrRow.Template.FindName("PART_EditorLine", addrRow), UIElement)
+                Assert.NotNull(addrCap)
+                Assert.NotNull(addrLine)
+                Assert.Equal(Visibility.Visible, addrCap.Visibility)
+                Assert.Equal(2, Grid.GetColumn(addrLine))
+
+                Dim introEditor = TryCast(bench.Editor("intro"), FrameworkElement)
+                Assert.NotNull(introEditor)
+                Dim introStart As Double = ReadingStartX(introEditor, screenAxes, rtl)
+                Dim captionStart As Double = ReadingStartX(addrCap, screenAxes, rtl)
+                Assert.True(Math.Abs(introStart - captionStart) <= 1.0,
+                            $"Unlabeled info start {introStart} differed from caption start {captionStart}")
+            End Sub)
+    End Sub
+
     ' The screen box of an element, not its local origin: a glyph is never mirrored, so in a right-to-left line its
     ' own origin sits at its reading end.
     Private Shared Function ScreenBox(el As FrameworkElement, screenAxes As FrameworkElement) As Rect

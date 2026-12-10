@@ -250,6 +250,100 @@ Public Class ExchangeDrivePacketsTests
         Assert.Equal("a.b (2).txt", ExchangeDrivePackets.WithSuffix("a.b.txt", 2))
     End Sub
 
+    ' ------------------------------------------------------------------------------------------ FMSWIN-0625: DEVICE-EXCHANGE 1.30 item HH
+
+    <Fact>
+    Public Sub A_command_request_round_trips_payload_less_with_its_sealed_box()
+        Dim request As New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-req_1", .SenderDeviceId = OwnId, .SenderDeviceName = "Phone",
+            .TargetDeviceId = PeerId, .TargetDeviceName = "Office PC",
+            .PayloadKind = ExchangeDrivePayloadKind.CommandRequest,
+            .CommandJson = "{""v"":1,""from"":""x""}", .TtlSeconds = 900}
+        Dim body As Byte() = ExchangeDrivePackets.Encode(request)
+        Assert.NotNull(body)
+        Dim text As String = Encoding.UTF8.GetString(body)
+        Assert.Contains("""payloadKind"":""COMMAND_REQUEST""", text, StringComparison.Ordinal)
+        Assert.Contains("""schemaVersion"":2", text, StringComparison.Ordinal)
+        Assert.Contains("""command"":{", text, StringComparison.Ordinal)
+
+        Dim back As ExchangeDrivePacketManifest = Nothing
+        Dim refusal As ExchangeDriveManifestRefusal
+        Assert.True(ExchangeDrivePackets.TryDecode(body, back, refusal))
+        Assert.Equal(ExchangeDrivePayloadKind.CommandRequest, back.PayloadKind)
+        Assert.Equal("COMMAND_REQUEST", back.PayloadKindText)
+        Assert.Equal(PeerId, back.TargetDeviceId)
+        Assert.Equal(900, back.TtlSeconds)
+        Assert.Empty(back.FileNames)
+        Assert.Empty(back.Files)
+        Assert.Contains("""from"":""x""", back.CommandJson, StringComparison.Ordinal)
+        Assert.Equal("", back.ResultJson)
+        Assert.True(ExchangeDrivePackets.IsCommandKind(back.PayloadKind))
+    End Sub
+
+    <Fact>
+    Public Sub A_command_result_round_trips_with_its_in_reply_to()
+        Dim result As New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-res_1", .SenderDeviceId = OwnId, .TargetDeviceId = PeerId,
+            .PayloadKind = ExchangeDrivePayloadKind.CommandResult,
+            .InReplyTo = "cmd-req_1", .ResultJson = "{""box"":true}", .TtlSeconds = 86400}
+        Dim body As Byte() = ExchangeDrivePackets.Encode(result)
+        Assert.NotNull(body)
+        Dim back As ExchangeDrivePacketManifest = Nothing
+        Dim refusal As ExchangeDriveManifestRefusal
+        Assert.True(ExchangeDrivePackets.TryDecode(body, back, refusal))
+        Assert.Equal(ExchangeDrivePayloadKind.CommandResult, back.PayloadKind)
+        Assert.Equal("COMMAND_RESULT", back.PayloadKindText)
+        Assert.Equal("cmd-req_1", back.InReplyTo)
+        Assert.Contains("""box"":true", back.ResultJson, StringComparison.Ordinal)
+        Assert.Equal("", back.CommandJson)
+    End Sub
+
+    <Fact>
+    Public Sub A_command_packet_is_written_only_payload_less_with_a_box_of_its_own()
+        ' a payload file on a command kind breaks item HH; a missing box, the other kind's box, or a clear member is refused whole
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandRequest,
+            .FileNames = {"a.txt"}, .CommandJson = "{}"}))
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {.PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandRequest}))
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandRequest, .CommandJson = "{}", .ResultJson = "{}"}))
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandResult}))
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandResult, .ResultJson = "{}", .CommandJson = "{}"}))
+        ' this program never writes a clear command: a `command` member that is no object is refused (item HH)
+        Assert.Null(ExchangeDrivePackets.Encode(New ExchangeDrivePacketManifest() With {
+            .PacketId = "cmd-1", .PayloadKind = ExchangeDrivePayloadKind.CommandRequest, .CommandJson = """clear command"""}))
+    End Sub
+
+    <Fact>
+    Public Sub A_clear_command_member_is_kept_as_written_so_the_target_can_refuse_it()
+        ' a shipped reader skips the kind; this reader keeps the member whatever its JSON kind, so a non-conforming writer's clear
+        ' command reaches the target and is refused `sealed-failed` (item HH), never silently dropped
+        Dim manifest As ExchangeDrivePacketManifest = Nothing
+        Dim refusal As ExchangeDriveManifestRefusal
+        Dim body As String = "{""packetId"":""cmd-1"",""schemaVersion"":2,""payloadKind"":""COMMAND_REQUEST"",""command"":""a clear command"",""ttlSeconds"":900}"
+        Assert.True(ExchangeDrivePackets.TryDecode(Encoding.UTF8.GetBytes(body), manifest, refusal))
+        Assert.Equal(ExchangeDrivePayloadKind.CommandRequest, manifest.PayloadKind)
+        Assert.Equal("""a clear command""", manifest.CommandJson)
+    End Sub
+
+    <Fact>
+    Public Sub A_command_packets_lifetime_follows_item_HJ()
+        Assert.Equal(900L, ExchangeDrivePackets.LifetimeSeconds(Kind(ExchangeDrivePayloadKind.CommandRequest)))
+        Assert.Equal(86400L, ExchangeDrivePackets.LifetimeSeconds(Kind(ExchangeDrivePayloadKind.CommandResult)))
+        ' ttlSeconds replaces the default, and the poll's sweep deletes past it on Drive's clock
+        Assert.Equal(60L, ExchangeDrivePackets.LifetimeSeconds(New ExchangeDrivePacketManifest() With {
+            .PayloadKind = ExchangeDrivePayloadKind.CommandRequest, .TtlSeconds = 60}))
+        Dim driveNow As New DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero)
+        Dim request As New ExchangeDrivePacketManifest() With {.PayloadKind = ExchangeDrivePayloadKind.CommandRequest}
+        Assert.Equal(ExchangeDriveRecordState.Live, ExchangeDrivePackets.Judge("2026-12-04T11:45:01.000Z", driveNow, request))
+        Assert.Equal(ExchangeDriveRecordState.Expired, ExchangeDrivePackets.Judge("2026-12-04T11:45:00.000Z", driveNow, request))
+        Dim answer As New ExchangeDrivePacketManifest() With {.PayloadKind = ExchangeDrivePayloadKind.CommandResult}
+        Assert.Equal(ExchangeDriveRecordState.Live, ExchangeDrivePackets.Judge("2026-12-03T12:00:01.000Z", driveNow, answer))
+        Assert.Equal(ExchangeDriveRecordState.Expired, ExchangeDrivePackets.Judge("2026-12-03T12:00:00.000Z", driveNow, answer))
+    End Sub
+
     Private Shared Function Kind(payload As ExchangeDrivePayloadKind) As ExchangeDrivePacketManifest
         Return New ExchangeDrivePacketManifest() With {.PayloadKind = payload}
     End Function

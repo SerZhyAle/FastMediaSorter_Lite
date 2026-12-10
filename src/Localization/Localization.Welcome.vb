@@ -311,7 +311,7 @@ Partial Public NotInheritable Class Localization
         Add("Папка больше не доступна. Выберите другую.",
             "That folder is no longer available. Choose another one.", "Тека більше недоступна. Оберіть іншу.", "Dieser Ordner ist nicht mehr verfügbar. Wählen Sie einen anderen.",
             "La cartella non è più disponibile. Sceglierne un'altra.", "La carpeta ya no está disponible. Elija otra.", "Ce dossier n'est plus disponible. Choisissez-en un autre.",
-            "Esta pasta já não está disponível. Escolha outra.", "لم يعد هذا المجلد متاحاً. اختر مجلداً آخر.", "यह फ़ोल्डर अब उपलब्ध नहीं है। कोई और चुनें।",
+            "Esta pasta não está mais disponível. Escolha outra.", "لم يعد هذا المجلد متاحاً. اختر مجلداً آخر.", "यह फ़ोल्डर अब उपलब्ध नहीं है। कोई और चुनें।",
             "এই ফোল্ডারটি আর পাওয়া যাচ্ছে না। অন্যটি বেছে নিন।", "یہ فولڈر اب دستیاب نہیں۔ کوئی اور چنیں۔", "该文件夹已不可用，请选择其他文件夹。")
 
         ' --- the finish screen's installed-servers block (spec 215) ---------------------------------

@@ -51,6 +51,16 @@ Friend NotInheritable Class PhoneCodeAccessCheck
     Private _scanTask As Task = Task.CompletedTask
     Private _finishedOverride As Boolean?
 
+    ''' <summary>Fixture seam: when set, <see cref="ScanAsync"/> calls this instead of <see cref="FolderAccess.ScanRoots"/>.</summary>
+    Friend Property ScanOverride As Func(Of List(Of ShareFolder), TimeSpan, Boolean, FolderAccess.SubtreeScan)
+
+    ''' <summary>The time budget the next scan will receive (<see cref="Retry_Check_Budget"/> once a retry has been requested).</summary>
+    Friend ReadOnly Property CurrentBudget As TimeSpan
+        Get
+            Return If(_retryBudget, Retry_Check_Budget, Access_Check_Budget)
+        End Get
+    End Property
+
     ''' <param name="isAlive">False once the owner is gone: a scan then answers nothing.</param>
     ''' <param name="changed">Called when a scan finished and the state moved, on the context that started the check.</param>
     Friend Sub New(isAlive As Func(Of Boolean), changed As Action)
@@ -138,12 +148,13 @@ Friend NotInheritable Class PhoneCodeAccessCheck
     ''' bounded but far too slow for a 250 ms debounce, and a scan for a selection that has since changed can never answer for the
     ''' new one (PreflightTracker). <paramref name="requestedPaths"/> are the host paths of every row the code was asked for.
     ''' </summary>
-    Friend Sub Begin(selected As List(Of ShareFolder), requestedPaths As IEnumerable(Of String))
+    Friend Sub Begin(selected As List(Of ShareFolder), requestedPaths As IEnumerable(Of String),
+                     Optional forceRetry As Boolean = False)
         _lastSelected = New List(Of ShareFolder)(selected)
         _lastRequested = New List(Of String)(If(requestedPaths, Enumerable.Empty(Of String)()))
-        Dim id As Integer = _tracker.Begin()
+        Dim id As Integer = If(forceRetry, _tracker.Retry(), _tracker.Begin())
         If id = 0 Then Return ' a verdict for this exact selection is in hand, or its scan is in flight
-        _scanTask = ScanAsync(id, _lastSelected, If(_retryBudget, Retry_Check_Budget, Access_Check_Budget))
+        _scanTask = ScanAsync(id, _lastSelected, CurrentBudget)
     End Sub
 
     ''' <summary>"Check again" with room for a big tree. Nothing to ask again about when no check was ever started.</summary>
@@ -153,9 +164,21 @@ Friend NotInheritable Class PhoneCodeAccessCheck
         If id <> 0 Then _scanTask = ScanAsync(id, _lastSelected, Retry_Check_Budget)
     End Sub
 
+    ''' <summary>Runs the check again for the served rows of a folder list using <see cref="Retry_Check_Budget"/>.</summary>
+    Friend Function RetryAsync(rows As IReadOnlyList(Of FolderRow), status As WorkerStatus,
+                               ct As CancellationToken) As Task(Of AccessCheckResult)
+        _retryBudget = True
+        Return RunAsyncCore(rows, status, ct, forceRetry:=True)
+    End Function
+
     ''' <summary>Runs the check for the served rows of a folder list against the current worker status.</summary>
-    Friend Async Function RunAsync(rows As IReadOnlyList(Of FolderRow), status As WorkerStatus,
-                                   ct As CancellationToken) As Task(Of AccessCheckResult)
+    Friend Function RunAsync(rows As IReadOnlyList(Of FolderRow), status As WorkerStatus,
+                             ct As CancellationToken) As Task(Of AccessCheckResult)
+        Return RunAsyncCore(rows, status, ct, forceRetry:=False)
+    End Function
+
+    Private Async Function RunAsyncCore(rows As IReadOnlyList(Of FolderRow), status As WorkerStatus,
+                                        ct As CancellationToken, forceRetry As Boolean) As Task(Of AccessCheckResult)
         If _finishedOverride.HasValue Then
             Return New AccessCheckResult With {.Finished = _finishedOverride.Value, .State = _tracker.State, .Hint = Hint()}
         End If
@@ -163,17 +186,22 @@ Friend NotInheritable Class PhoneCodeAccessCheck
         _tracker.Edit(AccessKeyOf(selection.Selected))
         NoteHostMode()
         If selection.Selected.Count = 0 Then Return ResultNow()
-        Return Await RunAsync(selection.Selected, selection.RequestedPaths, ct)
+        Return Await RunAsyncCore(selection.Selected, selection.RequestedPaths, ct, forceRetry)
     End Function
 
     ''' <summary>Runs the check for the rows and answers when it ended: <see cref="AccessCheckResult.Finished"/> False for pending,
     ''' timed out, failed or cancelled - the code is then not issued and the hint says so.</summary>
-    Friend Async Function RunAsync(selected As List(Of ShareFolder), requestedPaths As IEnumerable(Of String), ct As CancellationToken) As Task(Of AccessCheckResult)
+    Friend Function RunAsync(selected As List(Of ShareFolder), requestedPaths As IEnumerable(Of String), ct As CancellationToken) As Task(Of AccessCheckResult)
+        Return RunAsyncCore(selected, requestedPaths, ct, forceRetry:=False)
+    End Function
+
+    Private Async Function RunAsyncCore(selected As List(Of ShareFolder), requestedPaths As IEnumerable(Of String),
+                                        ct As CancellationToken, forceRetry As Boolean) As Task(Of AccessCheckResult)
         If ct.IsCancellationRequested Then
             Abandon()
             Return ResultNow()
         End If
-        Begin(selected, requestedPaths)
+        Begin(selected, requestedPaths, forceRetry)
         Using registration As CancellationTokenRegistration = ct.Register(Sub() Abandon())
             Try
                 Await _scanTask
@@ -199,9 +227,12 @@ Friend NotInheritable Class PhoneCodeAccessCheck
         Dim roots As List(Of ShareFolder) = selected.Select(Function(root) New ShareFolder With {
             .hostPath = root.hostPath, .readOnly = root.readOnly}).ToList()
         Dim serviceAccount As Boolean = _exportServiceAccount
+        Dim scanOverrideFn = ScanOverride
         Try
             Dim result As ProbeResult(Of FolderAccess.SubtreeScan) = Await AccessRunner.Run(Me, id.ToString(),
-                Function() FolderAccess.ScanRoots(roots, budget, forServiceAccount:=serviceAccount),
+                Function() If(scanOverrideFn IsNot Nothing,
+                              scanOverrideFn(roots, budget, serviceAccount),
+                              FolderAccess.ScanRoots(roots, budget, forServiceAccount:=serviceAccount)),
                 budget, Function() Volatile.Read(_scanTicket) = id AndAlso _isAlive(),
                 Sub(ex) AppFileLogger.LogException("Package wizard: late access preflight", ex))
             If result.Failure IsNot Nothing Then AppFileLogger.LogException("Package wizard: access preflight", result.Failure)

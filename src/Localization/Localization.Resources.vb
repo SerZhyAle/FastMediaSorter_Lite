@@ -133,7 +133,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Мои устройства",
             "My devices", "Мої пристрої", "Meine Geräte", "I miei dispositivi",
-            "Mis dispositivos", "Mes appareils", "Os meus dispositivos", "أجهزتي",
+            "Mis dispositivos", "Mes appareils", "Meus dispositivos", "أجهزتي",
             "मेरे डिवाइस", "আমার ডিভাইন", "میرے آلات", "我的设备")
 
         Add("Управление ресурсами..",
@@ -344,11 +344,6 @@ Partial Public NotInheritable Class Localization
             "User:", "Користувач:", "Benutzer:", "Utente:",
             "Usuario:", "Utilisateur :", "Usuário:", "المستخدم:",
             "उपयोगकर्ता:", "ব্যবহারকারী:", "صارف:", "用户:")
-
-        Add("Пароль:",
-            "Password:", "Пароль:", "Kennwort:", "Password:",
-            "Contraseña:", "Mot de passe :", "Senha:", "كلمة المرور:",
-            "पासवर्ड:", "পাসওয়ার্ড:", "پاس ورڈ:", "密码:")
 
         Add("Папка на сервере:",
             "Folder on the server:", "Папка на сервері:", "Ordner auf dem Server:", "Cartella sul server:",

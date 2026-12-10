@@ -18,14 +18,6 @@ Partial Public NotInheritable Class Localization
             "Carpeta normal", "Dossier ordinaire", "Pasta normal",
             "مجلد عادي", "सामान्य फ़ोल्डर", "সাধারণ ফোল্ডার", "عام فولڈر", "普通文件夹")
 
-        Add("Обычная папка (по умолчанию)",
-            "Regular folder (default)", "Звичайна папка (за замовчуванням)",
-            "Normaler Ordner (Standard)", "Cartella normale (predefinita)",
-            "Carpeta normal (predeterminada)", "Dossier ordinaire (par défaut)",
-            "Pasta normal (padrão)", "مجلد عادي (افتراضي)",
-            "सामान्य फ़ोल्डर (डिफ़ॉल्ट)", "সাধারণ ফোল্ডার (ডিফল্ট)",
-            "عام فولڈر (ڈیفالٹ)", "普通文件夹（默认）")
-
         Add("Изображения",
             "Images", "Зображення", "Bilder", "Immagini", "Imágenes", "Images", "Imagens",
             "الصور", "छवियाँ", "ছবি", "تصاویر", "图片")
@@ -82,7 +74,7 @@ Partial Public NotInheritable Class Localization
             "Come l'app mostra la cartella e quali file prende (es. «Videoteca» - solo video).",
             "Cómo muestra la aplicación la carpeta y qué archivos toma (p. ej. «Videoteca»: solo vídeos).",
             "Comment l'application affiche le dossier et quels fichiers elle prend (p. ex. « Vidéothèque » - vidéos uniquement).",
-            "Como o aplicativo mostra a pasta e quais arquivos aceita (p. ex. «Biblioteca de vídeo» - apenas vídeos).",
+            "Como o aplicativo mostra a pasta e quais arquivos aceita (p. ex. «Videoteca» - apenas vídeos).",
             "كيف يعرض التطبيق المجلد وأي الملفات يأخذ (مثلاً «مكتبة فيديو» - الفيديو فقط).",
             "ऐप फ़ोल्डर को कैसे दिखाएगा और कौन-सी फ़ाइलें लेगा (जैसे «वीडियो लाइब्रेरी» - केवल वीडियो)।",
             "অ্যাপ ফোল্ডারটি কীভাবে দেখাবে ও কোন ফাইল নেবে (যেমন «ভিডিও লাইব্রেরি» - শুধু ভিডিও)।",

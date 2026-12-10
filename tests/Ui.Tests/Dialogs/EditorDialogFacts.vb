@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports System.Threading.Tasks
+Imports System.Windows.Controls
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 Imports Xunit
@@ -76,6 +77,100 @@ Public NotInheritable Class EditorDialogFacts
                     Assert.Equal(AnswerRole.Destructive, saveAns.Role)
                 Finally
                     If dlg2.IsLoaded Then dlg2.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Editor_and_wizard_skip_readonly_info_rows_for_initial_focus()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+
+                ' Editor with leading unlabeled InfoSetting focuses the following TextBox, not the read-only note.
+                Dim edGroup As New SettingGroup("g1", "") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("intro", "") With {.Value = Function() "Introductory explanation."},
+                        New TextSetting("target", "Value") With {.Read = Function() "hello"}
+                    }
+                }
+                Dim edSpec As New EditorDialog("ed-focus-skip", "Editor focus", New SettingGroup() {edGroup},
+                                               Function(v, ct) Task.FromResult(DraftResult.Applied)) With {
+                    .Draft = New DraftValues()
+                }
+                Dim edDlg = KitDialogs.Build(edSpec, host)
+                edDlg.Left = -20000
+                edDlg.Top = -20000
+                edDlg.ShowActivated = False
+                edDlg.Show()
+                Try
+                    ListTestHost.Pump(edDlg.Dispatcher)
+                    Dim view = Assert.IsType(Of EditorView)(edDlg.View)
+                    Dim focusTarget = Assert.IsType(Of TextBox)(view.InitialFocus)
+                    Assert.False(focusTarget.IsReadOnly)
+                    Assert.Same(view.FindRowTextBox("target"), focusTarget)
+                Finally
+                    If edDlg.IsLoaded Then edDlg.Close()
+                End Try
+
+                ' Editor with only a read-only InfoSetting returns Nothing so KitDialog focuses its default button.
+                Dim infoOnlyGroup As New SettingGroup("g_info", "") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("only_info", "Note") With {.Value = Function() "Read-only details."}
+                    }
+                }
+                Dim infoOnlySpec As New EditorDialog("ed-focus-info-only", "Info only", New SettingGroup() {infoOnlyGroup},
+                                                     Function(v, ct) Task.FromResult(DraftResult.Applied)) With {
+                    .Draft = New DraftValues()
+                }
+                Dim infoDlg = KitDialogs.Build(infoOnlySpec, host)
+                infoDlg.Left = -20000
+                infoDlg.Top = -20000
+                infoDlg.ShowActivated = False
+                infoDlg.Show()
+                Try
+                    ListTestHost.Pump(infoDlg.Dispatcher)
+                    Dim infoView = Assert.IsType(Of EditorView)(infoDlg.View)
+                    Assert.Null(infoView.InitialFocus)
+                Finally
+                    If infoDlg.IsLoaded Then infoDlg.Close()
+                End Try
+
+                ' Wizard step with leading InfoSetting rows focuses the interactive ComboBox instead of the first InfoSetting.
+                Dim wizGuide As New SettingGroup("guide", "") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("what", "What it is") With {.Value = Function() "Description text."}
+                    }
+                }
+                Dim wizChoice As New SettingGroup("choice", "") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New ChoiceSetting("lang", "Language") With {
+                            .Style = ChoiceStyle.DropDown,
+                            .Read = Function() "en",
+                            .Choices = Function() New ChoiceItem() {New ChoiceItem("en", "English")}
+                        }
+                    }
+                }
+                Dim wizStep As New WizardStep("step1", "Step 1", New SettingGroup() {wizGuide, wizChoice})
+                Dim wizSpec As New WizardDialog("wiz-focus-skip", "Welcome", New WizardStep() {wizStep},
+                                                Function(v, ct) Task.FromResult(DraftResult.Applied)) With {
+                    .Draft = New DraftValues()
+                }
+                Dim wizDlg = KitDialogs.Build(wizSpec, host)
+                wizDlg.Left = -20000
+                wizDlg.Top = -20000
+                wizDlg.ShowActivated = False
+                wizDlg.Show()
+                Try
+                    ListTestHost.Pump(wizDlg.Dispatcher)
+                    Dim wizView = Assert.IsType(Of WizardView)(wizDlg.View)
+                    Assert.IsType(Of ComboBox)(wizView.InitialFocus)
+                Finally
+                    If wizDlg.IsLoaded Then wizDlg.Close()
                 End Try
             End Sub)
     End Sub

@@ -34,6 +34,11 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>The command target of this agent, Nothing until something needs it. Guarded by <c>_gate</c>.</summary>
     Private _commandTarget As ExchangeCommandTarget
 
+    ''' <summary>FMSWIN-0625: the controller carrier of the agent's live session and the session it was made for (a result is matched
+    ''' by requestId inside the carrier that sent). Guarded by <c>_gate</c>.</summary>
+    Private _commandCarrier As ExchangeSessionCommandCarrier
+    Private _commandCarrierSession As ExchangeControlSession
+
     ''' <summary>True when the program wired a verb runner: only then does the agent take part in remote commands at all.</summary>
     Friend Function TakesRemoteCommands() As Boolean
         Return _ports.CommandRunner IsNot Nothing
@@ -73,6 +78,53 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End SyncLock
     End Function
 
+    ''' <summary>FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the process's ONE device key store - the same store the enrollment uses, so
+    ''' the Drive publisher's preparation of the Drive device id's e2e key and every load of it share one creator and one cache with the
+    ''' agent. Guarded by nothing: constructing a store reads and writes nothing.</summary>
+    Friend Function CommandDeviceKeys() As IExchangeDeviceKeyStore
+        Return KeyStore()
+    End Function
+
+    ''' <summary>FMSWIN-0625: the process's ONE store of first-seen keys (spec 234 item DG) - the Drive command channel pins the `e2eKey`
+    ''' of Drive device records in it too, under this device's id as the scope, exactly as the exchange entry does, so a key kept over one
+    ''' carrier is the key trusted over the other.</summary>
+    Friend Function CommandSealedTrust() As IExchangeSealedTrustStore
+        Return TrustStore()
+    End Function
+
+    ''' <summary>FMSWIN-0625 (WINDOW.md C1/C2, REMOTE-CONTROL rule 14): the controller carrier of the agent's ONE live stream - made when
+    ''' the session is known and replaced when the stream reconnects (a result is matched by requestId inside the carrier that sent, so
+    ''' one live carrier per session; the old one's waits end with no answer, the core's own timeout verdict). Nothing while no session
+    ''' runs: an ask then ends in the controller's timeout verdict, the outcome not proven.</summary>
+    Friend Function CommandCarrier() As ExchangeSessionCommandCarrier
+        Dim session As ExchangeControlSession
+        Dim old As ExchangeSessionCommandCarrier = Nothing
+        SyncLock _gate
+            If _disposed Then Return Nothing
+            session = _session
+            If session Is Nothing Then Return Nothing
+            If _commandCarrier IsNot Nothing AndAlso Object.ReferenceEquals(_commandCarrierSession, session) Then Return _commandCarrier
+            old = _commandCarrier
+            _commandCarrier = New ExchangeSessionCommandCarrier(session)
+            _commandCarrierSession = session
+        End SyncLock
+        If old IsNot Nothing Then old.Dispose()
+        SyncLock _gate
+            Return _commandCarrier
+        End SyncLock
+    End Function
+
+    ''' <summary>FMSWIN-0625 (WINDOW.md C1, REMOTE-CONTROL rule 14): the C1 facts of the agent's account directory - the devices that
+    ''' declare `command-v1` with the key the record lists (items AG and DF), this device included for the caller to exclude. Nothing
+    ''' while no session runs or the directory has not been read; the pure core (RemoteControlControllerDevices.List) does the rest.</summary>
+    Friend Function CommandTargetFacts() As IReadOnlyList(Of RemoteControlTargetFact)
+        Dim session As ExchangeControlSession
+        SyncLock _gate
+            session = _session
+        End SyncLock
+        Return ExchangeSessionCommandCarrier.TargetFactsOf(session)
+    End Function
+
     ''' <summary>OnMessage: a `command-request` of the stream. Queued by the target, which answers on its own task and never throws into the reader.</summary>
     Private Sub RouteCommandRequest(session As ExchangeControlSession, message As ExchangeEnvelope)
         If session Is Nothing Then Return
@@ -108,12 +160,20 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
 
     Private Sub DisposeCommandTarget()
         Dim target As ExchangeCommandTarget
+        Dim carrier As ExchangeSessionCommandCarrier
         SyncLock _gate
             target = _commandTarget
             _commandTarget = Nothing
+            carrier = _commandCarrier
+            _commandCarrier = Nothing
+            _commandCarrierSession = Nothing
         End SyncLock
         If target IsNot Nothing Then
             Try : target.Dispose() : Catch : End Try
+        End If
+        If carrier IsNot Nothing Then
+            ' FMSWIN-0625: the controller's waiting asks end with no answer (the core's timeout verdict says what happened)
+            Try : carrier.Dispose() : Catch : End Try
         End If
     End Sub
 

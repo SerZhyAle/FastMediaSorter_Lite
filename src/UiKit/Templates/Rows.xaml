@@ -431,15 +431,23 @@
             </Button>
             <Border Grid.Column="3" Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
             <Button Grid.Column="4"
-                    Style="{DynamicResource Shell.HelpMark}"
+                    Style="{DynamicResource Kit.RowButton}"
                     Command="{Binding OpenInExplorerCommand}"
                     ToolTip="{Binding OpenInExplorerCaption}"
                     AutomationProperties.Name="{Binding OpenInExplorerCaption}">
                 <Button.Content>
-                    <!-- Decorative: the button carries the name, also while it is disabled. -->
-                    <glyphs:KitGlyph GlyphId="nav.open-external"
-                                     probe:ProbeHint.Allow="Decorative"
-                                     Side="{DynamicResource Metric.Glyph}" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <glyphs:KitGlyph GlyphId="nav.open-external"
+                                         probe:ProbeHint.Allow="Decorative"
+                                         Side="{DynamicResource Metric.Glyph}"
+                                         VerticalAlignment="Center" />
+                        <Border Width="{DynamicResource Metric.GroupGap}" IsHitTestVisible="False" />
+                        <TextBlock VerticalAlignment="Center">
+                            <TextBlock.Text>
+                                <Binding Path="OpenInExplorerCaption" />
+                            </TextBlock.Text>
+                        </TextBlock>
+                    </StackPanel>
                 </Button.Content>
             </Button>
         </Grid>
@@ -690,20 +698,20 @@
                 <Setter TargetName="PART_InfoRich" Property="host:KitBidi.ToolTipText" Value="{Binding Text}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Ok}">
-                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Success}" />
-                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Success}" />
+                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.SuccessInk}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.SuccessInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Info}">
-                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Info}" />
-                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Info}" />
+                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.InfoInk}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.InfoInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Warning}">
-                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
-                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Warning}" />
+                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.WarningInk}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.WarningInk}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding Tone}" Value="{x:Static model:Tone.Danger}">
-                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
-                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+                <Setter TargetName="PART_InfoText" Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
+                <Setter TargetName="PART_InfoRich" Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
             </DataTrigger>
         </DataTemplate.Triggers>
     </DataTemplate>
@@ -776,7 +784,7 @@
                 <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Info}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding MarkTone}" Value="{x:Static model:Tone.Warning}">
-                <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Warning}" />
+                <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.WarningGlyph}" />
             </DataTrigger>
             <DataTrigger Binding="{Binding MarkTone}" Value="{x:Static model:Tone.Danger}">
                 <Setter TargetName="PART_StateMark" Property="Ink" Value="{DynamicResource Theme.Danger}" />
@@ -947,7 +955,7 @@
                 <Border Grid.Column="3" Grid.RowSpan="4" Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
                 <TextBlock Grid.Row="1"
                            Grid.Column="1"
-                           Foreground="{DynamicResource Theme.TextPrimary}"
+                           Foreground="{DynamicResource Theme.StatusInk}"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center">
                     <TextBlock.Text>
@@ -964,7 +972,7 @@
                 <TextBlock Grid.Row="2"
                            Grid.Column="1"
                            Grid.ColumnSpan="2"
-                           Foreground="{DynamicResource Theme.Danger}"
+                           Foreground="{DynamicResource Theme.DangerInk}"
                            TextWrapping="Wrap"
                            Visibility="{Binding Message, Converter={StaticResource Rows.StrToVis}}">
                     <host:KitBidi.Text>

@@ -379,6 +379,14 @@ Friend NotInheritable Class ExchangeMessages
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.Revoke).SetText("deviceId", deviceId)
     End Function
 
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.18 item GC: a controller's `command-request` to one device of the account - the
+    ''' sealed box of item DH (context `command:&lt;requestId&gt;`, item GD) addressed to the one target and no other. The server
+    ''' forwards the frame unchanged, adding `fromDeviceId`.</summary>
+    Public Shared Function CommandRequest(toDeviceId As String, requestId As String, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CommandRequest).
+            SetText("toDeviceId", toDeviceId).SetText("requestId", requestId).SetRecord("box", boxJson)
+    End Function
+
     Public Shared Function ConnectResource(resourceId As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.Connect).SetText("resourceId", resourceId)
     End Function

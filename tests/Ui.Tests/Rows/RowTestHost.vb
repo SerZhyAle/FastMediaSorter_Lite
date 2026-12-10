@@ -93,14 +93,16 @@ Namespace Rows
         Public ReadOnly Property Root As FrameworkElement
         Public ReadOnly Property Groups As IReadOnlyList(Of GroupModel)
         Public ReadOnly Property Body As IPageBody
+        Public ReadOnly Property Stack As GroupStack
 
         Private Sub New(host As ShellFixtureHost, session As FakeSession, root As FrameworkElement,
-                        groups As IReadOnlyList(Of GroupModel), body As IPageBody)
+                        groups As IReadOnlyList(Of GroupModel), body As IPageBody, stack As GroupStack)
             Me.Host = host
             Me.Session = session
             Me.Root = root
             Me.Groups = groups
             Me.Body = body
+            Me.Stack = stack
         End Sub
 
         Public Shared Function Show(groups As SettingGroup(), Optional width As Double = 744.0,
@@ -148,7 +150,7 @@ Namespace Rows
             grid.Children.Add(panel)
 
             LayoutElement(grid, width, 2000.0)
-            Return New RowBench(h, s, grid, stack.Groups, Nothing)
+            Return New RowBench(h, s, grid, stack.Groups, Nothing, stack)
         End Function
 
         Public Shared Function ShowPage(window As WindowSpec, pageId As String, Optional width As Double = 744.0,
@@ -167,7 +169,7 @@ Namespace Rows
 
             LayoutElement(body.Root, width, height)
             Dim spBody As SettingsPageBody = DirectCast(body, SettingsPageBody)
-            Return New RowBench(h, s, body.Root, spBody.Stack.Groups, body)
+            Return New RowBench(h, s, body.Root, spBody.Stack.Groups, body, spBody.Stack)
         End Function
 
         Public Sub Relayout(Optional width As Double = 744.0, Optional height As Double = 2000.0)

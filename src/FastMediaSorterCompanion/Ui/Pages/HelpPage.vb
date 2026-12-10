@@ -156,11 +156,12 @@ Friend NotInheritable Class HelpPage
 
         Return New SettingsPage With {
             .Groups = New SettingGroup() {aboutGroup, docGroup, relatedGroup},
-            .Refresh = Function(ct)
+            .Refresh = Async Function(ct)
+                           If ctx.IsFixture AndAlso ctx.ReadWorkerStatus Is Nothing Then Return
+                           Await ctx.EnsureWorkerStatusAsync(ct)
                            If Not ctx.IsFixture AndAlso ctx.HostingProbe Is Nothing Then
                                ctx.HostingProbe = HostingProbe.TakeLocal(ctx.LastStatus)
                            End If
-                           Return Task.CompletedTask
                        End Function,
             .RefreshEvery = TimeSpan.Zero,
             .Subscribe = Function(changed) ctx.OnFoldersChanged(changed)}

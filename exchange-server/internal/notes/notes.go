@@ -413,6 +413,70 @@ func (s *Store) PurgeTombstones(now time.Time) (int, error) {
 	return purged, nil
 }
 
+// Snapshot returns the account's current revision, horizon, and a sorted copy of its records.
+func (s *Store) Snapshot(account string) (revision, horizon int64, records []Record) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.led[account]
+	if l == nil {
+		return 0, 0, []Record{}
+	}
+	out := make([]Record, 0, len(l.records))
+	for _, r := range l.records {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Revision < out[j].Revision })
+	return l.revision, l.horizon, out
+}
+
+// PurgeRecords removes the named noteIDs from account's store without waiting for TombstoneDays.
+// When raiseHorizon is true, it advances the account's revision counter and sets notesHorizon to that
+// new revision so subsequent listings with an older cursor fall back to a full listing starting below
+// the horizon. When raiseHorizon is false, the record vanishes without moving the revision or horizon,
+// causing a subsequent put with baseRevision > 0 to receive note-conflict with absent current.
+func (s *Store) PurgeRecords(account string, noteIDs []string, raiseHorizon bool) (revision, horizon int64, removed int, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	l := s.led[account]
+	created := false
+	if l == nil {
+		if !raiseHorizon {
+			return 0, 0, 0, nil
+		}
+		l = &ledger{records: map[string]Record{}}
+		s.led[account] = l
+		created = true
+	}
+
+	prevRevision, prevHorizon := l.revision, l.horizon
+	var dropped []Record
+	for _, id := range noteIDs {
+		if r, ok := l.records[id]; ok {
+			dropped = append(dropped, r)
+			delete(l.records, id)
+		}
+	}
+	if raiseHorizon {
+		l.revision++
+		l.horizon = l.revision
+	}
+	if len(dropped) == 0 && !raiseHorizon {
+		return l.revision, l.horizon, 0, nil
+	}
+	if err := s.writeLocked(); err != nil {
+		l.revision, l.horizon = prevRevision, prevHorizon
+		for _, r := range dropped {
+			l.records[r.NoteID] = r
+		}
+		if created {
+			delete(s.led, account)
+		}
+		return 0, 0, 0, err
+	}
+	return l.revision, l.horizon, len(dropped), nil
+}
+
 // boxPlaceholder is the JSON string that stands for box number i while the file is encoded. The closing quote
 // keeps "..-1" from being a prefix of "..-10".
 func boxPlaceholder(i int) string { return fmt.Sprintf(`"fms-notes-box-%d"`, i) }

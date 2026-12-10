@@ -20,13 +20,13 @@
     },
     {
       "id": "settings",
+      "window": "settings",
       "exchangeMark": "inline",
       "name": "Settings",
       "form": "page",
       "help": "settings",
       "elements": [
-        { "control": "settingsExternalControlSwitch", "anchor": "external-control" },
-        { "control": "settingsExternalControlOpen", "anchor": "external-control" }
+        { "control": "external_control_switch", "anchor": "external-control" }
       ],
       "pages": [
         {
@@ -58,11 +58,6 @@
           "id": "settings.files",
           "name": "Files and system",
           "anchor": "files"
-        },
-        {
-          "id": "settings.server",
-          "name": "Server and resources",
-          "anchor": "server"
         },
         {
           "id": "settings.resources",
@@ -177,6 +172,7 @@
     },
     {
       "id": "thumbnail-panel",
+      "window": "files",
       "name": "Thumbnail Panel",
       "form": "page",
       "help": "thumbnail-panel",
@@ -420,7 +416,6 @@
     },
     {
       "id": "share-option-help-popup",
-      "type": "FastMediaSorterCompanion.OptionHelpPopup",
       "name": "Share Manager Option Help Popup",
       "form": "none",
       "reason": "The window is itself the help of one option, opened from that option's own ? button (BOOLEAN-OPTION 2.0 section 4); it has no page of its own."

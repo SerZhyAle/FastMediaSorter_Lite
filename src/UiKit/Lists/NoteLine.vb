@@ -76,27 +76,34 @@ Namespace Lists
             End Get
             Set(value As Tone)
                 _tone = value
+                ' The stripe and the glyph keep the mark tone (ICON-RENDER); the label is text and takes
+                ' the readable ink of the same state (FMSWIN-0628, APP-STYLE 0.10 section 10).
                 Dim role As String = "Theme.TextMuted"
+                Dim inkRole As String = "Theme.TextMuted"
                 Dim glyph As String = Nothing
                 Select Case value
                     Case Tone.Ok
                         role = "Theme.Success"
+                        inkRole = "Theme.SuccessInk"
                         glyph = "status.ok"
                     Case Tone.Info
                         role = "Theme.Info"
+                        inkRole = "Theme.InfoInk"
                         glyph = "app.info"
                     Case Tone.Warning
                         role = "Theme.Warning"
+                        inkRole = "Theme.WarningInk"
                         glyph = "status.warning"
                     Case Tone.Danger
                         role = "Theme.Danger"
+                        inkRole = "Theme.DangerInk"
                         glyph = "status.error"
                 End Select
                 _stripe.SetResourceReference(Border.BackgroundProperty, role)
                 _mark.GlyphId = glyph
                 _mark.Visibility = If(glyph Is Nothing, Visibility.Collapsed, Visibility.Visible)
                 _mark.SetResourceReference(KitGlyph.InkProperty, role)
-                _label.SetResourceReference(TextBlock.ForegroundProperty, role)
+                _label.SetResourceReference(TextBlock.ForegroundProperty, inkRole)
                 AutomationProperties.SetLiveSetting(Me, If(value = Tone.Danger, AutomationLiveSetting.Assertive, AutomationLiveSetting.Polite))
             End Set
         End Property

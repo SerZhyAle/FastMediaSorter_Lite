@@ -25,7 +25,7 @@ Friend NotInheritable Class ResourceCredentialDialogs
         Return New SecretDialog("resource-password", Localization.T("Пароль ресурса"),
                                 Localization.TF("Введите пароль для «{0}» (пользователь {1})", resourceName, userName), check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("Пароль:"),
+            .FieldCaption = Localization.T("Пароль"),
             .MinLength = 0,
             .InitialMessage = If(retry, ResourceCredentialRules.RetryLine(pinMode:=False), Nothing),
             .Remember = If(showRemember, New DialogOption(Localization.T("Запомнить пароль (защищён средствами Windows)")) With {.InitialChecked = True}, Nothing),
@@ -44,7 +44,7 @@ Friend NotInheritable Class ResourceCredentialDialogs
         Return New SecretDialog("resource-pin", Localization.T("PIN-код ресурса"),
                                 Localization.TF("Введите PIN-код для «{0}»", resourceName), check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("PIN-код:"),
+            .FieldCaption = Localization.T("PIN-код"),
             .MinLength = 0,
             .InitialMessage = If(retry, ResourceCredentialRules.RetryLine(pinMode:=True), Nothing),
             .AcceptCaption = Localization.T("Подключиться"),
@@ -87,7 +87,7 @@ Friend NotInheritable Class SecurePasswordDialogs
         Return New SecretDialog("secure-password", Localization.T("Защищённый файл"),
                                 Localization.TF("Введите пароль к файлу {0}", containerName), check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("Пароль:"),
+            .FieldCaption = Localization.T("Пароль"),
             .MinLength = 0,
             .EmptyNotice = Localization.T("Пустой пароль - это не защита: такой файл лишь скрыт от беглого взгляда. Нажмите ещё раз, чтобы открыть."),
             .InitialMessage = If(retry, Localization.T("Не открылось: пароль может быть неверным, файл может не быть контейнером, либо его изменили."), Nothing),
@@ -116,7 +116,7 @@ Friend NotInheritable Class PdfPasswordDialogs
                                   check As Func(Of String, CancellationToken, Task(Of String))) As SecretDialog
         Return New SecretDialog("pdf-password", Localization.T("Чтение PDF"), message, check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("Пароль:"),
+            .FieldCaption = Localization.T("Пароль"),
             .MinLength = 0,
             .AcceptCaption = Localization.T("Открыть")}
     End Function
@@ -144,7 +144,7 @@ Friend NotInheritable Class LivePasswordDialogs
         Return New SecretDialog("live-password", Localization.T("Открыть live-трансляцию"),
                                 Localization.T("Эта трансляция защищена паролем."), check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("Пароль:"),
+            .FieldCaption = Localization.T("Пароль"),
             .MinLength = 0,
             .AcceptCaption = Localization.T("Подключиться")}
     End Function

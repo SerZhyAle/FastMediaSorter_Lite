@@ -102,7 +102,7 @@
          would - the versioned package Sza.UiKit from the local feed (repository-root
          nuget.config; dist\nuget is packed by tools/Pack-UiKit.ps1). The Compile include
          below is the program-side host adapter (src/UiKitHost), not kit source. -->
-    <PackageReference Include="Sza.UiKit" Version="0.1.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.3.2" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -205,6 +205,11 @@
     <Compile Include="..\AppCommands\RemoteVerbCatalogue.vb" Link="AppCommands\RemoteVerbCatalogue.vb" />
     <Compile Include="..\AppCommands\RemoteCommandAnswers.vb" Link="AppCommands\RemoteCommandAnswers.vb" />
     <Compile Include="..\AppCommands\RemoteConformanceVerbs.vb" Link="AppCommands\RemoteConformanceVerbs.vb" />
+    <!-- FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): the shared Windows `device *` verb runner both command tables build
+         their rows from and both programs run; the notice surface and the power guard stay program-owned. The rows file
+         is the pure half the docs generator also compiles. -->
+    <Compile Include="..\AppCommands\DeviceVerbRows.vb" Link="AppCommands\DeviceVerbRows.vb" />
+    <Compile Include="..\AppCommands\DeviceVerbs.vb" Link="AppCommands\DeviceVerbs.vb" />
     <Compile Include="..\Localization\Localization.AppCommands.vb" Link="Localization\Localization.AppCommands.vb" />
     <Compile Include="..\Localization\Localization.RemoteControl.vb" Link="Localization\Localization.RemoteControl.vb" />
     <Compile Include="..\Localization\Localization.ExternalControl.vb" Link="Localization\Localization.ExternalControl.vb" />
@@ -258,15 +263,6 @@
          glyph, gap, rail width, focus movement. Pure, shared with the viewer's settings window. -->
     <Compile Include="..\Support\SettingsRailRules.vb" Link="Core\SettingsRailRules.vb" />
     <Compile Include="..\Icons\ButtonGlyphs.vb" Link="Core\ButtonGlyphs.vb" />
-    <!-- The boolean option row (BOOLEAN-OPTION 2.0 sections 2 and 3, ticket 243 T-11c-b): the viewer's owner-drawn 20 px box
-         over a stock CheckBox, its caption/explanation row host and the row's arithmetic, linked whole (each file is
-         "#If Not NETFRAMEWORK"). SettingsCheckBox.ArrangeRow names OptionHeading (the optional heading glyph and `?` target),
-         so its two files come along; the Manager adds no help target. Core\OptionRows.vb is the Manager's facade. -->
-    <Compile Include="..\SettingsRowGrid.vb" Link="Core\SettingsRowGrid.vb" />
-    <Compile Include="..\OptionHelpSource.vb" Link="Core\OptionHelpSource.vb" />
-    <Compile Include="..\OptionHelpUi.vb" Link="Core\OptionHelpUi.vb" />
-    <Compile Include="..\SettingsCheckBox.vb" Link="Core\SettingsCheckBox.vb" />
-    <Compile Include="..\DialogOptionRow.vb" Link="Core\DialogOptionRow.vb" />
     <!-- Pure question model and MessageBox-to-AskSpec mapping (BUTTONS 2.0 section 1, FMSWIN-0534):
          questions and notices route through the kit seam (KitChoose/KitPrompt, Core\ManagerBox.vb); the legacy WinForms
          Ask_Dialog fallback is retired from the Share Manager build. -->

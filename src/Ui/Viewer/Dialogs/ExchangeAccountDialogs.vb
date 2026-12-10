@@ -139,7 +139,8 @@ Friend NotInheritable Class ExchangeAccountDialogs
                     .EnabledWhen = Function() Not signInMode},
                 New InfoSetting("destination", String.Empty) With {
                     .Value = Function() DestinationText(classify(), helperFailure),
-                    .Tone = Function() DestinationTone(classify(), helperFailure)}}}
+                    .Tone = Function() DestinationTone(classify(), helperFailure),
+                    .VisibleWhen = Function() DestinationText(classify(), helperFailure).Length > 0}}}
 
         Dim accountGroup As New SettingGroup("account", Localization.T("Учётная запись")) With {
             .Collapsible = False,

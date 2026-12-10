@@ -16,6 +16,9 @@ Imports System.Text
 ' the controller chose that text. Every text that came from the wire (device id, verb) or from the directory (device name)
 ' is stripped of control characters and the field separator before it is written, so a request cannot forge a line.
 ' Nothing here goes to the server (rule 11); the sink is the product's own log.
+' 0.12 rule 27 (FMSWIN-0630) lifts the redaction for exactly one argument: `device exec`'s `--command`, whose text is the
+' audit trail a person reads to know what ran on their machine. It is printed whole (only control characters are replaced,
+' so a request still cannot forge a line) and it is the one value any line of this file carries.
 
 ''' <summary>The facts of one log line. Built by <see cref="RemoteControlLogWriter"/>; carries no argument value.</summary>
 Public NotInheritable Class RemoteControlLogEntry
@@ -46,9 +49,13 @@ Public NotInheritable Class RemoteControlLogEntry
     Public ReadOnly Property Reason As String
     Public ReadOnly Property ExitCode As Integer?
 
+    ''' <summary>0.12 rule 27 (FMSWIN-0630): the whole `--command` text of a `device exec` request - the one argument value
+    ''' this log prints; Nothing on every other line.</summary>
+    Public ReadOnly Property CommandText As String
+
     Public Sub New(time As DateTimeOffset, controllerName As String, controllerDeviceId As String, verified As Boolean,
                    verb As String, riskToken As String, argNames As IEnumerable(Of String), unknownArgCount As Integer, valueCount As Integer,
-                   outcome As String, reason As String, exitCode As Integer?)
+                   outcome As String, reason As String, exitCode As Integer?, Optional commandText As String = Nothing)
         Me.Time = time
         Me.ControllerName = If(controllerName, String.Empty)
         Me.ControllerDeviceId = If(controllerDeviceId, String.Empty)
@@ -63,6 +70,7 @@ Public NotInheritable Class RemoteControlLogEntry
         Me.Outcome = If(outcome, String.Empty)
         Me.Reason = reason
         Me.ExitCode = exitCode
+        Me.CommandText = commandText
     End Sub
 
     Public Overrides Function ToString() As String
@@ -154,10 +162,20 @@ Public Module RemoteControlLogWriter
             reason = answer.Reason
             exitCode = answer.ExitCode
         End If
+        ' 0.12 rule 27 (FMSWIN-0630): `device exec`'s `--command` is the one value the log keeps whole.
+        Dim commandText As String = Nothing
+        If request IsNot Nothing AndAlso String.Equals(request.Verb, "device exec", StringComparison.Ordinal) Then
+            For Each arg As RemoteControlArg In request.Args
+                If String.Equals(arg.Name, "command", StringComparison.Ordinal) Then
+                    commandText = PlainJson(arg.RawJson)
+                    Exit For
+                End If
+            Next
+        End If
         Return New RemoteControlLogEntry(now, controllerName, controllerDeviceId, True,
                                          If(request Is Nothing, "-", request.Verb),
                                          If(verbInfo Is Nothing, Nothing, RemoteControlRisks.Token(verbInfo.Risk)),
-                                         known, unknown, values, outcome, reason, exitCode)
+                                         known, unknown, values, outcome, reason, exitCode, commandText)
     End Function
 
     ''' <summary>Rule 11: a box that did not open is logged as sealed-failed, with the frame's clear fromDeviceId marked
@@ -194,6 +212,11 @@ Public Module RemoteControlLogWriter
         End If
         line.Append(Separator).Append("unknownArgs=").Append(entry.UnknownArgCount.ToString(CultureInfo.InvariantCulture))
         line.Append(Separator).Append("values=").Append(entry.ValueCount.ToString(CultureInfo.InvariantCulture)).Append(" redacted")
+        ' Rule 27 (0.12): the command text whole, last on the line, so no member of the line can be mistaken for a field
+        ' of it - the `|` a shell command carries stays as typed.
+        If entry.CommandText IsNot Nothing Then
+            line.Append(Separator).Append("command=").Append(CleanWhole(entry.CommandText))
+        End If
         Return line.ToString()
     End Function
 
@@ -215,6 +238,32 @@ Public Module RemoteControlLogWriter
             End If
         Next
         Return builder.ToString()
+    End Function
+
+    ''' <summary>Rule 27: the command text stays whole - no length cut, the `|` of a shell pipe stays as typed - with only
+    ''' control characters replaced, so a multi-line value still cannot forge a second line.</summary>
+    Private Function CleanWhole(text As String) As String
+        If text Is Nothing Then Return "?"
+        Dim builder As New StringBuilder(text.Length)
+        For Each ch As Char In text
+            If Char.IsControl(ch) Then
+                builder.Append("_"c)
+            Else
+                builder.Append(ch)
+            End If
+        Next
+        Return builder.ToString()
+    End Function
+
+    ''' <summary>The text of a JSON string member as the controller wrote it (the wire carries every argument as JSON text).</summary>
+    Private Function PlainJson(rawJson As String) As String
+        Try
+            Using doc As System.Text.Json.JsonDocument = System.Text.Json.JsonDocument.Parse(If(rawJson, "null"))
+                If doc.RootElement.ValueKind = System.Text.Json.JsonValueKind.String Then Return doc.RootElement.GetString()
+            End Using
+        Catch ex As System.Text.Json.JsonException
+        End Try
+        Return If(rawJson, String.Empty)
     End Function
 
 End Module

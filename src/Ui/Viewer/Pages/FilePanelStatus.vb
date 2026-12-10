@@ -15,7 +15,7 @@ Friend NotInheritable Class FilePanelStatus
     End Sub
 
     ''' <summary>The declared line of the window: what was just said (a refusal first), the running operation, the last
-    ''' report, the viewer's own message, then the active pane's counts.</summary>
+    ''' report, or the viewer's own message. Idle selection counts live in each pane's own footer.</summary>
     Friend Shared Function Window(panel As FilePanelController) As StatusLine
         If panel Is Nothing Then Return New StatusLine With {.Text = "", .Tone = Tone.Neutral}
         Dim running As Boolean = panel.Operation IsNot Nothing
@@ -53,7 +53,7 @@ Friend NotInheritable Class FilePanelStatus
                 Return New StatusLine With {.Text = panel.Host.StatusLineText, .Tone = Tone.Neutral}
             End If
         End If
-        Return New StatusLine With {.Text = Pane(panel.ActivePane), .Tone = Tone.Neutral}
+        Return New StatusLine With {.Text = "", .Tone = Tone.Neutral}
     End Function
 
     ''' <summary>Selected of all with the size of the selected files, the filter, and the free space of a local

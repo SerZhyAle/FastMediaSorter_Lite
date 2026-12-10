@@ -5,6 +5,7 @@ Option Infer On
 
 Imports System.IO
 Imports Xunit
+Imports Xunit.Abstractions
 
 ''' <summary>
 ''' The declared routes to dialogs of the built programs (FMSWIN-0486, phase 2): each route names a dialog a program
@@ -13,6 +14,12 @@ Imports Xunit
 ''' </summary>
 <Trait("Kind", "UiKit")>
 Public NotInheritable Class ProductRouteFacts
+
+    Private ReadOnly output As ITestOutputHelper
+
+    Public Sub New(output As ITestOutputHelper)
+        Me.output = output
+    End Sub
 
     Private Shared ReadOnly LandingSources As New Dictionary(Of (Host As String, Page As String), String()()) From {
         {("settings", "general"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "GeneralPage.vb"}}},
@@ -27,6 +34,7 @@ Public NotInheritable Class ProductRouteFacts
         {("settings", "documents-html"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DocumentsHtmlPage.vb"}}},
         {("settings", "documents-converter"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DocumentsConverterPage.vb"}}},
         {("settings", "devices"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "DevicesPage.vb"}}},
+        {("settings", "external-control"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "ExternalControlPage.vb"}}},
         {("settings", "history"), New String()() {New String() {"src", "Ui", "Viewer", "Pages", "HistoryPage.vb"}}},
         {("share-main", "folders"), New String()() {
             New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "FoldersPage.vb"},
@@ -39,6 +47,7 @@ Public NotInheritable Class ProductRouteFacts
         {("exchange-server", "exchange"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "Server", "ExchangePage.vb"}}},
         {("share-main", "help"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "HelpPage.vb"}}},
         {("share-main", "external-control"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "ExternalControlPage.vb"}}},
+        {("share-main", "drive"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "DrivePage.vb"}}},
         {("share-main", "network"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "NetworkPage.vb"}}},
         {("share-main", "hosting"), New String()() {
             New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "HostingPage.vb"},
@@ -52,6 +61,13 @@ Public NotInheritable Class ProductRouteFacts
         {("exchange-server", "remote-exchange"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "Server", "RemoteExchangePage.vb"}}},
         {("exchange-server", "exchange-remote-admin"), New String()() {New String() {"src", "FastMediaSorterCompanion", "Ui", "Pages", "Server", "ExchangeRemoteAdminPage.vb"}}}}
 
+    Private Shared Function IsViewerHost(hostWindow As String) As Boolean
+        Select Case hostWindow
+            Case "settings", "Main_Form", "editor", "files" : Return True
+            Case Else : Return False
+        End Select
+    End Function
+
     <Fact>
     Public Sub Every_route_names_a_dialog_declared_by_its_landing_program()
         Dim viewer = Catalogs.Build(Catalogs.Viewer, "default")
@@ -59,11 +75,11 @@ Public NotInheritable Class ProductRouteFacts
         For Each route As ProductRoute In ProductRoute.All()
             Select Case route.TargetKind
                 Case ProductRoute.RouteTargetKind.Dialog, ProductRoute.RouteTargetKind.DialogState
-                    Dim catalog = If(route.HostWindow = "settings", viewer, manager)
+                    Dim catalog = If(IsViewerHost(route.HostWindow), viewer, manager)
                     Assert.Contains(catalog.Dialogs,
                                     Function(scene) scene IsNot Nothing AndAlso scene.WindowId = route.Window AndAlso scene.Id = route.DialogId)
-                Case ProductRoute.RouteTargetKind.PageOverlay
-                    Dim catalog = If(route.HostWindow = "settings", viewer, manager)
+                Case ProductRoute.RouteTargetKind.PageOverlay, ProductRoute.RouteTargetKind.Page
+                    Dim catalog = If(IsViewerHost(route.HostWindow), viewer, manager)
                     Dim spec = catalog.Find(route.Window)
                     Assert.NotNull(spec)
                     Dim pages = Sza.UiKit.Model.ModelWalk.Pages(spec.Tree?.Invoke())
@@ -77,6 +93,57 @@ Public NotInheritable Class ProductRouteFacts
                     Assert.Equal("viewer", route.Window)
                     Assert.Equal("Main_Form", route.HostWindow)
             End Select
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Viewer_dialog_routes_match_compiled_scene_states()
+        Dim catalog = Catalogs.Build(Catalogs.Viewer, "default")
+        Dim declared As New HashSet(Of (WindowId As String, DialogId As String, State As String))
+        For Each scene In catalog.Dialogs.OrderBy(Function(d) d.WindowId, StringComparer.Ordinal).
+                                             ThenBy(Function(d) d.Id, StringComparer.Ordinal)
+            Dim states As String() = If(scene.States IsNot Nothing AndAlso scene.States.Length > 0,
+                                        scene.States, {"default"})
+            For Each state In states
+                Assert.True(declared.Add((scene.WindowId, scene.Id, state)),
+                            $"Duplicate viewer scene {scene.WindowId}/{scene.Id} ({state})")
+                Dim route = ProductRoute.Find(scene.WindowId, scene.Id, state, isDialog:=True)
+                output.WriteLine($"{scene.WindowId}/{scene.Id} ({state}): {If(route Is Nothing, "no route", "route declared")}")
+            Next
+        Next
+        Assert.NotEmpty(declared)
+        For Each route In ProductRoute.All().Where(Function(r) IsViewerHost(r.HostWindow) AndAlso
+                (r.TargetKind = ProductRoute.RouteTargetKind.Dialog OrElse r.TargetKind = ProductRoute.RouteTargetKind.DialogState))
+            Assert.Contains((route.Window, route.DialogId, route.State), declared)
+        Next
+    End Sub
+
+    ''' <summary>Retained for tools/ui-standard-gallery.json until FMSWIN-0667.</summary>
+    Private Shared ReadOnly ManagerGalleryStateAliases As New HashSet(Of (WindowId As String, DialogId As String, State As String)) From {
+        ("exchange-server", "exchange.account.add", "error")
+    }
+
+    <Fact>
+    Public Sub Manager_dialog_routes_match_compiled_scene_states()
+        Dim catalog = Catalogs.Build(Catalogs.Manager, "default")
+        Dim declared As New HashSet(Of (WindowId As String, DialogId As String, State As String))
+        For Each scene In catalog.Dialogs.OrderBy(Function(d) d.WindowId, StringComparer.Ordinal).
+                                             ThenBy(Function(d) d.Id, StringComparer.Ordinal)
+            Dim states As String() = If(scene.States IsNot Nothing AndAlso scene.States.Length > 0,
+                                        scene.States, {"default"})
+            For Each state In states
+                Assert.True(declared.Add((scene.WindowId, scene.Id, state)),
+                            $"Duplicate manager scene {scene.WindowId}/{scene.Id} ({state})")
+                Dim route = ProductRoute.Find(scene.WindowId, scene.Id, state, isDialog:=True)
+                output.WriteLine($"{scene.WindowId}/{scene.Id} ({state}): {If(route Is Nothing, "no route", "route declared")}")
+            Next
+        Next
+        Assert.NotEmpty(declared)
+        For Each route In ProductRoute.All().Where(Function(r) Not IsViewerHost(r.HostWindow) AndAlso
+                (r.TargetKind = ProductRoute.RouteTargetKind.Dialog OrElse r.TargetKind = ProductRoute.RouteTargetKind.DialogState))
+            Dim key = (route.Window, route.DialogId, route.State)
+            Assert.True(declared.Contains(key) OrElse ManagerGalleryStateAliases.Contains(key),
+                        $"Manager route {route.Window}/{route.DialogId} ({route.State}) matches no compiled scene state")
         Next
     End Sub
 
@@ -96,7 +163,52 @@ Public NotInheritable Class ProductRouteFacts
             Assert.False(String.IsNullOrEmpty(route.HostWindow), label & ": the host window is named")
             Select Case route.TargetKind
                 Case ProductRoute.RouteTargetKind.Dialog, ProductRoute.RouteTargetKind.DialogState
-                    Assert.True(route.Arguments.Length >= 3, label & ": the landing is a product command with its arguments")
+                    If route.HostWindow = "Main_Form" Then
+                        Assert.True(route.Arguments.Length = 2 AndAlso route.Arguments(0) = "open" AndAlso
+                                    (route.Arguments(1) = ProductRoute.SampleImageToken OrElse route.Arguments(1) = ProductRoute.SampleJpegToken),
+                                    label & ": Main_Form landing requires open <sample>")
+                        Assert.True(route.NeedsViewerChrome, label & ": Main_Form dialog routes require NeedsViewerChrome")
+                        Assert.False(String.IsNullOrEmpty(route.ChromePanel), label & ": ChromePanel must be named")
+                        Assert.False(String.IsNullOrEmpty(route.ChromeButtonKey), label & ": ChromeButtonKey must be named")
+                        Assert.Empty(route.Steps)
+                    ElseIf route.HostWindow = "editor" OrElse route.HostWindow = "files" Then
+                        Assert.True(route.Arguments.Length = 2 AndAlso route.Arguments(0) = "open" AndAlso
+                                    (route.Arguments(1) = ProductRoute.SampleImageToken OrElse route.Arguments(1) = ProductRoute.SampleJpegToken),
+                                    label & ": viewer kit dialog landing requires open <sample>")
+                        Assert.True(route.NeedsViewerChrome, label & ": viewer kit dialog routes require NeedsViewerChrome")
+                        Assert.False(String.IsNullOrEmpty(route.ChromePanel), label & ": ChromePanel must be named")
+                        Assert.False(String.IsNullOrEmpty(route.ChromeButtonKey), label & ": ChromeButtonKey must be named")
+                        Assert.NotEmpty(route.Steps)
+                        Dim lastKind As ProductRoute.StepKind = route.Steps(route.Steps.Count - 1).Kind
+                        Assert.True(lastKind = ProductRoute.StepKind.Invoke OrElse lastKind = ProductRoute.StepKind.InvokeMenu,
+                                    label & ": final step must invoke a button or menu item")
+                    Else
+                        Assert.True(route.Arguments.Length >= 3, label & ": the landing is a product command with its arguments")
+                        If route.HostWindow = "settings" Then
+                            Assert.Equal("settings", route.Arguments(0))
+                            Assert.Equal("open", route.Arguments(1))
+                        Else
+                            Assert.Equal("show", route.Arguments(0))
+                            Assert.Equal("--page", route.Arguments(1))
+                        End If
+                        Assert.NotEmpty(route.Steps)
+                        Dim lastKind As ProductRoute.StepKind = route.Steps(route.Steps.Count - 1).Kind
+                        Assert.True(lastKind = ProductRoute.StepKind.Invoke OrElse lastKind = ProductRoute.StepKind.InvokeMenu,
+                                    label & ": final step must invoke a button or menu item")
+                        For i As Integer = 0 To route.Steps.Count - 1
+                            If route.Steps(i).Kind = ProductRoute.StepKind.InvokeMenu Then
+                                Assert.True(i > 0 AndAlso
+                                            route.Steps(i - 1).Kind = ProductRoute.StepKind.Invoke AndAlso
+                                            route.Steps(i - 1).AutomationId = "@more",
+                                            label & ": InvokeMenu step must follow Invoke(""@more"")")
+                            End If
+                        Next
+                    End If
+                    If route.TargetKind = ProductRoute.RouteTargetKind.DialogState Then
+                        Assert.NotEmpty(route.PostSteps)
+                    End If
+                Case ProductRoute.RouteTargetKind.Page
+                    Assert.True(route.Arguments.Length >= 3, label & ": page route landing requires a CLI command")
                     If route.HostWindow = "settings" Then
                         Assert.Equal("settings", route.Arguments(0))
                         Assert.Equal("open", route.Arguments(1))
@@ -105,20 +217,7 @@ Public NotInheritable Class ProductRouteFacts
                         Assert.Equal("--page", route.Arguments(1))
                     End If
                     Assert.NotEmpty(route.Steps)
-                    Dim lastKind As ProductRoute.StepKind = route.Steps(route.Steps.Count - 1).Kind
-                    Assert.True(lastKind = ProductRoute.StepKind.Invoke OrElse lastKind = ProductRoute.StepKind.InvokeMenu,
-                                label & ": final step must invoke a button or menu item")
-                    For i As Integer = 0 To route.Steps.Count - 1
-                        If route.Steps(i).Kind = ProductRoute.StepKind.InvokeMenu Then
-                            Assert.True(i > 0 AndAlso
-                                        route.Steps(i - 1).Kind = ProductRoute.StepKind.Invoke AndAlso
-                                        route.Steps(i - 1).AutomationId = "@more",
-                                        label & ": InvokeMenu step must follow Invoke(""@more"")")
-                        End If
-                    Next
-                    If route.TargetKind = ProductRoute.RouteTargetKind.DialogState Then
-                        Assert.NotEmpty(route.PostSteps)
-                    End If
+                    Assert.Equal(ProductRoute.StepKind.SelectPage, route.Steps(route.Steps.Count - 1).Kind)
                 Case ProductRoute.RouteTargetKind.PageOverlay
                     Assert.True(route.Arguments.Length >= 3, label & ": page overlay landing requires a CLI command")
                     Assert.Empty(route.Steps)
@@ -147,31 +246,66 @@ Public NotInheritable Class ProductRouteFacts
         Dim answerRulesSource As String = File.ReadAllText(RepoRoot.Combine("src", "UiKit", "Dialogs", "AnswerRules.vb"))
         Dim mainChromeSource As String = File.ReadAllText(RepoRoot.Combine("src", "Main_Form.Chrome.vb"))
         Dim overflowSource As String = File.ReadAllText(RepoRoot.Combine("src", "Main_Form.ToolbarOverflow.vb"))
+        Dim chromeButtonSource As String = overflowSource & Environment.NewLine & mainChromeSource
+        Dim editorWindowSource As String = File.ReadAllText(RepoRoot.Combine("src", "Ui", "Viewer", "Pages", "EditorWindow.vb"))
+        Dim filesCommandsSource As String = File.ReadAllText(RepoRoot.Combine("src", "Ui", "Viewer", "Pages", "FilePanelCommands.vb"))
+        Dim filesPlacesSource As String = File.ReadAllText(RepoRoot.Combine("src", "Ui", "Viewer", "Pages", "FilePanelPlaces.vb"))
+        Dim filesWindowSource As String = File.ReadAllText(RepoRoot.Combine("src", "Ui", "Viewer", "Pages", "FilePanelWindow.vb"))
+        Dim kitTreeSource As String = File.ReadAllText(RepoRoot.Combine("src", "UiKit", "Lists", "KitTree.vb"))
 
         For Each route As ProductRoute In ProductRoute.All()
-            If route.TargetKind = ProductRoute.RouteTargetKind.Window Then
+            If route.NeedsViewerChrome AndAlso route.TargetKind <> ProductRoute.RouteTargetKind.ViewerSurface Then
                 Assert.True(mainChromeSource.Contains("""" & route.ChromePanel & """", StringComparison.Ordinal),
-                            $"route {route.Window}: Main_Form.Chrome builds no panel {route.ChromePanel}")
-                Assert.True(overflowSource.Contains("""" & route.ChromeButtonKey & """", StringComparison.Ordinal),
-                            $"route {route.Window}: ToolbarOverflow has no button key {route.ChromeButtonKey}")
+                            $"route {route.Window}/{route.DialogId}: Main_Form.Chrome builds no panel {route.ChromePanel}")
+                Assert.True(chromeButtonSource.Contains("""" & route.ChromeButtonKey & """", StringComparison.Ordinal),
+                            $"route {route.Window}/{route.DialogId}: viewer chrome has no button key {route.ChromeButtonKey}")
+            End If
+            If route.TargetKind = ProductRoute.RouteTargetKind.Window OrElse
+               route.TargetKind = ProductRoute.RouteTargetKind.ViewerSurface Then
                 Continue For
             End If
-            If route.TargetKind = ProductRoute.RouteTargetKind.ViewerSurface Then Continue For
 
-            Dim source = LandingPageSource(route)
-            For Each routeStep As ProductRoute.RouteStep In route.Steps
-                If routeStep.Kind = ProductRoute.StepKind.SelectPage Then
-                    source = PageSource(route, routeStep.AutomationId)
-                    Assert.True(source.Contains("New PageNode(""" & routeStep.AutomationId & """", StringComparison.Ordinal),
-                                $"route {route.DialogId}: page source builds no page node {routeStep.AutomationId}")
-                ElseIf routeStep.AutomationId = "@more" Then
-                    Assert.True(commandBarSource.Contains("""@more""", StringComparison.Ordinal),
-                                $"route {route.DialogId}: KitCommandBar builds no @more control")
-                Else
-                    Assert.True(source.Contains("""" & routeStep.AutomationId & """", StringComparison.Ordinal),
-                                $"route {route.DialogId}: landing page builds no control {routeStep.AutomationId}")
-                End If
-            Next
+            Dim source As String = ""
+            If route.HostWindow = "editor" Then
+                For Each routeStep As ProductRoute.RouteStep In route.Steps
+                    Assert.True(editorWindowSource.Contains("""" & routeStep.AutomationId & """", StringComparison.Ordinal),
+                                $"route {route.DialogId}: EditorWindow builds no control {routeStep.AutomationId}")
+                Next
+            ElseIf route.HostWindow = "files" Then
+                For Each routeStep As ProductRoute.RouteStep In route.Steps
+                    If routeStep.AutomationId.StartsWith("expander:", StringComparison.Ordinal) Then
+                        Dim nodeId As String = routeStep.AutomationId.Substring("expander:".Length)
+                        Assert.True(kitTreeSource.Contains("""expander:""", StringComparison.Ordinal) AndAlso
+                                    filesPlacesSource.Contains("""" & nodeId & """", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: files places tree builds no expander {routeStep.AutomationId}")
+                    ElseIf routeStep.AutomationId = ProductRoute.SampleDriveNodeToken Then
+                        Assert.True(filesPlacesSource.Contains("""place.drive.""", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: FilePanelPlaces builds no drive node prefix")
+                    ElseIf routeStep.Kind = ProductRoute.StepKind.SelectFirstListItem Then
+                        Assert.True(filesWindowSource.Contains("""files.pane.""", StringComparison.Ordinal) AndAlso
+                                    filesWindowSource.Contains(""".list""", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: FilePanelWindow builds no list {routeStep.AutomationId}")
+                    Else
+                        Assert.True(filesCommandsSource.Contains("""" & routeStep.AutomationId & """", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: FilePanelCommands builds no control {routeStep.AutomationId}")
+                    End If
+                Next
+            ElseIf route.HostWindow <> "Main_Form" Then
+                source = LandingPageSource(route)
+                For Each routeStep As ProductRoute.RouteStep In route.Steps
+                    If routeStep.Kind = ProductRoute.StepKind.SelectPage Then
+                        source = PageSource(route, routeStep.AutomationId)
+                        Assert.True(source.Contains("New PageNode(""" & routeStep.AutomationId & """", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: page source builds no page node {routeStep.AutomationId}")
+                    ElseIf routeStep.AutomationId = "@more" Then
+                        Assert.True(commandBarSource.Contains("""@more""", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: KitCommandBar builds no @more control")
+                    Else
+                        Assert.True(source.Contains("""" & routeStep.AutomationId & """", StringComparison.Ordinal),
+                                    $"route {route.DialogId}: landing page builds no control {routeStep.AutomationId}")
+                    End If
+                Next
+            End If
 
             For Each postStep As ProductRoute.RouteStep In route.PostSteps
                 If postStep.AutomationId = "@more" Then

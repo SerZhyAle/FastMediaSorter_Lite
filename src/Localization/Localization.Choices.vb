@@ -192,7 +192,7 @@ Partial Public NotInheritable Class Localization
             "آخر مجلد", "अंतिम फ़ोल्डर", "শেষ ফোল্ডার", "آخری فولڈر", "上次的文件夹")
 
         Add("Последний файл",
-            "The last file", "Останній файл", "Die letzte Datei", "L'ultimo file",
+            "Last file", "Останній файл", "Die letzte Datei", "L'ultimo file",
             "El último archivo", "Le dernier fichier", "O último arquivo",
             "آخر ملف", "अंतिम फ़ाइल", "শেষ ফাইল", "آخری فائل", "上次的文件")
 

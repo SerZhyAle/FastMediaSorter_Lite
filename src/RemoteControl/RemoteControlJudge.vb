@@ -34,9 +34,14 @@ Public NotInheritable Class RemoteControlControllerRef
     Public ReadOnly Property DeviceId As String
     Public ReadOnly Property KeyId As String
 
-    Public Sub New(deviceId As String, keyId As String)
+    ''' <summary>The controller's name from the target's own list (the grant or the directory), when the binding knows
+    ''' it: the asker of the power title of rule 22 (FMSWIN-0625). Never anything the controller wrote.</summary>
+    Public ReadOnly Property DeviceName As String
+
+    Public Sub New(deviceId As String, keyId As String, Optional deviceName As String = Nothing)
         Me.DeviceId = If(deviceId, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
+        Me.DeviceName = If(deviceName, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String

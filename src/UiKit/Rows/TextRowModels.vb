@@ -9,6 +9,8 @@ Namespace Rows
 
         Private ReadOnly _choice As ChoiceSetting
         Private _isDropDownOpen As Boolean
+        Private _committing As Boolean
+        Private _syncingChoices As Boolean
 
         Public Sub New(setting As ChoiceSetting, scope As RowScope)
             MyBase.New(setting, scope)
@@ -45,19 +47,25 @@ Namespace Rows
 
         Public Property SelectedId As String
             Get
-                If String.IsNullOrEmpty(Value) Then Return Nothing
+                If Value Is Nothing Then Return Nothing
                 For Each item As ChoiceItem In Items
                     If String.Equals(item.Id, Value, StringComparison.Ordinal) Then Return Value
                 Next
                 Return Nothing
             End Get
             Set(value As String)
+                If _committing OrElse _syncingChoices Then Return
                 If String.Equals(value, Me.Value, StringComparison.Ordinal) Then Return
-                If String.IsNullOrEmpty(value) OrElse Not HasChoice(value) Then
+                If value Is Nothing OrElse Not HasChoice(value) Then
                     RaiseChanged(NameOf(SelectedId))
                     Return
                 End If
-                Commit(value)
+                _committing = True
+                Try
+                    Commit(value)
+                Finally
+                    _committing = False
+                End Try
             End Set
         End Property
 
@@ -87,7 +95,7 @@ Namespace Rows
 
             Dim existingById As New Dictionary(Of String, ChoiceItem)(StringComparer.Ordinal)
             For Each item As ChoiceItem In Items
-                If item IsNot Nothing AndAlso Not String.IsNullOrEmpty(item.Id) AndAlso Not existingById.ContainsKey(item.Id) Then
+                If item IsNot Nothing AndAlso item.Id IsNot Nothing AndAlso Not existingById.ContainsKey(item.Id) Then
                     existingById(item.Id) = item
                 End If
             Next
@@ -96,7 +104,7 @@ Namespace Rows
             For Each candidate As ChoiceItem In nextItems
                 If candidate Is Nothing Then Continue For
                 Dim prev As ChoiceItem = Nothing
-                If Not String.IsNullOrEmpty(candidate.Id) AndAlso existingById.TryGetValue(candidate.Id, prev) AndAlso
+                If candidate.Id IsNot Nothing AndAlso existingById.TryGetValue(candidate.Id, prev) AndAlso
                    String.Equals(prev.Text, candidate.Text, StringComparison.Ordinal) AndAlso
                    String.Equals(prev.Description, candidate.Description, StringComparison.Ordinal) AndAlso
                    String.Equals(prev.Image, candidate.Image, StringComparison.Ordinal) Then
@@ -106,19 +114,24 @@ Namespace Rows
                 End If
             Next
 
-            For i As Integer = Items.Count - 1 To 0 Step -1
-                If Not merged.Contains(Items(i)) Then Items.RemoveAt(i)
-            Next
-            For i As Integer = 0 To merged.Count - 1
-                Dim target As ChoiceItem = merged(i)
-                If i < Items.Count AndAlso Object.ReferenceEquals(Items(i), target) Then Continue For
-                Dim idx As Integer = Items.IndexOf(target)
-                If idx >= 0 Then
-                    Items.Move(idx, i)
-                Else
-                    Items.Insert(i, target)
-                End If
-            Next
+            _syncingChoices = True
+            Try
+                For i As Integer = Items.Count - 1 To 0 Step -1
+                    If Not merged.Contains(Items(i)) Then Items.RemoveAt(i)
+                Next
+                For i As Integer = 0 To merged.Count - 1
+                    Dim target As ChoiceItem = merged(i)
+                    If i < Items.Count AndAlso Object.ReferenceEquals(Items(i), target) Then Continue For
+                    Dim idx As Integer = Items.IndexOf(target)
+                    If idx >= 0 Then
+                        Items.Move(idx, i)
+                    Else
+                        Items.Insert(i, target)
+                    End If
+                Next
+            Finally
+                _syncingChoices = False
+            End Try
         End Sub
 
     End Class

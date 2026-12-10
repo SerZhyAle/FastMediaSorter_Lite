@@ -19,6 +19,8 @@ End Enum
 ''' (structure/sm-folders.md 5.2, DS-2b). The password leaves only through <see cref="DraftValues.TakeSecret"/>.</summary>
 Friend NotInheritable Class DiskOptionsDialog
 
+    Private Const NoDriveLetterToken As String = "none"
+
     Private ReadOnly _ctx As ManagerPageContext
     Private ReadOnly _mode As DiskOptionsMode
     Private ReadOnly _disk As SharedDisk
@@ -64,7 +66,7 @@ Friend NotInheritable Class DiskOptionsDialog
         Dim focusId As String
         Select Case _mode
             Case DiskOptionsMode.Add
-                title = Localization.T("Подключить .fdd..")
+                title = Localization.T("Подключить .fdd")
                 saveCaption = Localization.T("Подключить")
                 focusId = "disk.file"
             Case DiskOptionsMode.Open
@@ -135,7 +137,7 @@ Friend NotInheritable Class DiskOptionsDialog
                 .Style = ChoiceStyle.DropDown,
                 .Description = Localization.T("Буква нужна, чтобы открыть диск и в Проводнике этого ПК. Она действует только в текущем сеансе Windows."),
                 .Choices = Function() LetterChoices(),
-                .Read = Function() "",
+                .Read = Function() NoDriveLetterToken,
                 .Write = Sub(v)
                          End Sub}
             If adding Then
@@ -154,7 +156,7 @@ Friend NotInheritable Class DiskOptionsDialog
 
     Private Function LetterChoices() As ChoiceItem()
         Dim items As New List(Of ChoiceItem)() From {
-            New ChoiceItem("", Localization.T("Без буквы - только шаринг"))}
+            New ChoiceItem(NoDriveLetterToken, Localization.T("Без буквы - только шаринг"))}
         For Each drive As String In _ctx.FreeDriveLetters.Invoke()
             items.Add(New ChoiceItem(drive, drive))
         Next
@@ -172,7 +174,7 @@ Friend NotInheritable Class DiskOptionsDialog
                     If rootName.Length = 0 Then rootName = Path.GetFileNameWithoutExtension(filePath)
                     Dim asReadOnly As Boolean = Drafted("disk.readonly", False)
                     Dim openNow As Boolean = Drafted("disk.opennow", True)
-                    Dim letter As String = Drafted("disk.letter", "")
+                    Dim letter As String = DraftedDriveLetter()
                     Dim registerError As String = ""
                     Dim openError As String = ""
                     Await _ctx.DiskCommands.RunAsync(Async Function()
@@ -194,7 +196,7 @@ Friend NotInheritable Class DiskOptionsDialog
                     Return DraftResult.Applied
 
                 Case DiskOptionsMode.Open
-                    Dim letter As String = Drafted("disk.letter", "")
+                    Dim letter As String = DraftedDriveLetter()
                     Await _ctx.DiskCommands.OpenAsync(_disk, password, letter, _ctx.ServerRuns)
                     If _ctx.Disks.LastFailure.Length > 0 Then Return DraftResult.Refused(_ctx.Disks.LastFailure)
                     Return DraftResult.Applied
@@ -215,6 +217,11 @@ Friend NotInheritable Class DiskOptionsDialog
             If secret Is Nothing OrElse secret.Length = 0 Then Return ""
             Return New System.Net.NetworkCredential(String.Empty, secret).Password
         End Using
+    End Function
+
+    Private Function DraftedDriveLetter() As String
+        Dim raw As String = Drafted("disk.letter", NoDriveLetterToken)
+        Return If(String.Equals(raw, NoDriveLetterToken, StringComparison.Ordinal), "", raw)
     End Function
 
     Private Function Drafted(Of T)(rowId As String, initial As T) As T

@@ -90,6 +90,7 @@ Public Class RemoteControlPayloadTests
     <InlineData("too-large", "refused", 10)>
     <InlineData("schema", "refused", 2)>
     <InlineData("busy", "busy", 11)>
+    <InlineData("power-cancelled", "refused", 16)>
     Public Sub EveryRefusal_CarriesTheStatusAndExitOfRule13(token As String, status As String, exitCode As Integer)
         Dim refusal As RemoteControlRefusal = RemoteControlRefusal.FromToken(token)
         Assert.NotNull(refusal)
@@ -100,8 +101,10 @@ Public Class RemoteControlPayloadTests
     End Sub
 
     <Fact>
-    Public Sub TheClosedSetHasExactlyTheTargetsEightRefusals_AndNoneIsTheServersOrTheControllers()
-        Assert.Equal(8, RemoteControlRefusal.All.Count)
+    Public Sub TheClosedSetHasExactlyTheTargetsNineRefusals_AndNoneIsTheServersOrTheControllers()
+        ' The 0.11 set (FMSWIN-0625, rule 22): the eight of 0.10 and `power-cancelled`, the pair of a person's decline.
+        Assert.Equal(9, RemoteControlRefusal.All.Count)
+        Assert.NotNull(RemoteControlRefusal.FromToken("power-cancelled"))
         Assert.Null(RemoteControlRefusal.FromToken("unavailable"))
         Assert.Null(RemoteControlRefusal.FromToken("unsupported"))
         Assert.Null(RemoteControlRefusal.FromToken("timeout"))
@@ -141,6 +144,20 @@ Public Class RemoteControlPayloadTests
         Assert.Null(read.DataJson)
     End Sub
 
+    ''' <summary>0.12 rule 27 (FMSWIN-0630): a verb that cut its own data to the payload bound (`device exec`'s combined
+    ''' output) carries the truncated member with its data.</summary>
+    <Fact>
+    Public Sub ADoneAnswer_MayCarryItsOwnTruncatedFlag_BesideItsData()
+        Dim answer As RemoteControlAnswer = RemoteControlAnswer.Done("{""exit"":0,""output"":""ok""}", True)
+        Dim json As String = answer.ToClearJson()
+        Assert.Contains("""truncated"":true", json)
+        Assert.Contains("""output"":""ok""", json)
+        Dim read As RemoteControlAnswer = Nothing
+        Assert.True(RemoteControlAnswer.TryParse(json, read))
+        Assert.True(read.Truncated)
+        Assert.NotNull(read.DataJson)
+    End Sub
+
     <Fact>
     Public Sub AnAnswerRoundTripsThroughItsClearForm()
         Dim original As RemoteControlAnswer = RemoteControlAnswer.Create(RemoteControlStatus.Failed, 14, "io-error", "The drive did not answer.", "{""a"":1}")
@@ -157,10 +174,36 @@ Public Class RemoteControlPayloadTests
         Assert.Equal("reads-user-data", RemoteControlRisks.Token(RemoteControlRisk.ReadsUserData))
         Assert.Equal("writes-user-data", RemoteControlRisks.Token(RemoteControlRisk.WritesUserData))
         Assert.Equal("leaves-machine", RemoteControlRisks.Token(RemoteControlRisk.LeavesMachine))
+        ' the fifth class of 0.11 rule 21, after leaves-machine
+        Assert.Equal("device-power", RemoteControlRisks.Token(RemoteControlRisk.DevicePower))
+        ' the sixth class of 0.12 rule 27 (FMSWIN-0630), after device-power
+        Assert.Equal("runs-code", RemoteControlRisks.Token(RemoteControlRisk.RunsCode))
         Dim risk As RemoteControlRisk
         Assert.True(RemoteControlRisks.TryParse("writes-user-data", risk))
         Assert.Equal(RemoteControlRisk.WritesUserData, risk)
+        Assert.True(RemoteControlRisks.TryParse("device-power", risk))
+        Assert.Equal(RemoteControlRisk.DevicePower, risk)
+        Assert.True(RemoteControlRisks.TryParse("runs-code", risk))
+        Assert.Equal(RemoteControlRisk.RunsCode, risk)
+        Assert.Equal(RemoteControlRisk.LeavesMachine, RemoteControlRisks.All(3))
+        Assert.Equal(RemoteControlRisk.DevicePower, RemoteControlRisks.All(4))
+        Assert.Equal(RemoteControlRisk.RunsCode, RemoteControlRisks.All(5))
+        Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.DevicePower))
+        Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.RunsCode))
         Assert.False(RemoteControlRisks.TryParse("Safe", risk))
+    End Sub
+
+    ''' <summary>0.12 rule 14 (FMSWIN-0630): the classes a controller asks its own person about before the request leaves -
+    ''' the one place both programs' controller pages read (WINDOW.md C2's send-title). A `safe` or `reads-user-data` verb
+    ''' sends at once; `runs-code` asks exactly as `writes-user-data`, `leaves-machine` and `device-power` do.</summary>
+    <Fact>
+    Public Sub TheAskBeforeSendSet_IsSafeAndReadsUserDataThatSendAtOnce_EveryOtherClassAsks()
+        Assert.False(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.Safe))
+        Assert.False(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.ReadsUserData))
+        Assert.True(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.WritesUserData))
+        Assert.True(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.LeavesMachine))
+        Assert.True(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.DevicePower))
+        Assert.True(RemoteControlRisks.AsksBeforeSend(RemoteControlRisk.RunsCode))
     End Sub
 
 End Class

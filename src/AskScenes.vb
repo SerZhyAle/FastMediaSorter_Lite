@@ -46,7 +46,7 @@ Friend NotInheritable Class AskScenes
             QuestionScene("q.html-external-resources", Function() AskSpecs.ExternalResources(New String() {"https://cdn.example.org", "https://fonts.example.org"})),
             QuestionScene("q.browser-translate-install", Function() AskSpecs.BrowserTranslateInstall()),
             QuestionScene("q.assoc-image-done", Function() AskSpecs.AssociationsDone(New String() {".jpg", ".png", ".webp", ".heic"}, "q.assoc-image-done")),
-            QuestionScene("q.ocr-packs", Function() AskSpecs.OcrPacks("eng, rus")),
+            QuestionScene("q.ocr-packs", Function() AskSpecs.OcrPacks(New String() {"eng", "rus"}, False)),
             QuestionScene("q.streams-done", Function() AskSpecs.StreamsDone(Localization.TF("Каталог потоков успешно создан: {0} записей.", 42))),
             QuestionScene("q.resource-pin-new", Function() AskSpecs.TrustNewServer("nas.local", "SHA256:sample-fingerprint")),
             QuestionScene("q.resource-cert", Function() AskSpecs.TrustCertificate(ExchangeResourceText.CertificateTitle(), ExchangeResourceText.CertificateQuestion("server.example.org", "SHA256:sample-fingerprint"), "q.resource-cert")),

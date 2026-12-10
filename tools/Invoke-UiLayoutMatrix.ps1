@@ -71,7 +71,7 @@ foreach ($id in $windows) {
                 -Scales $scaleList -Themes $themeList -UiProfile $UiProfile -MaxLines 2000 -NoBuild 2>&1 | ForEach-Object { "$_" })
         $code = $LASTEXITCODE
         $watch.Stop()
-        $log = Join-Path $cells "$build-$id-$language.log"
+        $log = Join-Path $cells "$build-$id-$language-$UiProfile-$([guid]::NewGuid().ToString('N')).log"
         $output | Set-Content -LiteralPath $log -Encoding utf8NoBOM
         $verdict = @($output | Where-Object { $_ -match '^Test-UiLayout: (PASS|FAIL|COULD NOT VERIFY|NOT APPLICABLE)' }) | Select-Object -Last 1
         if (-not $verdict) { $code = 2; $verdict = 'no verdict line' }

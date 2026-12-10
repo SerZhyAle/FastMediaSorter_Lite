@@ -27,6 +27,7 @@ $exe = Join-Path $work 'CliDocsGenerator.exe'
 $src = @(
     (Join-Path $root 'src\ProductNames.vb'),
     (Join-Path $root 'src\AppCommands\AppCommandsProfile.vb'),
+    (Join-Path $root 'src\AppCommands\DeviceVerbRows.vb'),
     (Join-Path $root 'src\AppCommands\ViewerCommandTable.vb'),
     (Join-Path $root 'src\AppCommands\ShareManagerCommandTable.vb'),
     (Join-Path $root 'src\AppCommands\CliDocument.vb'),

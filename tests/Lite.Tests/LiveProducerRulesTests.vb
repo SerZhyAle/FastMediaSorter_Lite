@@ -241,7 +241,7 @@ Public Class LiveFfmpegArgsTests
             .VideoBitrateKbps = 2000, .SampleRate = 44100, .Channels = 1
         }
         Dim args As String = LiveFfmpegArgs.VideoToMpegts(options, "\\.\pipe\fms-live-test")
-        Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0", args)
+        Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p", args)
         ' The 1 s keyframe interval of section 3.2: 25 fps x 1 s = one keyframe a second.
         Assert.Contains("-g 25", args)
         Assert.Contains("-f mpegts -muxdelay 0.1 -pat_period 0.1 -flush_packets 1 pipe:1", args)
@@ -269,7 +269,7 @@ Public Class LiveFfmpegArgsTests
         Dim args As String = LiveFfmpegArgs.VideoToMpegts(options, "\\.\pipe\fms-live-test")
         Assert.Contains("-f rawvideo -pix_fmt bgra -s 1920x1080", args)
         Assert.Contains("-vf scale=1280:720", args)
-        Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0", args)
+        Assert.Contains("-c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p", args)
     End Sub
 
     <Fact>

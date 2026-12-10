@@ -288,7 +288,8 @@ Public Class ShareManagerCommandsConformanceTests
                 Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(claimed, Manifest(), False, False, False).RefusalReason)
             End If
         Next
-        Assert.Equal(9, restricted)
+        ' FMSWIN-0625: the 15 device verbs add the six `device-power` ones; the other nine are Safe and work with the setting off.
+        Assert.Equal(15, restricted)
         ' Once in the client, before any cold start can get round it; the manager decides again for what reaches it.
         Dim text As String = Client()
         Dim gate As Integer = text.IndexOf("CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed())", StringComparison.Ordinal)
@@ -369,8 +370,14 @@ Public Class ShareManagerCommandsConformanceTests
 
     <Fact>
     Public Sub C10_refuse_verbs_with_nothing_running_are_exit_11()
+        ' FMSWIN-0625: the 15 device verbs refuse on a cold start too (REMOTE-CONTROL 0.11: they are answered by the
+        ' running tray, never by starting the program).
         Dim refuse As String() = VerbsOf("refuse")
-        Assert.Equal({"status", "share list"}, refuse)
+        Assert.Equal({"status", "share list",
+                      "device status", "device volume-get", "device volume-set", "device media-control",
+                      "device lock", "device screen-off", "device keep-awake", "device brightness-set",
+                      "device notify", "device ring", "device sleep", "device hibernate",
+                      "device power-cancel", "device restart", "device shutdown"}, refuse)
         Dim cold As String = Slice(Client(), "Private Function ColdStart(", "Private Function RunClipboardAlone(")
         Dim otherwise As String = Slice(cold, "Case Else" & vbLf & "                exitCode", "End Select")
         Assert.Contains("CommandReasons.NotRunning", otherwise)

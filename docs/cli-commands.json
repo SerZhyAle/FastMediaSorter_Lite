@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.4",
+  "cliVersion": "1.6",
   "commands": [
     {
       "name": "commands",
@@ -314,13 +314,14 @@
           "kind": "string",
           "required": false,
           "sensitive": true,
+          "remoteData": true,
           "description": "A file, a folder, an archive, a UNC share path, a resource locator (sftp:// or gd://), a Share Manager document (.fmscfg, .fmsexch while the exchange client is offered) or a live broadcast descriptor (a .fmsbcast file or an intent link). An internal ::name:: token is refused. An address may carry a user name and password (smb://user:password@host/share): the value is never written to the log or an answer."
         },
         {
           "name": "target-file",
           "kind": "path",
           "required": false,
-          "description": "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option."
+          "description": "Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12)."
         },
         {
           "name": "no-back",
@@ -406,7 +407,11 @@
           "expect": "exit 0; the address in the file is open, and it is in neither the shell history nor the log"
         }
       ],
-      "since": "1.0"
+      "since": "1.0",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "phone-code receive",
@@ -770,7 +775,11 @@
           "expect": "an object with path, index, count and kind"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "file next",
@@ -832,7 +841,11 @@
           "expect": "exit 0; the next file is on screen"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "file previous",
@@ -894,7 +907,11 @@
           "expect": "exit 0; the previous file is on screen"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "file first",
@@ -951,7 +968,11 @@
           "expect": "exit 0; the first file is on screen"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "file last",
@@ -1008,7 +1029,11 @@
           "expect": "exit 0; the last file is on screen"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "file goto",
@@ -1075,7 +1100,11 @@
           "expect": "exit 0; file 40 is on screen"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "slideshow start",
@@ -1149,7 +1178,11 @@
           "expect": "exit 0; the slideshow runs"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "slideshow stop",
@@ -1181,7 +1214,11 @@
           "expect": "exit 0"
         }
       ],
-      "since": "1.1"
+      "since": "1.1",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.6"
+      }
     },
     {
       "name": "screenshot window",
@@ -1330,6 +1367,870 @@
         }
       ],
       "since": "1.4"
+    },
+    {
+      "name": "device status",
+      "aliases": [],
+      "summary": "Report the state of this device: power, screen, volume and lock.",
+      "synopsis": "device status",
+      "args": [],
+      "returns": [
+        {
+          "name": "onBattery",
+          "kind": "bool",
+          "description": "whether the device runs on battery"
+        },
+        {
+          "name": "batteryPercent",
+          "kind": "int",
+          "description": "the battery charge, 0 to 100; -1 when the device has none"
+        },
+        {
+          "name": "charging",
+          "kind": "bool",
+          "description": "whether the battery is charging"
+        },
+        {
+          "name": "uptimeSeconds",
+          "kind": "int",
+          "description": "how long the device has been on"
+        },
+        {
+          "name": "idleSeconds",
+          "kind": "int",
+          "description": "how long since the last input of a person"
+        },
+        {
+          "name": "screenOn",
+          "kind": "bool",
+          "description": "whether the screen is on"
+        },
+        {
+          "name": "locked",
+          "kind": "bool",
+          "description": "whether the desktop is locked"
+        },
+        {
+          "name": "volumePercent",
+          "kind": "int",
+          "description": "the master volume, 0 to 100; -1 when it cannot be read"
+        },
+        {
+          "name": "muted",
+          "kind": "bool",
+          "description": "whether the master volume is muted"
+        },
+        {
+          "name": "keepAwake",
+          "kind": "bool",
+          "description": "whether this program keeps the device awake"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device status",
+          "expect": "exit 0 and the state of this device"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device volume-get",
+      "aliases": [],
+      "summary": "Say the device's master volume.",
+      "synopsis": "device volume-get [--stream <master>]",
+      "args": [
+        {
+          "name": "stream",
+          "kind": "string",
+          "required": false,
+          "description": "The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several)."
+        }
+      ],
+      "returns": [
+        {
+          "name": "level",
+          "kind": "int",
+          "description": "the master volume, 0 to 100; -1 when it cannot be read"
+        },
+        {
+          "name": "muted",
+          "kind": "bool",
+          "description": "whether the master volume is muted"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device volume-set",
+      "aliases": [],
+      "summary": "Set the device's master volume, change it by a delta, or mute it.",
+      "synopsis": "device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]",
+      "args": [
+        {
+          "name": "level",
+          "kind": "int",
+          "required": false,
+          "description": "The master volume to set, 0 to 100."
+        },
+        {
+          "name": "delta",
+          "kind": "int",
+          "required": false,
+          "description": "Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10)."
+        },
+        {
+          "name": "mute",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute."
+        },
+        {
+          "name": "stream",
+          "kind": "string",
+          "required": false,
+          "description": "Windows answers its one master volume, whatever stream is named."
+        }
+      ],
+      "oneOf": [
+        [
+          "level",
+          "delta",
+          "mute"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "level",
+          "kind": "int",
+          "description": "the master volume now, 0 to 100; -1 when it cannot be read"
+        },
+        {
+          "name": "muted",
+          "kind": "bool",
+          "description": "whether the master volume is muted now"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device media-control",
+      "aliases": [],
+      "summary": "Control media playback: play or pause, next, previous, stop.",
+      "synopsis": "device media-control --action play-pause|next|previous|stop",
+      "args": [
+        {
+          "name": "action",
+          "kind": "string",
+          "required": true,
+          "description": "play-pause, next, previous or stop - the media keys of the keyboard."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device media-control --action next",
+          "expect": "exit 0 and the next track of what plays"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device lock",
+      "aliases": [],
+      "summary": "Lock this device.",
+      "synopsis": "device lock",
+      "args": [],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device lock",
+          "expect": "exit 0 and the desktop locked"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device screen-off",
+      "aliases": [],
+      "summary": "Turn the device's screens off.",
+      "synopsis": "device screen-off",
+      "args": [],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device keep-awake",
+      "aliases": [],
+      "summary": "Keep the device awake while this program runs, or let it sleep again.",
+      "synopsis": "device keep-awake [--enabled] [--minutes <n>]",
+      "args": [
+        {
+          "name": "enabled",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Keep the device awake (true) or end the keep-awake of this program (false or absent)."
+        },
+        {
+          "name": "minutes",
+          "kind": "int",
+          "required": false,
+          "description": "How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends."
+        }
+      ],
+      "returns": [
+        {
+          "name": "keepAwake",
+          "kind": "bool",
+          "description": "whether this program keeps the device awake now"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device brightness-set",
+      "aliases": [],
+      "summary": "Set the screens' brightness over DDC-CI, where a screen answers it.",
+      "synopsis": "device brightness-set --level <0..100>",
+      "args": [
+        {
+          "name": "level",
+          "kind": "int",
+          "required": true,
+          "description": "The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device notify",
+      "aliases": [],
+      "summary": "Show a notification on this device, in this program's own news surface.",
+      "synopsis": "device notify --title <text> [--text <text>] [--sound]",
+      "args": [
+        {
+          "name": "title",
+          "kind": "string",
+          "required": true,
+          "description": "The title of the notice, at most 200 characters."
+        },
+        {
+          "name": "text",
+          "kind": "string",
+          "required": false,
+          "description": "The text of the notice, at most 500 characters."
+        },
+        {
+          "name": "sound",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Play the notice sound with it."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device ring",
+      "aliases": [],
+      "summary": "Play a chime on this device to find it.",
+      "synopsis": "device ring [--seconds <5..60>] [--stop]",
+      "args": [
+        {
+          "name": "seconds",
+          "kind": "int",
+          "required": false,
+          "description": "How long the chime plays, 5 to 60 seconds; 5 when absent."
+        },
+        {
+          "name": "stop",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Stop the chime that is playing."
+        }
+      ],
+      "returns": [],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device screenshot",
+      "aliases": [],
+      "summary": "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
+      "synopsis": "device screenshot",
+      "args": [],
+      "returns": [
+        {
+          "name": "path",
+          "kind": "path",
+          "description": "the absolute path of the saved PNG on this device; the image itself never travels inside the answer"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device screenshot",
+          "expect": "exit 0 and the PNG path in the answer"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device sleep",
+      "aliases": [],
+      "summary": "Put this device to sleep.",
+      "synopsis": "device sleep [--delay-seconds <0..600>]",
+      "args": [
+        {
+          "name": "delay-seconds",
+          "kind": "int",
+          "required": false,
+          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+        }
+      ],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device hibernate",
+      "aliases": [],
+      "summary": "Hibernate this device.",
+      "synopsis": "device hibernate [--delay-seconds <0..600>]",
+      "args": [
+        {
+          "name": "delay-seconds",
+          "kind": "int",
+          "required": false,
+          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+        }
+      ],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device power-cancel",
+      "aliases": [],
+      "summary": "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
+      "synopsis": "device power-cancel",
+      "args": [],
+      "returns": [
+        {
+          "name": "cancelled",
+          "kind": "bool",
+          "description": "true when a power countdown stood and was cancelled; false when nothing stood"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device restart",
+      "aliases": [],
+      "summary": "Restart this device, closing nothing by force.",
+      "synopsis": "device restart [--delay-seconds <0..600>]",
+      "args": [
+        {
+          "name": "delay-seconds",
+          "kind": "int",
+          "required": false,
+          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+        }
+      ],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device shutdown",
+      "aliases": [],
+      "summary": "Shut this device down, closing nothing by force.",
+      "synopsis": "device shutdown [--delay-seconds <0..600>]",
+      "args": [
+        {
+          "name": "delay-seconds",
+          "kind": "int",
+          "required": false,
+          "description": "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."
+        }
+      ],
+      "returns": [],
+      "risk": "device-power",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device shutdown",
+          "expect": "exit 0 and the system shutting down; a program with unsaved work still stops it"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
+    },
+    {
+      "name": "device exec",
+      "aliases": [],
+      "summary": "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
+      "synopsis": "device exec --command <text> [--timeout <10..600>]",
+      "args": [
+        {
+          "name": "command",
+          "kind": "string",
+          "required": true,
+          "description": "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated."
+        },
+        {
+          "name": "timeout",
+          "kind": "int",
+          "required": false,
+          "default": 120,
+          "description": "How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout)."
+        }
+      ],
+      "returns": [
+        {
+          "name": "exit",
+          "kind": "int",
+          "description": "the exit code the command itself answered"
+        },
+        {
+          "name": "output",
+          "kind": "string",
+          "description": "the command's stdout and stderr combined, cut to the 65536-byte answer bound with truncated true when it was longer"
+        }
+      ],
+      "risk": "runs-code",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "done"
+        },
+        {
+          "code": 1,
+          "meaning": "the OS refused the action"
+        },
+        {
+          "code": 10,
+          "meaning": "a value is missing or outside its range"
+        },
+        {
+          "code": 2,
+          "meaning": "the command did not finish within --timeout; it was stopped"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "start /wait FastMediaSorter_LITE.exe device exec --command \"echo ok\"",
+          "expect": "exit 0 and {\"exit\":0,\"output\":\"ok\"} in the answer"
+        }
+      ],
+      "since": "1.5",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.5"
+      }
     }
   ]
 }

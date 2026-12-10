@@ -420,6 +420,42 @@ Friend NotInheritable Class ExchangeDriveQueue
         Return SendCoreAsync(template, Nothing, cancellation, Nothing)
     End Function
 
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: a sealed COMMAND_REQUEST to one device. The controller chose
+    ''' <paramref name="requestId"/> - the packet's `packetId`, in the share id form - and sealed the box with the context
+    ''' `command:&lt;requestId&gt;`; the packet carries no payload file, so its manifest, holding the `command` member, is the commit
+    ''' marker and item CN's upload rules do not apply to it.</summary>
+    ''' <param name="boxJson">The sealed box of item DH as JSON, addressed to the one target device and no other.</param>
+    Public Function SendCommandRequestAsync(requestId As String, boxJson As String, targetDeviceId As String, targetDeviceName As String,
+                                            cancellation As CancellationToken, Optional ttlSeconds As Integer = 0) As Task(Of ExchangeDriveSendResult)
+        If Not ExchangeDrivePackets.IsValidPacketId(requestId) Then Throw New ArgumentException("the request id is the packet id (item HH)", NameOf(requestId))
+        If Not ExchangeIds.IsValidId(targetDeviceId) Then Throw New ArgumentException("a command names its device by id", NameOf(targetDeviceId))
+        Dim template As New ExchangeDrivePacketManifest() With {
+            .PayloadKind = ExchangeDrivePayloadKind.CommandRequest,
+            .CommandJson = If(boxJson, ""),
+            .TargetDeviceId = targetDeviceId,
+            .TargetDeviceName = If(targetDeviceName, ""),
+            .TtlSeconds = If(ttlSeconds > 0, ttlSeconds, ExchangeDrivePackets.DefaultRequestTtlSeconds)}
+        Return SendCoreAsync(template, Nothing, cancellation, Nothing, requestId)
+    End Function
+
+    ''' <summary>FMSWIN-0625, item HH: the target's sealed COMMAND_RESULT, addressed to the controller alone - the controller the
+    ''' opened box named, never the request manifest's sender (its ids are addressing and display only). The controller deletes the
+    ''' packet on receipt (item HJ).</summary>
+    ''' <param name="boxJson">The sealed answer box as JSON, context `command-result:&lt;inReplyTo&gt;`.</param>
+    Public Function SendCommandResultAsync(inReplyTo As String, boxJson As String, controllerDeviceId As String, controllerDeviceName As String,
+                                           cancellation As CancellationToken, Optional ttlSeconds As Integer = 0) As Task(Of ExchangeDriveSendResult)
+        If Not ExchangeDrivePackets.IsValidPacketId(inReplyTo) Then Throw New ArgumentException("the request id is the packet id (item HH)", NameOf(inReplyTo))
+        If Not ExchangeIds.IsValidId(controllerDeviceId) Then Throw New ArgumentException("a command result names its controller by id", NameOf(controllerDeviceId))
+        Dim template As New ExchangeDrivePacketManifest() With {
+            .PayloadKind = ExchangeDrivePayloadKind.CommandResult,
+            .ResultJson = If(boxJson, ""),
+            .InReplyTo = inReplyTo,
+            .TargetDeviceId = controllerDeviceId,
+            .TargetDeviceName = If(controllerDeviceName, ""),
+            .TtlSeconds = If(ttlSeconds > 0, ttlSeconds, ExchangeDrivePackets.DefaultReplyTtlSeconds)}
+        Return SendCoreAsync(template, Nothing, cancellation, Nothing)
+    End Function
+
     ''' <summary>A REPLY to a request, targeted at its sender (item CO). <paramref name="sources"/> are the files it carries
     ''' (`listing.json`, the fetched files); <paramref name="final"/> marks the last of several.</summary>
     Public Function SendReplyAsync(request As ExchangeDrivePacket, outcome As String, reason As String, asOf As String, final As Boolean,
@@ -440,7 +476,7 @@ Friend NotInheritable Class ExchangeDriveQueue
     End Function
 
     Private Async Function SendCoreAsync(template As ExchangeDrivePacketManifest, sources As IReadOnlyList(Of ExchangeDriveSendSource),
-                                         cancellation As CancellationToken, progress As Action(Of Long, Long)) As Task(Of ExchangeDriveSendResult)
+                                         cancellation As CancellationToken, progress As Action(Of Long, Long), Optional chosenPacketId As String = Nothing) As Task(Of ExchangeDriveSendResult)
         If sources Is Nothing Then sources = Array.Empty(Of ExchangeDriveSendSource)()
         If sources.Count > ExchangeDrivePackets.MaxFilesPerPacket Then Return New ExchangeDriveSendResult(ExchangeDriveSendOutcome.BadPacket, "", 0)
 
@@ -463,8 +499,9 @@ Friend NotInheritable Class ExchangeDriveQueue
         Next
         If total > _packetBytes Then Return New ExchangeDriveSendResult(ExchangeDriveSendOutcome.TooLarge, "", 0)
 
-        ' 2. the manifest, complete, BEFORE anything is uploaded: a request that is no JSON is refused here, not after the files
-        Dim packetId As String = ExchangeDrivePackets.NewPacketId()
+        ' 2. the manifest, complete, BEFORE anything is uploaded: a request that is no JSON is refused here, not after the files.
+        ' A command request keeps the id its controller chose (the box is sealed to it, item HH); everything else takes a fresh one.
+        Dim packetId As String = If(String.IsNullOrEmpty(chosenPacketId), ExchangeDrivePackets.NewPacketId(), chosenPacketId)
         template.PacketId = packetId
         template.SenderDeviceId = _ownDeviceId
         template.SenderDeviceName = _ownDeviceName
@@ -740,6 +777,29 @@ Friend NotInheritable Class ExchangeDriveQueue
         Dim result As New List(Of ExchangeDrivePacket)
         For Each packet As ExchangeDrivePacket In poll.Packets
             If packet.Manifest.PayloadKind = ExchangeDrivePayloadKind.Request AndAlso Not packet.IsOwn AndAlso packet.Address = ExchangeDriveAddress.ThisDevice Then result.Add(packet)
+        Next
+        Return result
+    End Function
+
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: the COMMAND_REQUESTs addressed to this device, oldest first. A command is
+    ''' always targeted by id, and the sealed-failed one stays in the queue until its expiry (item HH: never deleted by the target).</summary>
+    Public Function CommandsForThisDevice(poll As ExchangeDriveQueuePoll) As IReadOnlyList(Of ExchangeDrivePacket)
+        Dim result As New List(Of ExchangeDrivePacket)
+        For Each packet As ExchangeDrivePacket In poll.Packets
+            If packet.Manifest.PayloadKind = ExchangeDrivePayloadKind.CommandRequest AndAlso Not packet.IsOwn AndAlso
+               packet.Address = ExchangeDriveAddress.ThisDevice Then result.Add(packet)
+        Next
+        Return result
+    End Function
+
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: the COMMAND_RESULTs addressed to this device, oldest first. The
+    ''' controller half reads them (a result it is waiting for is deleted on receipt, item HJ); the ones it is not waiting for
+    ''' are left to their expiry (a reply nobody waits for is not the controller's to delete).</summary>
+    Public Function CommandResultsForThisDevice(poll As ExchangeDriveQueuePoll) As IReadOnlyList(Of ExchangeDrivePacket)
+        Dim result As New List(Of ExchangeDrivePacket)
+        For Each packet As ExchangeDrivePacket In poll.Packets
+            If packet.Manifest.PayloadKind = ExchangeDrivePayloadKind.CommandResult AndAlso Not packet.IsOwn AndAlso
+               packet.Address = ExchangeDriveAddress.ThisDevice Then result.Add(packet)
         Next
         Return result
     End Function

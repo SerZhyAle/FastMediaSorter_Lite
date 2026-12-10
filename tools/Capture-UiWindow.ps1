@@ -205,6 +205,9 @@ if ($errors) {
     Exit-Verdict 'Capture-UiWindow' 2 $detail
 }
 $ok = @($rows | Where-Object { $_.status -eq 'ok' })
+foreach ($capture in $ok) {
+    if ($capture.detail) { Write-Host "  $($capture.detail)" }
+}
 if ($ok.Count -eq 1) {
     Exit-Verdict 'Capture-UiWindow' 0 "1 capture, $($ok[0].file)"
 }

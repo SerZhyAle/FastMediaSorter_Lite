@@ -1,5 +1,6 @@
 ﻿Option Strict On
 
+Imports System.Collections.Concurrent
 Imports System.Drawing
 Imports System.Drawing.Drawing2D
 Imports System.Drawing.Imaging
@@ -76,8 +77,13 @@ Public Class TesseractOcrEngine
     Implements IOcrEngine
 
     Private Const DownloadTimeoutMs As Integer = 60000
-    Private Const TessDataBaseUrl As String = "https://github.com/tesseract-ocr/tessdata_fast/raw/main/"
-    Private Const TessDataBestBaseUrl As String = "https://github.com/tesseract-ocr/tessdata_best/raw/main/"
+
+    ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): the pack source is PINNED to the exact recorded
+    ' revisions of the two data repositories (OcrPackPins, captured by tools\Build-OcrPackPins.ps1
+    ' at pin time) - never a moving branch reference - and a delivered pack is verified against
+    ' its recorded digest and opened with the engine before it is promoted. The old
+    ' github.com/.../raw/main/ URLs are gone on purpose: what a user downloads today must be
+    ' what was verified yesterday, and byte-identical to what the installer bundles.
 
     Private ReadOnly sync As New Object()
     Private cachedEngine As TesseractEngine
@@ -313,7 +319,13 @@ Public Class TesseractOcrEngine
 
         Dim dataDir As String
         Try
-            dataDir = EnsureTessData(profile.Language, PreferBest, allowDownload:=RecognitionMayDownload)
+            ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.3): recognition never downloads a missing pack -
+            ' on EITHER build. The x86 fallback's historical implicit download was a live
+            ' contract violation on every recognition with a missing pack; the compliance fix
+            ' is the settings download button, which that build already has, and the named
+            ' missing-pack status below, which already names the route. The explicit settings
+            ' routes keep their download through EnsureTessData's allowDownload.
+            dataDir = EnsureTessData(profile.Language, PreferBest, allowDownload:=False)
         Catch ex As Exception
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " ocr: tessdata error: " & ex.Message)
             AppFileLogger.WriteLine("OCR: language data for " & profile.Language & " - [" & ex.GetType().FullName & "] " & ex.Message)
@@ -381,16 +393,6 @@ Public Class TesseractOcrEngine
     ''' <summary>The Message of a RuntimeMissing result that means "no language had data",
     ''' so the pipeline can say that instead of "the OCR engine is unavailable".</summary>
     Public Const LanguageDataMissing As String = "language data missing"
-
-    ''' <summary>Whether recognition may fetch a missing language pack itself. The x86
-    ''' fallback keeps the historical implicit download (maintenance policy, dated
-    ''' exception); the mainline never downloads from inside recognition - the caller asks
-    ''' first (APP-BEHAVIOUR rule 4, ticket 028 Ф-6).</summary>
-#If NETFRAMEWORK Then
-    Private Const RecognitionMayDownload As Boolean = True
-#Else
-    Private Const RecognitionMayDownload As Boolean = False
-#End If
 
     Private Function GetEngine(dataDir As String, langs As String) As TesseractEngine
         If Volatile.Read(retired) Then Throw New ObjectDisposedException(NameOf(TesseractOcrEngine))
@@ -939,9 +941,18 @@ Public Class TesseractOcrEngine
     ''' Returns a tessdata directory that contains every requested language, or
     ''' Nothing if one could not be made available. Prefers a bundled or user
     ''' high-quality tessdata directory when present; otherwise downloads fast
-    ''' models into the per-user directory.
+    ''' models into the per-user directory. A download that fails leaves its
+    ''' classified failure in <paramref name="lastFailure"/> (FMSWIN-0629, A.7); the
+    ''' best-tier branch keeps its historical fall-through to the fast models, so a
+    ''' working fast pack still beats a named best-tier failure.
     ''' </summary>
     Private Shared Function EnsureTessData(langs As String, preferBest As Boolean, Optional allowDownload As Boolean = True) As String
+        Dim lastFailure As OcrPackDownloadException = Nothing
+        Return EnsureTessData(langs, preferBest, allowDownload, lastFailure)
+    End Function
+
+    Private Shared Function EnsureTessData(langs As String, preferBest As Boolean, allowDownload As Boolean,
+                                          ByRef lastFailure As OcrPackDownloadException) As String
         Dim codes As String() = langs.Split("+"c)
 
         Dim bundledBest As String = OcrPaths.BundledBestTessDataDir()
@@ -961,10 +972,13 @@ Public Class TesseractOcrEngine
             For Each code As String In codes
                 Dim bestDest As String = Path.Combine(userBest, code & ".traineddata")
                 If File.Exists(bestDest) Then Continue For
-                If Not DownloadTessDataFrom(TessDataBestBaseUrl, code, bestDest) Then
+                Try
+                    DownloadPackSync(code, bestDest, preferBest:=True)
+                Catch ex As OcrPackDownloadException
+                    lastFailure = ex
                     allBest = False
                     Exit For
-                End If
+                End Try
             Next
             If allBest AndAlso HasAllLanguages(userBest, codes) Then Return userBest
             ' Best download failed -> fall through to the fast models below.
@@ -990,9 +1004,12 @@ Public Class TesseractOcrEngine
             End If
 
             If Not allowDownload Then Return Nothing
-            If Not DownloadTessData(code, dest) Then
+            Try
+                DownloadPackSync(code, dest, preferBest:=False)
+            Catch ex As OcrPackDownloadException
+                lastFailure = ex
                 Return Nothing
-            End If
+            End Try
         Next
 
         Return If(HasAllLanguages(userDir, codes), userDir, Nothing)
@@ -1005,14 +1022,83 @@ Public Class TesseractOcrEngine
         Return True
     End Function
 
-    Private Shared Function DownloadTessData(code As String, dest As String) As Boolean
-        Return DownloadTessDataFrom(TessDataBaseUrl, code, dest)
+    ''' <summary>The per-destination in-process gate (FMSWIN-0629): concurrent requests for the
+    ''' same pack - the ask flow and a settings download, or two settings surfaces - share ONE
+    ''' install; the second waiter re-checks the file inside the gate and finds it promoted.</summary>
+    Private Shared ReadOnly packGates As New ConcurrentDictionary(Of String, SemaphoreSlim)
+
+    Private Shared Function GateFor(dest As String) As SemaphoreSlim
+        Return packGates.GetOrAdd(dest, Function(key) New SemaphoreSlim(1, 1))
     End Function
 
-    Private Shared Function DownloadTessDataFrom(baseUrl As String, code As String, dest As String) As Boolean
-        Dim url As String = baseUrl & code & ".traineddata"
-        Dim tmp As String = dest & ".part"
+    ''' <summary>The recorded pin of the pack about to be fetched. A code the pin manifest does
+    ''' not record is refused, the runtime precedent (an unrecorded artifact is never fetched).</summary>
+    Private Shared Function RequiredPin(code As String, preferBest As Boolean) As OcrPackPins.PackPin
+        Dim pin As OcrPackPins.PackPin = Nothing
+        If Not OcrPackPins.TryGetPin(code, preferBest, pin) Then
+            AppFileLogger.WriteLine("OCR language pack download refused (" & code & "): no recorded digest in the pin manifest.")
+            Throw New OcrPackDownloadException(OcrPackFailure.Corrupt, code, Nothing)
+        End If
+        Return pin
+    End Function
+
+    ''' <summary>One English log line naming the taxonomy state (A.7: failures are distinguishable
+    ''' in the log the same way they are in the message).</summary>
+    Private Shared Sub LogPackFailure(code As String, failure As OcrPackDownloadException)
+        Dim inner As Exception = failure.InnerException
+        Dim cause As String = If(inner Is Nothing, String.Empty,
+                                 " - [" & inner.GetType().FullName & "] " & inner.Message)
+        AppFileLogger.WriteLine("OCR language pack download failed (" & code & "): " &
+                                failure.Kind.ToString().ToLowerInvariant() & cause)
+    End Sub
+
+    ''' <summary>Deletes the staged partial file; present on every failure path, so a partial
+    ''' pack never becomes an installed one (APP-BEHAVIOUR rule 3).</summary>
+    Private Shared Sub DeletePartial(tmp As String)
         Try
+            If File.Exists(tmp) Then File.Delete(tmp)
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>The digest and engine-open gate a staged pack passes before promotion (A.3): the
+    ''' bytes must match the digest recorded at pin time, and the engine must open the file - so
+    ''' a truncated or tampered delivery is reported as corrupt or incompatible and never becomes
+    ''' an installed pack that recognition then fails on with no named cause.</summary>
+    Private Shared Sub VerifyStagedPack(tmp As String, code As String, pin As OcrPackPins.PackPin)
+        If Not OcrPackDownload.VerifyDigest(tmp, pin.Digest) Then
+            Throw New OcrPackDownloadException(OcrPackFailure.Corrupt, code, Nothing)
+        End If
+        ' A scratch engine in its own temp dir: opening the staged file must not point the
+        ' engine at the destination directory, where nothing is installed yet.
+        Dim verifyDir As String = Path.Combine(Path.GetTempPath(), "FastMediaSorter-ocr-verify-" & Guid.NewGuid().ToString("N"))
+        Try
+            Directory.CreateDirectory(verifyDir)
+            File.Copy(tmp, Path.Combine(verifyDir, code & ".traineddata"), True)
+            Using scratch As New TesseractEngine(verifyDir, code, EngineMode.LstmOnly)
+            End Using
+        Catch ex As Exception
+            Throw New OcrPackDownloadException(OcrPackFailure.Incompatible, code, ex)
+        Finally
+            Try
+                If Directory.Exists(verifyDir) Then Directory.Delete(verifyDir, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    ''' <summary>Downloads one pack from its pinned URL, synchronously: stage to ".part", verify
+    ''' the recorded digest, open the staged file with a scratch engine, and only then promote.
+    ''' Every failure path deletes the staged partial, leaves any existing pack untouched and
+    ''' throws the classified <see cref="OcrPackDownloadException"/> (FMSWIN-0629).</summary>
+    Private Shared Sub DownloadPackSync(code As String, dest As String, preferBest As Boolean)
+        Dim pin As OcrPackPins.PackPin = RequiredPin(code, preferBest)
+        Dim url As String = OcrPackPins.PackUrl(code, preferBest)
+        Dim tmp As String = dest & ".part"
+        Dim gate As SemaphoreSlim = GateFor(dest)
+        gate.Wait()
+        Try
+            If File.Exists(dest) Then Return    ' a concurrent request installed it while we waited
             ServicePointManager.SecurityProtocol = ServicePointManager.SecurityProtocol Or SecurityProtocolType.Tls12
             Dim req As HttpWebRequest = DirectCast(WebRequest.Create(url), HttpWebRequest)
             req.Timeout = DownloadTimeoutMs
@@ -1025,20 +1111,22 @@ Public Class TesseractOcrEngine
                     End Using
                 End Using
             End Using
+            VerifyStagedPack(tmp, code, pin)
             If File.Exists(dest) Then File.Delete(dest)
             File.Move(tmp, dest)
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " ocr: downloaded tessdata " & code)
-            Return True
+        Catch ex As OcrPackDownloadException
+            LogPackFailure(code, ex)
+            Throw
         Catch ex As Exception
-            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " ocr: tessdata download failed " & code & ": " & ex.Message)
-            AppFileLogger.WriteLine("OCR language pack download failed (" & code & "): [" & ex.GetType().FullName & "] " & ex.Message)
-            Try
-                If File.Exists(tmp) Then File.Delete(tmp)
-            Catch
-            End Try
-            Return False
+            Dim classified As New OcrPackDownloadException(OcrPackDownload.Classify(code, ex), code, ex)
+            LogPackFailure(code, classified)
+            Throw classified
+        Finally
+            DeletePartial(tmp)
+            gate.Release()
         End Try
-    End Function
+    End Sub
 
     ''' <summary>
     ''' Explicitly download/install the language data for the given tesseract
@@ -1086,30 +1174,43 @@ Public Class TesseractOcrEngine
     End Function
 
     ''' <summary>
-    ''' Downloads the given language packs, one file at a time, each to a ".part" file that
-    ''' is renamed only once complete - so a Cancel or a failure leaves no partial pack that
-    ''' recognition would later try to load (APP-BEHAVIOUR rule 3). Throws on failure and
+    ''' Downloads the given language packs, one file at a time, each to a ".part" file that is
+    ''' promoted only once its bytes match the recorded digest AND the engine opens it
+    ''' (FMSWIN-0629, A.3) - so a Cancel, a corrupt transfer or an incompatible pack leaves no
+    ''' partial file and never touches an existing usable pack (APP-BEHAVIOUR rule 3). Throws
+    ''' <see cref="OcrPackDownloadException"/> with the classified state on failure and
     ''' OperationCanceledException on Cancel; the caller runs it behind the download dialog.
     ''' </summary>
     Public Shared Async Function DownloadLanguagesAsync(codes As IList(Of String), preferBest As Boolean,
                                                         progress As IProgress(Of DownloadReport),
                                                         cancel As CancellationToken) As Task
         Dim targetDir As String = If(preferBest, OcrPaths.UserBestTessDataDir(), OcrPaths.UserTessDataDir())
-        Dim baseUrl As String = If(preferBest, TessDataBestBaseUrl, TessDataBaseUrl)
         Directory.CreateDirectory(targetDir)
         For Each code As String In codes
             Dim dest As String = Path.Combine(targetDir, code & ".traineddata")
             If File.Exists(dest) Then Continue For
+            Dim pin As OcrPackPins.PackPin = RequiredPin(code, preferBest)
             Dim tmp As String = dest & ".part"
+            Dim gate As SemaphoreSlim = GateFor(dest)
+            Await gate.WaitAsync(cancel).ConfigureAwait(False)
             Try
-                Await OptionalRuntimeManager.DownloadWithInactivityTimeoutAsync(baseUrl & code & ".traineddata", tmp, progress, cancel).ConfigureAwait(False)
+                If File.Exists(dest) Then Continue For    ' a concurrent request installed it while we waited
+                Await OptionalRuntimeManager.DownloadWithInactivityTimeoutAsync(OcrPackPins.PackUrl(code, preferBest), tmp, progress, cancel).ConfigureAwait(False)
+                VerifyStagedPack(tmp, code, pin)
                 If File.Exists(dest) Then File.Delete(dest)
                 File.Move(tmp, dest)
+            Catch ex As OperationCanceledException
+                Throw    ' a cancel stays the dialog's own outcome, never a failure
+            Catch ex As OcrPackDownloadException
+                LogPackFailure(code, ex)
+                Throw
+            Catch ex As Exception
+                Dim classified As New OcrPackDownloadException(OcrPackDownload.Classify(code, ex), code, ex)
+                LogPackFailure(code, classified)
+                Throw classified
             Finally
-                Try
-                    If File.Exists(tmp) Then File.Delete(tmp)
-                Catch
-                End Try
+                DeletePartial(tmp)
+                gate.Release()
             End Try
         Next
     End Function
@@ -1121,6 +1222,37 @@ Public Class TesseractOcrEngine
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " ocr: ensure-languages failed: " & ex.Message)
             Return False
         End Try
+    End Function
+
+    ''' <summary>
+    ''' The explicit install of the settings routes, with the classified failure (A.7): the x86
+    ''' download button shows the taxonomy sentence instead of the generic one. True plus the
+    ''' failure kind when every requested pack is now on disk; False plus the kind that ended
+    ''' the install. Safe to call from a background thread.
+    ''' </summary>
+    Friend Shared Function EnsureLanguagesPublicResult(languages As String, preferBest As Boolean) As OcrPackInstallResult
+        Dim normalized As String = NormalizeDownloadLanguages(languages)
+        Try
+            Dim lastFailure As OcrPackDownloadException = Nothing
+            If EnsureTessData(normalized, preferBest, True, lastFailure) IsNot Nothing Then
+                Return OcrPackInstallResult.Success()
+            End If
+            If lastFailure IsNot Nothing Then
+                Return New OcrPackInstallResult(False, lastFailure.Kind, lastFailure.Language)
+            End If
+            Return New OcrPackInstallResult(False, OcrPackFailure.Unreachable, normalized)
+        Catch ex As Exception
+            Return New OcrPackInstallResult(False, OcrPackDownload.Classify(normalized, ex), normalized)
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' The packs installed in the two per-user tessdata directories - the removal list
+    ''' (FMSWIN-0629, A.1): every *.traineddata file, its tier taken from the directory, its
+    ''' size from the pins. Read-only; the removal itself is the settings host's.
+    ''' </summary>
+    Friend Shared Function InstalledDownloadedPacks() As List(Of InstalledPack)
+        Return OcrPackDownload.ListInstalledPacks(OcrPaths.UserTessDataDir(), OcrPaths.UserBestTessDataDir())
     End Function
 
     Private Shared Function NormalizeDownloadLanguages(languages As String) As String

@@ -688,7 +688,7 @@ Partial Public NotInheritable Class Localization
         Add("запуск не состоялся: операция прервана", "launch did not take place: operation interrupted",
             "запуск не відбувся: операцію перервано", "Start nicht erfolgt: Vorgang unterbrochen",
             "avvio non riuscito: operazione interrotta", "inicio no efectuado: operación interrumpida",
-            "lancement non effectué : opération interrompue", "inicialização não ocorreu: operação interrompida",
+            "lancement non effectué : opération interrompue", "não foi iniciado: operação interrompida",
             "لم يتم البدء: تم قطع العملية", "लॉन्च नहीं हुआ: कार्रवाई बाधित हुई",
             "চালু হয়নি: কাজ বাধাগ্রস্ত হয়েছে", "آغاز نہیں ہوا: آپریشن منقطع ہو گیا", "未能启动：操作已中断")
         Add("сохранён как {0}", "saved as {0}", "збережено як {0}", "gespeichert als {0}",

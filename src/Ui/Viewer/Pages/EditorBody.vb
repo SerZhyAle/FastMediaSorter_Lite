@@ -153,7 +153,7 @@ Friend NotInheritable Class EditorBody
     End Function
 
     Private Function BuildThicknessRows() As KitRows
-        Dim setting As New NumberSetting("thickness", Localization.T("Толщина:")) With {
+        Dim setting As New NumberSetting("thickness", Localization.T("Толщина")) With {
             .Minimum = EditorDocument.Min_Thickness,
             .Maximum = EditorDocument.Max_Thickness,
             .Increment = 1,
@@ -202,7 +202,7 @@ Friend NotInheritable Class EditorBody
 
     Private Function BuildAdjustRows() As KitRows
         Dim percentText As Func(Of Integer, String) = Function(v) v.ToString() & " %"
-        Dim brightness As New SliderSetting("adjust.brightness", Localization.T("Яркость:")) With {
+        Dim brightness As New SliderSetting("adjust.brightness", Localization.T("Яркость")) With {
             .Minimum = EditorAdjustment.Min_Brightness,
             .Maximum = EditorAdjustment.Max_Brightness,
             .Live = True,
@@ -210,7 +210,7 @@ Friend NotInheritable Class EditorBody
             .Read = Function() _model.PendingAdjustment.Brightness,
             .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithBrightness(v))
         }
-        Dim contrast As New SliderSetting("adjust.contrast", Localization.T("Контраст:")) With {
+        Dim contrast As New SliderSetting("adjust.contrast", Localization.T("Контраст")) With {
             .Minimum = 0,
             .Maximum = EditorAdjustment.Max_Percent,
             .Live = True,
@@ -218,7 +218,7 @@ Friend NotInheritable Class EditorBody
             .Read = Function() _model.PendingAdjustment.ContrastPercent,
             .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithContrast(v))
         }
-        Dim saturation As New SliderSetting("adjust.saturation", Localization.T("Насыщенность:")) With {
+        Dim saturation As New SliderSetting("adjust.saturation", Localization.T("Насыщенность")) With {
             .Minimum = 0,
             .Maximum = EditorAdjustment.Max_Percent,
             .Live = True,
@@ -226,7 +226,7 @@ Friend NotInheritable Class EditorBody
             .Read = Function() _model.PendingAdjustment.SaturationPercent,
             .Write = Sub(v) _model.SetAdjustment(_model.PendingAdjustment.WithSaturation(v))
         }
-        Dim filter As New ChoiceSetting("adjust.filter", Localization.T("Фильтр:")) With {
+        Dim filter As New ChoiceSetting("adjust.filter", Localization.TC("editor", "Фильтр")) With {
             .Style = ChoiceStyle.DropDown,
             .Choices = Function() New ChoiceItem() {
                 New ChoiceItem(NameOf(EditorColorFilter.None), Localization.T("Без фильтра")),

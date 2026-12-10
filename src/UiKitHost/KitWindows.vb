@@ -19,6 +19,7 @@ Friend NotInheritable Class KitWindows
         If _catalog Is Nothing Then
             _catalog = KitHostProgram.CreateCatalog(host)
         End If
+        KitDialogHost.InstallQrProvider()
         KitApp.Ensure(host, _catalog)
     End Sub
 

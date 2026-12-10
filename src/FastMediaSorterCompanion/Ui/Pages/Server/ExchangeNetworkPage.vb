@@ -74,7 +74,7 @@ Friend NotInheritable Class ExchangeNetworkPage
         Return New SettingGroup("ports", Localization.T("Порты и адрес")) With {
             .InitiallyOpen = True,
             .Rows = New SettingBase() {
-                New NumberSetting("exchange.ports.port", Localization.T("Порт:")) With {
+                New NumberSetting("exchange.ports.port", Localization.T("Порт")) With {
                     .Minimum = ExchangeSettings.MinPort,
                     .Maximum = ExchangeSettings.MaxPort,
                     .Increment = 1,

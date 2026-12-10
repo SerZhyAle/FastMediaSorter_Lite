@@ -177,6 +177,28 @@ Public Class PhoneCodeBuilderTests
     End Function
 
     <Fact>
+    Public Async Function Recheck_uses_the_retry_budget_after_a_timeout() As System.Threading.Tasks.Task
+        Dim budgets As New List(Of TimeSpan)()
+        Dim check As New PhoneCodeAccessCheck(Function() True, Nothing) With {
+            .ScanOverride = Function(roots, budget, forService)
+                                budgets.Add(budget)
+                                Return New FolderAccess.SubtreeScan With {.Completed = budgets.Count > 1}
+                            End Function}
+        Assert.Equal(PhoneCodeAccessCheck.Access_Check_Budget, check.CurrentBudget)
+
+        Dim rows As New List(Of FolderRow) From {Photos()}
+        Dim first As AccessCheckResult = Await check.RunAsync(rows, Status(), CancellationToken.None)
+        Assert.False(first.Finished)
+        Assert.Equal(PreflightState.TimedOut, first.State)
+
+        Dim retried As AccessCheckResult = Await check.RetryAsync(rows, Status(), CancellationToken.None)
+        Assert.True(retried.Finished)
+        Assert.Equal(PreflightState.Allowed, retried.State)
+        Assert.Equal(PhoneCodeAccessCheck.Retry_Check_Budget, check.CurrentBudget)
+        Assert.Equal(New TimeSpan() {PhoneCodeAccessCheck.Access_Check_Budget, PhoneCodeAccessCheck.Retry_Check_Budget}, budgets.ToArray())
+    End Function
+
+    <Fact>
     Public Sub The_new_core_files_hold_no_window_or_kit_type()
         For Each file As String In New String() {"PhoneCodeBuilder.vb", "PhoneCodeAccessCheck.vb", "PhoneCodeFiles.vb", "PhoneIntakeFlow.vb", "QrCodeImage.vb"}
             Dim code As String = String.Join(vbLf, ExchangeTestSupport.ReadSource("Core\" & file).Split({vbCrLf, vbLf}, StringSplitOptions.None).

@@ -1,0 +1,15 @@
+{
+  "library": "Sza.UiKit.Web",
+  "version": "0.1.0",
+  "status": "draft - below 1.0 it binds only the products that opt in (catalog _meta/VERSIONING.md); 1.0 when the first external adopter ships",
+  "tokenSource": "Sza.UiKit 0.3.0",
+  "tokenSourceFile": "uikit-tokens.json (exported by tools/Export-UiKitTokens.ps1, FMSWIN-0576)",
+  "generated": "2026-12-05",
+  "generator": "tools/Build-UiKitWebTokens.ps1",
+  "governingContract": "PAGE-STYLE 3.15",
+  "governingAmendment": "PAGE-STYLE 3.15 (Amendment 2026-12-05): optional additive layer beside reference/sza-kit.css; data-theme=contrast is optional and never written to sza-theme",
+  "controlContracts": ["BUTTONS", "BOOLEAN-OPTION", "COLLAPSIBLE-GROUP", "INPUT-CONTROLS", "UI-SIZING", "SETTINGS-NAVIGATION", "ICON-RENDER"],
+  "inventory": "docs/guides/UI_STANDARD_INVENTORY.md (owner acceptance 2026-12-04)",
+  "coverage": "COVERAGE.md in this folder",
+  "licence": "MIT (LICENSE.txt in this folder, the same line as the Sza.UiKit package)"
+}

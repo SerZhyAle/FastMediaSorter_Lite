@@ -38,12 +38,26 @@ Friend NotInheritable Class PhonePage
                 Await c.Session.RefreshAsync()
             End Function) With {
             .Glyph = "action.show-code", .Rank = CommandRank.Primary,
-            .CanRun = Function(c) ctx.ServerRuns AndAlso ctx.Folders.AnyServed AndAlso ctx.PhoneCheck.Finished}
+            .CanRun = Function(c) ctx.ServerRuns AndAlso ctx.Folders.AnyServed AndAlso ctx.PhoneCheck.Finished,
+            .DisabledReason = Function(c) CreateCodeDisabledReason(ctx)}
 
         Return New SettingsPage With {
             .Refresh = Function(ct) ctx.RefreshPhoneAsync(ct),
             .Subscribe = Function(changed) ctx.OnFoldersChanged(changed),
             .Groups = New SettingGroup() {AccessGroup(ctx), CodeGroup(ctx, createCode), IntakeGroup(ctx)}}
+    End Function
+
+    ''' <summary>Reason shown on <c>phone.code.create</c> while disabled; Nothing when runnable.</summary>
+    Private Shared Function CreateCodeDisabledReason(ctx As ManagerPageContext) As String
+        If Not ctx.Folders.StatusRead Then Return ShareServing.WaitText()
+        If Not ctx.Folders.AnyServed Then Return Localization.T("Нет раздаваемых папок.")
+        If Not ctx.ServerRuns Then Return Localization.T("Раздача выключена")
+        If Not ctx.PhoneCheck.Finished Then
+            Dim hint As String = ctx.PhoneCheck.Hint()
+            Return If(Not String.IsNullOrEmpty(hint), hint,
+                      Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова»."))
+        End If
+        Return Nothing
     End Function
 
     ' ---- group «Доступ с телефона» -------------------------------------------------------------------------
@@ -131,7 +145,7 @@ Friend NotInheritable Class PhonePage
                 createCode,
                 New KitCommand("phone.code.recheck", Localization.T("Проверить доступ снова"),
                     Async Function(c)
-                        Await ctx.PhoneCheck.RunAsync(ctx.Folders.Rows, ctx.LastStatus, c.Session.Cancel)
+                        Await ctx.PhoneCheck.RetryAsync(ctx.Folders.Rows, ctx.LastStatus, c.Session.Cancel)
                         Await c.Session.RefreshAsync()
                     End Function) With {
                     .Availability = Function() If(ctx.PhoneCheck.Finished, Availability.Absent, Availability.Ready)}},

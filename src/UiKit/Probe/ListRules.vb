@@ -150,6 +150,13 @@ Namespace Probe
                                     options As ProbeOptions, lists As List(Of Tuple(Of ProbeElement, IProbeList)))
             Dim t As Double = options.Tolerance
             Dim border As Double = stage.Host.Metrics().Border
+            ' A fitted list measures itself on the scene's device grid (KitList.MeasureOverride rounds
+            ' the border and the row height to whole device pixels and ceils the total), so the expected
+            ' maximum is computed on the same grid: raw DIP arithmetic faults a list whose 1-unit border
+            ' rounded one device pixel up at a fractional scale (150 %).
+            Dim dpi As Double = stage.Scene.Dpi
+            If dpi <= 0.0 Then dpi = 1.0
+            Dim roundedBorder As Double = Math.Round(border * dpi, MidpointRounding.AwayFromZero) / dpi
 
             For Each pair In lists
                 Dim el As ProbeElement = pair.Item1
@@ -160,7 +167,9 @@ Namespace Probe
                 If lst.ProbeMaxRows > 0 Then
                     rows = Math.Min(rows, lst.ProbeMaxRows)
                 End If
-                Dim expectedMax As Double = lst.ProbeHeaderHeight + (rows * lst.ProbeRowHeight) + (2.0 * border)
+                Dim roundedRow As Double = Math.Round(lst.ProbeRowHeight * dpi, MidpointRounding.AwayFromZero) / dpi
+                Dim expectedMax As Double = lst.ProbeHeaderHeight + (rows * roundedRow) + (2.0 * roundedBorder)
+                expectedMax = Math.Ceiling(expectedMax * dpi) / dpi
                 ' A list with no rows may be as tall as the message it shows instead, never taller.
                 If lst.ProbeRowCount = 0 Then expectedMax = Math.Max(expectedMax, lst.ProbeStateHeight)
                 If el.Element.ActualHeight > expectedMax + t Then

@@ -7,7 +7,8 @@ Option Compare Binary
 Imports System.Collections.Generic
 Imports Xunit
 
-''' <summary>FMSWIN-0373 P3: the log line of REMOTE-CONTROL 0.6 rule 11 (names of options, a count of values, never a value) and the
+''' <summary>FMSWIN-0373 P3: the log line of REMOTE-CONTROL 0.6 rule 11 (names of options, a count of values, never a
+''' value - the one exception being 0.12 rule 27's whole `device exec` command text, FMSWIN-0630) and the
 ''' stored settings of rules 8 to 10 (the switch is off by default, a damaged store reads as off).</summary>
 Public Class RemoteControlLogTests
 
@@ -54,6 +55,31 @@ Public Class RemoteControlLogTests
     Public Sub ARequestWithoutOptions_LogsAnEmptyNameListAndZeroValues()
         Dim line As String = LineFor("{}", "status")
         Assert.Contains("args=- | unknownArgs=0 | values=0 redacted", line)
+    End Sub
+
+    ''' <summary>0.12 rule 27 (FMSWIN-0630): `device exec`'s `--command` is the one value the line keeps whole - the audit
+    ''' trail a person reads to know what ran on their machine. The values count still says redacted, and the command text
+    ''' is the last member of the line.</summary>
+    <Fact>
+    Public Sub ADeviceExecRequest_LogsTheWholeCommandText_TheOneUnredactedValue()
+        Dim line As String = LineFor("{""command"":""dir | findstr x"",""timeout"":60}", "device exec")
+        Assert.Contains("args=command,timeout", line)
+        Assert.Contains("unknownArgs=0", line)
+        Assert.Contains("values=2 redacted", line)
+        Assert.Contains("command=dir | findstr x", line)
+        Assert.Contains("verb=device exec", line)
+    End Sub
+
+    ''' <summary>The one unredacted value still cannot forge a line: control characters are replaced (a multi-line value
+    ''' cannot add a second line), and no other verb's line carries a command member at all.</summary>
+    <Fact>
+    Public Sub TheWholeCommandText_CannotForgeALine_AndOnlyDeviceExecCarriesOne()
+        Dim line As String = LineFor("{""command"":""echo a\r\nforged""}", "device exec")
+        Assert.DoesNotContain(vbCr, line)
+        Assert.DoesNotContain(vbLf, line)
+        Assert.Contains("command=echo a__forged", line)
+        Dim plain As String = LineFor("{}", "status")
+        Assert.DoesNotContain("command=", plain)
     End Sub
 
     <Fact>
@@ -151,8 +177,10 @@ Public Class RemoteControlLogTests
         Assert.False(grant.IsGranted(RemoteControlRisk.ReadsUserData))
         Assert.False(grant.IsGranted(RemoteControlRisk.WritesUserData))
         Assert.False(grant.IsGranted(RemoteControlRisk.LeavesMachine))
+        Assert.False(grant.IsGranted(RemoteControlRisk.RunsCode))
         Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.ReadsUserData))
         Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.LeavesMachine))
+        Assert.Equal(RemoteControlConsent.Ask, RemoteControlRisks.DefaultConsent(RemoteControlRisk.RunsCode))
     End Sub
 
     <Fact>

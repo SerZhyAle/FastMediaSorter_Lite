@@ -24,7 +24,8 @@ Public Class ModelChecksB
         "settings/recipients/basic",
         "share-main/exchange-account/devices",
         "share-main/external-control/ec-verbs",
-        "share-main/external-control/ec-recent"}
+        "share-main/external-control/ec-recent",
+        "settings/external-control/ec-recent"}
 
     ''' <summary>A notice strip: no caption, no rows and no commands, shown only while it has something to say. The kit
     ''' draws its availability as the UI-30 state bar (FMSWIN-0606, FMSWIN-0616), so it is not a group of G27 (M15) and

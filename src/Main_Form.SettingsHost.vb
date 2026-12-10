@@ -204,6 +204,35 @@ Friend NotInheritable Class MainFormSettingsHost
         Return TesseractOcrEngine.MissingLanguageCodes(TesseractOcrEngine.DownloadLanguageCodes(tessLangs), preferBest)
     End Function
 
+    ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): the honest in-use signal of a recognition - the
+    ''' removal control refuses while one runs, so a pack is never removed mid-run.</summary>
+    Public Function OcrRecognitionRunning() As Boolean Implements ISettingsViewerHost.OcrRecognitionRunning
+        Return Main_Form.OcrRecognitionRunning
+    End Function
+
+    ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): removes the one pack file of <paramref name="code"/> in the
+    ''' tier's per-user directory. Nothing else is written: the language preference, the captured files, the
+    ''' recognized text, the translations and the OCR cache are untouched; the readiness state is recomputed by
+    ''' the page that re-measures after this returns.</summary>
+    Public Function RemoveOcrPack(code As String, preferBest As Boolean) As CommandResult Implements ISettingsViewerHost.RemoveOcrPack
+        If Main_Form.OcrRecognitionRunning Then
+            Return CommandResult.Danger(Localization.T("Идёт распознавание - пакет не удалён. Повторите после завершения."))
+        End If
+        Dim name As String = OcrLanguageCatalog.NameFor(If(code, String.Empty))
+        If String.IsNullOrWhiteSpace(code) OrElse code.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0 Then
+            Return CommandResult.Danger(Localization.TF("Не удалось удалить пакет {0}.", name))
+        End If
+        Dim dest As String = System.IO.Path.Combine(If(preferBest, OcrPaths.UserBestTessDataDir(), OcrPaths.UserTessDataDir()),
+                                                    code & ".traineddata")
+        Try
+            System.IO.File.Delete(dest)
+        Catch ex As Exception
+            AppFileLogger.LogException("Settings: OCR language pack removal", ex)
+            Return CommandResult.Danger(Localization.TF("Не удалось удалить пакет {0}.", name))
+        End Try
+        Return CommandResult.Ok(Localization.TF("Пакет {0} удалён.", name))
+    End Function
+
     Public Async Function DownloadOcrPackAsync(owner As IntPtr, tessLangs As String, preferBest As Boolean) As Task(Of Boolean) Implements ISettingsViewerHost.DownloadOcrPackAsync
         Dim window As New OwnerWindow(owner)
         If Not Await OptionalRuntimeManager.EnsureOcrRuntimeInteractiveAsync(window) Then Return False

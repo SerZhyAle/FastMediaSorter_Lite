@@ -25,6 +25,12 @@ Friend Enum ExchangeDrivePayloadKind
     Clipboard
     Request
     Reply
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: a controller's sealed remote command (REMOTE-CONTROL 0.11). Payload-less;
+    ''' the one manifest member `command` is the sealed box of item DH and the manifest is the commit marker as ever.</summary>
+    CommandRequest
+    ''' <summary>FMSWIN-0625, item HH: the target's sealed answer to a COMMAND_REQUEST. Payload-less; the one manifest member `result`
+    ''' is the sealed box, `inReplyTo` the request's id.</summary>
+    CommandResult
     ''' <summary>A kind this program does not know: skipped, never applied to the wrong subsystem (item CN).</summary>
     Unknown
 End Enum
@@ -104,6 +110,11 @@ Friend NotInheritable Class ExchangeDrivePacketManifest
     Public Property ClipKind As String = ""
     ''' <summary>The `request` member of a REQUEST packet, raw JSON.</summary>
     Public Property RequestJson As String = ""
+    ''' <summary>FMSWIN-0625, item HH: the `command` member of a COMMAND_REQUEST, raw JSON as written - the sealed box of item DH, or
+    ''' whatever a non-conforming writer put there (a member that is not a box the target can open is refused `sealed-failed`, never run).</summary>
+    Public Property CommandJson As String = ""
+    ''' <summary>FMSWIN-0625, item HH: the `result` member of a COMMAND_RESULT, raw JSON as written - the sealed box of the target's answer.</summary>
+    Public Property ResultJson As String = ""
     ''' <summary>`outcome` of a REPLY: "ok" or "refused".</summary>
     Public Property Outcome As String = ""
     ''' <summary>`reason` of a refused REPLY.</summary>
@@ -219,6 +230,8 @@ Friend NotInheritable Class ExchangeDrivePackets
             Case ExchangeDrivePayloadKind.Clipboard : Return "CLIPBOARD"
             Case ExchangeDrivePayloadKind.Request : Return "REQUEST"
             Case ExchangeDrivePayloadKind.Reply : Return "REPLY"
+            Case ExchangeDrivePayloadKind.CommandRequest : Return "COMMAND_REQUEST"
+            Case ExchangeDrivePayloadKind.CommandResult : Return "COMMAND_RESULT"
             Case Else : Return ""
         End Select
     End Function
@@ -231,8 +244,16 @@ Friend NotInheritable Class ExchangeDrivePackets
             Case "CLIPBOARD" : Return ExchangeDrivePayloadKind.Clipboard
             Case "REQUEST" : Return ExchangeDrivePayloadKind.Request
             Case "REPLY" : Return ExchangeDrivePayloadKind.Reply
+            Case "COMMAND_REQUEST" : Return ExchangeDrivePayloadKind.CommandRequest
+            Case "COMMAND_RESULT" : Return ExchangeDrivePayloadKind.CommandResult
             Case Else : Return ExchangeDrivePayloadKind.Unknown
         End Select
+    End Function
+
+    ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: the command kinds, sealed and payload-less. A writer sends them only with
+    ''' `schemaVersion` 2; a shipped reader skips them as any kind it does not know.</summary>
+    Public Shared Function IsCommandKind(kind As ExchangeDrivePayloadKind) As Boolean
+        Return kind = ExchangeDrivePayloadKind.CommandRequest OrElse kind = ExchangeDrivePayloadKind.CommandResult
     End Function
 
     ''' <summary>The manifest bytes of a packet this program writes: every member of version 1 (the shipped phone's reader
@@ -241,6 +262,17 @@ Friend NotInheritable Class ExchangeDrivePackets
     Public Shared Function Encode(manifest As ExchangeDrivePacketManifest) As Byte()
         If manifest Is Nothing OrElse Not IsValidPacketId(manifest.PacketId) Then Return Nothing
         If manifest.PayloadKind = ExchangeDrivePayloadKind.Unknown Then Return Nothing
+        ' FMSWIN-0625, item HH: a command packet is payload-less - the manifest alone commits it - and carries its own box member,
+        ' never the other kind's: a writer that mixes the two is refused whole rather than half-read by the target
+        If IsCommandKind(manifest.PayloadKind) Then
+            If manifest.FileNames.Count > 0 Then Return Nothing
+            Select Case manifest.PayloadKind
+                Case ExchangeDrivePayloadKind.CommandRequest
+                    If manifest.CommandJson.Length = 0 OrElse manifest.ResultJson.Length > 0 Then Return Nothing
+                Case Else
+                    If manifest.ResultJson.Length = 0 OrElse manifest.CommandJson.Length > 0 Then Return Nothing
+            End Select
+        End If
         For Each name As String In manifest.FileNames
             If Not IsValidPayloadName(name) Then Return Nothing
         Next
@@ -290,6 +322,28 @@ Friend NotInheritable Class ExchangeDrivePackets
                 Return Nothing
             End Try
             root("request") = request
+        End If
+        ' FMSWIN-0625, item HH: the box members are objects by form (item DH); a command that is no object is not written by this
+        ' program - a clear command travels only in a packet a non-conforming writer made and is refused by the target, never sent
+        If manifest.CommandJson.Length > 0 Then
+            Dim command As JsonNode = Nothing
+            Try
+                command = JsonNode.Parse(manifest.CommandJson)
+            Catch ex As JsonException
+                Return Nothing
+            End Try
+            If TypeOf command IsNot JsonObject Then Return Nothing
+            root("command") = command
+        End If
+        If manifest.ResultJson.Length > 0 Then
+            Dim resultBox As JsonNode = Nothing
+            Try
+                resultBox = JsonNode.Parse(manifest.ResultJson)
+            Catch ex As JsonException
+                Return Nothing
+            End Try
+            If TypeOf resultBox IsNot JsonObject Then Return Nothing
+            root("result") = resultBox
         End If
         If manifest.Outcome.Length > 0 Then root("outcome") = manifest.Outcome
         If manifest.Reason.Length > 0 Then root("reason") = manifest.Reason
@@ -342,6 +396,12 @@ Friend NotInheritable Class ExchangeDrivePackets
                 result.Final = root.TryGetProperty("final", finalEl) AndAlso finalEl.ValueKind = JsonValueKind.True
                 Dim requestEl As JsonElement = Nothing
                 If root.TryGetProperty("request", requestEl) AndAlso requestEl.ValueKind = JsonValueKind.Object Then result.RequestJson = requestEl.GetRawText()
+                ' FMSWIN-0625, item HH: the box members are kept as written whatever their JSON kind (a member that is no object is the
+                ' clear command the target refuses `sealed-failed`); `null` counts as absent
+                Dim commandEl As JsonElement = Nothing
+                If root.TryGetProperty("command", commandEl) AndAlso commandEl.ValueKind <> JsonValueKind.Null Then result.CommandJson = commandEl.GetRawText()
+                Dim resultMemberEl As JsonElement = Nothing
+                If root.TryGetProperty("result", resultMemberEl) AndAlso resultMemberEl.ValueKind <> JsonValueKind.Null Then result.ResultJson = resultMemberEl.GetRawText()
 
                 Select Case ReadText(root, "status")
                     Case "CLAIMED" : result.Status = ExchangeDrivePacketStatus.Claimed
@@ -427,6 +487,9 @@ Friend NotInheritable Class ExchangeDrivePackets
         Select Case manifest.PayloadKind
             Case ExchangeDrivePayloadKind.Request : Return DefaultRequestTtlSeconds
             Case ExchangeDrivePayloadKind.Reply : Return DefaultReplyTtlSeconds
+            ' FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HJ: 900 seconds for a COMMAND_REQUEST, 1 day for a COMMAND_RESULT
+            Case ExchangeDrivePayloadKind.CommandRequest : Return DefaultRequestTtlSeconds
+            Case ExchangeDrivePayloadKind.CommandResult : Return DefaultReplyTtlSeconds
             Case Else : Return CLng(DefaultTtlDays) * 86400L
         End Select
     End Function

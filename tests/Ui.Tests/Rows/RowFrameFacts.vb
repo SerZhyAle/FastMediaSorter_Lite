@@ -223,4 +223,49 @@ Public NotInheritable Class RowFrameFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Group_row_count_excludes_hidden_and_blank_unlabeled_info_rows()
+        Sta.Run(
+            Sub()
+                Dim destText As String = String.Empty
+                Dim showOptional As Boolean = False
+                Dim grp As New SettingGroup("g_counts", "Server") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New InfoSetting("intro", String.Empty) With {.Value = Function() "Paste a server address."},
+                        New TextSetting("addr", "Server address") With {.Read = Function() String.Empty},
+                        New InfoSetting("dest", String.Empty) With {.Value = Function() destText},
+                        New BoolSetting("opt", "Optional") With {
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub,
+                            .VisibleWhen = Function() showOptional
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim groupModel = bench.Groups(0)
+                Dim destModel = groupModel.Find("dest")
+                Assert.NotNull(destModel)
+                Assert.False(destModel.IsShown)
+                Assert.Equal("2", groupModel.RowCountText)
+
+                destText = "Server: example.org:443"
+                groupModel.Reevaluate()
+                Assert.True(destModel.IsShown)
+                Assert.Equal("3", groupModel.RowCountText)
+
+                showOptional = True
+                groupModel.Reevaluate()
+                Assert.Equal("4", groupModel.RowCountText)
+
+                destText = String.Empty
+                showOptional = False
+                groupModel.Reevaluate()
+                Assert.False(destModel.IsShown)
+                Assert.Equal("2", groupModel.RowCountText)
+            End Sub)
+    End Sub
+
 End Class

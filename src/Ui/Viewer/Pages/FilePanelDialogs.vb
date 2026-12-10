@@ -155,7 +155,7 @@ Friend NotInheritable Class FilePanelDialogs
             .Parse = Function(text) If(ResolveDestination(places, text), New ManagerLocation(NoPlace, text)),
             .Validate = Function(l) If(l Is Nothing OrElse l.Place Is NoPlace, UnwritableText(), Nothing),
             .Pickers = pickers}
-        Dim fileName As New TextSetting(ArchiveNameRow, Localization.T("Введите имя:")) With {
+        Dim fileName As New TextSetting(ArchiveNameRow, Localization.T("Введите имя")) With {
             .Read = Function() defaultName,
             .Validate = Function(text) ManagerArchiveRules.ValidName(sourceKind, text),
             .LtrValue = True}
@@ -195,7 +195,7 @@ Friend NotInheritable Class FilePanelDialogs
                                     choose As Action(Of String)) As EditorDialog
         Dim isRename As Boolean = kind = ManagerCommandKind.Rename
         Dim title As String = If(isRename, Localization.T("Переименовать"), Localization.T("Новая папка"))
-        Dim leaf As New TextSetting(LeafRow, Localization.T("Введите имя:")) With {
+        Dim leaf As New TextSetting(LeafRow, Localization.T("Введите имя")) With {
             .Read = Function() initial,
             .Validate = Function(text) If(ManagerCommandPlanner.ValidLeaf(placeKind, text), Nothing,
                                           ManagerCommandPlanner.ReasonText(ManagerFailure.InvalidName))}
@@ -226,7 +226,7 @@ Friend NotInheritable Class FilePanelDialogs
         Return New SecretDialog(PinId, Localization.T("PIN-код ресурса"),
                                 Localization.TF("Введите PIN-код для «{0}»", folderTitle), check) With {
             .Width = DialogWidth.Medium,
-            .FieldCaption = Localization.T("PIN-код:"),
+            .FieldCaption = Localization.T("PIN-код"),
             .MinLength = 0,
             .AcceptCaption = Localization.T("Подключиться"),
             .HelpSurface = FilePanelWindow.HelpSurfaceId}

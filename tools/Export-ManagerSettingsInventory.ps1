@@ -1,23 +1,25 @@
 <#
 .SYNOPSIS
-    Regenerates, or checks, the Share Manager settings inventory (APP-SETTINGS rule 11, ticket L0333).
+    Regenerates, or checks, the Share Manager settings inventory (APP-SETTINGS rule 11, tickets L0333, FMSWIN-0671).
 
 .DESCRIPTION
-    docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md lists every setting the Share Manager settings search
-    finds - page, group, caption, editor and default - read from the built windows, never typed. The
-    source is the windows themselves: tests/Companion.Tests/ManagerSettingsInventoryTests.vb builds the
-    Manager and the local exchange server settings windows on an STA thread over a scratch settings hive
-    (the exchange component and the SFTP worker faked, nothing shown, no profile read or written) and
-    walks the rows of Share_Settings_Form.SettingsSearchEntries. This script runs that one fact:
+    docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md lists every row the two searchable Share Manager kit
+    windows declare - share-main and exchange-server - page, group, row, editor kind, caption, stored value
+    name, apply mode, part and default - read from the kit model, never typed. The source is the windows
+    themselves: tests/Ui.Tests/Manager/ManagerSettingsInventoryTests.vb builds the Manager catalog the way
+    the program does, over the Ui.Tests fixtures (no worker, no server, no profile read or written), and
+    walks the declared rows of every page with the kit ModelInventory. This script runs that one fact:
 
       (default)  sets FMS_SETTINGS_INVENTORY_WRITE=1, so the fact writes the document;
-      -Check     leaves the variable unset, so the fact compares the built windows with the committed
+      -Check     leaves the variable unset, so the fact compares the model with the committed
                  document and fails on any difference (a setting added, renamed, moved or given another
                  default without regenerating).
 
-    It restores and compiles the Share Manager test project, so it is a release-class run or a run by
+    It restores and compiles the kit test project, so it is a release-class run or a run by
     hand after a change to a settings page - never a between-releases check (TESTING_AND_QA section 2).
-    The same fact is selected by tools/Test-UiForms.ps1 -Forms Share_Settings_Form.
+    The comparison itself is the Kind=UiModel fact ManagerSettingsInventoryTests, which the release suite
+    runs (Run-AllTests keeps Kind=UiModel). The kit test project takes the Sza.UiKit package from the local
+    feed, so tools/Pack-UiKit.ps1 runs once after a kit change (FMSWIN-0577).
 
 .PARAMETER Check
     Compare only; write nothing.
@@ -41,15 +43,15 @@ trap {
 }
 
 $root = Split-Path $PSScriptRoot -Parent
-$project = Join-Path $root 'tests\Companion.Tests\Companion.Tests.vbproj'
+$project = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
 $document = Join-Path $root 'docs\guides\SHARE_MANAGER_SETTINGS_INVENTORY.md'
 $variable = 'FMS_SETTINGS_INVENTORY_WRITE'
 $mode = if ($Check) { 'check' } else { 'write' }
 
-Write-Subject 'Export-ManagerSettingsInventory' "${mode}: the built Share Manager settings windows against docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md; $(Get-TreeLabel $root)"
+Write-Subject 'Export-ManagerSettingsInventory' "${mode}: the kit model of share-main and exchange-server against docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md; $(Get-TreeLabel $root)"
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'dotnet not found' }
-if (-not (Test-Path -LiteralPath $project)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'tests\Companion.Tests\Companion.Tests.vbproj not found' }
+if (-not (Test-Path -LiteralPath $project)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'tests\Ui.Tests\Ui.Tests.vbproj not found' }
 
 $dotnetArgs = @('test', $project, '-v', 'minimal', '--nologo', '--filter', 'FullyQualifiedName~ManagerSettingsInventoryTests')
 $previous = [Environment]::GetEnvironmentVariable($variable, 'Process')

@@ -252,8 +252,9 @@ Public NotInheritable Class ExternalControlModel
     ' ---- T3 ---------------------------------------------------------------------------------------------------------------
 
     ''' <summary>The class rows of a ticked device: one per risk class in which the program has at least one remote verb, in the fixed order
-    ''' safe, reads-user-data, writes-user-data, leaves-machine (WINDOW.md T3). A shipping build marks only safe verbs remote, so its window
-    ''' shows the safe row alone; the rows come from the verbs, never from a fixed list.</summary>
+    ''' safe, reads-user-data, writes-user-data, leaves-machine, device-power (WINDOW.md T3; the fifth class since 0.11, FMSWIN-0625). A shipping
+    ''' build marks only safe verbs remote until the `device *` verbs land, so its window shows the safe row alone; the rows come from the
+    ''' verbs, never from a fixed list.</summary>
     ''' <param name="verbs">The program's remote verbs (the entries of its manifest that carry remote, rule 7).</param>
     ''' <param name="summaryOf">The summary of a verb name in the product's words; Nothing uses the verb name.</param>
     Public Shared Function ClassRows(verbs As IEnumerable(Of RemoteControlVerbInfo), summaryOf As Func(Of String, String)) As IReadOnlyList(Of ExternalControlClassRow)
@@ -299,6 +300,31 @@ Public NotInheritable Class ExternalControlModel
         Dim grant As RemoteControlGrant = settings.Controller(entryId, deviceId)
         If grant Is Nothing Then Return settings
         Return settings.WithController(entryId, WithChoice(grant, risk, choice))
+    End Function
+
+    ''' <summary>FMSWIN-0626 T3 "allow all": the settings after one command granted every class of a ticked device with consent always -
+    ''' the same grants <see cref="ApplyChoice"/> gives per class, written at once. The settings unchanged for Nothing settings, an
+    ''' unticked device or an empty risk list.</summary>
+    Public Shared Function AllowAll(settings As RemoteControlSettings, entryId As String, deviceId As String, risks As IEnumerable(Of RemoteControlRisk)) As RemoteControlSettings
+        If settings Is Nothing Then Return Nothing
+        Dim grant As RemoteControlGrant = settings.Controller(entryId, deviceId)
+        If grant Is Nothing OrElse risks Is Nothing Then Return settings
+        For Each risk As RemoteControlRisk In risks
+            grant = WithChoice(grant, risk, ExternalControlChoice.Always)
+        Next
+        Return settings.WithController(entryId, grant)
+    End Function
+
+    ''' <summary>FMSWIN-0626 T3 "allow all": true when every class of the risk list is granted with consent always, so the button rests.
+    ''' Nothing, or a list with no risk, is not all-always.</summary>
+    Public Shared Function AllAlways(grant As RemoteControlGrant, risks As IEnumerable(Of RemoteControlRisk)) As Boolean
+        If grant Is Nothing OrElse risks Is Nothing Then Return False
+        Dim seen As Integer = 0
+        For Each risk As RemoteControlRisk In risks
+            seen += 1
+            If ChoiceOf(grant, risk) <> ExternalControlChoice.Always Then Return False
+        Next
+        Return seen > 0
     End Function
 
     ''' <summary>WINDOW.md T3: choosing always for any class but safe first asks the confirmation (always-title / always-body, cancel holding the focus).</summary>
@@ -386,7 +412,7 @@ Public NotInheritable Class ExternalControlModel
     End Function
 
     ''' <summary>The outcome token of a line: the answer's status, or for a refusal the reason of the target's own table when it is one of the
-    ''' words (not-permitted, declined, expired, unknown-verb, bad-argument). Any other APP-COMMANDS reason is shown with the word of its
+    ''' words (not-permitted, declined, expired, unknown-verb, bad-argument, power-cancelled). Any other APP-COMMANDS reason is shown with the word of its
     ''' status (WINDOW.md section 6); the table has no word for the status refused, so it reads not-permitted.</summary>
     Public Shared Function OutcomeTokenOf(status As String, reason As String) As String
         Select Case status
@@ -398,7 +424,7 @@ Public NotInheritable Class ExternalControlModel
             Case "refused"
                 Select Case reason
                     Case ExternalControlKeys.OutcomeNotPermitted, ExternalControlKeys.OutcomeDeclined, ExternalControlKeys.OutcomeExpired,
-                         ExternalControlKeys.OutcomeUnknownVerb, ExternalControlKeys.OutcomeBadArgument
+                         ExternalControlKeys.OutcomeUnknownVerb, ExternalControlKeys.OutcomeBadArgument, ExternalControlKeys.OutcomePowerCancelled
                         Return reason
                     Case Else
                         Return ExternalControlKeys.OutcomeNotPermitted

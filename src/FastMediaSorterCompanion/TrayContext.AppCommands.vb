@@ -84,9 +84,11 @@ Partial Friend NotInheritable Class TrayContext
             Case "show"
                 Dim page As String = parsed.Value("page")
                 If Not String.IsNullOrEmpty(page) Then
-                    Dim landing As Landing = ShareLanding.Resolve(
-                        New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = page},
-                        LandingFactsNow())
+                    Dim pageReq As New LandingRequest(LandingIntent.Page, LandingSource.Verb) With {.PageId = page}
+                    If NeedsWorkerStatusForLanding(pageReq) AndAlso ManagerSnapshotService.Instance.LastWorkerStatus Is Nothing Then
+                        Await ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(Threading.CancellationToken.None)
+                    End If
+                    Dim landing As Landing = ShareLanding.Resolve(pageReq, LandingFactsNow())
                     If landing.Window = LandingWindow.None Then
                         Dim refusalText As String = If(landing.Answer = LandingAnswer.NotInstalled,
                                                        Localization.T("Компонент недоступен. Проверьте установку приложения."),
@@ -122,6 +124,9 @@ Partial Friend NotInheritable Class TrayContext
                 Dim bcReq As LandingRequest = If(target.Length > 0,
                     New LandingRequest(LandingIntent.BroadcastPath, LandingSource.Verb) With {.Path = target},
                     New LandingRequest(LandingIntent.Broadcasts, LandingSource.Verb))
+                If ManagerSnapshotService.Instance.LastWorkerStatus Is Nothing Then
+                    Await ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(Threading.CancellationToken.None)
+                End If
                 ApplyLanding(ShareLanding.Resolve(bcReq, LandingFactsNow()))
                 Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
 
@@ -152,6 +157,11 @@ Partial Friend NotInheritable Class TrayContext
                 Return ShareManagerObserve.ExchangeStatusResponse(request.RequestId, _proposals.OutstandingCount)
 
             Case Else
+                ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner; the local
+                ' command line names the program itself as the asker of a power title.
+                If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+                    Return Await DeviceVerbs.RunAsync(parsed, ProductNames.ShareManager, Threading.CancellationToken.None)
+                End If
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, ShareManagerCommandText.ForReason(CommandReasons.UnknownVerb))
         End Select
     End Function

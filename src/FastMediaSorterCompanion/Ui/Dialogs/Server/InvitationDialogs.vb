@@ -38,8 +38,7 @@ Friend NotInheritable Class InvitationDialogs
                 .Choices = Function() CreateChoices(offered)}}
         If Not offered Then
             rows.Add(New InfoSetting("inv.guest.note", Localization.T("Гость")) With {
-                .Value = Function() OutwardAccessFeatures.Reason(),
-                .Tone = Function() Tone.Info})
+                .Value = Function() OutwardAccessFeatures.Reason()})
         End If
         If target = ServerTarget.Remote Then
             rows.Add(New TextSetting("inv.login", Localization.T("Для логина")) With {
@@ -93,8 +92,7 @@ Friend NotInheritable Class InvitationDialogs
                 .Choices = Function() SharedKindChoices(offered, initialKind)}}
         If Not offered Then
             rows.Add(New InfoSetting("shared.guest.note", Localization.T("Гость")) With {
-                .Value = Function() OutwardAccessFeatures.Reason(),
-                .Tone = Function() Tone.Info})
+                .Value = Function() OutwardAccessFeatures.Reason()})
         End If
         If isLocal Then
             rows.Add(New ChoiceSetting("shared.password.mode", Localization.T("Способ задания пароля")) With {

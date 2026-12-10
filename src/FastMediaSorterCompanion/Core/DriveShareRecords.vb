@@ -79,9 +79,12 @@ Friend NotInheritable Class DriveShareRecords
     End Sub
 
     ''' <summary>The device record (6.1): who this PC is and what it can do. `presence` and `lastSeen` are the reader's to derive from
-    ''' Drive's clock, so they are not written. Nothing when an id is out of its form.</summary>
+    ''' Drive's clock, so they are not written. Nothing when an id is out of its form. FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the
+    ''' record also carries `e2eKey` - `{v, kem}` exactly as item DF defines it for the server's device record - while this device holds
+    ''' its e2e key, and `capabilities` while it holds one; a reader that does not know either member ignores it.</summary>
     Public Shared Function BuildDevice(deviceId As String, deviceName As String, productVersion As String, platform As String,
-                                       roles As IEnumerable(Of String)) As String
+                                       roles As IEnumerable(Of String), Optional e2eKem As String = "",
+                                       Optional capabilities As IEnumerable(Of String) = Nothing) As String
         If Not ExchangeIds.IsValidId(deviceId) Then Return ""
         Dim name As String = ExchangeDeviceDescription.Clip(deviceName, 64)
         If name.Length = 0 Then name = "Windows PC"
@@ -96,7 +99,34 @@ Friend NotInheritable Class DriveShareRecords
             If Not String.IsNullOrEmpty(role) Then list.Add(role)
         Next
         o("roles") = list
+        ' FMSWIN-0625, item HI: public values the server already holds for the same device; nothing secret travels in a Drive record
+        Dim point As Byte() = Nothing
+        If e2eKem IsNot Nothing AndAlso ExchangeDeviceKey.TryParseKem(e2eKem, point) Then
+            Dim key As New JsonObject()
+            key("v") = ExchangeDeviceKey.E2eKeyVersion
+            key("kem") = e2eKem
+            o("e2eKey") = key
+        End If
+        If capabilities IsNot Nothing Then
+            Dim declared As New JsonArray()
+            For Each capability As String In capabilities
+                If Not String.IsNullOrEmpty(capability) Then declared.Add(capability)
+            Next
+            If declared.Count > 0 Then o("capabilities") = declared
+        End If
         Return o.ToJsonString()
+    End Function
+
+    ''' <summary>FMSWIN-0625, item HI: the `capabilities` of the Drive device record - `e2e-v1` while the device holds its key,
+    ''' `command-v1` while it also takes commands over Drive (REMOTE-CONTROL rule 1's opt-in policy, read from the Drive record exactly
+    ''' as from the server's). Empty while the device holds no key: a record without an `e2eKey` is never a recipient of a command packet.</summary>
+    Public Shared Function CommandCapabilities(e2eKem As String, commandSwitch As IExchangeCommandSwitch) As IReadOnlyList(Of String)
+        Dim list As New List(Of String)
+        Dim point As Byte() = Nothing
+        If e2eKem Is Nothing OrElse Not ExchangeDeviceKey.TryParseKem(e2eKem, point) Then Return list
+        list.Add(ExchangeSealedNames.CapabilityE2e)
+        If commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn Then list.Add(ExchangeCommandDeclaration.Capability)
+        Return list
     End Function
 
     ''' <summary>The folders to list: one per root of the worker that is running, with the ids kept for this device.</summary>

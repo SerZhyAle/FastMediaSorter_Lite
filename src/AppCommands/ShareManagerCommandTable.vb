@@ -17,7 +17,13 @@ Namespace AppCommands
     Friend Module ShareManagerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorterCompanion.exe"
-        Friend Const CliVersion As String = "1.5"
+        Friend Const CliVersion As String = "1.7"
+        ''' <summary>The <c>cliVersion</c> that made the Windows `device *` verbs remote (REMOTE-CONTROL 0.11 rule 19, ticket
+        ''' FMSWIN-0625; APP-COMMANDS section 3: new remote verbs are a MINOR of the command set).</summary>
+        Friend Const DeviceSince As String = "1.6"
+        ''' <summary>The <c>cliVersion</c> that made the program's own window verb <c>schedule open</c> remote (REMOTE-CONTROL
+        ''' 0.12 rule 6, ticket FMSWIN-0630), beside the 0.12 device verbs of the shared rows. A MINOR of the command set.</summary>
+        Friend Const NormalSince As String = "1.7"
         ''' <summary>The <c>cliVersion</c> that made the first-slice verbs remote (REMOTE-CONTROL 0.6 rule 7, ticket FMSWIN-0373 P6;
         ''' APP-COMMANDS section 3: making a verb remote is a MINOR of the command set). A later bump never moves it.</summary>
         Friend Const RemoteSince As String = "1.4"
@@ -234,7 +240,8 @@ Namespace AppCommands
 
             Dim scheduleOpen As New CommandSpec With {
                 .Name = "schedule open", .Summary = "Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save.",
-                .Synopsis = "schedule open [--folder <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0"}
+                .Synopsis = "schedule open [--folder <path>]", .ColdStart = "start", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
+                .Remote = CommandRemote.Grant(NormalSince)}
             scheduleOpen.AddAlias("::fms-schedule::", New CommandAliasInfo With {.Answers = False})
             scheduleOpen.AddAlias("::fms-schedule::<folder>", New CommandAliasInfo With {.Answers = False})
             scheduleOpen.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = False,
@@ -470,6 +477,10 @@ Namespace AppCommands
                 "an object with an entries array"))
             m.Commands.Add(scheduleHistory)
 
+            ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
+            ' verbs, the same rows in both tables.
+            DeviceVerbRows.AddTo(m, ExeName, DeviceSince)
+
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
             ' no shipping project, script or workflow, and no setting, switch, file, argument or variable turns it on.
@@ -507,7 +518,8 @@ Namespace AppCommands
                    String.Equals(verb, "share list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "schedule list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "schedule history", StringComparison.Ordinal) OrElse
-                   String.Equals(verb, "exchange status", StringComparison.Ordinal)
+                   String.Equals(verb, "exchange status", StringComparison.Ordinal) OrElse
+                   DeviceVerbRows.IsDeviceVerb(verb) ' FMSWIN-0625: the `device *` verbs run off the window (REMOTE-CONTROL 0.11 rule 19)
         End Function
 
         ''' <summary>The proposal verdict of the folder queue as the token share add returns.</summary>

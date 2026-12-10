@@ -20,7 +20,7 @@ plain text so maintained documentation works in a fresh clone.
 | `specifications/done/` (local specification) | shipped specs (archive - historical, do not churn) | `SPECIFICATION_` |
 | roadmaps/ | forward-looking plans - none open right now, so the folder is absent | `ROADMAP_` |
 | `contracts/` *(local pointer tree)* | one short **pointer** per contract this product touches, into the shared contracts catalog (see local `contracts/README.md`); never a copy of the contract - a disagreement is an amendment or a dated registry exception, not a local edit | contract id (`FDSEC.md`) |
-| [dev-notes/](dev-notes/) | throwaway diagnostics/captures (not authoritative) | *(none)* |
+| dev-notes/ | throwaway diagnostics/captures (not authoritative; absent when empty) | *(none)* |
 | assets/, images/ | doc & site images | - |
 | privacy.html | hosted privacy policy (Store-required) | - |
 | how-to-*.html | the hosted task guides (published pages; the old root addresses are forwarders, see [guides/SITE_ADDRESSES.md](guides/SITE_ADDRESSES.md)) | - |
@@ -53,6 +53,7 @@ plain text so maintained documentation works in a fresh clone.
 - [guides/UI_STANDARD_MATRIX.md](guides/UI_STANDARD_MATRIX.md) - every window and dialog of the program set against the inventory rows: conforms, deviates or hand-made, with the numbered findings (written when the three slices of FMSWIN-0527 are merged).
 - [guides/UI_STANDARD_BEHAVIOUR.md](guides/UI_STANDARD_BEHAVIOUR.md) - behaviour table of every control family of the inventory across states, inputs, themes, right-to-left direction and display scales, plus the B-4 open items not checkable on this machine (stage B of FMSWIN-0523).
 - [guides/UI_STANDARD_ACCEPTANCE.md](guides/UI_STANDARD_ACCEPTANCE.md) - family-by-family acceptance checklist (rows UI-01..UI-54), reference gallery pointers, APP-COMMANDS window walk and post-acceptance change control for the owner sitting; owner acceptance recorded 2026-12-04, all nine families and the window walk accepted (stage B of FMSWIN-0523, ticket FMSWIN-0575).
+- [guides/UI_UX_TEST_LAB.md](guides/UI_UX_TEST_LAB.md) - the repeatable UI/UX lab: one command (`tools\Run-UiTestLab.ps1`) captures the built viewer - the Share Manager windows by `-Program manager` - over the reference matrix into `temp\ui-lab` and rebuilds the review gallery; the manual names the run-review-fix-refresh loop, the prerequisites and the recipe a further window joins by (ticket FMSWIN-0654).
 
 ## Conventions in one line
 

@@ -115,8 +115,16 @@ Namespace Dialogs
                 ' Task.Run keeps a synchronous job body off the UI thread; the overload unwraps the inner task.
                 res = Await Task.Run(Function() _run.Invoke(Me, token)).ConfigureAwait(False)
                 If res Is Nothing Then res = JobResult.Done("")
-            Catch ex As OperationCanceledException When token.IsCancellationRequested
-                res = JobResult.Cancelled
+            Catch ex As OperationCanceledException
+                ' The token check must stay in the handler body, never in a Catch..When filter:
+                ' a Release build does not preserve the closure holding the token across the await,
+                ' so the filter would fault and count every cancellation as a failure.
+                If token.IsCancellationRequested Then
+                    res = JobResult.Cancelled
+                Else
+                    System.Diagnostics.Trace.TraceError("JobRunner: {0}: {1}", ex.GetType().Name, ex.Message)
+                    res = JobResult.Failed("")
+                End If
             Catch ex As Exception
                 System.Diagnostics.Trace.TraceError("JobRunner: {0}: {1}", ex.GetType().Name, ex.Message)
                 res = JobResult.Failed("")

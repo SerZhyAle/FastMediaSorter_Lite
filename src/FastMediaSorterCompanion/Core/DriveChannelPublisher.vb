@@ -45,6 +45,14 @@ Friend NotInheritable Class DriveChannelPublisherOptions
     Public Property HasServerAccount As Func(Of Boolean) = Function() ExchangeAccountStore.CreateDefault().Load() IsNot Nothing
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) Not String.IsNullOrEmpty(ShareRootParamsStore.GetFor(hostPath)?.AccessPin)
     Public Property NewId As Func(Of String) = AddressOf ExchangeIds.NewId
+    ''' <summary>FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the `kem` of this device's e2e key. The default only READS it (a pure read;
+    ''' a record without an `e2eKey` is never a recipient of a command packet and nothing is created by a listing); the production wiring
+    ''' (<see cref="CreateFor"/>) prepares one - created when the Drive channel is this device's first e2e context, exactly as the exchange
+    ''' agent prepares a key before an `enroll`.</summary>
+    Public Property OwnKem As Func(Of String, String) = Function(deviceId) KemOfDefault(deviceId)
+    ''' <summary>FMSWIN-0625: whether this PC takes commands over Drive right now - `command-v1` is written only while it is on
+    ''' (REMOTE-CONTROL rule 1's opt-in, read from the Drive record exactly as from the server's).</summary>
+    Public Property CommandSwitch As IExchangeCommandSwitch = ExchangeCommandSwitches.Off
     Public Property NowUtc As Func(Of DateTime) = Function() DateTime.UtcNow
     Public Property Log As Action(Of String) = Sub(line) AppFileLogger.WriteLine(line)
     ''' <summary>How often the folders are looked at when nothing nudged the loop.</summary>
@@ -53,6 +61,16 @@ Friend NotInheritable Class DriveChannelPublisherOptions
     Public Property StatusTimeoutMs As Integer = 4000
     ''' <summary>How long StopAsync waits for a pass in flight (the pass is cancelled first, so this is a ceiling, not a delay).</summary>
     Public Property StopWaitMs As Integer = 5000
+
+    ''' <summary>The default of <see cref="OwnKem"/>: the `kem` this device already keeps, a PURE read that
+    ''' creates nothing ("" when it holds none). The process's ONE device key store - the account agent's own, so the key files have one
+    ''' creator - or a fresh store over the same folder when no agent was started.</summary>
+    Private Shared Function KemOfDefault(deviceId As String) As String
+        If Not ExchangeIds.IsValidId(deviceId) Then Return ""
+        Using key As ExchangeDeviceKey = DriveChannelHost.CommandKeyStore().TryLoad(deviceId)
+            Return If(key Is Nothing, "", key.Kem)
+        End Using
+    End Function
 
 End Class
 
@@ -85,9 +103,12 @@ Friend NotInheritable Class DriveChannelPublisher
         _options = If(options, New DriveChannelPublisherOptions())
     End Sub
 
-    ''' <summary>The production wiring: the real worker, the real ids file.</summary>
+    ''' <summary>The production wiring: the real worker, the real ids file, the Share Manager's own command switch, and the e2e key of the
+    ''' Drive device id - prepared (created when this device holds none) exactly as the exchange agent prepares one before an `enroll`.</summary>
     Public Shared Function CreateFor(service As ExchangeDriveService, deviceId As String, deviceName As String) As IDriveChannelPublisher
-        Return New DriveChannelPublisher(service, deviceId, deviceName, New DriveChannelPublisherOptions())
+        Return New DriveChannelPublisher(service, deviceId, deviceName,
+            New DriveChannelPublisherOptions() With {.CommandSwitch = ExchangeCommandSwitches.ShareManager,
+                                                     .OwnKem = Function(id As String) PrepareKem(id)})
     End Function
 
     ''' <summary>How many folders this PC lists on Drive right now (read by a test and by the page).</summary>
@@ -221,9 +242,12 @@ Friend NotInheritable Class DriveChannelPublisher
         If _service.State = ExchangeDriveServiceState.SignedOut Then Return
         Dim records As ExchangeDriveDirectory = _service.Records
 
-        ' the device record: always while signed in, even with no folder (a device list shows the PC)
+        ' the device record: always while signed in, even with no folder (a device list shows the PC).
+        ' FMSWIN-0625 (item HI): e2eKey while the device holds its key, `command-v1` only while the listening switch is on.
+        Dim kem As String = _options.OwnKem.Invoke(_deviceId)
         Dim deviceJson As String = DriveShareRecords.BuildDevice(_deviceId, _deviceName, _options.ProductVersion, _options.Platform.Invoke(),
-                                                                 ExchangeRoles.Compute(_options.RoleFacts))
+                                                                 ExchangeRoles.Compute(_options.RoleFacts), kem,
+                                                                 DriveShareRecords.CommandCapabilities(kem, _options.CommandSwitch))
         If deviceJson.Length > 0 AndAlso Not String.Equals(deviceJson, _deviceJson, StringComparison.Ordinal) Then
             ct.ThrowIfCancellationRequested()
             Await records.PublishAsync(ExchangeDriveRecordKind.Device, _deviceId, deviceJson, 0, ct).ConfigureAwait(False)
@@ -299,5 +323,16 @@ Friend NotInheritable Class DriveChannelPublisher
         _lastNote = line
         _options.Log.Invoke(line)
     End Sub
+
+    ''' <summary>The production preparation of the e2e key (item HI: a device that holds `e2e-v1` writes it): the key kept for the id,
+    ''' else one created and kept first - <see cref="ExchangeDeviceKeys.LoadOrCreate"/> is the only creator and the Drive device id is
+    ''' stable, so the key is stable. "" when the id is not in the form or the key could not be kept: the record then carries neither
+    ''' member and the device is never a recipient of a command packet.</summary>
+    Private Shared Function PrepareKem(deviceId As String) As String
+        If Not ExchangeIds.IsValidId(deviceId) Then Return ""
+        Using key As ExchangeDeviceKey = ExchangeDeviceKeys.LoadOrCreate(DriveChannelHost.CommandKeyStore(), deviceId)
+            Return If(key Is Nothing, "", key.Kem)
+        End Using
+    End Function
 
 End Class

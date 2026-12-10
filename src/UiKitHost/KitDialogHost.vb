@@ -17,11 +17,13 @@ Friend NotInheritable Class KitDialogHost
 
     Friend Shared Property UiContext As SynchronizationContext
 
-    Shared Sub New()
-        KitDialogs.QrProvider = AddressOf RenderQrImage
+    Private Sub New()
     End Sub
 
-    Private Sub New()
+    ''' <summary>Gives the kit its QR encoder. Called by KitWindows.EnsureApp, not by a type initializer: a frame
+    ''' opened through KitDialogs or a page session never touches this class and would draw no code.</summary>
+    Friend Shared Sub InstallQrProvider()
+        KitDialogs.QrProvider = AddressOf RenderQrImage
     End Sub
 
     Private Shared Function RenderQrImage(text As String, edge As Integer) As ImageSource

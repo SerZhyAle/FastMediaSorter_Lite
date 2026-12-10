@@ -12,8 +12,9 @@ Imports Xunit
 ''' <summary>
 ''' FMSWIN-0387 P1: the fixed words of the External control window, held against the catalog.
 '''
-''' The table below is transcribed ONCE from WINDOWS section 6 of the REMOTE-CONTROL contract (WINDOW.md 0.8, "The words", and its
-''' "outcome words" table) - key, English, Russian, Ukrainian, exactly as authored, in the catalog's order. The catalog writes a value
+''' The table below is transcribed ONCE from WINDOWS section 6 of the REMOTE-CONTROL contract (WINDOW.md 0.11, "The words", and its
+''' "outcome words" table) - key, English, Russian, Ukrainian, exactly as authored, in the catalog's order (the 0.11 rows of
+''' FMSWIN-0625 and the 0.12 `class-runs-code` row of FMSWIN-0630 included). The catalog writes a value
 ''' as <c>{time}</c>, <c>{deviceName}</c>, <c>{program}</c>, <c>{class name}</c> or <c>{n}</c>; here each is the TF placeholder of the
 ''' program's table, in the order of the catalog's row: offline-since {0}=time; always-body {0}=deviceName; prompt-title {0}=deviceName,
 ''' {1}=program; prompt-kind {0}=class name; prompt-countdown {0}=n. Nothing else differs from the catalog.
@@ -56,6 +57,10 @@ Public Class ExternalControlWordsTests
         Cells("class-reads-user-data", "Commands that read your data", "Команды, которые читают ваши данные", "Команди, що читають ваші дані"),
         Cells("class-writes-user-data", "Commands that change your data", "Команды, которые изменяют ваши данные", "Команди, що змінюють ваші дані"),
         Cells("class-leaves-machine", "Commands that send your data off this device", "Команды, которые отправляют ваши данные с этого устройства", "Команди, що надсилають ваші дані з цього пристрою"),
+        Cells("class-device-power", "Commands that control this device's power and screen", "Команды, которые управляют питанием и экраном этого устройства", "Команди, що керують живленням і екраном цього пристрою"),
+        Cells("class-runs-code", "Commands that run your terminal text on this device", "Команды, которые выполняют ваш текст терминала на этом устройстве", "Команди, що виконують ваш текст терміналу на цьому пристрої"),
+        Cells("transport-server", "Exchange server", "Сервер обмена", "Сервер обміну"),
+        Cells("transport-via-gd", "via GD", "через GD", "через GD"),
         Cells("no-access", "No access", "Нет доступа", "Немає доступу"),
         Cells("ask", "Ask each time", "Спрашивать каждый раз", "Питати щоразу"),
         Cells("always", "Always allow", "Разрешать всегда", "Дозволяти завжди"),
@@ -72,7 +77,19 @@ Public Class ExternalControlWordsTests
         Cells("prompt-kind", "Kind: {0}", "Вид: {0}", "Вид: {0}"),
         Cells("prompt-countdown", "Answer within {0} s. Without an answer the command is not run.", "Ответьте в течение {0} с. Без ответа команда не выполняется.", "Дайте відповідь протягом {0} с. Без відповіді команда не виконується."),
         Cells("allow", "Allow", "Разрешить", "Дозволити"),
-        Cells("decline", "Decline", "Отклонить", "Відхилити")}).AsReadOnly()
+        Cells("decline", "Decline", "Отклонить", "Відхилити"),
+        Cells("power-title", "{0} asks to {1}", "{0} просит {1}", "{0} просить {1}"),
+        Cells("power-countdown", "Runs in {0} s. Cancel to stop it.", "Выполнится через {0} с. Отмените, чтобы остановить.", "Виконається через {0} с. Скасуйте, щоб зупинити."),
+        Cells("power-cancel", "Cancel", "Отменить", "Скасувати"),
+        Cells("c1", "Devices you can control", "Устройства, которыми можно управлять", "Пристрої, якими можна керувати"),
+        Cells("c1-empty", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "Поки жоден пристрій вашого акаунту не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд."),
+        Cells("c2", "Commands", "Команды", "Команди"),
+        Cells("send", "Send", "Отправить", "Надіслати"),
+        Cells("waiting", "Waiting for the answer..", "Ждём ответа..", "Чекаємо на відповідь.."),
+        Cells("waiting-gd", "Waiting for the answer via GD, up to {0} min..", "Ждём ответа через GD, до {0} мин..", "Чекаємо на відповідь через GD, до {0} хв.."),
+        Cells("send-title", "Send this command?", "Отправить эту команду?", "Надіслати цю команду?"),
+        Cells("c3", "Sent commands", "Отправленные команды", "Надіслані команди"),
+        Cells("c3-empty", "No commands sent yet.", "Команды ещё не отправлялись.", "Команди ще не надсилалися.")}).AsReadOnly()
 
     ''' <summary>The outcome words: token, English, Russian, Ukrainian. <c>timeout</c> is the controller's (C3) and is not a target word.</summary>
     Private Shared ReadOnly Outcomes As IReadOnlyList(Of String()) = New List(Of String())({
@@ -85,7 +102,8 @@ Public Class ExternalControlWordsTests
         Cells("expired", "too late", "слишком поздно", "надто пізно"),
         Cells("unknown-verb", "no such command", "нет такой команды", "немає такої команди"),
         Cells("bad-argument", "wrong arguments", "неверные аргументы", "хибні аргументи"),
-        Cells("sealed-failed", "could not be opened", "не удалось открыть", "не вдалося відкрити")}).AsReadOnly()
+        Cells("sealed-failed", "could not be opened", "не удалось открыть", "не вдалося відкрити"),
+        Cells("power-cancelled", "cancelled on the device", "отменено на устройстве", "скасовано на пристрої")}).AsReadOnly()
 
     ''' <summary>The keys that carry a value, and the arguments a fact gives them (one per placeholder of the row).</summary>
     Private Shared ReadOnly WithValues As IReadOnlyDictionary(Of String, Object()) = New Dictionary(Of String, Object())(StringComparer.Ordinal) From {
@@ -93,7 +111,10 @@ Public Class ExternalControlWordsTests
         {"always-body", New Object() {"VAL-A"}},
         {"prompt-title", New Object() {"VAL-A", "VAL-B"}},
         {"prompt-kind", New Object() {"VAL-A"}},
-        {"prompt-countdown", New Object() {"VAL-A"}}}
+        {"prompt-countdown", New Object() {"VAL-A"}},
+        {"power-title", New Object() {"VAL-A", "VAL-B"}},
+        {"power-countdown", New Object() {"VAL-A"}},
+        {"waiting-gd", New Object() {"VAL-A"}}}
 
     Private Shared ReadOnly Cyrillic As New Regex("[Ѐ-ӿ]")
 
@@ -127,7 +148,7 @@ Public Class ExternalControlWordsTests
     Public Sub TheKeyLists_AreTheCatalogLists_InTheCatalogOrder()
         Assert.Equal(Words.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.TargetKeys.ToArray())
         Assert.Equal(Outcomes.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.OutcomeTokens.ToArray())
-        Assert.Equal(41, ExternalControlKeys.TargetKeys.Count)
+        Assert.Equal(57, ExternalControlKeys.TargetKeys.Count)
         Assert.DoesNotContain("timeout", ExternalControlKeys.OutcomeTokens)
         Assert.Equal(ExternalControlKeys.TargetKeys.Count, ExternalControlKeys.TargetKeys.Distinct(StringComparer.Ordinal).Count())
     End Sub
@@ -147,6 +168,19 @@ Public Class ExternalControlWordsTests
                                    Next
                                End Sub)
         Assert.True(mismatches.Count = 0, String.Join(vbLf, mismatches))
+    End Sub
+
+    ''' <summary>FMSWIN-0625 P5: the controller's own outcome word (WINDOW.md section 6, "The outcome words"): `timeout` is C3 only -
+    ''' the wait budget of REMOTE-CONTROL rules 13/24 passed with no answer. A target's log never carries it, so it is not in
+    ''' <see cref="ExternalControlKeys.OutcomeTokens"/>; the word itself is the catalog's cell in the three authored languages.</summary>
+    <Theory>
+    <InlineData("ru", "нет ответа вовремя")>
+    <InlineData("en", "no answer in time")>
+    <InlineData("uk", "немає відповіді вчасно")>
+    Public Sub TheControllersOwnOutcomeWord_IsTheCatalogCell(code As String, expected As String)
+        Dim actual As String = ""
+        InEachLanguage({code}, Sub(c) actual = ExternalControlWords.OutcomeWord(ExternalControlKeys.OutcomeTimeout))
+        Assert.Equal(expected, actual)
     End Sub
 
     <Theory>
@@ -216,7 +250,7 @@ Public Class ExternalControlWordsTests
     End Sub
 
     <Fact>
-    Public Sub TakesValues_IsTrueForTheFiveWordsWithAValueAndFalseForEveryOtherKey()
+    Public Sub TakesValues_IsTrueForTheWordsWithAValueAndFalseForEveryOtherKey()
         For Each key As String In ExternalControlKeys.TargetKeys
             Assert.Equal(WithValues.ContainsKey(key), ExternalControlWords.TakesValues(key))
         Next
@@ -233,6 +267,9 @@ Public Class ExternalControlWordsTests
                                    Assert.Equal("Phone asks Fast Media Sorter", ExternalControlWords.TextF("prompt-title", "Phone", "Fast Media Sorter"))
                                    Assert.Equal("Kind: Safe commands", ExternalControlWords.TextF("prompt-kind", "Safe commands"))
                                    Assert.Equal("Answer within 60 s. Without an answer the command is not run.", ExternalControlWords.TextF("prompt-countdown", 60))
+                                   Assert.Equal("Phone asks to shut down", ExternalControlWords.TextF("power-title", "Phone", "shut down"))
+                                   Assert.Equal("Runs in 15 s. Cancel to stop it.", ExternalControlWords.TextF("power-countdown", 15))
+                                   Assert.Equal("Waiting for the answer via GD, up to 15 min..", ExternalControlWords.TextF("waiting-gd", 15))
                                End Sub)
     End Sub
 
@@ -243,6 +280,8 @@ Public Class ExternalControlWordsTests
                                    Assert.Equal("Commands that read your data", ExternalControlWords.ClassName(RemoteControlRisk.ReadsUserData))
                                    Assert.Equal("Commands that change your data", ExternalControlWords.ClassName(RemoteControlRisk.WritesUserData))
                                    Assert.Equal("Commands that send your data off this device", ExternalControlWords.ClassName(RemoteControlRisk.LeavesMachine))
+                                   Assert.Equal("Commands that control this device's power and screen", ExternalControlWords.ClassName(RemoteControlRisk.DevicePower))
+                                   Assert.Equal("Commands that run your terminal text on this device", ExternalControlWords.ClassName(RemoteControlRisk.RunsCode))
                                    Assert.Equal("No access", ExternalControlWords.ChoiceText(ExternalControlChoice.NoAccess))
                                    Assert.Equal("Ask each time", ExternalControlWords.ChoiceText(ExternalControlChoice.Ask))
                                    Assert.Equal("Always allow", ExternalControlWords.ChoiceText(ExternalControlChoice.Always))
@@ -274,6 +313,7 @@ Public Class ExternalControlWordsTests
         Assert.Equal("class-reads-user-data", ExternalControlKeys.ClassKey(RemoteControlRisk.ReadsUserData))
         Assert.Equal("class-writes-user-data", ExternalControlKeys.ClassKey(RemoteControlRisk.WritesUserData))
         Assert.Equal("class-leaves-machine", ExternalControlKeys.ClassKey(RemoteControlRisk.LeavesMachine))
+        Assert.Equal("class-runs-code", ExternalControlKeys.ClassKey(RemoteControlRisk.RunsCode))
         Assert.Equal("no-access", ExternalControlKeys.ChoiceKey(ExternalControlChoice.NoAccess))
         Assert.Equal("ask", ExternalControlKeys.ChoiceKey(ExternalControlChoice.Ask))
         Assert.Equal("always", ExternalControlKeys.ChoiceKey(ExternalControlChoice.Always))

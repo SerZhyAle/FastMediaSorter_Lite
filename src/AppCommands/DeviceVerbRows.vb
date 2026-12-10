@@ -1,0 +1,279 @@
+Option Strict On
+Option Explicit On
+Option Infer On
+Option Compare Binary
+
+Imports System.Collections.Generic
+
+' FMSWIN-0625 Phase 2 (REMOTE-CONTROL 0.11 rule 19): the manifest rows of the OS-level `device *` verbs of the Windows
+' platform, separate from the runner (src\AppCommands\DeviceVerbs.vb) because these rows are what the command tables and
+' tools\Build-CliDocs.ps1 read: no Localization call, no interop, no UI - pure CommandManifest building. One shared file
+' linked into the viewer (by the modern glob) and the Share Manager (by its <Compile Include> row); both command tables
+' carry the same rows (<see cref="AddTo"/>), so a controller offers the same words for this target whatever program answers.
+'
+' The 17 verbs the Windows platform runs - `flashlight` and `dnd-set` are omitted (rule 20), and 0.12 adds `device screenshot`
+' (rule 26) and `device exec` (rule 27, FMSWIN-0630). The verbs are real local CLI verbs: what the manifest lists, the program
+' runs through the shared runner.
+
+Namespace AppCommands
+
+    Friend Module DeviceVerbRows
+
+        ''' <summary>The 17 Windows verbs of REMOTE-CONTROL rules 19, 26 and 27, in the contract's tier order. No `flashlight`,
+        ''' no `dnd-set` (rule 20).</summary>
+        Friend ReadOnly Verbs As String() = {
+            "device status", "device volume-get", "device volume-set", "device media-control",
+            "device lock", "device screen-off", "device keep-awake", "device brightness-set", "device notify", "device ring",
+            "device screenshot",
+            "device sleep", "device hibernate", "device power-cancel", "device restart", "device shutdown", "device exec"}
+
+        ''' <summary>The verbs of the risk class `device-power` (rule 21): they open the countdown of rule 22 before they run.</summary>
+        Private ReadOnly PowerVerbs As String() = {"device lock", "device screen-off", "device sleep", "device hibernate", "device restart", "device shutdown"}
+
+        Friend Function IsDeviceVerb(name As String) As Boolean
+            If String.IsNullOrEmpty(name) Then Return False
+            Return Array.IndexOf(Verbs, name) >= 0
+        End Function
+
+        Friend Function IsPowerVerb(name As String) As Boolean
+            Return Array.IndexOf(PowerVerbs, name) >= 0
+        End Function
+
+        ''' <summary>Adds the 17 device verb rows to a command table. One builder for both programs: the verb set, the
+        ''' args and the classes are the contract's, only the examples name the exe, and <paramref name="since"/> is
+        ''' each program's own command-set version.</summary>
+        Friend Sub AddTo(m As CommandManifest, exeName As String, since As String)
+            Dim remote As CommandRemote = CommandRemote.Grant(since)
+
+            Dim status As CommandSpec = Spec("device status", "Report the state of this device: power, screen, volume and lock.",
+                "device status", CommandRisk.Safe, remote, since, 5000, True)
+            status.Returns.Add(New CommandReturn With {.Name = "onBattery", .Kind = "bool", .Description = "whether the device runs on battery"})
+            status.Returns.Add(New CommandReturn With {.Name = "batteryPercent", .Kind = "int", .Description = "the battery charge, 0 to 100; -1 when the device has none"})
+            status.Returns.Add(New CommandReturn With {.Name = "charging", .Kind = "bool", .Description = "whether the battery is charging"})
+            status.Returns.Add(New CommandReturn With {.Name = "uptimeSeconds", .Kind = "int", .Description = "how long the device has been on"})
+            status.Returns.Add(New CommandReturn With {.Name = "idleSeconds", .Kind = "int", .Description = "how long since the last input of a person"})
+            status.Returns.Add(New CommandReturn With {.Name = "screenOn", .Kind = "bool", .Description = "whether the screen is on"})
+            status.Returns.Add(New CommandReturn With {.Name = "locked", .Kind = "bool", .Description = "whether the desktop is locked"})
+            status.Returns.Add(New CommandReturn With {.Name = "volumePercent", .Kind = "int", .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
+            status.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted"})
+            status.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake"})
+            status.Examples.Add(Sample(exeName, "device status", "exit 0 and the state of this device"))
+            m.Commands.Add(status)
+
+            Dim volumeGet As CommandSpec = Spec("device volume-get", "Say the device's master volume.",
+                "device volume-get [--stream <master>]", CommandRisk.Safe, remote, since, 5000, True)
+            volumeGet.Args.Add(New CommandArg With {.Name = "stream", .Kind = "string", .Required = False,
+                .Description = "The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several)."})
+            volumeGet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
+            volumeGet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted"})
+            m.Commands.Add(volumeGet)
+
+            Dim volumeSet As CommandSpec = Spec("device volume-set", "Set the device's master volume, change it by a delta, or mute it.",
+                "device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]",
+                CommandRisk.Safe, remote, since, 5000, True)
+            volumeSet.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = False,
+                .Description = "The master volume to set, 0 to 100."})
+            volumeSet.Args.Add(New CommandArg With {.Name = "delta", .Kind = "int", .Required = False,
+                .Description = "Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10)."})
+            volumeSet.Args.Add(New CommandArg With {.Name = "mute", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Description = "Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute."})
+            volumeSet.Args.Add(New CommandArg With {.Name = "stream", .Kind = "string", .Required = False,
+                .Description = "Windows answers its one master volume, whatever stream is named."})
+            volumeSet.OneOf.Add({"level", "delta", "mute"})
+            volumeSet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume now, 0 to 100; -1 when it cannot be read"})
+            volumeSet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted now"})
+            m.Commands.Add(volumeSet)
+
+            Dim media As CommandSpec = Spec("device media-control", "Control media playback: play or pause, next, previous, stop.",
+                "device media-control --action play-pause|next|previous|stop", CommandRisk.Safe, remote, since, 5000, False)
+            media.Args.Add(New CommandArg With {.Name = "action", .Kind = "string", .Required = True,
+                .Description = "play-pause, next, previous or stop - the media keys of the keyboard."})
+            media.Examples.Add(Sample(exeName, "device media-control --action next", "exit 0 and the next track of what plays"))
+            m.Commands.Add(media)
+
+            Dim lockSpec As CommandSpec = Spec("device lock", "Lock this device.",
+                "device lock", CommandRisk.DevicePower, remote, since, 5000, True)
+            lockSpec.Examples.Add(Sample(exeName, "device lock", "exit 0 and the desktop locked"))
+            m.Commands.Add(lockSpec)
+
+            Dim screenOff As CommandSpec = Spec("device screen-off", "Turn the device's screens off.",
+                "device screen-off", CommandRisk.DevicePower, remote, since, 5000, True)
+            m.Commands.Add(screenOff)
+
+            Dim keepAwake As CommandSpec = Spec("device keep-awake", "Keep the device awake while this program runs, or let it sleep again.",
+                "device keep-awake [--enabled] [--minutes <n>]", CommandRisk.Safe, remote, since, 5000, True)
+            keepAwake.Args.Add(New CommandArg With {.Name = "enabled", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Description = "Keep the device awake (true) or end the keep-awake of this program (false or absent)."})
+            keepAwake.Args.Add(New CommandArg With {.Name = "minutes", .Kind = "int", .Required = False,
+                .Description = "How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends."})
+            keepAwake.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake now"})
+            m.Commands.Add(keepAwake)
+
+            Dim brightness As CommandSpec = Spec("device brightness-set", "Set the screens' brightness over DDC-CI, where a screen answers it.",
+                "device brightness-set --level <0..100>", CommandRisk.Safe, remote, since, 10000, True)
+            brightness.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = True,
+                .Description = "The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value."})
+            m.Commands.Add(brightness)
+
+            Dim notify As CommandSpec = Spec("device notify", "Show a notification on this device, in this program's own news surface.",
+                "device notify --title <text> [--text <text>] [--sound]", CommandRisk.Safe, remote, since, 10000, False)
+            notify.Args.Add(New CommandArg With {.Name = "title", .Kind = "string", .Required = True,
+                .Description = "The title of the notice, at most 200 characters."})
+            notify.Args.Add(New CommandArg With {.Name = "text", .Kind = "string", .Required = False,
+                .Description = "The text of the notice, at most 500 characters."})
+            notify.Args.Add(New CommandArg With {.Name = "sound", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Description = "Play the notice sound with it."})
+            m.Commands.Add(notify)
+
+            Dim ring As CommandSpec = Spec("device ring", "Play a chime on this device to find it.",
+                "device ring [--seconds <5..60>] [--stop]", CommandRisk.Safe, remote, since, 5000, False)
+            ring.Args.Add(New CommandArg With {.Name = "seconds", .Kind = "int", .Required = False,
+                .Description = "How long the chime plays, 5 to 60 seconds; 5 when absent."})
+            ring.Args.Add(New CommandArg With {.Name = "stop", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Description = "Stop the chime that is playing."})
+            m.Commands.Add(ring)
+
+            Dim screenshot As CommandSpec = Spec("device screenshot", "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
+                "device screenshot", CommandRisk.ReadsUserData, remote, since, 10000, True)
+            screenshot.Returns.Add(New CommandReturn With {.Name = "path", .Kind = "path",
+                .Description = "the absolute path of the saved PNG on this device; the image itself never travels inside the answer"})
+            screenshot.Examples.Add(Sample(exeName, "device screenshot", "exit 0 and the PNG path in the answer"))
+            m.Commands.Add(screenshot)
+
+            Dim sleepSpec As CommandSpec = Spec("device sleep", "Put this device to sleep.",
+                "device sleep [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            sleepSpec.Args.Add(DelayArg())
+            m.Commands.Add(sleepSpec)
+
+            Dim hibernate As CommandSpec = Spec("device hibernate", "Hibernate this device.",
+                "device hibernate [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            hibernate.Args.Add(DelayArg())
+            m.Commands.Add(hibernate)
+
+            Dim powerCancel As CommandSpec = Spec("device power-cancel", "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
+                "device power-cancel", CommandRisk.Safe, remote, since, 5000, True)
+            powerCancel.Returns.Add(New CommandReturn With {.Name = "cancelled", .Kind = "bool",
+                .Description = "true when a power countdown stood and was cancelled; false when nothing stood"})
+            m.Commands.Add(powerCancel)
+
+            Dim restart As CommandSpec = Spec("device restart", "Restart this device, closing nothing by force.",
+                "device restart [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            restart.Args.Add(DelayArg())
+            m.Commands.Add(restart)
+
+            Dim shutdown As CommandSpec = Spec("device shutdown", "Shut this device down, closing nothing by force.",
+                "device shutdown [--delay-seconds <0..600>]", CommandRisk.DevicePower, remote, since, 600000, False)
+            shutdown.Args.Add(DelayArg())
+            shutdown.Examples.Add(Sample(exeName, "device shutdown", "exit 0 and the system shutting down; a program with unsaved work still stops it"))
+            m.Commands.Add(shutdown)
+
+            Dim exec As CommandSpec = Spec("device exec", "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
+                "device exec --command <text> [--timeout <10..600>]", CommandRisk.RunsCode, remote, since, 600000, False)
+            exec.Args.Add(New CommandArg With {.Name = "command", .Kind = "string", .Required = True,
+                .Description = "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated."})
+            exec.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 120,
+                .Description = "How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout)."})
+
+            exec.Returns.Add(New CommandReturn With {.Name = "exit", .Kind = "int",
+                .Description = "the exit code the command itself answered"})
+            exec.Returns.Add(New CommandReturn With {.Name = "output", .Kind = "string",
+                .Description = "the command's stdout and stderr combined, cut to the 65536-byte answer bound with truncated true when it was longer"})
+            exec.ExitCodes.Add(New CommandExitCode With {.Code = 2, .Meaning = "the command did not finish within --timeout; it was stopped"})
+            exec.Examples.Add(Sample(exeName, "device exec --command ""echo ok""", "exit 0 and {""exit"":0,""output"":""ok""} in the answer"))
+            m.Commands.Add(exec)
+        End Sub
+
+        Private Function Spec(name As String, summary As String, synopsis As String, risk As String,
+                              remote As CommandRemote, since As String, timeoutMs As Integer, idempotent As Boolean) As CommandSpec
+            Dim entry As New CommandSpec With {
+                .Name = name, .Summary = summary, .Synopsis = synopsis, .Risk = risk,
+                .ColdStart = "refuse", .TimeoutMs = timeoutMs, .Idempotent = idempotent, .Since = since, .Remote = remote}
+            entry.ExitCodes.Add(New CommandExitCode With {.Code = 0, .Meaning = "done"})
+            entry.ExitCodes.Add(New CommandExitCode With {.Code = 1, .Meaning = "the OS refused the action"})
+            entry.ExitCodes.Add(New CommandExitCode With {.Code = 10, .Meaning = "a value is missing or outside its range"})
+            Return entry
+        End Function
+
+        Private Function DelayArg() As CommandArg
+            Return New CommandArg With {.Name = "delay-seconds", .Kind = "int", .Required = False,
+                .Description = "Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it."}
+        End Function
+
+        Private Function Sample(exeName As String, line As String, expect As String) As CommandExample
+            Return New CommandExample With {.Shell = "cmd", .Line = "start /wait " & exeName & " " & line, .Expect = expect}
+        End Function
+
+    End Module
+
+    ''' <summary>The pure model of the two 0.12 verbs (rules 26 and 27, FMSWIN-0630): the screenshot's file name and path
+    ''' and the exec's argument bounds and output cut. No interop, no registry, no Localization call - the runner
+    ''' (DeviceVerbs.vb) hands it the values, and the tests pin the bounds.</summary>
+    Friend Module DeviceVerbModel
+
+        ''' <summary>Rule 27: --command is at most 8192 bytes of UTF-8.</summary>
+        Friend Const ExecCommandMaxBytes As Integer = 8192
+
+        ''' <summary>Rule 27: --timeout is 10 to 600 seconds, 120 when absent.</summary>
+        Friend Const ExecTimeoutMinSeconds As Integer = 10
+        Friend Const ExecTimeoutMaxSeconds As Integer = 600
+        Friend Const ExecTimeoutDefaultSeconds As Integer = 120
+
+        ''' <summary>Rule 26: the PNG of a capture is named after the capture time, the product's own
+        ''' <c>screenshot_&lt;time&gt;.png</c> convention of the viewer's window screenshot.</summary>
+        Friend Function ScreenshotFileName(now As Date) As String
+            Return "screenshot_" & now.ToString("yyMMdd_HHmmss", System.Globalization.CultureInfo.InvariantCulture) & ".png"
+        End Function
+
+        ''' <summary>Rule 26: one PNG inside <paramref name="folder"/> under the capture-time name.</summary>
+        Friend Function ScreenshotPath(folder As String, now As Date) As String
+            Dim clean As String = If(folder, String.Empty).Trim()
+            If clean.Length = 0 Then Return ScreenshotFileName(now)
+            Return System.IO.Path.Combine(clean, ScreenshotFileName(now))
+        End Function
+
+        ''' <summary>Rule 27: --command is required and at most 8192 bytes of UTF-8; an oversize command is bad-argument
+        ''' and runs nothing.</summary>
+        Friend Function TryReadExecCommand(text As String, ByRef command As String) As Boolean
+            command = If(text, String.Empty)
+            If command.Length = 0 Then Return False
+            Return System.Text.Encoding.UTF8.GetByteCount(command) <= ExecCommandMaxBytes
+        End Function
+
+        ''' <summary>Rule 27: --timeout is 10 to 600 whole seconds, the default when absent.</summary>
+        Friend Function TryReadExecTimeout(text As String, ByRef seconds As Integer) As Boolean
+            seconds = ExecTimeoutDefaultSeconds
+            If String.IsNullOrEmpty(text) Then Return True
+            If Not Integer.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, seconds) Then Return False
+            Return seconds >= ExecTimeoutMinSeconds AndAlso seconds <= ExecTimeoutMaxSeconds
+        End Function
+
+        ''' <summary>Rule 27 with rule 5's bound: the combined stdout and stderr are cut to <paramref name="maxBytes"/> of
+        ''' UTF-8 so the answer fits the payload bound whole; True when the text was cut (the answer carries
+        ''' <c>truncated: true</c>). The cut walks back over a partial multi-byte sequence, so it never splits a
+        ''' character or a surrogate pair.</summary>
+        Friend Function CutToBytes(text As String, maxBytes As Integer, ByRef cut As String) As Boolean
+            Dim source As String = If(text, String.Empty)
+            If System.Text.Encoding.UTF8.GetByteCount(source) <= maxBytes Then
+                cut = source
+                Return False
+            End If
+            If maxBytes <= 0 Then
+                cut = String.Empty
+                Return True
+            End If
+            Dim bytes As Byte() = System.Text.Encoding.UTF8.GetBytes(source)
+            Dim [end] As Integer = Math.Min(maxBytes, bytes.Length)
+            ' When the first DROPPED byte is a continuation byte, the multi-byte sequence it belongs to starts
+            ' inside the kept range and is cut: walk back over that sequence to its lead byte and drop it whole,
+            ' so the cut never keeps a partial sequence (which would decode as one replacement character).
+            ' A complete sequence at the boundary is kept: its first dropped byte is a lead or an ASCII byte.
+            Do While [end] > 0 AndAlso [end] < bytes.Length AndAlso (CInt(bytes([end])) And &HC0) = &H80
+                [end] -= 1
+            Loop
+            cut = System.Text.Encoding.UTF8.GetString(bytes, 0, [end])
+            Return True
+        End Function
+
+    End Module
+
+End Namespace

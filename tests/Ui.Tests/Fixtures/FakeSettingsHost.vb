@@ -178,6 +178,20 @@ Namespace Fixtures
             Return Task.FromResult(DownloadPackResult)
         End Function
 
+        ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): the fake's recognition-in-flight flag; False keeps the pack removal enabled.</summary>
+        Friend RecognitionRunning As Boolean
+        ''' <summary>FMSWIN-0629 (OCR-OVERLAY 1.5 A.1): the verdict RemoveOcrPack returns; Nothing shows no words.</summary>
+        Friend RemovePackResult As CommandResult
+
+        Public Function OcrRecognitionRunning() As Boolean Implements ISettingsViewerHost.OcrRecognitionRunning
+            Return RecognitionRunning
+        End Function
+
+        Public Function RemoveOcrPack(code As String, preferBest As Boolean) As CommandResult Implements ISettingsViewerHost.RemoveOcrPack
+            Calls.Add("RemoveOcrPack:" & code & "," & preferBest.ToString())
+            Return RemovePackResult
+        End Function
+
         Public Function InstallOllamaAsync(owner As IntPtr) As Task(Of CommandResult) Implements ISettingsViewerHost.InstallOllamaAsync
             Calls.Add("InstallOllamaAsync")
             Return Task.FromResult(InstallOllamaResult)

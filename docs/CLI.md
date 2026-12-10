@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.4, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.6, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -29,6 +29,23 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`slideshow stop`](#slideshow-stop) | Stop the slideshow. | `safe` | exit 11, not running | 5000 ms |
 | [`screenshot window`](#screenshot-window) | Save what the viewer window shows now as a PNG image. | `reads-user-data` | exit 11, not running | 10000 ms |
 | [`settings open`](#settings-open) | Open the Settings window on a page, and on a row of it when one is named. | `safe` | starts the program | 5000 ms |
+| [`device status`](#device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
+| [`device volume-get`](#device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
+| [`device volume-set`](#device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
+| [`device media-control`](#device-media-control) | Control media playback: play or pause, next, previous, stop. | `safe` | exit 11, not running | 5000 ms |
+| [`device lock`](#device-lock) | Lock this device. | `device-power` | exit 11, not running | 5000 ms |
+| [`device screen-off`](#device-screen-off) | Turn the device's screens off. | `device-power` | exit 11, not running | 5000 ms |
+| [`device keep-awake`](#device-keep-awake) | Keep the device awake while this program runs, or let it sleep again. | `safe` | exit 11, not running | 5000 ms |
+| [`device brightness-set`](#device-brightness-set) | Set the screens' brightness over DDC-CI, where a screen answers it. | `safe` | exit 11, not running | 10000 ms |
+| [`device notify`](#device-notify) | Show a notification on this device, in this program's own news surface. | `safe` | exit 11, not running | 10000 ms |
+| [`device ring`](#device-ring) | Play a chime on this device to find it. | `safe` | exit 11, not running | 5000 ms |
+| [`device screenshot`](#device-screenshot) | Capture the whole screen of this device once and save it as one PNG into the received-files folder. | `reads-user-data` | exit 11, not running | 10000 ms |
+| [`device sleep`](#device-sleep) | Put this device to sleep. | `device-power` | exit 11, not running | 600000 ms |
+| [`device hibernate`](#device-hibernate) | Hibernate this device. | `device-power` | exit 11, not running | 600000 ms |
+| [`device power-cancel`](#device-power-cancel) | Cancel a pending power action on this device (REMOTE-CONTROL rule 22). | `safe` | exit 11, not running | 5000 ms |
+| [`device restart`](#device-restart) | Restart this device, closing nothing by force. | `device-power` | exit 11, not running | 600000 ms |
+| [`device shutdown`](#device-shutdown) | Shut this device down, closing nothing by force. | `device-power` | exit 11, not running | 600000 ms |
+| [`device exec`](#device-exec) | Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output. | `runs-code` | exit 11, not running | 600000 ms |
 
 ## Exit codes
 
@@ -206,12 +223,13 @@ open (<target> | --target-file <path>) [--no-back] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 - Also reached by: `<path>`, `-NoBack <path>`, `<path> -NoBack`.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `<target>` | string, sensitive | no | A file, a folder, an archive, a UNC share path, a resource locator (sftp:// or gd://), a Share Manager document (.fmscfg, .fmsexch while the exchange client is offered) or a live broadcast descriptor (a .fmsbcast file or an intent link). An internal ::name:: token is refused. An address may carry a user name and password (smb://user:password@host/share): the value is never written to the log or an answer. |
-| `--target-file` | path | no | Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. |
+| `--target-file` | path | no | Read the target from this file instead of the command line (one line, UTF-8), so an address with a password stays out of the shell history. Give either the target or this option. A remote request never carries it: the controller never names a file of the target to build its target (REMOTE-CONTROL 0.12). |
 | `--no-back` | bool | no | Keep background tasks off for the session (the shipped -NoBack switch, any letter case, before or after the target). |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
@@ -286,6 +304,7 @@ file current [--json] [--result <path>]
 ```
 
 - Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 2000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -320,6 +339,7 @@ file next [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -352,6 +372,7 @@ file previous [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -384,6 +405,7 @@ file first [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -415,6 +437,7 @@ file last [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -446,6 +469,7 @@ file goto --number <n> [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -479,6 +503,7 @@ slideshow start [--random] [--interval-ms <n>] [--json] [--result <path>]
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -513,6 +538,7 @@ slideshow stop
 ```
 
 - Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.1.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
 
 | Exit | Meaning |
 | --- | --- |
@@ -593,6 +619,430 @@ start /wait FastMediaSorter_LITE.exe settings open ocr
 ```
 
 Expect: exit 0 and the page ocr on screen.
+
+## device status
+
+Report the state of this device: power, screen, volume and lock.
+
+```
+device status
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `onBattery` | bool | whether the device runs on battery |
+| `batteryPercent` | int | the battery charge, 0 to 100; -1 when the device has none |
+| `charging` | bool | whether the battery is charging |
+| `uptimeSeconds` | int | how long the device has been on |
+| `idleSeconds` | int | how long since the last input of a person |
+| `screenOn` | bool | whether the screen is on |
+| `locked` | bool | whether the desktop is locked |
+| `volumePercent` | int | the master volume, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted |
+| `keepAwake` | bool | whether this program keeps the device awake |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device status
+```
+
+Expect: exit 0 and the state of this device.
+
+## device volume-get
+
+Say the device's master volume.
+
+```
+device volume-get [--stream <master>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--stream` | string | no | The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several). |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `level` | int | the master volume, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device volume-set
+
+Set the device's master volume, change it by a delta, or mute it.
+
+```
+device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--level` | int | no | The master volume to set, 0 to 100. |
+| `--delta` | int | no | Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10). |
+| `--mute` | bool | no | Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute. |
+| `--stream` | string | no | Windows answers its one master volume, whatever stream is named. |
+
+Exactly one of `--level`, `--delta`, `--mute` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `level` | int | the master volume now, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted now |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device media-control
+
+Control media playback: play or pause, next, previous, stop.
+
+```
+device media-control --action play-pause|next|previous|stop
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--action` | string | yes | play-pause, next, previous or stop - the media keys of the keyboard. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device media-control --action next
+```
+
+Expect: exit 0 and the next track of what plays.
+
+## device lock
+
+Lock this device.
+
+```
+device lock
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device lock
+```
+
+Expect: exit 0 and the desktop locked.
+
+## device screen-off
+
+Turn the device's screens off.
+
+```
+device screen-off
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device keep-awake
+
+Keep the device awake while this program runs, or let it sleep again.
+
+```
+device keep-awake [--enabled] [--minutes <n>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--enabled` | bool | no | Keep the device awake (true) or end the keep-awake of this program (false or absent). |
+| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends. |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `keepAwake` | bool | whether this program keeps the device awake now |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device brightness-set
+
+Set the screens' brightness over DDC-CI, where a screen answers it.
+
+```
+device brightness-set --level <0..100>
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--level` | int | yes | The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device notify
+
+Show a notification on this device, in this program's own news surface.
+
+```
+device notify --title <text> [--text <text>] [--sound]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--title` | string | yes | The title of the notice, at most 200 characters. |
+| `--text` | string | no | The text of the notice, at most 500 characters. |
+| `--sound` | bool | no | Play the notice sound with it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device ring
+
+Play a chime on this device to find it.
+
+```
+device ring [--seconds <5..60>] [--stop]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--seconds` | int | no | How long the chime plays, 5 to 60 seconds; 5 when absent. |
+| `--stop` | bool | no | Stop the chime that is playing. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device screenshot
+
+Capture the whole screen of this device once and save it as one PNG into the received-files folder.
+
+```
+device screenshot
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `path` | path | the absolute path of the saved PNG on this device; the image itself never travels inside the answer |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device screenshot
+```
+
+Expect: exit 0 and the PNG path in the answer.
+
+## device sleep
+
+Put this device to sleep.
+
+```
+device sleep [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device hibernate
+
+Hibernate this device.
+
+```
+device hibernate [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device power-cancel
+
+Cancel a pending power action on this device (REMOTE-CONTROL rule 22).
+
+```
+device power-cancel
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `cancelled` | bool | true when a power countdown stood and was cancelled; false when nothing stood |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device restart
+
+Restart this device, closing nothing by force.
+
+```
+device restart [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+## device shutdown
+
+Shut this device down, closing nothing by force.
+
+```
+device shutdown [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device shutdown
+```
+
+Expect: exit 0 and the system shutting down; a program with unsaved work still stops it.
+
+## device exec
+
+Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.
+
+```
+device exec --command <text> [--timeout <10..600>]
+```
+
+- Risk: `runs-code`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.5.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.5.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. |
+| `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `exit` | int | the exit code the command itself answered |
+| `output` | string | the command's stdout and stderr combined, cut to the 65536-byte answer bound with truncated true when it was longer |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+| 2 | the command did not finish within --timeout; it was stopped |
+
+```bat
+start /wait FastMediaSorter_LITE.exe device exec --command "echo ok"
+```
+
+Expect: exit 0 and {"exit":0,"output":"ok"} in the answer.
 
 ## Developer commands
 
@@ -680,7 +1130,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (tools/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.5, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.7, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file.
 
@@ -709,6 +1159,23 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`schedule remove`](#share-manager-schedule-remove) | Delete a scheduled operation definition without touching any backup files. | `writes-user-data` | starts the program | 15000 ms |
 | [`schedule run`](#share-manager-schedule-run) | Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome. | `writes-user-data` | starts the program | 600000 ms |
 | [`schedule history`](#share-manager-schedule-history) | Print the scheduled operations journal; with no manager running the program reads the journal, answers and exits. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`device status`](#share-manager-device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
+| [`device volume-get`](#share-manager-device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
+| [`device volume-set`](#share-manager-device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
+| [`device media-control`](#share-manager-device-media-control) | Control media playback: play or pause, next, previous, stop. | `safe` | exit 11, not running | 5000 ms |
+| [`device lock`](#share-manager-device-lock) | Lock this device. | `device-power` | exit 11, not running | 5000 ms |
+| [`device screen-off`](#share-manager-device-screen-off) | Turn the device's screens off. | `device-power` | exit 11, not running | 5000 ms |
+| [`device keep-awake`](#share-manager-device-keep-awake) | Keep the device awake while this program runs, or let it sleep again. | `safe` | exit 11, not running | 5000 ms |
+| [`device brightness-set`](#share-manager-device-brightness-set) | Set the screens' brightness over DDC-CI, where a screen answers it. | `safe` | exit 11, not running | 10000 ms |
+| [`device notify`](#share-manager-device-notify) | Show a notification on this device, in this program's own news surface. | `safe` | exit 11, not running | 10000 ms |
+| [`device ring`](#share-manager-device-ring) | Play a chime on this device to find it. | `safe` | exit 11, not running | 5000 ms |
+| [`device screenshot`](#share-manager-device-screenshot) | Capture the whole screen of this device once and save it as one PNG into the received-files folder. | `reads-user-data` | exit 11, not running | 10000 ms |
+| [`device sleep`](#share-manager-device-sleep) | Put this device to sleep. | `device-power` | exit 11, not running | 600000 ms |
+| [`device hibernate`](#share-manager-device-hibernate) | Hibernate this device. | `device-power` | exit 11, not running | 600000 ms |
+| [`device power-cancel`](#share-manager-device-power-cancel) | Cancel a pending power action on this device (REMOTE-CONTROL rule 22). | `safe` | exit 11, not running | 5000 ms |
+| [`device restart`](#share-manager-device-restart) | Restart this device, closing nothing by force. | `device-power` | exit 11, not running | 600000 ms |
+| [`device shutdown`](#share-manager-device-shutdown) | Shut this device down, closing nothing by force. | `device-power` | exit 11, not running | 600000 ms |
+| [`device exec`](#share-manager-device-exec) | Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output. | `runs-code` | exit 11, not running | 600000 ms |
 
 ### Exit codes
 
@@ -996,6 +1463,7 @@ schedule open [--folder <path>]
 ```
 
 - Risk: `safe`; with nothing running: starts the program; answer: `done` within 10000 ms; idempotent: yes; since 1.0.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.7.
 - Also reached by: `::fms-schedule::`, `::fms-schedule::<folder>`.
 
 | Option | Kind | Required | Meaning |
@@ -1384,3 +1852,461 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule history --l
 ```
 
 Expect: an object with an entries array.
+
+<a id="share-manager-device-status"></a>
+
+### device status
+
+Report the state of this device: power, screen, volume and lock.
+
+```
+device status
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `onBattery` | bool | whether the device runs on battery |
+| `batteryPercent` | int | the battery charge, 0 to 100; -1 when the device has none |
+| `charging` | bool | whether the battery is charging |
+| `uptimeSeconds` | int | how long the device has been on |
+| `idleSeconds` | int | how long since the last input of a person |
+| `screenOn` | bool | whether the screen is on |
+| `locked` | bool | whether the desktop is locked |
+| `volumePercent` | int | the master volume, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted |
+| `keepAwake` | bool | whether this program keeps the device awake |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device status
+```
+
+Expect: exit 0 and the state of this device.
+
+<a id="share-manager-device-volume-get"></a>
+
+### device volume-get
+
+Say the device's master volume.
+
+```
+device volume-get [--stream <master>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--stream` | string | no | The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several). |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `level` | int | the master volume, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-volume-set"></a>
+
+### device volume-set
+
+Set the device's master volume, change it by a delta, or mute it.
+
+```
+device volume-set (--level <0..100> | --delta=<-100..100> | --mute true|false) [--stream <master>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--level` | int | no | The master volume to set, 0 to 100. |
+| `--delta` | int | no | Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10). |
+| `--mute` | bool | no | Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute. |
+| `--stream` | string | no | Windows answers its one master volume, whatever stream is named. |
+
+Exactly one of `--level`, `--delta`, `--mute` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `level` | int | the master volume now, 0 to 100; -1 when it cannot be read |
+| `muted` | bool | whether the master volume is muted now |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-media-control"></a>
+
+### device media-control
+
+Control media playback: play or pause, next, previous, stop.
+
+```
+device media-control --action play-pause|next|previous|stop
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--action` | string | yes | play-pause, next, previous or stop - the media keys of the keyboard. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device media-control --action next
+```
+
+Expect: exit 0 and the next track of what plays.
+
+<a id="share-manager-device-lock"></a>
+
+### device lock
+
+Lock this device.
+
+```
+device lock
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device lock
+```
+
+Expect: exit 0 and the desktop locked.
+
+<a id="share-manager-device-screen-off"></a>
+
+### device screen-off
+
+Turn the device's screens off.
+
+```
+device screen-off
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-keep-awake"></a>
+
+### device keep-awake
+
+Keep the device awake while this program runs, or let it sleep again.
+
+```
+device keep-awake [--enabled] [--minutes <n>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--enabled` | bool | no | Keep the device awake (true) or end the keep-awake of this program (false or absent). |
+| `--minutes` | int | no | How long to keep the device awake, 1 to 1440 minutes; absent means until turned off or the program ends. |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `keepAwake` | bool | whether this program keeps the device awake now |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-brightness-set"></a>
+
+### device brightness-set
+
+Set the screens' brightness over DDC-CI, where a screen answers it.
+
+```
+device brightness-set --level <0..100>
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--level` | int | yes | The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-notify"></a>
+
+### device notify
+
+Show a notification on this device, in this program's own news surface.
+
+```
+device notify --title <text> [--text <text>] [--sound]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--title` | string | yes | The title of the notice, at most 200 characters. |
+| `--text` | string | no | The text of the notice, at most 500 characters. |
+| `--sound` | bool | no | Play the notice sound with it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-ring"></a>
+
+### device ring
+
+Play a chime on this device to find it.
+
+```
+device ring [--seconds <5..60>] [--stop]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--seconds` | int | no | How long the chime plays, 5 to 60 seconds; 5 when absent. |
+| `--stop` | bool | no | Stop the chime that is playing. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-screenshot"></a>
+
+### device screenshot
+
+Capture the whole screen of this device once and save it as one PNG into the received-files folder.
+
+```
+device screenshot
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `path` | path | the absolute path of the saved PNG on this device; the image itself never travels inside the answer |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device screenshot
+```
+
+Expect: exit 0 and the PNG path in the answer.
+
+<a id="share-manager-device-sleep"></a>
+
+### device sleep
+
+Put this device to sleep.
+
+```
+device sleep [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-hibernate"></a>
+
+### device hibernate
+
+Hibernate this device.
+
+```
+device hibernate [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-power-cancel"></a>
+
+### device power-cancel
+
+Cancel a pending power action on this device (REMOTE-CONTROL rule 22).
+
+```
+device power-cancel
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `cancelled` | bool | true when a power countdown stood and was cancelled; false when nothing stood |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-restart"></a>
+
+### device restart
+
+Restart this device, closing nothing by force.
+
+```
+device restart [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+<a id="share-manager-device-shutdown"></a>
+
+### device shutdown
+
+Shut this device down, closing nothing by force.
+
+```
+device shutdown [--delay-seconds <0..600>]
+```
+
+- Risk: `device-power`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--delay-seconds` | int | no | Wait this many seconds (0 to 600) before the action; the last 15 seconds are the cancellable countdown, and a person at the device can always stop it. |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device shutdown
+```
+
+Expect: exit 0 and the system shutting down; a program with unsaved work still stops it.
+
+<a id="share-manager-device-exec"></a>
+
+### device exec
+
+Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.
+
+```
+device exec --command <text> [--timeout <10..600>]
+```
+
+- Risk: `runs-code`; with nothing running: exit 11, not running; answer: `done` within 600000 ms; idempotent: no; since 1.6.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.6.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--command` | string | yes | The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. |
+| `--timeout` | int | no | How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout). |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `exit` | int | the exit code the command itself answered |
+| `output` | string | the command's stdout and stderr combined, cut to the 65536-byte answer bound with truncated true when it was longer |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | done |
+| 1 | the OS refused the action |
+| 10 | a value is missing or outside its range |
+| 2 | the command did not finish within --timeout; it was stopped |
+
+```bat
+start /wait FastMediaSorterCompanion.exe device exec --command "echo ok"
+```
+
+Expect: exit 0 and {"exit":0,"output":"ok"} in the answer.

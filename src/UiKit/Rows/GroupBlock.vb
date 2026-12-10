@@ -7,6 +7,8 @@ Imports System.Windows.Automation.Peers
 Imports System.Windows.Automation.Provider
 Imports System.Windows.Controls
 Imports System.Windows.Input
+Imports System.Windows.Media
+Imports System.Windows.Threading
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 
@@ -183,13 +185,20 @@ Namespace Rows
 
         Public Sub Refresh()
             SyncRows()
+            Dim visibilityChanged As Boolean = False
             For Each r As RowModel In Rows
+                Dim wasShown As Boolean = r.IsShown
                 r.Refresh()
+                If r.IsShown <> wasShown Then visibilityChanged = True
             Next
-            Reevaluate()
+            ReevaluateCore(visibilityChanged)
         End Sub
 
         Public Sub Reevaluate()
+            ReevaluateCore(False)
+        End Sub
+
+        Private Sub ReevaluateCore(alreadyChanged As Boolean)
             Dim own As Availability = ModelWalk.StateOf(Group, _scope.Host.Parts)
             If own.State <> _state.State OrElse Not String.Equals(own.Reason, _state.Reason, StringComparison.Ordinal) OrElse Not Object.ReferenceEquals(own.Repair, _state.Repair) Then
                 _state = own
@@ -217,8 +226,11 @@ Namespace Rows
             End If
 
             Dim shownCount As Integer = 0
+            Dim visibilityChanged As Boolean = alreadyChanged
             For Each r As RowModel In Rows
+                Dim wasShown As Boolean = r.IsShown
                 r.Reevaluate()
+                If r.IsShown <> wasShown Then visibilityChanged = True
                 If r.IsShown Then shownCount += 1
             Next
 
@@ -241,6 +253,8 @@ Namespace Rows
             End If
             IsShown = visible
             UpdateSummary()
+            RaiseEvent Refreshed(Me, EventArgs.Empty)
+            If visibilityChanged Then RaiseEvent RowVisibilityChanged(Me, EventArgs.Empty)
         End Sub
 
         Friend Sub Close()
@@ -353,6 +367,8 @@ Namespace Rows
         End Sub
 
         Friend Event OpenStateChanged As EventHandler
+        Friend Event RowVisibilityChanged As EventHandler
+        Friend Event Refreshed As EventHandler
         Public Event PropertyChanged As PropertyChangedEventHandler Implements INotifyPropertyChanged.PropertyChanged
 
     End Class
@@ -364,9 +380,11 @@ Namespace Rows
         Private _headerCommandsHost As ContentControl
         Private _commandsHost As ContentControl
         Private _groupStrip As Controls.KitStateStrip
+        Private _rowsControl As ItemsControl
         Private _marker As UIElement
         Private _model As GroupModel
         Private _lastNotifiedOpen As Boolean?
+        Private _rowsPeerResetQueued As Boolean
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(GroupBlock),
@@ -416,6 +434,7 @@ Namespace Rows
             _headerCommandsHost = TryCast(GetTemplateChild("PART_HeaderCommands"), ContentControl)
             _commandsHost = TryCast(GetTemplateChild("PART_Commands"), ContentControl)
             _groupStrip = TryCast(GetTemplateChild("PART_GroupStrip"), Controls.KitStateStrip)
+            _rowsControl = TryCast(GetTemplateChild("PART_Rows"), ItemsControl)
             _marker = TryCast(GetTemplateChild("PART_Marker"), UIElement)
             SyncCommandHosts()
             UpdateMarkerAngle()
@@ -430,12 +449,16 @@ Namespace Rows
             If block Is Nothing Then Return
             If block._model IsNot Nothing Then
                 RemoveHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
+                RemoveHandler block._model.RowVisibilityChanged, AddressOf block.OnRowVisibilityChanged
+                RemoveHandler block._model.Refreshed, AddressOf block.OnModelRefreshed
             End If
             block._model = TryCast(e.NewValue, GroupModel)
             block._lastNotifiedOpen = If(block._model IsNot Nothing, block._model.IsOpen, CType(Nothing, Boolean?))
             block.DataContext = block._model
             If block._model IsNot Nothing Then
                 AddHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
+                AddHandler block._model.RowVisibilityChanged, AddressOf block.OnRowVisibilityChanged
+                AddHandler block._model.Refreshed, AddressOf block.OnModelRefreshed
             End If
             block.SyncCommandHosts()
             block.UpdateMarkerAngle()
@@ -450,6 +473,35 @@ Namespace Rows
             If String.Equals(e.PropertyName, NameOf(GroupModel.IsOpen), StringComparison.Ordinal) OrElse String.IsNullOrEmpty(e.PropertyName) Then
                 UpdateMarkerAngle()
                 NotifyExpandCollapseChanged()
+            End If
+        End Sub
+
+        Private Sub OnRowVisibilityChanged(sender As Object, e As EventArgs)
+            If _rowsControl Is Nothing OrElse _rowsPeerResetQueued Then Return
+            _rowsPeerResetQueued = True
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, New Action(AddressOf ResetRowsAutomationPeer))
+        End Sub
+
+        Private Sub OnModelRefreshed(sender As Object, e As EventArgs)
+            Dim headerStrip As RowCommandStrip = TryCast(_headerCommandsHost?.Content, RowCommandStrip)
+            headerStrip?.RefreshEnabled()
+            Dim commandStrip As RowCommandStrip = TryCast(_commandsHost?.Content, RowCommandStrip)
+            commandStrip?.RefreshEnabled()
+        End Sub
+
+        Private Sub ResetRowsAutomationPeer()
+            _rowsPeerResetQueued = False
+            Dim blockPeer As AutomationPeer = UIElementAutomationPeer.FromElement(Me)
+            If blockPeer IsNot Nothing Then blockPeer.ResetChildrenCache()
+            If _rowsControl Is Nothing Then Return
+            Dim peer As AutomationPeer = UIElementAutomationPeer.FromElement(_rowsControl)
+            If peer Is Nothing Then Return
+            peer.ResetChildrenCache()
+            Dim children As List(Of AutomationPeer) = peer.GetChildren()
+            If children IsNot Nothing Then
+                For Each child As AutomationPeer In children
+                    child.ResetChildrenCache()
+                Next
             End If
         End Sub
 
@@ -663,6 +715,98 @@ Namespace Rows
         Public Sub Collapse() Implements IExpandCollapseProvider.Collapse
             Dim m As GroupModel = ResolveModel()
             If m IsNot Nothing AndAlso m.Collapsible Then m.IsOpen = False
+        End Sub
+
+    End Class
+
+    ''' <summary>ItemsControl for a group's setting rows whose automation peer omits hidden rows and resets
+    ''' item peers' child caches after container Visibility flips from Collapsed to Visible.</summary>
+    Friend NotInheritable Class RowsItemsControl
+        Inherits ItemsControl
+
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New RowsItemsControlAutomationPeer(Me)
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class RowsItemsControlAutomationPeer
+        Inherits ItemsControlAutomationPeer
+
+        Public Sub New(owner As ItemsControl)
+            MyBase.New(owner)
+        End Sub
+
+        Protected Overrides Function CreateItemAutomationPeer(item As Object) As ItemAutomationPeer
+            Return New RowItemAutomationPeer(item, Me)
+        End Function
+
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            Dim children As List(Of AutomationPeer) = MyBase.GetChildrenCore()
+            If children Is Nothing Then Return Nothing
+            Dim shown As New List(Of AutomationPeer)(children.Count)
+            For Each peer As AutomationPeer In children
+                Dim itemPeer As ItemAutomationPeer = TryCast(peer, ItemAutomationPeer)
+                If itemPeer IsNot Nothing Then
+                    Dim row As RowModel = TryCast(itemPeer.Item, RowModel)
+                    If row IsNot Nothing AndAlso Not row.IsShown Then Continue For
+                    itemPeer.ResetChildrenCache()
+                End If
+                shown.Add(peer)
+            Next
+            Return shown
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class RowItemAutomationPeer
+        Inherits ItemAutomationPeer
+
+        Public Sub New(item As Object, itemsControlAutomationPeer As ItemsControlAutomationPeer)
+            MyBase.New(item, itemsControlAutomationPeer)
+        End Sub
+
+        Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+            Return AutomationControlType.DataItem
+        End Function
+
+        Protected Overrides Function GetClassNameCore() As String
+            Return "ContentPresenter"
+        End Function
+
+        Protected Overrides Function GetNameCore() As String
+            Dim row As RowModel = TryCast(Item, RowModel)
+            If row IsNot Nothing Then Return row.AccessibleName
+            Return MyBase.GetNameCore()
+        End Function
+
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            Dim ic As ItemsControl = TryCast(ItemsControlAutomationPeer?.Owner, ItemsControl)
+            If ic Is Nothing Then Return Nothing
+            Dim container As DependencyObject = ic.ItemContainerGenerator.ContainerFromItem(Item)
+            If container Is Nothing Then Return Nothing
+            Dim ui As UIElement = TryCast(container, UIElement)
+            If ui IsNot Nothing AndAlso ui.Visibility <> Visibility.Visible Then Return Nothing
+            Dim result As New List(Of AutomationPeer)()
+            CollectChildPeers(container, result)
+            Return result
+        End Function
+
+        Private Shared Sub CollectChildPeers(parent As DependencyObject, result As List(Of AutomationPeer))
+            Dim count As Integer = VisualTreeHelper.GetChildrenCount(parent)
+            For i As Integer = 0 To count - 1
+                Dim child As DependencyObject = VisualTreeHelper.GetChild(parent, i)
+                Dim ui As UIElement = TryCast(child, UIElement)
+                If ui IsNot Nothing Then
+                    If ui.Visibility <> Visibility.Visible Then Continue For
+                    Dim peer As AutomationPeer = UIElementAutomationPeer.CreatePeerForElement(ui)
+                    If peer IsNot Nothing Then
+                        result.Add(peer)
+                        Continue For
+                    End If
+                End If
+                CollectChildPeers(child, result)
+            Next
         End Sub
 
     End Class

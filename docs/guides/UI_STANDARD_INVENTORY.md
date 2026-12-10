@@ -10,7 +10,7 @@
 > and this inventory is updated in the same step. The source-scan check `tools/Test-UiStandard.ps1` (`FMSWIN-0536`)
 > keeps refusing any private variant of an accepted control.
 > The window-by-row matrix is [UI_STANDARD_MATRIX](UI_STANDARD_MATRIX.md). The behaviour table is [UI_STANDARD_BEHAVIOUR](UI_STANDARD_BEHAVIOUR.md). The acceptance checklist and window walk are [UI_STANDARD_ACCEPTANCE](UI_STANDARD_ACCEPTANCE.md). The contract versions and the size-profile
-> record are in [UNIFIED_UI_CONTRACTS](UNIFIED_UI_CONTRACTS.md).
+> record are in [UNIFIED_UI_CONTRACTS](UNIFIED_UI_CONTRACTS.md). The per-family technical documentation for the other Windows and web projects (stage C-5, `FMSWIN-0580`) lives in the shared contracts catalog, domain `desktop-app-ux`, folder `uikit`: every family with anatomy, measurements, states, behaviour, keyboard and accessibility notes, the right-to-left mirror, themes and icon use, a Windows reading (the `Sza.UiKit` package) and a web reading (the `Sza.UiKit.Web` library), the generated token table and the accepted picture strips.
 
 ## How to read it
 

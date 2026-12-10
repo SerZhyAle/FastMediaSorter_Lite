@@ -16,7 +16,10 @@ Imports Xunit
 ''' (SMB, unpinned, no address, bad root - each its own outcome, never an exception), the "without
 ''' password" meaning, JSON escaping, and a full round trip through the REAL reader and import into
 ''' an in-memory registry. Nothing here touches DPAPI or the real hive.
+''' FMSWIN-0646: the exchange tier of a link resource - the rendezvousTunnel path - is part of the
+''' same producer and is pinned the same way.
 ''' </summary>
+<Collection("Exchange viewer gate")>
 Public Class FmsConfigExportTests
 
     Private Const PinA As String = "SHA256:8f6TQvCbXjDMOyu4A9JzKcWlEHmR5pNsGgVaU2wYqhk"
@@ -335,6 +338,101 @@ Public Class FmsConfigExportTests
                                       """allFiles""", """showSubfoldersAsItems""", """label""", """accessNote"""}
             Assert.DoesNotContain(absent, json)
         Next
+    End Sub
+
+    ' ---------------------------------------------------- the exchange tier (FMSWIN-0646) ----
+
+    Private Const Sid As String = "q3Vb7YtK0xP2mN9sLfR4wA"
+
+    ''' <summary>A link resource (an outsider link imported from a code or a .fmscfg), with its tunnel staged.</summary>
+    Private Shared Function LinkResource(Optional tunnelHandle As String = "tun:1") As ResourceDescriptor
+        Dim d As ResourceDescriptor = PinnedResource(endpoints:=LanPlusForward())
+        d.Origin = ResourceOrigin.Link
+        d.TunnelHost = "exchange.example.net"
+        d.TunnelPort = 22022
+        d.TunnelSecretHandle = tunnelHandle
+        Return d
+    End Function
+
+    <Fact>
+    Public Sub Export_ALinkResourceCarriesItsExchangeTier_LastWithTheShareId()
+        Dim store As New MemoryStore()
+        store.Blobs("tun:1") = "blob:" & Sid
+        Dim result As FmsExportResult = FmsConfigExport.Export(LinkResource(), False, store, InjectedClock, AddressOf Unprotect)
+        Assert.True(result.Succeeded)
+
+        Dim expected As String = "{""schemaVersion"":1,""resourceName"":""Home NAS"",""protocol"":""sftp""," &
+            """accessPaths"":[{""kind"":""lan"",""host"":""192.168.1.5"",""port"":2022}," &
+            "{""kind"":""portforward"",""host"":""home.example.org"",""port"":55001}," &
+            "{""kind"":""rendezvousTunnel"",""host"":""exchange.example.net"",""port"":22022,""shareId"":""" & Sid & """}]," &
+            """username"":""fms"",""password"":"""",""hostKeyFingerprintSha256"":""" & PinA & """," &
+            """roots"":[{""virtualPath"":""/Photos"",""readOnly"":false}],""createdAt"":""" & CreatedAt & """}"
+        Assert.Equal(expected, result.Json)
+    End Sub
+
+    <Fact>
+    Public Sub Export_AShareIdThatCannotBeReadOrUsedIsSkipped_NeverARefusal()
+        ' Not a link: the tunnel members are not the document's business.
+        Dim plain As ResourceDescriptor = PinnedResource(endpoints:=LanPlusForward())
+        plain.TunnelHost = "exchange.example.net" : plain.TunnelPort = 22022
+        Assert.DoesNotContain("rendezvousTunnel", ExportOk(plain).Json)
+
+        ' A link whose blob is missing, whose id is not the id form, or whose host the reader
+        ' would refuse: no tunnel, and the direct paths still export.
+        Dim missing As ResourceDescriptor = LinkResource(tunnelHandle:="tun:missing")
+        Dim shortId As ResourceDescriptor = LinkResource(tunnelHandle:="tun:short")
+        shortId.TunnelHost = "exchange.example.net"
+        Dim badHost As ResourceDescriptor = LinkResource()
+        badHost.TunnelHost = "user@exchange.example.net"
+        For Each bad As ResourceDescriptor In New ResourceDescriptor() {missing, shortId, badHost}
+            Dim store As New MemoryStore()
+            store.Blobs("tun:short") = "blob:short"
+            store.Blobs("tun:1") = "blob:" & Sid
+            Dim result As FmsExportResult = FmsConfigExport.Export(bad, False, store, InjectedClock, AddressOf Unprotect)
+            Assert.True(result.Succeeded, "an unusable tunnel never refuses the document")
+            Assert.DoesNotContain("rendezvousTunnel", result.Json)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Export_TheExchangeTierRoundTripsThroughTheRealReaderAndImport()
+        Dim store As New MemoryStore()
+        store.Blobs("cred:1") = "blob:pw"
+        store.Blobs("tun:1") = "blob:" & Sid
+        Dim source As ResourceDescriptor = LinkResource()
+        source.SecretHandle = "cred:1"
+        Dim result As FmsExportResult = FmsConfigExport.Export(source, True, store, InjectedClock, AddressOf Unprotect)
+        Assert.True(result.Succeeded)
+
+        Dim before As Func(Of Boolean) = FmsTunnelPaths.ReadsTunnelKind
+        Dim read As FmsConfigReadResult
+        Try
+            FmsTunnelPaths.ReadsTunnelKind = Function() True
+            read = FmsConfigReader.ReadText(result.Json)
+        Finally
+            FmsTunnelPaths.ReadsTunnelKind = before
+        End Try
+        Assert.True(read.Succeeded, "the reader must accept the tunnel it is offered: " & read.Failure.ToString())
+        Assert.NotNull(read.Plan.Tunnel)
+        Assert.Equal("exchange.example.net", read.Plan.Tunnel.Host)
+        Assert.Equal(22022, read.Plan.Tunnel.Port)
+        Assert.Equal(Sid, read.Plan.Tunnel.ShareId)
+        ' The tunnel sits beside the endpoints, never among them.
+        Assert.Equal(2, read.Plan.Endpoints.Count)
+
+        Dim registry As New MemoryRegistry()
+        Dim preview As ImportPreview = ResourceImport.Preview(read.Plan, registry.Resources(), AddressOf ResourceImport.NewResourceId)
+        Assert.True(preview.CanApply)
+        Dim applied As ImportApplyResult = ResourceImport.Apply(preview, Nothing, False,
+            AddressOf registry.Read, AddressOf registry.Write, store, AddressOf Protect)
+        Assert.Equal(ImportApplyOutcome.Applied, applied.Outcome)
+
+        Dim back As ResourceDescriptor = registry.Resources().Single()
+        Assert.Equal(ResourceOrigin.Link, back.Origin)
+        Assert.Equal(source.TunnelHost, back.TunnelHost)
+        Assert.Equal(source.TunnelPort, back.TunnelPort)
+        Assert.NotEqual(source.TunnelSecretHandle, back.TunnelSecretHandle)
+        Assert.Equal("blob:" & Sid, store.GetBlob(back.TunnelSecretHandle))
     End Sub
 
     <Fact>

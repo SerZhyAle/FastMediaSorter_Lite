@@ -63,7 +63,8 @@ Friend NotInheritable Class ExternalControlLauncher
             .LoadBounds = Function() GetSetting(App_name, Second_App_Name, BoundsKey, String.Empty),
             .SaveBounds = Sub(text) SaveSetting(App_name, Second_App_Name, BoundsKey, text),
             .Ask = Function(parent, spec) ManagerBox.Choose(parent, spec),
-            .ShowWindow = AddressOf ShowTopLevel}
+            .ShowWindow = AddressOf ShowTopLevel,
+            .Controller = ExternalControlManagerController.Current().Runtime}
     End Function
 
     ''' <summary>The one entry of this program: the agent's account. None while the agent does not exist (nothing was ever signed in) or has no
@@ -106,5 +107,86 @@ Friend NotInheritable Class ExternalControlLauncher
         UiTiming.WatchWindow(window, UiTiming.Begin())
         window.Show()
     End Sub
+
+End Class
+
+''' <summary>FMSWIN-0625 (WINDOW.md C1 to C3, REMOTE-CONTROL 0.11 rules 14 and 23 to 25): the Share Manager's controller half. The
+''' Share Manager is the only program that signs into Drive (the area rule: the viewer never holds the OAuth pair), so its C1 lists
+''' the devices of BOTH transports - the agent's server directory first (a device both list is `transport-server`, rule 25), then the
+''' Drive records only the Drive directory lists (`transport-via-gd`) - its C2 asks over the agent's server carrier or the Drive
+''' carrier of the running service, and a device reached `via GD` shows the delay of its polling in the waiting line (rule 24).
+''' One object for the run; it owns no session and starts nothing (the agent and the Drive host are read at every ask).</summary>
+Friend NotInheritable Class ExternalControlManagerController
+
+    Private Shared ReadOnly Gate As New Object()
+    Private Shared _current As ExternalControlManagerController
+
+    ''' <summary>The shared run-time of the controller half; the launcher's ports carry it to the window's C1 to C3.</summary>
+    Friend ReadOnly Runtime As New ExternalControlControllerHost()
+
+    Private Sub New()
+        Runtime.Devices = Function() Devices()
+        Runtime.CarrierOf = Function(device) CarrierFor(device)
+        Runtime.DriveDelayMinutes = Function(device) DriveDelayMinutes(device)
+        Runtime.Log = Sub(line As String) AppFileLogger.WriteLine(line)
+    End Sub
+
+    ''' <summary>The one controller of this run; creating it opens nothing (no session, no stream, no file).</summary>
+    Friend Shared Function [Current]() As ExternalControlManagerController
+        SyncLock Gate
+            If _current Is Nothing Then _current = New ExternalControlManagerController()
+            Return _current
+        End SyncLock
+    End Function
+
+    ''' <summary>The C1 rows (rule 14): the command-v1 devices of the agent's server directory and of the Drive directory - this
+    ''' device excluded from both (a person does not ask their own machine) - merged by the pure core, the server's order first.</summary>
+    Private Function Devices() As IReadOnlyList(Of RemoteControlTargetDevice)
+        Dim server As IReadOnlyList(Of RemoteControlTargetFact) = Nothing
+        Dim ownServerId As String = String.Empty
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then
+            server = agent.CommandTargetFacts()
+            Dim status As ExchangeDeviceStatus = agent.GetStatus()
+            ownServerId = If(status Is Nothing, String.Empty, status.DeviceId)
+        End If
+        Dim driveHost As DriveChannelHost = DriveChannelHosts.Current()
+        Dim drive As IReadOnlyList(Of RemoteControlTargetFact) = If(driveHost Is Nothing, Nothing, driveHost.CommandFacts)
+        Dim ownDriveId As String = If(driveHost Is Nothing, String.Empty, driveHost.DeviceId)
+        Return RemoteControlControllerDevices.List(WithoutOwn(server, ownServerId), WithoutOwn(drive, ownDriveId))
+    End Function
+
+    ''' <summary>A device of this own PC is never listed (rule 14, the same cut the viewer makes per session).</summary>
+    Private Shared Function WithoutOwn(facts As IReadOnlyList(Of RemoteControlTargetFact),
+                                        ownDeviceId As String) As IReadOnlyList(Of RemoteControlTargetFact)
+        If facts Is Nothing OrElse String.IsNullOrEmpty(ownDeviceId) Then Return facts
+        Dim rest As New List(Of RemoteControlTargetFact)()
+        For Each fact As RemoteControlTargetFact In facts
+            If fact IsNot Nothing AndAlso Not String.Equals(fact.DeviceId, ownDeviceId, StringComparison.Ordinal) Then rest.Add(fact)
+        Next
+        Return rest.AsReadOnly()
+    End Function
+
+    ''' <summary>The carrier that reaches one device (rule 25): the agent's server carrier for a device the server directory lists,
+    ''' the Drive carrier of the running service for a Drive-only device. Nothing while neither runs: the ask then ends in the
+    ''' controller's own timeout verdict, the outcome not proven.</summary>
+    Private Function CarrierFor(device As RemoteControlTargetDevice) As IRemoteCommandCarrier
+        If device Is Nothing Then Return Nothing
+        If device.Transport = RemoteControlTransportKind.Drive Then
+            Dim driveHost As DriveChannelHost = DriveChannelHosts.Current()
+            Return If(driveHost Is Nothing, Nothing, driveHost.CommandCarrier)
+        End If
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then Return Nothing
+        Return agent.CommandCarrier()
+    End Function
+
+    ''' <summary>The Drive polling delay a device reached `via GD` shows in its waiting line (rule 24, `waiting-gd`): the wait
+    ''' budget of an ordinary ask over Drive, in whole minutes. Nothing for a device the server reaches.</summary>
+    Private Shared Function DriveDelayMinutes(device As RemoteControlTargetDevice) As Integer?
+        If device Is Nothing OrElse device.Transport <> RemoteControlTransportKind.Drive Then Return Nothing
+        Dim waitMs As Integer = RemoteControlWaits.DriveWaitMs(RemoteControlLimits.TtlDefaultSeconds, False, 0)
+        Return CInt(Math.Ceiling(waitMs / 60000.0R))
+    End Function
 
 End Class

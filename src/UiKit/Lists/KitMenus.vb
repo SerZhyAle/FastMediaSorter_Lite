@@ -76,10 +76,10 @@ Namespace Lists
                 item.IsCheckable = True
                 mark = KitCommandButton.CommandIcon(
                     New KitCommand(command.Id, command.Caption, Nothing) With {.Glyph = "action.confirm"}, host)
-                BindMenuGlyphInk(mark)
+                BindMenuGlyphInk(mark, item)
             End If
             Dim icon As FrameworkElement = KitCommandButton.CommandIcon(command, host)
-            BindMenuGlyphInk(icon)
+            BindMenuGlyphInk(icon, item)
             item.Icon = CombineLeadingIcons(mark, icon)
             Dim label As New AccessText With {.VerticalAlignment = VerticalAlignment.Center}
             If String.IsNullOrEmpty(command.Description) Then
@@ -137,12 +137,13 @@ Namespace Lists
             Return item
         End Function
 
-        Friend Shared Sub BindMenuGlyphInk(element As FrameworkElement)
+        ''' <summary>Binds the glyph's ink to its owning menu item's foreground, so it follows the item's
+        ''' highlight and disabled states. A direct source binding, never an ancestor lookup: the icon of a
+        ''' closed menu is not in the item's visual tree, and a FindAncestor binding reports an error there.</summary>
+        Friend Shared Sub BindMenuGlyphInk(element As FrameworkElement, item As MenuItem)
             Dim glyph As KitGlyph = TryCast(element, KitGlyph)
-            If glyph Is Nothing Then Return
-            glyph.SetBinding(KitGlyph.InkProperty, New Binding("Foreground") With {
-                .RelativeSource = New RelativeSource(RelativeSourceMode.FindAncestor, GetType(MenuItem), 1)
-            })
+            If glyph Is Nothing OrElse item Is Nothing Then Return
+            glyph.SetBinding(KitGlyph.InkProperty, New Binding("Foreground") With {.Source = item})
         End Sub
 
         Private Shared Function CombineLeadingIcons(mark As FrameworkElement, icon As FrameworkElement) As FrameworkElement

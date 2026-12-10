@@ -378,6 +378,10 @@
          "#If Not NETFRAMEWORK" - the x86 panel decodes every card itself, as it always did. -->
     <Compile Include="ThumbnailCache.vb" />
     <Compile Include="ShellThumbnails.vb" />
+    <!-- FMSWIN-0637: in-app video frame extraction, the rung after the shell's passes for a
+         video Windows has no thumbnail handler for. Whole-file "#If Not NETFRAMEWORK" - the
+         x86 panel decodes every card itself, as it always did. -->
+    <Compile Include="VideoThumbnailGrabber.vb" />
     <Compile Include="Main_Form.SlotHealth.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -732,6 +736,8 @@
     <Compile Include="Ocr\OcrDiagnostics.vb" />
     <Compile Include="Ocr\TesseractOcrEngine.vb" />
     <Compile Include="Ocr\OcrImageScale.vb" />
+    <Compile Include="Ocr\OcrPackPins.vb" />
+    <Compile Include="Ocr\OcrPackDownload.vb" />
     <Compile Include="Translate\ITranslator.vb" />
     <Compile Include="Translate\TranslationQuality.vb" />
     <Compile Include="Translate\OcrResultPolicy.vb" />

@@ -207,7 +207,7 @@ jobs:
           # runner, shipped junk if the tree was ever run - same filter as the local
           # packagers and build-msix.ps1).
           Get-ChildItem $release -Recurse -File |
-            Where-Object { $_.Extension -notin '.pdb','.xml','.log' } |
+            Where-Object { $_.Extension -notin '.pdb','.xml','.log' -and $_.Name -notlike '*.log.old' } |
             ForEach-Object {
               $rel  = Get-RelativePath -BasePath $release -TargetPath $_.FullName
               # Never from this wildcard copy: the exchange tree is staged below, behind the gate.

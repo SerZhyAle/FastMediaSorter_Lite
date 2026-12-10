@@ -99,7 +99,7 @@ Friend NotInheritable Class RemoteDialogs
             End Function
 
         Dim rows As New List(Of SettingBase) From {
-            New TextSetting("remote.target.name", Localization.T("Название:")) With {
+            New TextSetting("remote.target.name", Localization.T("Название")) With {
                 .Read = Function() initName,
                 .MaxLength = ExchangeAdminTargets.MaxNameChars,
                 .EnabledWhen = Function() holder Is Nothing OrElse Not holder.Removed,
@@ -111,7 +111,7 @@ Friend NotInheritable Class RemoteDialogs
                                 Next
                                 Return Nothing
                             End Function},
-            New TextSetting("remote.target.address", Localization.T("Адрес (хост:порт):")) With {
+            New TextSetting("remote.target.address", Localization.T("Адрес (хост:порт)")) With {
                 .Read = Function() initAddress,
                 .LtrValue = True,
                 .Monospace = True,
@@ -126,10 +126,10 @@ Friend NotInheritable Class RemoteDialogs
                             End Function}}
 
         If editing Then
-            rows.Add(New InfoSetting("remote.target.fingerprint", Localization.T("Отпечаток сертификата сервера:")) With {
+            rows.Add(New InfoSetting("remote.target.fingerprint", Localization.T("Отпечаток сертификата сервера")) With {
                 .IsData = True,
                 .LtrValue = True,
-                .Description = Localization.T("Принятый сертификат сервера (отпечатки):"),
+                .Description = Localization.T("Принятый сертификат сервера (отпечатки)"),
                 .Value = formatPins})
 
             Dim forgetCmd As New KitCommand("remote.target.forget", Localization.T("Забыть принятый сертификат"),

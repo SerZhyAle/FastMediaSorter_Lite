@@ -37,6 +37,7 @@ Namespace Rows
         Private _plainCaption As String
         Private _helpAnchor As String
         Private _command As KitCommand
+        Private _frameCommandStrip As RowCommandStrip
         Private _description As String
         Private _isReasonShown As Boolean
         Private _containerReason As String
@@ -85,6 +86,12 @@ Namespace Rows
             End Get
         End Property
 
+        Public ReadOnly Property HasCaption As Boolean
+            Get
+                Return Not String.IsNullOrWhiteSpace(_plainCaption)
+            End Get
+        End Property
+
         ''' <summary>The name announced by UI Automation for this row container.</summary>
         Public Overridable ReadOnly Property AccessibleName As String
             Get
@@ -126,6 +133,7 @@ Namespace Rows
                 _plainCaption = KitText.PlainText(setting.Caption)
                 RaiseChanged(NameOf(Caption))
                 RaiseChanged(NameOf(PlainCaption))
+                RaiseChanged(NameOf(HasCaption))
                 RaiseChanged(NameOf(AccessibleName))
             End If
             Dim anchor As String = If(String.IsNullOrEmpty(setting.HelpAnchor), setting.Id, setting.HelpAnchor)
@@ -137,6 +145,9 @@ Namespace Rows
                 _command = setting.Command
                 RaiseChanged(NameOf(Command))
                 RaiseChanged(NameOf(FrameCommand))
+                If _frameCommandStrip IsNot Nothing AndAlso FrameCommand IsNot Nothing Then
+                    _frameCommandStrip.Retarget(New KitCommand() {FrameCommand})
+                End If
             End If
         End Sub
 
@@ -321,62 +332,74 @@ Namespace Rows
         End Sub
 
         Public Overridable Sub Reevaluate()
-            Dim own As Availability = ModelWalk.StateOf(Setting, Scope.Host.Parts)
-            Dim around As Availability = If(Scope.Container Is Nothing, Availability.Ready, If(Scope.Container.Invoke(), Availability.Ready))
+            Try
+                Dim own As Availability = ModelWalk.StateOf(Setting, Scope.Host.Parts)
+                Dim around As Availability = If(Scope.Container Is Nothing, Availability.Ready, If(Scope.Container.Invoke(), Availability.Ready))
 
-            Select Case own.State
-                Case PartState.Absent
-                    IsShown = False
-                    Return
-                Case PartState.Off, PartState.Restricted
-                    IsShown = True
-                    IsEnabled = False
-                    ContainerReason = Nothing
-                    If _isBrokenState Then
-                        _isBrokenState = False
-                        ClearRefusal()
+                Select Case own.State
+                    Case PartState.Absent
+                        IsShown = False
+                        Return
+                    Case PartState.Off, PartState.Restricted
+                        IsShown = True
+                        IsEnabled = False
+                        ContainerReason = Nothing
+                        If _isBrokenState Then
+                            _isBrokenState = False
+                            ClearRefusal()
+                        End If
+                        ShowReason(own.Reason, If(own.State = PartState.Restricted, "status.locked", Nothing))
+                        Return
+                    Case PartState.Broken
+                        IsShown = True
+                        IsEnabled = PartStateRules.RowsEnabled(around.State)
+                        Description = Setting.Description
+                        IsReasonShown = False
+                        ContainerReason = Nothing
+                        _isBrokenState = True
+                        Refuse(own.Reason)
+                        Return
+                End Select
+
+                ' Ready
+                If _isBrokenState Then
+                    _isBrokenState = False
+                    ClearRefusal()
+                End If
+                IsShown = Setting.VisibleWhen Is Nothing OrElse Setting.VisibleWhen.Invoke()
+                Dim enabled As Boolean = PartStateRules.RowsEnabled(around.State) AndAlso
+                                         (Setting.EnabledWhen Is Nothing OrElse Setting.EnabledWhen.Invoke())
+                IsEnabled = enabled
+                Dim why As String = Nothing
+                If Not enabled Then
+                    If Not PartStateRules.RowsEnabled(around.State) Then
+                        why = If(around.State = PartState.Restricted, around.Reason, Nothing)
+                    ElseIf Setting.DisabledReason IsNot Nothing Then
+                        why = Setting.DisabledReason.Invoke()
                     End If
-                    ShowReason(own.Reason, If(own.State = PartState.Restricted, "status.locked", Nothing))
-                    Return
-                Case PartState.Broken
-                    IsShown = True
-                    IsEnabled = PartStateRules.RowsEnabled(around.State)
+                End If
+                If String.IsNullOrEmpty(why) Then
                     Description = Setting.Description
                     IsReasonShown = False
+                    If Not _isRefused AndAlso Not _isPending Then
+                        StateGlyph = Nothing
+                    End If
+                    ContainerReason = If(enabled, Nothing, around.Reason)
+                Else
                     ContainerReason = Nothing
-                    _isBrokenState = True
-                    Refuse(own.Reason)
-                    Return
-            End Select
+                    ShowReason(why, If(around.State = PartState.Restricted, "status.locked", Nothing))
+                End If
+            Finally
+                RefreshFrameCommand()
+            End Try
+        End Sub
 
-            ' Ready
-            If _isBrokenState Then
-                _isBrokenState = False
-                ClearRefusal()
-            End If
-            IsShown = Setting.VisibleWhen Is Nothing OrElse Setting.VisibleWhen.Invoke()
-            Dim enabled As Boolean = PartStateRules.RowsEnabled(around.State) AndAlso
-                                     (Setting.EnabledWhen Is Nothing OrElse Setting.EnabledWhen.Invoke())
-            IsEnabled = enabled
-            Dim why As String = Nothing
-            If Not enabled Then
-                If Not PartStateRules.RowsEnabled(around.State) Then
-                    why = If(around.State = PartState.Restricted, around.Reason, Nothing)
-                ElseIf Setting.DisabledReason IsNot Nothing Then
-                    why = Setting.DisabledReason.Invoke()
-                End If
-            End If
-            If String.IsNullOrEmpty(why) Then
-                Description = Setting.Description
-                IsReasonShown = False
-                If Not _isRefused AndAlso Not _isPending Then
-                    StateGlyph = Nothing
-                End If
-                ContainerReason = If(enabled, Nothing, around.Reason)
-            Else
-                ContainerReason = Nothing
-                ShowReason(why, If(around.State = PartState.Restricted, "status.locked", Nothing))
-            End If
+        Friend Sub AttachFrameCommandStrip(strip As RowCommandStrip)
+            _frameCommandStrip = strip
+        End Sub
+
+        Private Sub RefreshFrameCommand()
+            If _frameCommandStrip IsNot Nothing Then _frameCommandStrip.RefreshEnabled()
         End Sub
 
         Protected MustOverride Sub ReadValue()
@@ -386,6 +409,7 @@ Namespace Rows
         End Function
 
         Friend Overridable Sub Close()
+            _frameCommandStrip = Nothing
         End Sub
 
         Public Sub Refuse(message As String)

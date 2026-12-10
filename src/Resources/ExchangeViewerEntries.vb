@@ -56,9 +56,12 @@ Friend NotInheritable Class ExchangeViewerCommands
         End SyncLock
     End Function
 
-    ''' <summary>The session hooks of one entry's stream, bound to whichever host runs when a frame arrives.</summary>
+    ''' <summary>The session hooks of one entry's stream, bound to whichever host runs when a frame arrives. FMSWIN-0625: the
+    ''' controller half wraps them (the carrier of the live session, <see cref="ExternalControlViewerController.Wire"/>), so a
+    ''' `command-result` of an ask this program sent reaches the carrier that waits for it and every other frame is routed as before.</summary>
     Friend Shared Function HooksFor(entry As ExchangeEntry) As IExchangeSessionHooks
-        Return New ExchangeCommandHostHooks(AddressOf Current, If(entry Is Nothing, String.Empty, entry.Id))
+        Return ExternalControlViewerController.Wire(entry,
+            New ExchangeCommandHostHooks(AddressOf Current, If(entry Is Nothing, String.Empty, entry.Id)))
     End Function
 
     ''' <summary>Creates and starts the host once; a second call returns the running one. The catalogue is built once by the caller.</summary>

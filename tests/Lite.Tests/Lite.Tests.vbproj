@@ -97,8 +97,6 @@
     <Compile Include="..\..\src\SettingsCheckBox.vb"><Link>Linked\SettingsCheckBox.vb</Link></Compile>
     <Compile Include="..\..\src\OptionHelpSource.vb"><Link>Linked\OptionHelpSource.vb</Link></Compile>
     <Compile Include="..\..\src\OptionHelpUi.vb"><Link>Linked\OptionHelpUi.vb</Link></Compile>
-    <!-- The options of the Settings window that carry a `?` and their one authored help each (ticket 243 T-11b-help). -->
-    <Compile Include="..\..\src\SettingsOptionHelp.vb"><Link>Linked\SettingsOptionHelp.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsNumericStepper.vb"><Link>Linked\SettingsNumericStepper.vb</Link></Compile>
     <Compile Include="..\..\src\Theming\CheckBoxLayout.vb"><Link>Linked\Theming\CheckBoxLayout.vb</Link></Compile>
     <Compile Include="..\..\src\SettingsNavIconPalette.vb"><Link>Linked\SettingsNavIconPalette.vb</Link></Compile>
@@ -864,6 +862,10 @@
     <Compile Include="..\..\src\AppCommands\ViewerCommandTable.vb">
       <Link>Linked\AppCommands\ViewerCommandTable.vb</Link>
     </Compile>
+    <!-- FMSWIN-0625: the device-verb manifest rows both command tables read (pure, both runtimes). -->
+    <Compile Include="..\..\src\AppCommands\DeviceVerbRows.vb">
+      <Link>Linked\AppCommands\DeviceVerbRows.vb</Link>
+    </Compile>
     <!-- L0317: how the verb open tells its targets apart and what text it hands the viewer's one entry (pure). -->
     <Compile Include="..\..\src\AppCommands\OpenTargets.vb">
       <Link>Linked\AppCommands\OpenTargets.vb</Link>
@@ -1059,6 +1061,11 @@
     <Compile Include="..\..\src\ShellThumbnails.vb">
       <Link>Linked\ShellThumbnails.vb</Link>
     </Compile>
+    <!-- FMSWIN-0637: the video frame grabber's pure half (offsets, dark-frame luma) is
+         provable without LibVLC; the interop half degrades to "no frame" and is not tested. -->
+    <Compile Include="..\..\src\VideoThumbnailGrabber.vb">
+      <Link>Linked\VideoThumbnailGrabber.vb</Link>
+    </Compile>
     <!-- The thumbnail memory cache (a byte-budgeted LRU) is provable without a window; the
          loader beside it only adds threads and so rides along. -->
     <Compile Include="..\..\src\PanelThumbnailLoader.vb">
@@ -1186,6 +1193,16 @@
          improvement the x86 fallback does not get. -->
     <Compile Include="..\..\src\Ocr\OcrPlateColors.vb">
       <Link>Linked\Ocr\OcrPlateColors.vb</Link>
+    </Compile>
+    <!-- FMSWIN-0629: the recorded pin manifest (revisions, digests, sizes) the on-demand
+         pack download verifies against, linked pure for OcrPackDownloadTests. -->
+    <Compile Include="..\..\src\Ocr\OcrPackPins.vb">
+      <Link>Linked\Ocr\OcrPackPins.vb</Link>
+    </Compile>
+    <!-- FMSWIN-0629: the taxonomy, digest verify, URL build, size rounding and removal list
+         of the on-demand pack download - pure, linked for OcrPackDownloadTests. -->
+    <Compile Include="..\..\src\Ocr\OcrPackDownload.vb">
+      <Link>Linked\Ocr\OcrPackDownload.vb</Link>
     </Compile>
     <!-- Audit 051 and ticket 033. Every decision here either throws text away, keeps a
          failure, or files a result under a key - none of which shows on screen as anything

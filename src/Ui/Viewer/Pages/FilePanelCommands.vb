@@ -110,7 +110,7 @@ Friend NotInheritable Class FilePanelCommands
                         Function(c) panel.AskArchiveAsync(pane, SessionOf(panel, c)))
         zip.Place = BarAndMenu
         zip.StartsGroup = True
-        Dim extract = Ruled("cmd.extract", Localization.T("Распаковать здесь"), Nothing, Nothing,
+        Dim extract = Ruled("cmd.extract", Localization.T("Распаковать здесь"), "action.unarchive", Nothing,
                             Function() panel.ExtractRefusal(pane),
                             Function(c) panel.ExtractAsync(pane, SessionOf(panel, c)))
         extract.Place = BarAndMenu

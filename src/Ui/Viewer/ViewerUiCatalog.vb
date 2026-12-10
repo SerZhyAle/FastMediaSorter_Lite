@@ -96,6 +96,20 @@ Friend NotInheritable Class ViewerUiCatalog
                             Function(state) DevicesPage.SignOutQuestion("Home Exchange", "alex")),
             New DialogScene("dlg-ec-always", SettingsWindow.Id,
                             Function(state) ExternalControlPage.AlwaysQuestion("Phone")),
+            New DialogScene("dlg-ec-send", SettingsWindow.Id,
+                            Function(state) ExternalControlDialogs.SendQuestion(
+                                ExternalControlWords.ClassName(RemoteControlRisk.RunsCode))),
+            New DialogScene("dlg-ec-log", SettingsWindow.Id,
+                            Function(state)
+                                Dim lines As String() = If(String.Equals(state, "empty", StringComparison.Ordinal),
+                                    Array.Empty(Of String)(),
+                                    New String() {
+                                        "2026-11-25T13:10:00Z | id=c01 | controller=Pixel 8 (dev-pixel) | verb=show | outcome=done",
+                                        "2026-11-25T13:20:00Z | id=c02 | controller=Travel laptop (dev-laptop) | verb=status | outcome=refused/declined"})
+                                Return ExternalControlPage.LogDialog(New ExternalControlPorts With {
+                                    .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+                                    .ReadLog = Function(tail) lines})
+                            End Function) With {.States = {"default", "empty"}},
             New DialogScene("exchange-password-change", "ask",
                             Function(state) ExchangeAccountDialogs.PasswordChange("Home Exchange (alex)",
                                                                                   New Runtime.CompilerServices.StrongBox(Of ExchangePasswordChangeAnswer)())),

@@ -504,6 +504,11 @@
         "url": "https://serzhyale.github.io/StreamsPlayer/"
       },
       {
+        "name": "StreamsPlayer",
+        "type": "Android and Wear OS stream player",
+        "url": "https://serzhyale.github.io/StreamsPlayer_Android/"
+      },
+      {
         "name": "OneClickRunner",
         "type": "Windows tray launcher",
         "url": "https://serzhyale.github.io/OneClickRunner/"
@@ -524,6 +529,11 @@
         "url": "https://serzhyale.github.io/Tourist_Android/"
       },
       {
+        "name": "Filler",
+        "type": "Android and Wear OS storage filler",
+        "url": "https://serzhyale.github.io/Filler_Android/"
+      },
+      {
         "name": "SZA",
         "type": "Portfolio hub",
         "url": "https://sza.od.ua/"
@@ -541,10 +551,12 @@
         "doc-html-translate": "Windows ebook converter",
         "FileDO": "Windows storage CLI",
         "STREAMS Player": "Windows stream player",
+        "StreamsPlayer": "Android and Wear OS stream player",
         "OneClickRunner": "Windows tray launcher",
         "Universal Agent Kit": "AI-dev methodology",
         "DeviceInfo": "Android and Wear OS device information",
         "Tourist": "Android and Wear OS hiking kit",
+        "Filler": "Android and Wear OS storage filler",
         "SZA": "Portfolio hub"
       }
     },
@@ -557,10 +569,12 @@
         "doc-html-translate": "Конвертер книг для Windows",
         "FileDO": "CLI для проверки накопителей",
         "STREAMS Player": "Плеер стримов для Windows",
+        "StreamsPlayer": "Плеер стримов для Android и Wear OS",
         "OneClickRunner": "Лаунчер Windows в трее",
         "Universal Agent Kit": "Методология AI-разработки",
         "DeviceInfo": "Сведения об устройстве для Android и Wear OS",
         "Tourist": "Туристический набор для Android и Wear OS",
+        "Filler": "Android and Wear OS storage filler",
         "SZA": "Портфолио"
       }
     },
@@ -573,10 +587,12 @@
         "doc-html-translate": "Конвертер книг для Windows",
         "FileDO": "CLI для перевірки носіїв",
         "STREAMS Player": "Плеєр стрімів для Windows",
+        "StreamsPlayer": "Плеєр стрімів для Android і Wear OS",
         "OneClickRunner": "Лаунчер Windows у треї",
         "Universal Agent Kit": "Методологія AI-розробки",
         "DeviceInfo": "Відомості про пристрій для Android і Wear OS",
         "Tourist": "Туристичний набір для Android і Wear OS",
+        "Filler": "Android and Wear OS storage filler",
         "SZA": "Портфоліо"
       }
     }

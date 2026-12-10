@@ -879,7 +879,11 @@ Partial Public Class Table_Form
         SetRecognitionStatus(Localization.T("Скачивание языкового пакета: ") & tessLangs)
         Dim ok As Boolean = False
         Try
-            ok = Await Task.Run(Function() TesseractOcrEngine.EnsureLanguagesPublic(tessLangs, preferBest))
+            ' FMSWIN-0629 (OCR-OVERLAY 1.5 A.7): the classified failure reaches the settings
+            ' line - the five states are distinguishable in the message, not only in the log.
+            Dim result As OcrPackInstallResult = Await Task.Run(Function() TesseractOcrEngine.EnsureLanguagesPublicResult(tessLangs, preferBest))
+            ok = result.Ok
+            If Not ok Then SetRecognitionStatus(OcrPackDownload.FailureText(result.Failure, result.Language))
         Catch ex As Exception
             AppFileLogger.LogException("OCR settings: download", ex)
             SetRecognitionStatus(FailureText.Describe(ex))
@@ -887,9 +891,9 @@ Partial Public Class Table_Form
         SetOcrBusy(False)
 #End If
 
-        SetRecognitionStatus(If(ok,
-            Localization.TF("Готово: пакет {0}", tessLangs),
-            Localization.T("Не удалось скачать (нет сети?)")))
+        If ok Then
+            SetRecognitionStatus(Localization.TF("Готово: пакет {0}", tessLangs))
+        End If
     End Sub
 
     ''' <summary>The recognition (OCR pack) status: the shared line, plus - in the modern shell,

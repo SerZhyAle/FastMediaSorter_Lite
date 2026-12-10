@@ -4,6 +4,7 @@ Option Explicit On
 
 Imports System.IO
 Imports System.Runtime.InteropServices
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports fmsl.AppCommands
@@ -151,6 +152,13 @@ Partial Public Class Main_Form
 
     Private Function ExecuteAppCommand(request As CommandRequest, parsed As ParsedCommand, ByRef closeAfter As Boolean,
                                        finish As Action(Of CommandResponse)) As CommandResponse
+        ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rules 19 to 22): the `device *` verbs run off the window thread - a power verb
+        ' waits out its cancellable countdown, and no OS action needs the window - so the verb answers later, once,
+        ' through the callback, the way `open` does.
+        If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+            RunDeviceVerbAsync(request, parsed, finish)
+            Return Nothing
+        End If
         Select Case parsed.Spec.Name
             Case "status"
                 Dim data As New fmsl.AppCommands.JsonObject()
@@ -193,6 +201,29 @@ Partial Public Class Main_Form
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
         End Select
     End Function
+
+    ''' <summary>The `device *` verbs on the local command line: the shared runner (src\AppCommands\DeviceVerbs.vb) on a
+    ''' worker thread, the reply written once through <paramref name="finish"/> (the same callback the late verbs use;
+    ''' Nothing writes no reply, the same way ExecuteAppCommand without a finish writes none).</summary>
+    Private Sub RunDeviceVerbAsync(request As CommandRequest, parsed As ParsedCommand, finish As Action(Of CommandResponse))
+        Dim writer As Action(Of CommandResponse) = If(finish, Sub(response) Return)
+        Task.Run(
+            Async Function()
+                Dim response As CommandResponse = Nothing
+                Try
+                    response = Await DeviceVerbs.RunAsync(parsed, ProductNames.Compact, CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("App command: a device verb", ex)
+                    response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
+                                                         AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                End Try
+                Try
+                    writer.Invoke(response)
+                Catch ex As Exception
+                    AppFileLogger.LogException("App command: answering a device verb", ex)
+                End Try
+            End Function)
+    End Sub
 
     ' ---------------------------------------------------------------------------------------------
     ' settings open (FMSWIN-0393, 30-B1): the command line's door to one page of the Settings window.

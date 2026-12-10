@@ -10,12 +10,15 @@
     its nuspec and entries back (id, version, licence expression, the licence text and the token
     file inside the package), then builds the reference gallery application (src/UiKitGallery,
     FMSWIN-0576 P3) as one framework-dependent single-file exe and places it beside the package
-    with the glyph set it loads at run time, so what another project takes shows what the kit holds.
+    with the glyph set it loads at run time, so what another project takes shows what the kit holds,
+    then clears the Sza.UiKit entry from the NuGet global packages cache (FMSWIN-0633): the package
+    version is fixed, so a consumer that restored it earlier keeps resolving the stale cached copy
+    unless the exact entry is removed after a successful pack.
 
 .NOTES
     Exit codes:
-      0 - packed and verified (the nupkg and the gallery exe are in dist\nuget with the expected shape);
-      1 - the pack, the gallery build or a verification step failed;
+      0 - packed, verified and cache-busted (the nupkg and the gallery exe are in dist\nuget with the expected shape, and the Sza.UiKit entry is gone from the NuGet global packages cache);
+      1 - the pack, the gallery build, the cache-bust or a verification step failed;
       2 - could not verify (a project, a tool or dotnet is missing).
 #>
 [CmdletBinding()]
@@ -149,6 +152,42 @@ if ($glyphCount -lt 1) {
 if (-not (Test-Path -LiteralPath (Join-Path $feed 'UiKitGallery.exe') -PathType Leaf)) {
     Write-Host 'Pack-UiKit: FAIL (UiKitGallery.exe is not beside the package)'
     exit 1
+}
+
+# 6. bust the stale same-version cache entry (FMSWIN-0633): the package version is fixed, so a
+#    consumer that restored it earlier keeps resolving the cached copy; delete the exact
+#    global-packages entry - the folder dotnet reports, never a computed glob, never the whole
+#    cache - so the next restore re-fetches the fresh bits from the local feed
+$locals = & dotnet nuget locals global-packages -l
+if ($LASTEXITCODE -ne 0) {
+    Write-Host 'Pack-UiKit: FAIL (dotnet nuget locals global-packages -l failed)'
+    exit 1
+}
+$globalPackages = $null
+foreach ($line in $locals) {
+    if ($line -is [string] -and $line.StartsWith('global-packages:', [StringComparison]::Ordinal)) {
+        $globalPackages = $line.Substring('global-packages:'.Length).Trim()
+    }
+}
+if (-not $globalPackages) {
+    Write-Host 'Pack-UiKit: FAIL (no global-packages folder in the dotnet nuget locals output)'
+    exit 1
+}
+$cacheEntry = Join-Path $globalPackages 'sza.uikit'
+if (Test-Path -LiteralPath $cacheEntry -PathType Container) {
+    try {
+        Remove-Item -LiteralPath $cacheEntry -Recurse -Force
+    } catch {
+        Write-Host "Pack-UiKit: FAIL (the cached package copy could not be removed: $($_.Exception.Message))"
+        exit 1
+    }
+    if (Test-Path -LiteralPath $cacheEntry -PathType Container) {
+        Write-Host "Pack-UiKit: FAIL (the cached package copy is still present at $cacheEntry)"
+        exit 1
+    }
+    Write-Host "Pack-UiKit: cleared the cached package copy at $cacheEntry (same-version repack)"
+} else {
+    Write-Host "Pack-UiKit: no cached package copy at $cacheEntry"
 }
 
 Write-Host "Pack-UiKit: packed $($(Get-Item $nupkg.FullName).Name) (id Sza.UiKit, licence MIT, licence text and uikit-tokens.json inside)"

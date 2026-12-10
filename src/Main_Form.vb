@@ -899,6 +899,22 @@ Public Class Main_Form
     ''' <summary>Whether the file panel window is the active one; Nothing while it is not open. The chrome counts the
     ''' viewer as active with it. A delegate, so the chrome's tick never loads the window kit by itself.</summary>
     Private file_Panel_Active As Func(Of Boolean)
+
+    ''' <summary>
+    ''' The grid lists what the viewer holds, and a file opened from outside holds a one-file list
+    ''' until the first flip reads its folder (ModeReadsFolder never scans the external open itself).
+    ''' A video the user watches through has no flip before the panel opens, so the grid showed that
+    ''' one file alone (FMSWIN-0636). Read the folder here, exactly as the first flip does, and
+    ''' consume the pending external state - without re-displaying: the file on screen, a playing
+    ''' video included, is not touched.
+    ''' </summary>
+    Private Sub EnsureViewingListForPanel()
+        If Not was_External_Input_Previously Then Return
+        ' Probe for the owner's on-device check; removed when the ticket leaves that status.
+        AppFileLogger.WriteLine("FMSWIN-0636 probe: the panel opens over an external one-file list, reading the folder")
+        Dim is_File_Found As Boolean = True
+        LoadFilesForExternalInput(is_File_Found)
+    End Sub
 #End If
 
     Private Sub ShowImagePanelForm()
@@ -921,6 +937,9 @@ Public Class Main_Form
         If SyncKitTopMost Is Nothing Then SyncKitTopMost = AddressOf KitWindows.SyncTopMost
         ' Probe for the owner's on-screen check; removed when the ticket leaves that status.
         AppFileLogger.WriteLine("FMSWIN-0484 probe: the file panel opens as the kit window")
+        ' The grid snapshots the viewer's list: an externally opened file still holding its
+        ' one-file list must not reach it (FMSWIN-0636).
+        EnsureViewingListForPanel()
         Dim host As New FilePanelViewerHost(Me)
         Dim result As FilePanelResult = Nothing
         Try

@@ -101,6 +101,7 @@ Partial Public NotInheritable Class Localization
             "请检查 FileDO 中的磁盘、文件访问权限和服务器状态，然后刷新并重试。")
         Add("Диски .fdd..", ".fdd disks..", "Диски .fdd..", ".fdd-Laufwerke..", "Dischi .fdd..", "Discos .fdd..", "Disques .fdd..", "Discos .fdd..", "أقراص .fdd..", ".fdd डिस्क..", ".fdd ডিস্ক..", "‎.fdd ڈسک..", ".fdd 磁盘..")
         Add("Подключить .fdd..", "Connect .fdd..", "Підключити .fdd..", ".fdd verbinden..", "Collega .fdd..", "Conectar .fdd..", "Connecter .fdd..", "Conectar .fdd..", "توصيل .fdd..", ".fdd जोड़ें..", ".fdd সংযুক্ত করুন..", "‎.fdd منسلک کریں..", "连接 .fdd..")
+        Add("Подключить .fdd", "Connect .fdd", "Підключити .fdd", ".fdd verbinden", "Collega .fdd", "Conectar .fdd", "Connecter .fdd", "Conectar .fdd", "توصيل .fdd", ".fdd जोड़ें", ".fdd সংযুক্ত করুন", "‎.fdd منسلک کریں", "连接 .fdd")
         Add("Смонтированный диск..", "Mounted drive..", "Змонтований диск..", "Eingebundenes Laufwerk..", "Unità montata..", "Unidad montada..", "Lecteur monté..", "Unidade montada..", "قرص مركّب..", "माउंट किया गया ड्राइव..", "মাউন্ট করা ড্রাইভ..", "ماؤنٹ شدہ ڈرائیو..", "已挂载的驱动器..")
         Add("Владелец", "Holder", "Власник", "Besitzer", "Gestore", "Titular", "Détenteur", "Detentor", "المالك", "धारक", "ধারক", "مالک", "持有者")
         Add("Закрыть диск", "Close disk", "Закрити диск", "Laufwerk schließen", "Chiudi disco", "Cerrar disco", "Fermer le disque", "Fechar disco", "إغلاق القرص", "डिस्क बंद करें", "ডিস্ক বন্ধ করুন", "ڈسک بند کریں", "关闭磁盘")

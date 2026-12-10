@@ -196,7 +196,7 @@ $notInThisPackageTrees = @('exchange\', 'filedo\')
 # <name>.previous-<stamp>.exe is build.ps1's local rollback copy of an exe it replaced - an old
 # program, never part of a package (the same filter as Build-Installer.ps1).
 Get-ChildItem $ReleaseDir -Recurse -File |
-    Where-Object { $_.Extension -notin '.pdb', '.xml', '.log' -and $_.Name -notlike '*.previous-*.exe' } |
+    Where-Object { $_.Extension -notin '.pdb', '.xml', '.log' -and $_.Name -notlike '*.log.old' -and $_.Name -notlike '*.previous-*.exe' } |
     ForEach-Object {
         $rel  = Get-RelativePath $ReleaseDir $_.FullName
         if ($net48OnlyFiles -contains $rel) { return }

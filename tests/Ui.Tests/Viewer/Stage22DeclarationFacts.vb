@@ -232,6 +232,14 @@ Public NotInheritable Class Stage22DeclarationFacts
 
         dlg.Draft.SetValue("input", "FMSEXCH1:x=exchange.example.org:443&n=Home&i=AAAAAAAAAAAAAAAAAAAAAA")
         Assert.Equal(ExchangeEntryText.RegisterButton(), dlg.SaveCaptionFor.Invoke(dlg.Draft))
+
+        Dim emptyDlg = ExchangeAccountDialogs.Connect(String.Empty, Nothing, accepted)
+        Dim serverGroup = emptyDlg.Groups.Single(Function(g) g.Id = "server")
+        Dim destRow = serverGroup.Rows.Single(Function(r) r.Id = "destination")
+        Assert.NotNull(destRow.VisibleWhen)
+        Assert.False(destRow.VisibleWhen.Invoke())
+        emptyDlg.Draft.SetValue("input", "exchange.example.org:443")
+        Assert.True(destRow.VisibleWhen.Invoke())
     End Sub
 
     <Fact>

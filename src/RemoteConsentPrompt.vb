@@ -123,7 +123,11 @@ Friend NotInheritable Class RemoteConsentPrompt
             Case AppCommands.RemoteConformanceVerbs.ReadVerb : Return Localization.T("проверка разрешения на чтение")
             Case AppCommands.RemoteConformanceVerbs.ConfirmVerb : Return Localization.T("проверка подтверждения")
 #End If
-            Case Else : Return Clean(verb, 64)
+            Case Else
+                ' The `device *` verbs ask in the person's words (the shared runner's word table; 0.12's `device screenshot`
+                ' and `device exec` joined it in FMSWIN-0630); anything else shows the cleaned verb name.
+                If AppCommands.DeviceVerbRows.IsDeviceVerb(verb) Then Return AppCommands.DeviceVerbs.VerbWord(verb)
+                Return Clean(verb, 64)
         End Select
     End Function
 

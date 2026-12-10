@@ -1,7 +1,7 @@
 ICONOGRAPHY VENDORED ARTIFACT
 Do not hand-edit SVG files in this folder. Regenerate with tools/Sync-IconGlyphs.ps1.
-Catalog versions: ICON-SET 0.49; ICON-RENDER 0.28; ICON-EXTERNAL 0.12
-Vocabulary SHA-256: 191dba959f0c2f68ac7b84fc499583c048780c5b70385e2e9d406ad17cfbf7c9
+Catalog versions: ICON-SET 0.50; ICON-RENDER 0.28; ICON-EXTERNAL 0.12
+Vocabulary SHA-256: 58670ff372e965041cbd98ec4df57768e5c5f8094b007e456b9531ff5910a6b7
 
 action.confirm.svg  ca97ceac8371975e7f8d21d26ef404858bb137a0b18d80ed0a64d34a20903f69
 action.cancel.svg  0b2ee602dece67950e801b3df344297e311e8bc33c592c7ae8cc9f5d4195c873
@@ -66,6 +66,9 @@ action.translate.svg  df11c775889f6dbf6a1e2136695cc98502b3b75d2a8c7ac7f1fcf05a95
 action.replace.svg  0cbec1af2d9fd8ef4f9a64402f624cc1f50e4832cdf1478cbbe42186e1c6d5c7
 action.skip.svg  9df81b7fd15ca1c4ccd84ad773681ca1cfb6222d02b7afbafed3ab685d50c7a7
 action.create-shortcut.svg  fa71f7d2bb4b342901b8db53b1666667fb1d9f7f849183acade96e2808a3c025
+action.unarchive.svg  2c373a6d41dc1c24c41f9f1c077a0112fcc790282b112b953b43914d8c0361cf
+action.rotate.svg  4cf469aabfceee7799dc52ec4d904f8ff863e9e34e4ddf75137e6baee59f3a94
+action.flip.svg  ed91533d39eb44c3564e849a0d5be85d93d7a544834a04dd50fefe1933340e41
 source.exchange-server.svg  a6ce1ab932870208daf6195d4161e55918a3d00a11c6430ed8205706b10c2f6a
 feature.server-relay.svg  8ae90736bc83e90a27b5769faedd062ac9b46f0aab01ff045dad63516ac85cb5
 action.connect-device.svg  bcf97d7c9210bc956c0c8e91e6e1274f8c7fad75e427316c65a99d9615e5b7a9

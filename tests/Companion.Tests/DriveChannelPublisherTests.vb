@@ -224,6 +224,39 @@ Public Class DriveChannelPublisherTests
         Assert.Empty(CType(Obj(DriveShareRecords.BuildDevice(DeviceA, "x", "46", "windows", Nothing))("roles"), JsonArray))
     End Sub
 
+    ' ------------------------------------------------------------------------------------------ FMSWIN-0625: the item HI record members
+
+    <Fact>
+    Public Sub A_device_record_carries_its_e2eKey_and_command_capabilities_while_the_switch_is_on()
+        Dim kem As String = ExchangeDeviceKey.Generate().Kem
+        Dim switchOn As New ExchangeMemoryCommandSwitch(True)
+        Dim json As String = DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", Nothing, kem, DriveShareRecords.CommandCapabilities(kem, switchOn))
+        Dim o As JsonObject = Obj(json)
+        Dim key As JsonObject = CType(o("e2eKey"), JsonObject)
+        Assert.Equal(ExchangeDeviceKey.E2eKeyVersion, CInt(key("v")))
+        Assert.Equal(kem, CStr(key("kem")))
+        Assert.Equal({"e2e-v1", "command-v1"}, CType(o("capabilities"), JsonArray).Select(Function(c As JsonNode) CStr(c)).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub A_device_record_without_a_key_or_with_the_switch_off_carries_neither_or_only_e2e()
+        Dim kem As String = ExchangeDeviceKey.Generate().Kem
+        ' no key: neither member, whatever the switch says - a record without an e2eKey is never a recipient (item HI)
+        Dim keyless As JsonObject = Obj(DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", Nothing, "", DriveShareRecords.CommandCapabilities("", New ExchangeMemoryCommandSwitch(True))))
+        Assert.False(keyless.ContainsKey("e2eKey"))
+        Assert.False(keyless.ContainsKey("capabilities"))
+        ' a key that is no P-256 point is not a key either
+        Dim bogus As JsonObject = Obj(DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", Nothing, "not a key", DriveShareRecords.CommandCapabilities("not a key", New ExchangeMemoryCommandSwitch(True))))
+        Assert.False(bogus.ContainsKey("e2eKey"))
+        Assert.False(bogus.ContainsKey("capabilities"))
+        ' the key held, the switch off: e2e-v1 alone - command-v1 is the opt-in REMOTE-CONTROL rule 1 reads from the record
+        Dim off As JsonObject = Obj(DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", Nothing, kem, DriveShareRecords.CommandCapabilities(kem, New ExchangeMemoryCommandSwitch(False))))
+        Assert.Equal(kem, CStr(CType(off("e2eKey"), JsonObject)("kem")))
+        Assert.Equal({"e2e-v1"}, CType(off("capabilities"), JsonArray).Select(Function(c As JsonNode) CStr(c)).ToArray())
+        ' no capabilities at all: the member is not written
+        Assert.False(Obj(DriveShareRecords.BuildDevice(DeviceA, "Office PC", "46", "windows", Nothing, kem, Nothing)).ContainsKey("capabilities"))
+    End Sub
+
     ' ------------------------------------------------------------------------------------------ the plan
 
     <Fact>

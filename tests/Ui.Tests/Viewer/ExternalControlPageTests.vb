@@ -36,10 +36,10 @@ Public NotInheritable Class ExternalControlPageTests
             .Pending = pending}
 
         Dim page = ExternalControlPage.Build(fx.Context(), ports)
-        Assert.Equal({"ec-device", "ec-controllers"}, page.Above.Select(Function(g) g.Id).ToArray())
+        Assert.Equal({"ec-device", "ec-controllers", "ec-recent"}, page.Groups.Select(Function(g) g.Id).ToArray())
 
-        Dim deviceGroup = page.Above(0)
-        Dim controllersGroup = page.Above(1)
+        Dim deviceGroup = page.Groups(0)
+        Dim controllersGroup = page.Groups(1)
         Assert.Null(controllersGroup.OpenWhen.Invoke())
 
         Dim swRow = Assert.IsType(Of BoolSetting)(deviceGroup.Rows.Single(Function(r) r.Id = "external_control_switch"))
@@ -55,7 +55,8 @@ Public NotInheritable Class ExternalControlPageTests
         Await reqAction.Commands(0).Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession()))
         Assert.Equal(CType(True, Boolean?), answered)
 
-        Dim logList = Assert.IsType(Of ListSpec(Of ExternalControlLogRow))(page.List)
+        Dim logRow = Assert.IsType(Of ListSetting)(page.Groups(2).Rows.Single(Function(r) r.Id = "ec-log-list"))
+        Dim logList = Assert.IsType(Of ListSpec(Of ExternalControlLogRow))(logRow.List)
         Assert.Equal("externalControlLog", logList.Id)
         Assert.Equal({"time", "device", "request", "result"}, logList.Columns.Select(Function(c) c.Id).ToArray())
         Dim logRows = Await logList.Load.Invoke(CancellationToken.None)

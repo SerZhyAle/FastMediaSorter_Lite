@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:kit="clr-namespace:Sza.UiKit"
                     xmlns:lists="clr-namespace:Sza.UiKit.Lists"
+                    xmlns:glyphs="clr-namespace:Sza.UiKit.Glyphs"
                     xmlns:controls="clr-namespace:Sza.UiKit.Controls">
     <!-- 04-E begin: CommandBar -->
     <ControlTemplate x:Key="Kit.CommandBarTemplate" TargetType="{x:Type controls:KitCommandBar}">
@@ -52,7 +53,7 @@
     </Style>
     <Style x:Key="Kit.DestructiveCommand" TargetType="{x:Type Button}" BasedOn="{StaticResource Kit.FramedCommand}">
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
-        <Setter Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="BorderBrush" Value="{DynamicResource Theme.Hairline}" />
@@ -125,7 +126,7 @@
         </Style.Triggers>
     </Style>
     <Style x:Key="Kit.DestructiveMenuItem" TargetType="{x:Type MenuItem}" BasedOn="{StaticResource Kit.CommandMenuItem}">
-        <Setter Property="Foreground" Value="{DynamicResource Theme.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
     </Style>
     <Style x:Key="Kit.MenuMutedText" TargetType="{x:Type TextBlock}">
         <Setter Property="Foreground" Value="{DynamicResource Theme.TextMuted}" />
@@ -516,6 +517,113 @@
         <Setter Property="Padding" Value="{DynamicResource Metric.ButtonPadding}" />
     </Style>
     <!-- 04-L end: Tiles -->
+
+    <!-- 04-M begin: ToneGlyph (FMSWIN-0643: on a selected row the tone glyph follows the row's own
+         selection ink - the ink its text takes - instead of its tone, which reads under the
+         ICON-RENDER rule 3 glyph floor on the selection fills. A null Ink makes KitGlyph fall back
+         to the inherited Foreground: SelectionInk on the focused selected row, TextPrimary on the
+         unfocused one, the system pair in a contrast theme.) -->
+    <Style x:Key="Kit.ToneGlyph.Ok" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.Success}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.ToneGlyph.Info" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.Info}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.ToneGlyph.Warning" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.WarningGlyph}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.ToneGlyph.Danger" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.Danger}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <!-- FMSWIN-0649: remaining fixed-ink glyph and text styles of a selectable kit list row.
+         Glyph styles clear Ink so KitGlyph falls back to the row's inherited Foreground; text
+         styles bind Foreground to the ancestor KitListBoxItem.Foreground (setting null on a
+         TextBlock paints transparent text instead of inheriting). -->
+    <Style x:Key="Kit.ToneGlyph.Marked" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.Link}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.TilePlaceholderGlyph" TargetType="{x:Type glyphs:KitGlyph}">
+        <Setter Property="Ink" Value="{DynamicResource Theme.TextMuted}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Ink" Value="{x:Null}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Ok" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.SuccessInk}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Info" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.InfoInk}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Warning" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.WarningInk}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Danger" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Marked" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.Link}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="Kit.RowText.Muted" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextMuted}" />
+        <Style.Triggers>
+            <Trigger Property="lists:KitListBoxItem.InSelectedRow" Value="True">
+                <Setter Property="Foreground" Value="{Binding Path=Foreground, RelativeSource={RelativeSource AncestorType={x:Type lists:KitListBoxItem}}}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <!-- 04-M end: ToneGlyph -->
 
     <!-- 04-N begin: Tree -->
     <ControlTemplate x:Key="Kit.TreeTemplate" TargetType="{x:Type controls:KitTree}">

@@ -64,7 +64,7 @@ if ($themes.Count -ne 3 -or $themes -cnotcontains 'light' -or $themes -cnotconta
 }
 foreach ($theme in $themes) {
     $count = @($tokens.themes.$theme.roles.PSObject.Properties.Name).Count
-    if ($count -ne 38) { $problems.Add("theme $theme carries $count roles, expected 38") }
+    if ($count -ne 45) { $problems.Add("theme $theme carries $count roles, expected 45") }
 }
 if ($profiles.Count -ne 2 -or $profiles -cnotcontains 'ordinary' -or $profiles -cnotcontains 'compact') {
     $problems.Add("profiles are $($profiles -join ', ')")

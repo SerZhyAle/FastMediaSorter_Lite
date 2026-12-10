@@ -102,7 +102,7 @@ Namespace Dialogs
                 .Margin = New Thickness(0, m.GroupGap, 0, 0),
                 .Visibility = Visibility.Collapsed
             }
-            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.Danger")
+            _errorText.SetResourceReference(TextBlock.ForegroundProperty, "Theme.DangerInk")
             _root.Children.Add(_errorText)
             If Not String.IsNullOrEmpty(spec.InitialMessage) Then
                 ShowError(spec.InitialMessage)

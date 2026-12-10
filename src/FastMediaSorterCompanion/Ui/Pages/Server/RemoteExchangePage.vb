@@ -120,7 +120,7 @@ Friend NotInheritable Class RemoteExchangePage
         Return New SettingGroup("connection", Localization.T("Подключение")) With {
             .InitiallyOpen = True,
             .Rows = New SettingBase() {
-                New ChoiceSetting("remote.conn.target", Localization.T("Сервер:")) With {
+                New ChoiceSetting("remote.conn.target", Localization.T("Сервер")) With {
                     .Style = ChoiceStyle.DropDown,
                     .Choices = Function() rc.TargetChoices(),
                     .Read = Function() rc.SelectedTargetIdOrNothing(),
@@ -137,7 +137,7 @@ Friend NotInheritable Class RemoteExchangePage
                                 If rc.StoppedByCert OrElse rc.Phase = RemoteAdminPhase.Disabled Then Return Tone.Danger
                                 Return Tone.Info
                             End Function},
-                New InfoSetting("remote.conn.fp", Localization.T("Отпечаток сертификата сервера:")) With {
+                New InfoSetting("remote.conn.fp", Localization.T("Отпечаток сертификата сервера")) With {
                     .IsData = True,
                     .LtrValue = True,
                     .Value = Function()
@@ -579,7 +579,7 @@ Friend NotInheritable Class RemoteExchangePage
             .HeaderCommands = New KitCommand() {refreshCmd},
             .Rows = New SettingBase() {
                 LastKnownRow("remote.devices.last", Function() Not rc.CardsLive AndAlso rc.HasDevicesRows),
-                New ChoiceSetting("remote.devices.account", Localization.T("Учётная запись:")) With {
+                New ChoiceSetting("remote.devices.account", Localization.T("Учётная запись")) With {
                     .Style = ChoiceStyle.DropDown,
                     .Choices = Function() rc.AccountChoices(),
                     .Read = Function() rc.SelectedDevicesLoginOrNothing(),

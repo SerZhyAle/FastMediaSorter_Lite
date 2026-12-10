@@ -11,11 +11,12 @@ func TestSettingsAppIDsIncludeFmsWeb(t *testing.T) {
 		t.Fatalf("SettingsAppIDFor(fms-web) = %q, want %q", got, "fms_web")
 	}
 	want := map[string]string{
-		"fms_win":       "fms-windows",
-		"fms_a":         "fms-android",
-		"cyrflip":       "cyrflip-windows",
-		"streamsplayer": "streamsplayer-windows",
-		"fms_web":       "fms-web",
+		"fms_win":         "fms-windows",
+		"fms_a":           "fms-android",
+		"cyrflip":         "cyrflip-windows",
+		"streamsplayer":   "streamsplayer-windows",
+		"streamsplayer_a": "streamsplayer-android",
+		"fms_web":         "fms-web",
 	}
 	ids := SettingsAppIDs()
 	if len(ids) != len(want) {

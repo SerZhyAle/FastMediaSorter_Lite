@@ -65,7 +65,7 @@ Friend NotInheritable Class LiveFfmpegArgs
                 args.Append(":(ow-iw)/2:(oh-ih)/2")
             End If
         End If
-        args.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -bf 0")
+        args.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -bf 0 -pix_fmt yuv420p")
         args.Append(" -g ").Append(GopSize(options))
         args.Append(" -b:v ").Append(options.VideoBitrateKbps.ToString(Globalization.CultureInfo.InvariantCulture)).Append("k")
         If options.WithAudio Then

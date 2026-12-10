@@ -152,6 +152,7 @@ Friend NotInheritable Class ManagerPageContext
                 .Server = ServerAdminContext.Shared,
                 .ReadServerFeatures = AddressOf ServerFeatures.IsEnabled,
                 .ReadWorkerAvailable = AddressOf WorkerProcess.IsAvailable,
+                .ReadWorkerStatus = Function(ct) ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(ct),
                 .RaisePartsChanged = Sub() KitHost.Current.ReportPartsChanged(),
                 .Folders = s_liveFolders.Value,
                 .PhoneCode = s_livePhoneCode.Value,
@@ -219,9 +220,11 @@ Friend NotInheritable Class ManagerPageContext
         Return NetworkStateText.PortLine(LastStatus, NetworkBaseline, OpenedWithPort)
     End Function
 
-    Friend Function RefreshNetworkAsync(ct As CancellationToken) As Task
-        If IsFixture Then Return Task.CompletedTask
-        Return Task.Run(
+    Friend Async Function RefreshNetworkAsync(ct As CancellationToken) As Task
+        If IsFixture AndAlso ReadWorkerStatus Is Nothing Then Return
+        Await EnsureWorkerStatusAsync(ct)
+        If IsFixture Then Return
+        Await Task.Run(
             Sub()
                 NetworkBaseline = NetworkPolicyBaseline.Read(LastStatus)
                 NetworkServiceHost = ServerFeatures.IsSystemServiceHost()
@@ -267,13 +270,31 @@ Friend NotInheritable Class ManagerPageContext
         End Set
     End Property
 
+    Private _loadedWorkerStatus As WorkerStatus
+
+    ''' <summary>Reads the worker status on demand when <see cref="LastStatus"/> is Nothing (fixture seam).</summary>
+    Friend Property ReadWorkerStatus As Func(Of CancellationToken, Task(Of WorkerStatus))
+
     Friend ReadOnly Property LastStatus As WorkerStatus
         Get
             If Folders.Status IsNot Nothing Then Return Folders.Status
+            If _loadedWorkerStatus IsNot Nothing Then Return _loadedWorkerStatus
             If Snapshot IsNot Nothing AndAlso Snapshot.LastWorkerStatus IsNot Nothing Then Return Snapshot.LastWorkerStatus
             Return If(IsFixture, Nothing, ManagerSnapshotService.Instance.LastWorkerStatus)
         End Get
     End Property
+
+    ''' <summary>Ensures <see cref="LastStatus"/> is populated when sharing is enabled and the worker payload is present,
+    ''' so a page opened directly without visiting «folders» sees live worker capabilities and state.</summary>
+    Friend Async Function EnsureWorkerStatusAsync(ct As CancellationToken) As Task(Of WorkerStatus)
+        Dim existing As WorkerStatus = LastStatus
+        If existing IsNot Nothing Then Return existing
+        If Not ServerFeaturesOn OrElse Not WorkerAvailable Then Return Nothing
+        If ReadWorkerStatus Is Nothing Then Return Nothing
+        Dim loaded As WorkerStatus = Await ReadWorkerStatus.Invoke(ct)
+        If loaded IsNot Nothing Then _loadedWorkerStatus = loaded
+        Return LastStatus
+    End Function
 
     ''' <summary>Fixture seam overriding <see cref="BroadcastsOffered"/>.</summary>
     Friend Property ReadBroadcastsOffered As Func(Of Boolean)
@@ -539,8 +560,22 @@ Friend NotInheritable Class ManagerPageContext
         Return False
     End Function
 
-    Private Shared Async Function RefreshPhoneLiveAsync(ctx As ManagerPageContext, ct As CancellationToken) As Task
-        ctx.Intake.CameraAvailable = Await Task.Run(Function() CameraCaptureSource.EnumerateCameras().Count > 0, ct)
+    Private Shared Function RefreshPhoneLiveAsync(ctx As ManagerPageContext, ct As CancellationToken) As Task
+        Return RefreshPhoneCoreAsync(ctx, Function() CameraCaptureSource.EnumerateCameras().Count > 0, ct)
+    End Function
+
+    ''' <summary>Refreshes camera availability, loads folder status if not yet loaded, and runs the phone access check.</summary>
+    Friend Shared Async Function RefreshPhoneCoreAsync(ctx As ManagerPageContext,
+                                                       hasCamera As Func(Of Boolean),
+                                                       ct As CancellationToken) As Task
+        If ctx Is Nothing Then Return
+        If hasCamera IsNot Nothing Then
+            ctx.Intake.CameraAvailable = Await Task.Run(hasCamera, ct)
+        End If
+        ' A direct visit to «phone» can arrive before «folders» or Add-resource loaded the status.
+        If ctx.ServerFeaturesOn AndAlso ctx.WorkerAvailable AndAlso ctx.Folders.Status Is Nothing Then
+            Await ctx.Folders.Load(ct)
+        End If
         Await ctx.PhoneCheck.RunAsync(ctx.Folders.Rows, ctx.LastStatus, ct)
     End Function
 
@@ -595,6 +630,25 @@ Friend NotInheritable Class ManagerPageContext
             Return WorkerAvailable AndAlso Folders.Status IsNot Nothing AndAlso Not Folders.Busy
         End Get
     End Property
+
+    ''' <summary>The disks list's load: ensures the worker status is known before reading the disk list, and requests a
+    ''' page/rail refresh when capabilities or header state changed during the load.</summary>
+    Friend Async Function LoadDisksAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of SharedDisk))
+        Dim beforeSupported As Boolean = DiskSharingSupported()
+        Dim beforeAutostart As Boolean = DiskSharingSupported("disk-autostart")
+        Dim beforeHead As String = DiskText.HeadText(LastStatus, Disks).Text
+        Await EnsureWorkerStatusAsync(ct)
+        Dim rows As IReadOnlyList(Of SharedDisk) = Await Disks.Load(ct)
+        Dim afterSupported As Boolean = DiskSharingSupported()
+        Dim afterAutostart As Boolean = DiskSharingSupported("disk-autostart")
+        Dim afterHead As String = DiskText.HeadText(LastStatus, Disks).Text
+        If beforeSupported <> afterSupported OrElse
+           beforeAutostart <> afterAutostart OrElse
+           Not String.Equals(beforeHead, afterHead, StringComparison.Ordinal) Then
+            RefreshLater(PageSession)
+        End If
+        Return rows
+    End Function
 
     ''' <summary>The list's load: the page's head rows are drawn before the load ends, so a load that changed what
     ''' they say asks for one more refresh. Also runs the once-per-process served-folder grant offer (slice 11-H).</summary>
@@ -749,29 +803,18 @@ Friend NotInheritable Class ManagerPageContext
         Return result
     End Function
 
-    ''' <summary>The old dialog of one folder's outside access, by (owner window, row); used while the publishing
-    ''' page is not declared. Nothing in a fixture.</summary>
-    Friend Property OpenOldOutsideAccess As Action(Of IntPtr, FolderRow)
-
-    ''' <summary>«Доступ извне..» is drawn where the publishing page is declared, or where the exchange account is
-    ''' installed and the old dialog can be opened (ticket FMSWIN-0466).</summary>
+    ''' <summary>«Доступ извне..» is drawn where the publishing page is declared.</summary>
     Friend Function PublishingAvailability() As Availability
-        Dim reachable As Boolean = PublishingPageDeclared() OrElse
-            (OpenOldOutsideAccess IsNot Nothing AndAlso Parts IsNot Nothing AndAlso Parts.Has("exchange-account"))
-        Return If(reachable, Availability.Ready, Availability.Absent)
+        Return If(PublishingPageDeclared(), Availability.Ready, Availability.Absent)
     End Function
 
     Friend Function OpenOutsideAccessAsync(session As IPageSession, row As FolderRow) As Task
-        If session Is Nothing Then Return Task.CompletedTask
-        If PublishingPageDeclared() Then
-            If row IsNot Nothing Then
-                Dim shareName As String = If(String.IsNullOrEmpty(row.Name), FolderText.DisplayName(row.HostPath), row.Name)
-                Publishing.RequestOutsideFolder(shareName)
-            End If
-            session.Navigate("exchange-publishing", "outside")
-        ElseIf row IsNot Nothing Then
-            OpenOldOutsideAccess?.Invoke(session.OwnerHandle, row)
+        If session Is Nothing OrElse Not PublishingPageDeclared() Then Return Task.CompletedTask
+        If row IsNot Nothing Then
+            Dim shareName As String = If(String.IsNullOrEmpty(row.Name), FolderText.DisplayName(row.HostPath), row.Name)
+            Publishing.RequestOutsideFolder(shareName)
         End If
+        session.Navigate("exchange-publishing", "outside")
         Return Task.CompletedTask
     End Function
 

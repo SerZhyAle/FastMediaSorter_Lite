@@ -192,16 +192,9 @@ sealed record Topic(string Name, bool Viewer, Func<Form> Create, string State,
 static partial class Topics
 {
     internal static List<Topic> All() =>
-        Core().Concat(ViewerA()).Concat(ViewerB()).Concat(ManagerA()).Concat(ManagerB()).Concat(Exchange()).ToList();
+        Core().Concat(ViewerA()).ToList();
 
-    static IEnumerable<Topic> Core() => new[]
-    {
-        new Topic("live-broadcast", true, () => Program.ViewerForm("LiveBroadcast_Form"),
-            "receiver with nothing pasted; Connect not pressed"),
-        new Topic("share-live-broadcast", false, () => new Manager.Live_Broadcast_Form(),
-            "producer before Start; no capture source opened"),
-        new Topic("share-settings-drive", false, () => new Manager.Share_Settings_Form(null, Manager.SettingsDestination.Manager),
-            "Manager settings, Google Drive page, not signed in",
-            form => ((Manager.Share_Settings_Form)form).SelectSettingsPage("drive")),
-    };
+    // All three Core rows were retired WinForms windows, deleted in FMSWIN-0475/FMSWIN-0485; FMSWIN-0673 removed
+    // them. The kit windows are captured by tools/Capture-UiWindow.ps1 -Shown.
+    static IEnumerable<Topic> Core() => Array.Empty<Topic>();
 }

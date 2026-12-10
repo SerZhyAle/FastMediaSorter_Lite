@@ -283,9 +283,15 @@ Public Class AppCommandsConformanceTests
 
     <Fact>
     Public Sub C10_refuse_verbs_with_nothing_running_are_exit_11()
+        ' FMSWIN-0625: the device verbs refuse on a cold start too (REMOTE-CONTROL 0.11: they are answered by the
+        ' running viewer, never by starting it); FMSWIN-0630 adds `device screenshot` and `device exec` (0.12 rules 26 and 27).
         Dim refuse As String() = VerbsOf("refuse")
         Assert.Equal({"status", "file current", "file next", "file previous", "file first", "file last", "file goto",
-                      "slideshow start", "slideshow stop", "screenshot window"}, refuse)
+                      "slideshow start", "slideshow stop", "screenshot window",
+                      "device status", "device volume-get", "device volume-set", "device media-control",
+                      "device lock", "device screen-off", "device keep-awake", "device brightness-set",
+                      "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
+                      "device power-cancel", "device restart", "device shutdown", "device exec"}, refuse)
         Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
         Dim otherwise As String = Slice(noTarget, "Case Else", "End Select")
         Assert.Contains("CommandReasons.NotRunning", otherwise)

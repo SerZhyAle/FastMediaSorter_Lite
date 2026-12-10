@@ -523,6 +523,69 @@ Public Class ExchangeDriveQueueTests
         Assert.Empty(replies)
     End Function
 
+    ' ------------------------------------------------------------------------------------------ FMSWIN-0625: the Drive command carrier (DEVICE-EXCHANGE 1.30 items HH, HJ)
+
+    <Fact>
+    Public Async Function A_command_round_trip_is_payload_less_addressed_by_id_and_cleaned_by_both_sides() As Task
+        Dim rig As New DriveRig()
+        Dim controller As Device = NewDevice(rig, IdA, "Phone")
+        Dim pc As Device = NewDevice(rig, IdB, "Office PC")
+
+        ' the controller chose the request id: the box is sealed to the context command:<requestId> (item HH)
+        Dim requestId As String = ExchangeDrivePackets.NewPacketId()
+        Dim sent As ExchangeDriveSendResult = Await controller.Queue.SendCommandRequestAsync(requestId, "{""v"":1,""from"":""key""}", IdB, "Office PC", CancellationToken.None)
+        Assert.True(sent.Succeeded)
+        Assert.Equal(requestId, sent.PacketId)
+
+        ' the manifest alone commits the packet: no payload file was written and none is expected
+        Dim poll As ExchangeDriveQueuePoll = Await PollOf(pc)
+        Dim command As ExchangeDrivePacket = Assert.Single(pc.Queue.CommandsForThisDevice(poll))
+        Assert.Equal(ExchangeDrivePayloadKind.CommandRequest, command.Manifest.PayloadKind)
+        Assert.Equal(requestId, command.PacketId)
+        Assert.Equal(IdA, command.Manifest.SenderDeviceId)
+        Assert.Equal(900, ExchangeDrivePackets.LifetimeSeconds(command.Manifest))
+        Assert.Empty(command.PayloadFiles)
+
+        ' the answer is a COMMAND_RESULT addressed to the controller, who deletes it on receipt (item HJ)
+        Dim answer As ExchangeDriveSendResult = Await pc.Queue.SendCommandResultAsync(requestId, "{""v"":1,""answer"":{}}", IdA, "Phone", CancellationToken.None)
+        Assert.True(answer.Succeeded)
+        Dim controllerPoll As ExchangeDriveQueuePoll = Await PollOf(controller)
+        Dim result As ExchangeDrivePacket = Assert.Single(controllerPoll.Packets.Where(
+            Function(p As ExchangeDrivePacket) p.Manifest.PayloadKind = ExchangeDrivePayloadKind.CommandResult).ToList())
+        Assert.Equal(requestId, result.Manifest.InReplyTo)
+        Assert.Equal(IdA, result.Manifest.TargetDeviceId)
+        Assert.Equal(86400, ExchangeDrivePackets.LifetimeSeconds(result.Manifest))
+        Await controller.Queue.DeletePacketAsync(result, CancellationToken.None)
+
+        ' the target deletes its request once it has answered (item HJ: the one file of the folder it did not write)
+        Await pc.Queue.DeletePacketAsync(command, CancellationToken.None)
+        Assert.Empty(rig.Drive.Children(QueueFolder(rig).Id))
+    End Function
+
+    <Fact>
+    Public Async Function A_command_of_another_device_or_of_this_one_is_not_this_devices_to_take() As Task
+        Dim rig As New DriveRig()
+        Dim controller As Device = NewDevice(rig, IdA, "Phone")
+        Dim pc As Device = NewDevice(rig, IdB, "Office PC")
+        Dim third As Device = NewDevice(rig, IdC, "Laptop")
+
+        ' addressed to a third device: it stands in the queue, but only that device takes it
+        Await controller.Queue.SendCommandRequestAsync(ExchangeDrivePackets.NewPacketId(), "{}", IdC, "Laptop", CancellationToken.None)
+        Assert.Empty(pc.Queue.CommandsForThisDevice(Await PollOf(pc)))
+        Assert.Single(third.Queue.CommandsForThisDevice(Await PollOf(third)))
+
+        ' a sender is not its own recipient, a command addressed to this device included
+        Await pc.Queue.SendCommandRequestAsync(ExchangeDrivePackets.NewPacketId(), "{}", IdB, "Office PC", CancellationToken.None)
+        Dim poll As ExchangeDriveQueuePoll = Await PollOf(pc)
+        Assert.Single(poll.Packets.Where(Function(p As ExchangeDrivePacket) p.Manifest.SenderDeviceId = IdB).ToList())
+        Assert.Empty(pc.Queue.CommandsForThisDevice(poll))
+
+        ' the ids are of the wire's own forms (item HH): anything else is refused before a byte goes up
+        Await Assert.ThrowsAsync(Of ArgumentException)(Function() pc.Queue.SendCommandRequestAsync("not an id!", "{}", IdA, "Phone", CancellationToken.None))
+        Await Assert.ThrowsAsync(Of ArgumentException)(Function() pc.Queue.SendCommandRequestAsync(ExchangeDrivePackets.NewPacketId(), "{}", "bad device", "Phone", CancellationToken.None))
+        Await Assert.ThrowsAsync(Of ArgumentException)(Function() pc.Queue.SendCommandResultAsync("bad request!", "{}", IdA, "Phone", CancellationToken.None))
+    End Function
+
     ' ------------------------------------------------------------------------------------------ the handled set
 
     <Fact>

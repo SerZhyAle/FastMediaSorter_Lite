@@ -4,7 +4,17 @@ Imports System.Windows.Media
 Namespace Host
 
     ''' <summary>The colours of one theme state: the 18 roles of ThemeRole plus the derived roles of STYLE_FINAL 6.2.
-    ''' Immutable. Role names are the strings of BaseRoles and DerivedRoles; a resource key is "Theme." + name.</summary>
+    ''' Immutable. Role names are the strings of BaseRoles and DerivedRoles; a resource key is "Theme." + name.
+    ''' The APP-STYLE 0.13 status roles (contract "Status surfaces use five additional palette roles") map to
+    ''' this palette as: status.ok.fill = SuccessTint, status.warning.fill = WarningTint,
+    ''' status.error.fill = DangerTint, status.unknown.fill = StatusUnknownFill, status.ink = StatusInk -
+    ''' the product spelling of the contract's names, as the contract's own table spells surface.raised
+    ''' "SurfaceBrush". The SuccessInk, InfoInk, WarningInk and DangerInk roles are the readable text inks of
+    ''' the four states (APP-STYLE 0.10 section 10: measure normal text against actual fills at least 4.5:1);
+    ''' the WarningGlyph role is the glyph tone of the warning state - the base tone where it holds
+    ''' ICON-RENDER rule 3's 3:1 glyph floor on the kit's glyph surfaces, otherwise the nearest hue-kept
+    ''' interpolation of the pinned day tone (FMSWIN-0634); the base Success, Info, Warning and Danger
+    ''' roles stay the mark and fill tones of ICON-RENDER.</summary>
     Public NotInheritable Class KitPalette
 
         Private Shared ReadOnly _baseRoles As IReadOnlyList(Of String) = New ReadOnlyCollection(Of String)(New String() {
@@ -48,11 +58,23 @@ Namespace Host
             "CropFrameInk",
             "CropShade",
             "CropOutlineLight",
-            "CropOutlineDark"
+            "CropOutlineDark",
+            "SuccessInk",
+            "InfoInk",
+            "WarningInk",
+            "DangerInk",
+            "StatusInk",
+            "StatusUnknownFill",
+            "WarningGlyph"
         })
 
         Private Shared ReadOnly FallbackDarkAccent As Color = Color.FromRgb(&H0, &H67, &HC0)
         Private Shared ReadOnly FallbackLightAccent As Color = Color.FromRgb(&H0, &H78, &HD7)
+
+        ''' <summary>The kit's light selected surface (surface.selected of APP-STYLE section 4): the one
+        ''' declaration of the value, read by the runtime host bridge and the design-time light theme alike
+        ''' (FMSWIN-0628 - a themed colour is never declared a second time outside the palette).</summary>
+        Public Shared ReadOnly LightSelectedSurface As Color = Color.FromRgb(&HCC, &HE4, &HF7)
 
         Private ReadOnly _isDark As Boolean
         Private ReadOnly _isHighContrast As Boolean
@@ -102,6 +124,25 @@ Namespace Host
                 Return _derivedRoles
             End Get
         End Property
+
+        ''' <summary>The base roles of a Windows contrast theme (APP-STYLE 0.13: in high contrast use
+        ''' system window, window-text and disabled-text colours, with the state conveyed by glyph and
+        ''' accessible word). The status literals of the light table never reach a contrast theme: the four
+        ''' state roles resolve to the system window-text role the bridge already carries. Returns a copy;
+        ''' the input dictionary is not modified.</summary>
+        Public Shared Function HighContrastBase(base As IReadOnlyDictionary(Of String, Color)) As IReadOnlyDictionary(Of String, Color)
+            If base Is Nothing Then Throw New ArgumentNullException(NameOf(base))
+            Dim adjusted As New Dictionary(Of String, Color)(base, StringComparer.Ordinal)
+            Dim windowText As Color
+            If Not adjusted.TryGetValue("TextPrimary", windowText) Then
+                Throw New ArgumentException("Missing base role: TextPrimary", NameOf(base))
+            End If
+            adjusted("Success") = windowText
+            adjusted("Info") = windowText
+            adjusted("Warning") = windowText
+            adjusted("Danger") = windowText
+            Return adjusted
+        End Function
 
         Public Function ColorOf(role As String) As Color
             If role Is Nothing Then Throw New ArgumentException("Unknown role.", NameOf(role))
@@ -180,6 +221,16 @@ Namespace Host
                 _colors("CropShade") = surfaceWindow
                 _colors("CropOutlineLight") = textPrimary
                 _colors("CropOutlineDark") = surfaceWindow
+                ' The status roles of APP-STYLE 0.13 in a contrast theme: system colours only, the state
+                ' told by glyph and accessible word. The inks are the window-text role and the unknown
+                ' fill is the window surface, so no product status literal reaches a contrast theme.
+                _colors("SuccessInk") = textPrimary
+                _colors("InfoInk") = textPrimary
+                _colors("WarningInk") = textPrimary
+                _colors("DangerInk") = textPrimary
+                _colors("StatusInk") = textPrimary
+                _colors("StatusUnknownFill") = surfaceWindow
+                _colors("WarningGlyph") = textPrimary
                 Return
             End If
 
@@ -205,7 +256,85 @@ Namespace Host
             _colors("CropShade") = Color.FromArgb(120, 0, 0, 0)
             _colors("CropOutlineLight") = Colors.White
             _colors("CropOutlineDark") = Colors.Black
+
+            ' The APP-STYLE 0.13 unknown fill (status.unknown.fill): a neutral muted tint. No unknown
+            ' state surface ships yet; the role is declared because the product has state-filled surfaces.
+            _colors("StatusUnknownFill") = Blend(textMuted, surfaceWindow, 0.12)
+            ' status.ink (APP-STYLE 0.13): the one ink that must reach 4.5:1 on every fill used for text.
+            _colors("StatusInk") = textPrimary
+            ' The readable text inks of the four states: the mark tone itself when the family already
+            ' passes, otherwise interpolated toward black (light) or white (dark) with the hue kept.
+            _colors("SuccessInk") = ReadableStatusInk(success)
+            _colors("InfoInk") = ReadableStatusInk(info)
+            _colors("WarningInk") = ReadableStatusInk(warning)
+            _colors("DangerInk") = ReadableStatusInk(danger)
+            ' The glyph tone of the warning state (FMSWIN-0634): the pinned day tone EF6C00 holds the
+            ' ICON-RENDER rule 3 glyph floor of 3:1 on white but not on the light row and band surfaces
+            ' darker than white, so the glyph takes the same hue-kept interpolation the text inks take, at
+            ' the glyph floor. The other three states hold on the base tones and have no glyph role.
+            _colors("WarningGlyph") = ReadableTone(warning, 3.0, GlyphSurfaces())
         End Sub
+
+        ''' <summary>The surfaces a status ink can be drawn on: the neutral surfaces of rows, notes and
+        ''' captions plus every status fill (the state strips, the notices, the draft bar). Measured as
+        ''' one family, so a single ink per theme and state holds everywhere the kit draws it.</summary>
+        Private Function TextSurfaces() As Color()
+            Return {
+                _colors("SurfaceWindow"),
+                _colors("SurfaceRaised"),
+                _colors("SurfaceSunken"),
+                _colors("Control"),
+                _colors("Band"),
+                _colors("RowAlternate"),
+                _colors("InfoTint"),
+                _colors("SuccessTint"),
+                _colors("WarningTint"),
+                _colors("DangerTint"),
+                _colors("LockTint"),
+                _colors("StatusUnknownFill")
+            }
+        End Function
+
+        ''' <summary>The base tone when it already reads the floor on every surface, otherwise the nearest
+        ''' interpolation toward black (the light theme) or white (the dark theme) that does - the same
+        ''' adjustment the WinForms path makes through ThemePalette.ReadableText, with the hue kept.</summary>
+        Private Function ReadableStatusInk(tone As Color) As Color
+            Return ReadableTone(tone, 4.5, TextSurfaces())
+        End Function
+
+        Private Function ReadableTone(tone As Color, floor As Double, surfaces As Color()) As Color
+            If HoldsToneContrast(tone, floor, surfaces) Then Return tone
+            Dim endpoint As Color = If(_isDark, Color.FromRgb(255, 255, 255), Color.FromRgb(0, 0, 0))
+            For stepIndex As Integer = 1 To 100
+                Dim candidate As Color = Blend(tone, endpoint, 1.0 - (stepIndex / 100.0))
+                If HoldsToneContrast(candidate, floor, surfaces) Then Return candidate
+            Next
+            Return endpoint
+        End Function
+
+        Private Shared Function HoldsToneContrast(tone As Color, floor As Double, surfaces As Color()) As Boolean
+            For Each surface As Color In surfaces
+                If Contrast(tone, surface) < floor Then Return False
+            Next
+            Return True
+        End Function
+
+        ''' <summary>The neutral surfaces a tone glyph can be drawn on: the plain, alternate, hovered and
+        ''' band rows of the lists and the status band of the window. Measured as one family, so one glyph
+        ''' tone per theme and state holds everywhere the kit draws it (ICON-RENDER rule 3). The selected
+        ''' row's fill is not part of the family: on a selection every tone glyph keeps its tone
+        ''' (FMSWIN-0643).</summary>
+        Private Function GlyphSurfaces() As Color()
+            Return {
+                _colors("SurfaceWindow"),
+                _colors("SurfaceRaised"),
+                _colors("SurfaceSunken"),
+                _colors("Control"),
+                _colors("ControlHover"),
+                _colors("Band"),
+                _colors("RowAlternate")
+            }
+        End Function
 
         Private Function ComputeSelectionFill(accent As Color, surfaceRaised As Color, accentInk As Color) As Color
             If _isDark AndAlso SameRgb(accent, FallbackDarkAccent) Then

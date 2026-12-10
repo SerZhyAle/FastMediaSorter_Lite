@@ -38,7 +38,7 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function InputLabel() As String
-        Return Localization.T("Строка подключения или адрес сервера:")
+        Return Localization.T("Строка подключения или адрес сервера")
     End Function
 
     Friend Shared Function PasteButton() As String
@@ -64,11 +64,11 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function LoginLabel() As String
-        Return Localization.T("Логин:")
+        Return Localization.T("Логин")
     End Function
 
     Friend Shared Function PasswordLabel() As String
-        Return Localization.T("Пароль:")
+        Return Localization.T("Пароль")
     End Function
 
     Friend Shared Function ConnectButton() As String
@@ -87,7 +87,7 @@ Friend NotInheritable Class ExchangeEntryText
 
     ''' <summary>The new password is typed twice; the label of the second field.</summary>
     Friend Shared Function PasswordTwiceLabel() As String
-        Return Localization.T("Пароль ещё раз:")
+        Return Localization.T("Пароль ещё раз")
     End Function
 
     ''' <summary>The words of one row of the common message table (item CZ) in the current language, as the table has them (item DA).
@@ -325,15 +325,15 @@ Friend NotInheritable Class ExchangeEntryText
     End Function
 
     Friend Shared Function ChangePasswordOldLabel() As String
-        Return Localization.T("Старый пароль:")
+        Return Localization.T("Старый пароль")
     End Function
 
     Friend Shared Function ChangePasswordNewLabel() As String
-        Return Localization.T("Новый пароль:")
+        Return Localization.T("Новый пароль")
     End Function
 
     Friend Shared Function ChangePasswordRepeatLabel() As String
-        Return Localization.T("Новый пароль ещё раз:")
+        Return Localization.T("Новый пароль ещё раз")
     End Function
 
     Friend Shared Function ChangePasswordNeedOld() As String

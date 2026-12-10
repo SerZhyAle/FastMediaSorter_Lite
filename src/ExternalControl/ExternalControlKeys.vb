@@ -74,6 +74,10 @@ Public NotInheritable Class ExternalControlKeys
     Public Const ClassReadsUserData As String = "class-reads-user-data"
     Public Const ClassWritesUserData As String = "class-writes-user-data"
     Public Const ClassLeavesMachine As String = "class-leaves-machine"
+    Public Const ClassDevicePower As String = "class-device-power"
+    Public Const ClassRunsCode As String = "class-runs-code"
+    Public Const TransportServer As String = "transport-server"
+    Public Const TransportViaGd As String = "transport-via-gd"
     Public Const NoAccess As String = "no-access"
     Public Const Ask As String = "ask"
     Public Const Always As String = "always"
@@ -91,6 +95,18 @@ Public NotInheritable Class ExternalControlKeys
     Public Const PromptCountdown As String = "prompt-countdown"
     Public Const Allow As String = "allow"
     Public Const Decline As String = "decline"
+    Public Const PowerTitle As String = "power-title"
+    Public Const PowerCountdown As String = "power-countdown"
+    Public Const PowerCancel As String = "power-cancel"
+    Public Const C1 As String = "c1"
+    Public Const C1Empty As String = "c1-empty"
+    Public Const C2 As String = "c2"
+    Public Const Send As String = "send"
+    Public Const Waiting As String = "waiting"
+    Public Const WaitingGd As String = "waiting-gd"
+    Public Const SendTitle As String = "send-title"
+    Public Const C3 As String = "c3"
+    Public Const C3Empty As String = "c3-empty"
 
     ' The outcome words (WINDOW.md section 6, "The outcome words"): the tokens are the log's own. `timeout` is C3 only, a target has none.
     Public Const OutcomeDone As String = "done"
@@ -103,25 +119,37 @@ Public NotInheritable Class ExternalControlKeys
     Public Const OutcomeUnknownVerb As String = "unknown-verb"
     Public Const OutcomeBadArgument As String = "bad-argument"
     Public Const OutcomeSealedFailed As String = "sealed-failed"
+    Public Const OutcomePowerCancelled As String = "power-cancelled"
 
-    ''' <summary>Every key a target shows, in the order of the catalog's table.</summary>
+    ''' <summary>The controller's own outcome word (FMSWIN-0625, WINDOW.md section 6 "The outcome words"): the wait budget of
+    ''' REMOTE-CONTROL rules 13 and 24 passed with no answer. C3 only: it is not in <see cref="OutcomeTokens"/> - a target's log
+    ''' has no such line.</summary>
+    Public Const OutcomeTimeout As String = "timeout"
+
+    ''' <summary>Every key the dual-role window shows (WINDOW.md 0.11 section 6: the target rows T1 to T5, then the
+    ''' controller rows C1 to C3), in the order of the catalog's table.</summary>
     Public Shared ReadOnly TargetKeys As IReadOnlyList(Of String) = New List(Of String)({
         Name, [Switch], SwitchNote, [Open], [Close], T1, StateOff, StateNoServer, OpenExchange, StateSignIn, SignIn, StateOffline, StateReady,
         T2, T3, T3Off, T3Empty, Online, OfflineSince, AllowDevice, ClassSafe, ClassReadsUserData, ClassWritesUserData, ClassLeavesMachine,
+        ClassDevicePower, ClassRunsCode, TransportServer, TransportViaGd,
         NoAccess, Ask, Always, AlwaysTitle, AlwaysBody, Cancel, SaveFailed, T4, AsksHere, T5, T5Empty, OpenLog,
-        PromptTitle, PromptKind, PromptCountdown, Allow, Decline}).AsReadOnly()
+        PromptTitle, PromptKind, PromptCountdown, Allow, Decline,
+        PowerTitle, PowerCountdown, PowerCancel, C1, C1Empty, C2, Send, Waiting, WaitingGd, SendTitle, C3, C3Empty}).AsReadOnly()
 
     ''' <summary>The outcome tokens a target's line can carry, in the order of the catalog's table.</summary>
     Public Shared ReadOnly OutcomeTokens As IReadOnlyList(Of String) = New List(Of String)({
         OutcomeDone, OutcomeAccepted, OutcomeBusy, OutcomeFailed, OutcomeNotPermitted, OutcomeDeclined, OutcomeExpired,
-        OutcomeUnknownVerb, OutcomeBadArgument, OutcomeSealedFailed}).AsReadOnly()
+        OutcomeUnknownVerb, OutcomeBadArgument, OutcomeSealedFailed, OutcomePowerCancelled}).AsReadOnly()
 
-    ''' <summary>The key of the class name of a risk class (APP-COMMANDS rule 13).</summary>
+    ''' <summary>The key of the class name of a risk class (APP-COMMANDS rule 13; rule 21 adds `device-power`, rule 27
+    ''' `runs-code`).</summary>
     Public Shared Function ClassKey(risk As RemoteControlRisk) As String
         Select Case risk
             Case RemoteControlRisk.Safe : Return ClassSafe
             Case RemoteControlRisk.ReadsUserData : Return ClassReadsUserData
             Case RemoteControlRisk.WritesUserData : Return ClassWritesUserData
+            Case RemoteControlRisk.DevicePower : Return ClassDevicePower
+            Case RemoteControlRisk.RunsCode : Return ClassRunsCode
             Case Else : Return ClassLeavesMachine
         End Select
     End Function

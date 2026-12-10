@@ -28,7 +28,7 @@ Friend NotInheritable Class QrZoomDialog
             .IsSecret = carriesAccess,
             .SaveFileName = Nothing,
             .SaveCaption = Localization.T("Сохранить файл"),
-            .Description = Localization.T("QR-код - клик увеличивает, сохраняет и копирует; Esc закрывает"),
+            .Description = Localization.T("QR-код - клик сохраняет и копирует; Esc закрывает"),
             .Warning = If(carriesAccess, Localization.T("Изображение содержит доступ к вашим папкам - не публикуйте его."), Nothing),
             .Width = DialogWidth.Wide,
             .HandOff = handOff}

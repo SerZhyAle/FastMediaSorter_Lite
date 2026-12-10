@@ -279,6 +279,10 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
     $helpTopics = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help } | Select-Object -ExpandProperty help -Unique)
     $windowTopics = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help -and $_.PSObject.Properties['window'] } |
         Select-Object -ExpandProperty help -Unique)
+    $kitMethodTopics = @($map.surfaces | Where-Object {
+        $_.form -in @('page', 'both') -and $_.help -and
+        ($_.PSObject.Properties['window'] -or -not $_.PSObject.Properties['type'])
+    } | Select-Object -ExpandProperty help -Unique)
 
     foreach ($locale in $locales) {
         $localeDir = Join-Path $helpRoot $locale
@@ -447,7 +451,7 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
         $kind = if ($declared.ContainsKey($topic)) { $declared[$topic].capture } else { 'harness' }
         if ($kind -eq 'none') { $gapCount++ }
         $methods = @('Shown WinForms window; PrintWindow by process-owned HWND')
-        if ($topic -cin $windowTopics) { $methods += 'Shown kit window; PrintWindow by process-owned HWND' }
+        if ($topic -cin $kitMethodTopics) { $methods += 'Shown kit window; PrintWindow by process-owned HWND' }
         foreach ($locale in $allLocales) {
             $page = Join-Path $helpRoot "$locale/$topic.html"
             if (Test-Path -LiteralPath $page) {

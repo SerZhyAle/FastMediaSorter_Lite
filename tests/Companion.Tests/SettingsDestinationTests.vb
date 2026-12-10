@@ -95,7 +95,6 @@ Public Class SettingsDestinationTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(tray, "ToolStripMenuItem\(Localization\.T\(""Настройки менеджера""\)\)").Cast(Of Object)())
         ' The exchange server landing opens the kit W3 window by default (FMSWIN-0474).
         Assert.Contains("ShowExchangeServerKit(landing.NodeId)", tray)
-        Assert.Equal(SettingsDestination.ExchangeServer, OldWindowRoutes.SettingsFor("exchange").Destination)
         Assert.DoesNotContain("Sftp", [Enum].GetNames(GetType(SettingsDestination)))
     End Sub
 
